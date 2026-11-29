@@ -16,6 +16,7 @@ pal({
   // water
   I: "#6aa8e8", i: "#3d7bd0", o: "#2c5fb4", O: "#214896",
   v: "#9aeae2", c: "#4cc0cc", C: "#339fbe",
+  "7": "#1a3a80",
   // warm
   x: "#fff0a0", y: "#f2c230", Y: "#b8791e", a: "#f08a2c", r: "#d6453d", R: "#8a2433",
   // skin
@@ -61,6 +62,7 @@ const tall = (name, shadow, ...items) => {
 }
 
 include("terrain.px.js")
+include("blend.px.js")
 include("features.px.js")
 include("cities.px.js")
 include("overlays.px.js")
@@ -70,4 +72,4 @@ include("portraits.px.js")
 include("title.px.js")
 include("demo.px.js")
 
-sheet("atlas", ["t_*", "f_*", "i_*", "city_*", "shore_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "u_*", "fx_*"], { pad: 2 })
+sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "tr_*", "i_*", "city_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "u_*", "fx_*"], { pad: 2 })

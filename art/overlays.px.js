@@ -1,13 +1,18 @@
 // ---------------------------------------------------------------- shore, resources, map overlays, fx
 for (let i = 0; i < 6; i++) {
   // sand + foam band hugging edge i (drawn over a water tile whose neighbour i is land)
-  sprite("shore_" + i, { w: 32, h: 32 }, (c) => {
+  // Příboj: pěna se ve čtyřech snímcích přelévá k písku a zpět; pod břehem na severu zůstává tmavší mokrý pruh.
+  anim("shore_" + i, { w: 32, h: 32, frames: 4, fps: 3 }, (c) => {
+    const off = [0, 0.7, 1.4, 0.7][c.frame]
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       if (!inHex(x, y)) continue
-      const d = edgeDist(i, x, y), t = edgeAlong(i, x, y), wv = Math.sin(t * 0.9 + i) * 0.7 + Math.sin(t * 0.37 + i * 2) * 0.5
+      const d = edgeDist(i, x, y), t = edgeAlong(i, x, y)
+      // Pláž je uprostřed hrany širší a k rohům se zužuje, aby na sebe sousední hrany navázaly.
+      const wv = (Math.sin(t * 0.9 + i) * 1.3 + Math.sin(t * 0.37 + i * 2) * 0.9 + 0.9) * Math.max(0, 1 - (Math.abs(t) / 9.5) ** 2)
       if (d < 2.1 + wv) c.px(x, y, d < 1.2 + wv * 0.5 ? "s" : "z")
-      else if (d < 3.4 + wv) c.px(x, y, "w")
-      else if (d < 4.6 + wv && (Math.round(t) + 100) % 5 < 2) c.px(x, y, "v")
+      else if (d < 2.1 + wv + off) c.px(x, y, i >= 4 ? "S" : "z")
+      else if (d < 3.4 + wv + off) c.px(x, y, "w")
+      else if (d < 4.6 + wv + off && (Math.round(t) + 100 + c.frame) % 5 < 2) c.px(x, y, "v")
     }
   })
   sprite("border_" + i, { w: 32, h: 32 }, (c) => {
@@ -154,6 +159,18 @@ sprite("fog", { w: 36, h: 36 }, clip((x, y) => hexDist(x - 2, y - 2) > -2,
 sprite("path_dot", { w: 4, h: 4, outline: "k" }, ".ww.\nwwww\nwwww\n.ww.")
 
 // ---- fx
+// Máchnutí zbraní: srpek, který se rozmáchne shora dolů (směrem doprava; hra jej převrací) a vybledne.
+anim("fx_slash", { w: 16, h: 16, fps: 16, loop: false, frames: 4 }, (c) => {
+  const f = c.frame, a0 = -1.9 + f * 0.25, a1 = [-0.9, 0.2, 1.1, 1.3][f]
+  for (let a = a0; a <= a1; a += 0.04) {
+    // srpek je uprostřed nejtlustší a ke koncům se ztenčuje
+    const mid = 1 - Math.abs((a - a0) / Math.max(0.01, a1 - a0) - 0.5) * 2, thick = f < 3 ? 0.6 + mid * 2 : 0.4 + mid
+    for (let r = 6.6 - thick; r <= 6.6; r += 0.45) {
+      const x = Math.round(5.5 + Math.cos(a) * r), y = Math.round(7.5 + Math.sin(a) * r)
+      c.px(x, y, f === 3 ? "u" : r > 6.2 || f === 0 ? "w" : "W")
+    }
+  }
+})
 anim("fx_hit", { w: 16, h: 16, fps: 14, loop: false, frames: 5 }, (c) => {
   const f = c.frame, R = [2, 4, 6, 7, 7][f]
   if (f < 3) { c.circ(8, 8, R, f === 0 ? "w" : "x"); if (f > 0) c.circ(8, 8, R - 2, "w") }

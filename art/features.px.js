@@ -56,6 +56,12 @@ tree("_tree_p2", `
   ..b..`)
 const shadowBlob = (x, y, rx, ry = 2) => ellipse(x, y, rx, ry, SHADOW)
 
+// Samostatné stromy: les se ve hře skládá strom po stromu (každé pole jinak), ne z hotového obrázku pole.
+for (const [name, w, hgt] of [["r", 9, 10], ["r2", 7, 8], ["p", 7, 12], ["p2", 5, 9]]) for (const wind of ["", "_w"]) {
+  sprite(`_o_tr_${name}${wind}`, { w: w + 1, h: hgt, outline: "k" }, stamp(`_tree_${name}${wind}`, 0, 0))
+  sprite(`tr_${name}${wind}`, { w: w + 5, h: hgt + 3 }, ellipse((w + 5) >> 1, hgt + 1, (w >> 1) + 1, 1, SHADOW), stamp(`_o_tr_${name}${wind}`, 1, 0))
+}
+
 forest("f_forest_1", [shadowBlob(17, 41, 12, 3), shadowBlob(10, 34, 7, 2)],
   [["_tree_p", 3, 13], ["_tree_r", 11, 12], ["_tree_p2", 22, 18], ["_tree_r2", 1, 24], ["_tree_r", 9, 26], ["_tree_p", 20, 25]])
 forest("f_forest_2", [shadowBlob(16, 41, 12, 3), shadowBlob(20, 33, 7, 2)],

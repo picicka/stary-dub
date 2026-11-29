@@ -37,13 +37,15 @@ while (guard++ < 3000) {
     await page.keyboard.press('Escape'); continue
   }
   if (s.att === 'unit') {
-    await page.keyboard.press('Enter'); await page.waitForTimeout(30)
+    // Výběr jednotky na ni plynule posune kameru (260 ms); klikat až potom, jinak cíl mezitím ujede.
+    await page.keyboard.press('Enter'); await page.waitForTimeout(320)
     // Zkusit pohyb skutečným kliknutím na dosažitelné pole, jinak akci z panelu.
     const moved = await page.evaluate(() => {
       const a = window.app, u = a.unit
       if (!u) return 'none'
       const t = [...a.targets]
-      const r = [...a.reach]
+      // Vlastní pole jednotky do cílů nepatří: kliknutí na něj jen otevře město, ve kterém stojí.
+      const r = [...a.reach].filter(i => i !== u.y * a.state.W + u.x)
       const pickI = t.length ? t[0] : r.length && u.type !== 'settler' && u.type !== 'worker' ? r[(u.id * 13 + a.state.turn * 7) % r.length] : -1
       if (pickI < 0) return 'panel'
       const x = pickI % a.state.W, y = Math.floor(pickI / a.state.W)
@@ -52,10 +54,23 @@ while (guard++ < 3000) {
       const sc = a.scene.worldToScreen(cx, cy)
       return document.elementFromPoint(sc[0], sc[1])?.tagName === 'CANVAS' ? sc : 'panel'
     })
+    // Jednotka se nevybrala (typicky zůstalo otevřené město po kliknutí na jeho pole): zavřít a zkusit znovu.
+    if (moved === 'none') { await page.keyboard.press('Escape'); await page.waitForTimeout(30); continue }
     if (Array.isArray(moved) && moved[0] > 440 && moved[0] < 1200 && moved[1] > 60 && moved[1] < 640) {
+      // Stav jednotky podle jejího id (ne podle výběru – kliknutí vedle může výběr zrušit nebo vybrat něco jiného).
+      const uid = await page.evaluate(() => window.app.unit?.id ?? -1)
+      const where = () => page.evaluate(id => { const u = window.app.state.units.find(o => o.id === id); return u ? `${u.x},${u.y}:${u.moves}` : 'gone' }, uid)
+      const before = await where()
       await page.mouse.click(moved[0], moved[1]); await page.waitForTimeout(40)
       const s2 = await st()
       if (s2.modal) await page.click('#confirm-yes').catch(() => {})
+      for (let w = 0; w < 40 && (await st()).busy; w++) await page.waitForTimeout(50)
+      // Když kliknutí jednotkou nepohnulo, znovu ji vybrat a její tah přeskočit, ať se smyčka nezacyklí.
+      if ((await where()) === before) {
+        await page.keyboard.press('Escape')
+        await page.evaluate(id => { const a = window.app, u = a.state.units.find(o => o.id === id); if (u) a.select(u) }, uid)
+        await page.keyboard.press('x')
+      }
     } else {
       const b = await page.$('#unitpanel [data-v="found"], #unitpanel [data-v^="imp:"]:not([disabled])')
       // Když založení města nejde (příliš blízko jiného), osadníky tento tah přeskočit.

@@ -1960,9 +1960,9 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   const wasState = !!c.state
   stateCaptured(s, c, by.owner)
   c.owner = by.owner
-  if (!TUNE.softCapture) c.pop = Math.max(1, c.pop - 1)
+  c.pop = Math.max(1, c.pop - 1)
   // Obráncům zbude čtvrtina; hradby a bašty zůstávají stát tak pobořené, jak je útok nechal.
-  c.hp = Math.floor(cityMaxHp(c) * (TUNE.softCapture ? 0.5 : CAPTURE_HP))
+  c.hp = Math.floor(cityMaxHp(c) * CAPTURE_HP)
   c.build = null; c.queue = []; c.prod = 0; c.food = 0
   delete c.seen
   // Při dobývání vezme část staveb za své: stojí dál, ale nefungují, dokud je nový majitel neopraví.
@@ -1991,16 +1991,6 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   note(s, by.owner, `Dobyli jste město ${c.name}! Kořist: ${loot} zlata.`, 'good', c.x, c.y)
   note(s, old, `Ztratili jste město ${c.name}!`, 'bad', c.x, c.y)
   noteAll(s, `${NATIONS[newP.nation].name} dobyli ${wasState ? `městský stát ${c.name}` : `město ${c.name} (${NATIONS[oldP.nation].name})`}.`, 'war', c.x, c.y, { [old]: null, [by.owner]: null })
-  // Pád sídla: zbytek národa se vzdá dobyvateli.
-  if (TUNE.surrender && c.seat === old && old !== barbId(s)) {
-    for (const o of citiesOf(s, old)) {
-      o.owner = by.owner; o.capital = false; o.build = null; o.queue = []; o.prod = 0
-      for (const t of s.tiles) if (t.city === o.id) t.owner = by.owner
-    }
-    for (const u of unitsOf(s, old)) killUnit(s, u)
-    for (const o of s.cities) assignWorkers(s, o)
-    noteAll(s, `Sídlo ${c.name} padlo a ${NATIONS[oldP.nation].name} se vzdali. Jejich města připadla národu ${NATIONS[newP.nation].name}.`, 'war', c.x, c.y)
-  }
   updateVisibility(s, by.owner); updateVisibility(s, old)
   checkElimination(s, old)
   checkVictory(s)

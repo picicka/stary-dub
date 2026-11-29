@@ -213,9 +213,9 @@ export class Hud {
       case 'overview': sfx('click'); this.toggleOverview(); break
       case 'chat': sfx('click'); this.toggleChat(); break
       case 'ring': app.ring(); break
-      case 'ov-city': { const c = this.s.cities.find(o => o.id === Number(arg)); if (c && !app.busy) { sfx('select'); app.openCity(c) } break }
+      case 'ov-city': { const c = this.s.cities.find(o => o.id === Number(arg)); if (c && !app.busy) { sfx('select'); app.openCity(c, true) } break }
       case 'ov-tile': { const i = Number(arg); if (!app.busy) { sfx('select'); app.scene.centerOn(i % this.s.W, (i / this.s.W) | 0); app.scene.ping(i % this.s.W, (i / this.s.W) | 0) } break }
-      case 'ov-unit': { const u = this.s.units.find(o => o.id === Number(arg)); if (u && !app.busy) { sfx('select'); app.select(u, true) } break }
+      case 'ov-unit': { const u = this.s.units.find(o => o.id === Number(arg)); if (u && !app.busy) { sfx('select'); app.select(u, 'always') } break }
       case 'trad-open': sfx('click'); this.showTraditions(); break
       case 'trad': app.chooseTradition(arg as TraditionId); if (traditionReady(this.me)) this.showTraditions(); else this.closeModal(); break
       case 'tech': app.chooseTech(arg as TechId, (e as MouseEvent).shiftKey); this.showTech(); break
@@ -226,6 +226,7 @@ export class Hud {
       case 'log-save': sfx('click'); app.downloadLog(); break
       case 'pedia': sfx('click'); this.showPedia(arg); break
       case 'close': sfx('click'); this.closeModal(); break
+      case 'contact-gift': { const msg = app.diplo('gift', Number(arg), ''); this.closeModal(); if (msg) this.toast(msg); break }
       case 'seat': this.seatTaken(); break
       case 'city-close': app.openCity(null); break
       case 'build': {
@@ -245,14 +246,16 @@ export class Hud {
       case 'advise': if (app.city) app.advise(app.city); break
       case 'focus': if (app.city) app.focusCity(app.city, (arg || null) as CityFocus | null); break
       case 'border': if (app.city) app.borderMode(app.city, arg as 'auto' | 'manual'); break
-      case 'mute': setMuted(!isMuted()); this.render(); if (this.modalKind === 'sound') this.showSound(); break
-      case 'music': setMusic(!isMusicOn()); sfx('click'); this.render(); if (this.modalKind === 'sound') this.showSound(); break
+      case 'mute': setMuted(!isMuted()); this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); break
+      case 'music': setMusic(!isMusicOn()); sfx('click'); this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'sound': sfx('click'); this.showSound(); break
-      case 'zoom': app.scene.zoomBy(Number(arg)); break
-      case 'menu': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
+      case 'zoom': app.scene.zoomBy(Number(arg)); if (this.modalKind === 'gmenu') this.showGameMenu(); break
+      case 'menu': sfx('click'); this.showGameMenu(); break
+      case 'about': sfx('click'); this.showAbout(); break
+      case 'quit': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
-      case 'hints': app.toggleHints(); break
+      case 'hints': app.toggleHints(); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'note': {
         const n = this.s.notes[Number(arg)]
         if (n) { this.read.add(n); if (n.x !== undefined && n.y !== undefined) { app.scene.centerOn(n.x, n.y); app.scene.ping(n.x, n.y) } }
@@ -341,6 +344,50 @@ export class Hud {
       <p class="sub">${esc('Hudba se mění podle hry: jiná v míru a ve válce, jiná v každém věku. Mezi skladbami je krátká pauza.')}</p>`, undefined, '440px')
   }
 
+  /**
+   * Menu ve hře: všechno, co se nemění každý tah (nastavení, nápověda, informace, odchod), aby horní lišta
+   * zůstala jen pro stav říše a okna, která hráč otevírá pořád.
+   */
+  showGameMenu(): void {
+    const track = nowPlaying()
+    this.open('gmenu', 'Menu', `
+      <h4>Nápověda</h4>
+      <div class="menurow">
+        <button class="btn" data-a="help"${tip('Nápověda (H)|Cíl hry, ovládání a klávesové zkratky.')}>${ic('help', 's')}Jak hrát</button>
+        <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, národy, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
+        <button class="btn" data-a="about">${ic('star', 's')}O${NB}hře</button>
+      </div>
+      <h4>Nastavení</h4>
+      <div class="volrow"><span>Tipy</span><p class="grow">${esc(this.app.hints ? 'Žárovka označuje doporučené volby a rádce radí.' : 'Doporučení a rady rádce jsou skryté.')}</p><button class="btn small" data-a="hints"${tip('Tipy (I)')}>${this.app.hints ? 'Vypnout' : 'Zapnout'}</button></div>
+      <div class="volrow"><span>Mapa</span><p class="grow">${esc(`Přiblížení ${this.app.scene.zoom}×`)}</p><button class="btn small sq" data-a="zoom" data-v="-1"${tip('Oddálit (−)|Jde i kolečkem myši.')}>−</button><button class="btn small sq" data-a="zoom" data-v="1"${tip('Přiblížit (+)|Jde i kolečkem myši.')}>+</button></div>
+      <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
+      <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
+      <p class="sub">${esc(!isMusicOn() || isMuted() ? 'Hudba je vypnutá.' : track ? `Právě hraje: ${track}.` : 'Mezi skladbami je chvíle ticha.')}</p>`,
+      `<button class="btn" data-a="quit"${tip('Hlavní menu|Hra se ukládá sama, můžete v ní později pokračovat.')}>Odejít do hlavního menu</button><button class="btn" data-a="close">Zpět do hry</button>`, '560px')
+  }
+
+  /** Informace o hře: co to je, v jaké verzi, jak se ukládá a z čeho je postavená. */
+  showAbout(): void {
+    const inGame = this.app.inGame
+    const build = typeof __BUILD__ === 'string' ? __BUILD__ : 'vývojové'
+    const version = typeof __VERSION__ === 'string' && __VERSION__ ? __VERSION__ : ''
+    this.open('about', `${ic('star')}O${NB}hře`, `
+      <h4>Starý trůn</h4>
+      <p>${esc('Hexová tahová strategie v pixel artu, která běží celá v prohlížeči. Původní hra s vlastními pravidly, národy i grafikou.')}</p>
+      <ul>
+        <li>${esc('Tři scénáře: Údolí Starého trůnu, Souostroví Sedmi větrů a náhodná Neznámá země.')}</li>
+        <li>${esc('Osm národů, každý s vlastností a unikátní jednotkou; ve hře 2–\u20608 národů vedených lidmi nebo počítačem.')}</li>
+        <li>${esc('Až 8 hráčů u jednoho počítače nebo po síti – prohlížeče se spojí napřímo, bez herního serveru.')}</li>
+        <li>${esc('Tři cesty k vítězství: dobytí, Sluneční chrám, nebo nejvyšší skóre po posledním tahu.')}</li>
+      </ul>
+      <h4>Ukládání</h4>
+      <p>${esc('Hra se ukládá sama po každém tahu do tohoto prohlížeče. Nic se neodesílá na server; smazáním dat prohlížeče o uloženou hru přijdete.')}</p>
+      <h4>Z čeho je postavená</h4>
+      <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písma Pixelify Sans a VT323. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
+      <p class="sub">${esc(`${version ? `Verze ${version} · ` : ''}sestavení ${build}`)}</p>`,
+      inGame ? `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>` : undefined, '620px')
+  }
+
   showTitle(): void {
     setMusicMood('menu')
     this.setGameUi(false)
@@ -355,6 +402,7 @@ export class Hud {
         <button class="btn" data-a="m-net">Hra po síti</button>
         <button class="btn" data-a="m-help">Jak hrát</button>
         <button class="btn" data-a="pedia" data-v="units">Encyklopedie</button>
+        <button class="btn" data-a="about">O${NB}hře</button>
       </div>
       <div class="credit">Tři scénáře · osm národů · až osm hráčů</div>`
   }
@@ -485,8 +533,8 @@ export class Hud {
       <div class="setupinfo">${esc(humansInfo)}</div>
       <div class="scens">${scens}</div>${randomRows}
       <div class="setuprow"><span>Obtížnost:</span>${seg('m-diff', this.pickDiff, (Object.keys(DIFFICULTY) as Difficulty[]).map(d => [d, DIFFICULTY[d].name]))}
-        <span>Délka hry:</span>${seg('m-turns', this.pickTurns, [[80, 'Krátká 80'], [120, 'Střední 120'], [160, 'Plná 160']])}
-        <span>Barbaři:</span>${seg('m-barb', this.pickBarb, [[0, 'Žádní'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']])}</div>
+        <span>Délka hry:</span>${seg('m-turns', this.pickTurns, [[80, 'Krátká 80'], [120, 'Střední 120'], [160, 'Plná 160']])}</div>
+      <div class="setuprow" style="margin-top:8px"><span>Barbaři:</span>${seg('m-barb', this.pickBarb, [[0, 'Žádní'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']])}</div>
       <div class="setupinfo">${esc(`${DIFFICULTY[this.pickDiff].desc} Hra trvá nejvýš ${this.pickTurns} tahů, pak rozhodne skóre.${this.pickTurns < 160 ? ' Na Sluneční chrám a na vítězství dobytím je kratší hra obvykle příliš krátká.' : ''}`)}</div>
       ${this.netMode ? `<div class="setuprow"><span>Tahy:</span>${seg('m-simul', this.pickSimul ? '1' : '0', [['1', 'Souběžné do setkání'], ['0', 'Po řadě']])}</div>
       <div class="setupinfo">${esc(this.pickSimul ? 'Hráči, kteří se ještě nepotkali, táhnou zároveň – nikdo nečeká. Kdo se potká, od dalšího tahu se s tím druhým střídá.' : 'Hráči táhnou jeden po druhém od začátku hry.')}</div>` : ''}
@@ -603,13 +651,7 @@ export class Hud {
       <button class="tbtn ${this.overviewOn ? 'on' : ''}" data-a="overview"${tip('Přehled měst a jednotek (L)|Postranní seznam: co která města stavějí a co dělají jednotky. Kliknutím na řádek na ně skočíte. Zůstává otevřený, dokud ho nevypnete.')}>${ic('pop', 's')}<span class="lbl">Přehled</span></button>
       <button class="tbtn" data-a="mission" data-tip="Cíle mise (M)">${ic('flag', 's')}<span class="lbl">Mise</span></button>
       <button class="tbtn" data-a="diplo"${tip('Diplomacie|Přehled soupeřů, vyhlášení války a nabídka míru.')}>${ic(this.me.war.length ? 'war' : 'peace', 's')}<span class="lbl">Diplomacie</span></button>
-      <button class="tbtn ${this.app.hints ? 'on' : ''}" data-a="hints"${tip(`Tipy: ${this.app.hints ? 'zapnuty' : 'vypnuty'} (I)|Žárovka označuje doporučenou volbu: co stavět ve městě, co zkoumat, kterou tradici přijmout, kde založit město a které pole vylepšit. Zapnuté tipy ukazují i rady rádce. Doporučení je jen vodítko – rozhodnutí je vždy na vás.`)}>${this.app.hints ? ic('tip', 's') : `<img class="ic s" src="${UI}ic_tip.png" alt="" style="opacity:.35;filter:grayscale(1)">`}</button>
-      <button class="tbtn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, národy, pole, pravidla a klávesové zkratky.')}>${ic('book', 's')}</button>
-      <button class="tbtn" data-a="help" data-tip="Nápověda (H)">${ic('help', 's')}</button>
-      <button class="tbtn" data-a="zoom" data-v="-1" data-tip="Oddálit (−)">−</button>
-      <button class="tbtn" data-a="zoom" data-v="1" data-tip="Přiblížit (+)">+</button>
-      <button class="tbtn" data-a="sound"${tip('Zvuk a hudba|Hlasitost hudby a zvuků, vypnutí hudby a ztlumení.')}>${ic(isMuted() ? 'mute' : 'sound', 's')}${isMusicOn() && !isMuted() ? '♪' : ''}</button>
-      <button class="tbtn" data-a="menu"${tip('Hlavní menu|Hra se ukládá sama, můžete v ní později pokračovat.')}>Menu</button>`
+      <button class="tbtn" data-a="menu"${tip('Menu (Esc bez výběru)|Nastavení tipů, přiblížení a zvuku, nápověda, encyklopedie, informace o hře a odchod do hlavního menu.')}>${isMuted() ? ic('mute', 's') : ''}Menu</button>`
   }
 
   private netChip(): string {
@@ -1294,7 +1336,7 @@ export class Hud {
     this.modal.classList.add('hidden')
     this.modalKind = ''
     this.confirmCb = null
-    if (this.app.inGame) this.render()
+    if (this.app.inGame) { this.render(); this.checkContacts() }
   }
 
   private confirmCb: (() => void) | null = null
@@ -1486,41 +1528,116 @@ export class Hud {
     const s = this.s
     const mine = militaryPower(s, this.my)
     const my = this.my
+    const em = (pid: number) => `<img class="em" src="${UI}em_${s.players[pid].nation}.png" alt="">`
+    const resIc = (r: string) => `<i class="resic" style="background-image:url(${UI}r_${r}.png)"></i>`
     const cards = this.rivals.map(p => {
       const n = NATIONS[p.nation]
-      if (!this.me.met.includes(p.id)) return `<div class="rival" style="--c:#667"><h3>Neznámý národ</h3><p>Tento národ jste zatím nepotkali. Pošlete zvědy za hory.</p></div>`
-      if (!p.alive) return `<div class="rival" style="--c:${n.css}"><h3>${n.name} †</h3><p>Tento národ byl vyhlazen.</p></div>`
+      if (!this.me.met.includes(p.id)) return `<div class="rival unknown" style="--c:#667"${tip('Neznámý národ|Tento národ jste zatím nepotkali. Pošlete zvědy za hory.')}><div class="top"><div class="p q">?</div><div class="who"><h3>Neznámý národ</h3><small>zatím jste se nepotkali</small></div></div></div>`
+      if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"><div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>národ byl vyhlazen</small></div></div></div>`
       const war = atWar(s, my, p.id)
       const theirs = militaryPower(s, p.id)
-      const cmp = theirs > mine * 1.4 ? 'výrazně silnější než vy' : theirs > mine * 1.1 ? 'o něco silnější' : theirs > mine * 0.75 ? 'vyrovnané' : 'slabší než vy'
-      const others = p.war.filter(w => w !== my && w !== barbId(s)).map(w => NATIONS[s.players[w].nation].name)
+      // Síla vojska proti vašemu: šipky místo věty.
+      const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
+      const others = p.war.filter(w => w !== my && w !== barbId(s))
       const asked = s.offers.some(o => o.from === my && o.to === p.id && o.kind !== 'ally')
-      const foot = `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">${war ? `<button class="btn" data-a="peace" data-v="${p.id}" ${asked ? 'disabled' : ''}>Nabídnout mír</button>` : `<button class="btn danger" data-a="war" data-v="${p.id}">Vyhlásit válku</button>`}</div></div>`
-      const gift = `<button class="btn small" data-a="dip" data-v="gift:${p.id}" ${this.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů.`)}>${ic('gold', 's')}Dar ${GIFT}</button>`
+      const att = p.attitude[my], pact = s.turn < p.pactUntil[my] ? p.pactUntil[my] - s.turn : 0
+      const who = p.human ? `Národ vede ${this.app.seatName(p.id) || 'jiný hráč'}.` : PERSONAS[p.personality as PersonaId]?.desc ?? ''
+      const stats = `
+        <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
+        <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, p.id)}</span>
+        <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, p.id).length}</span>
+        ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod a společný boj; kazí ho vyhlášení války a odmítnutí pomoci. Přátelský národ vás nenapadne a spíš přijme spojenectví.`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
+        ${pact ? `<span class="chip"${tip(`Spojenec|Ještě ${pact} ${turnsWord(pact)} vás nenapadne.`)}>${ic('shield', 's')}${pact}</span>` : ''}
+        ${others.length ? `<span class="chip"${tip(`Válčí s: ${others.map(w => NATIONS[s.players[w].nation].name).join(', ')}`)}>${ic('war', 's')}${others.map(em).join('')}</span>` : ''}`
+      const deals = s.deals.filter(d => (d.seller === p.id && d.buyer === my) || (d.buyer === p.id && d.seller === my)).map(d => {
+        const sell = d.seller === my, left = d.until - s.turn
+        return `<span class="chip deal"${tip(`${sell ? 'Prodáváte' : 'Kupujete'}: ${RESOURCES[d.res].name.toLowerCase()}|${sell ? '+' : '−'}${d.gpt} zlata za tah, ještě ${left} ${turnsWord(left)}.`)}>${resIc(d.res)}${sell ? '+' : '−'}${d.gpt}${ic('gold', 's')}<small>${left}${NB}t.</small></span>`
+      }).join('')
+      const gift = `<button class="ibtn" data-a="dip" data-v="gift:${p.id}" ${this.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů.`)}>${ic('gold', 's')}${GIFT}</button>`
       // Lidský soupeř: jen válka, mír a dar; ostatní si hráči domluví sami.
-      if (p.human) return `<div class="rival" style="--c:${n.css}"><div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt=""><div><h3>${n.name}</h3><div>${esc(n.leader)}</div>
-        <div class="st ${war ? 'war' : 'peace'}">${ic(war ? 'war' : 'peace', 's')}${war ? 'Válka' : 'Mír'}</div></div></div>
-        <p>${esc(`Národ vede ${this.app.seatName(p.id) || 'jiný hráč'}. Vojsko: ${cmp}. Skóre ${score(s, p.id)}, měst ${citiesOf(s, p.id).length}.`)}${others.length ? esc(` Válčí s: ${others.join(', ')}.`) : ''}</p>
-        ${asked ? `<p class="deal">${ic('peace', 's')}Vaše nabídka míru čeká na odpověď.</p>` : ''}
-        ${war ? '' : `<div class="dip">${gift}</div>`}${foot}`
-      return `<div class="rival" style="--c:${n.css}"><div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt=""><div><h3>${n.name}</h3><div>${esc(n.leader)}</div>
-        <div class="st ${war ? 'war' : 'peace'}">${ic(war ? 'war' : 'peace', 's')}${war ? 'Válka' : 'Mír'}</div></div></div>
-        <p>${esc(`${PERSONAS[p.personality as PersonaId]?.desc ?? ''} Vojsko: ${cmp}. Skóre ${score(s, p.id)}, měst ${citiesOf(s, p.id).length}.`)}${others.length ? esc(` Válčí s: ${others.join(', ')}.`) : ''}</p>
-        <p${tip('Vztah k vám|Zlepšují ho dary, obchod a společný boj; kazí ho vyhlášení války a odmítnutí pomoci. Přátelský národ vás nenapadne a spíš přijme spojenectví.')}>Vztah k vám: <b style="color:${p.attitude[my] >= 15 ? 'var(--good)' : p.attitude[my] <= -15 ? 'var(--bad)' : 'var(--text)'}">${attitudeWord(p, my)}</b> (${signed(p.attitude[my])})${s.turn < p.pactUntil[my] ? ` · spojenec ještě ${p.pactUntil[my] - s.turn}${NB}${turnsWord(p.pactUntil[my] - s.turn)}` : ''}</p>
-        ${s.deals.filter(d => (d.seller === p.id && d.buyer === my) || (d.buyer === p.id && d.seller === my)).map(d => `<p class="deal">${ic('trade', 's')}${d.seller === my ? 'Prodáváte' : 'Kupujete'}: ${RESOURCES[d.res].name.toLowerCase()}, ${d.seller === my ? '+' : '−'}${d.gpt} zlata za tah, ještě ${d.until - s.turn}${NB}${turnsWord(d.until - s.turn)}</p>`).join('')}
-        ${war ? '' : `<div class="dip">${TRADABLE.map(r => {
-          const sb = saleBlock(s, p.id, r, my), bb = buyBlock(s, p.id, r, my)
-          const nm = RESOURCES[r].name.toLowerCase()
-          return `<button class="btn small" data-a="dip" data-v="sell:${p.id}:${r}" ${sb ? 'disabled' : ''}${tip(`Prodat: ${nm}|Dostanete ${salePrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů. Jeden váš zdroj tím přenecháte soupeři: vy uživíte o ${UNITS_PER_SOURCE} jednotky méně, on o ${UNITS_PER_SOURCE} více.${sb ? `\nNelze: ${sb}` : ''}`)}>${ic('trade', 's')}Prodat ${nm} +${salePrice(p, my, this.me)}</button>
-            <button class="btn small" data-a="dip" data-v="buy:${p.id}:${r}" ${bb ? 'disabled' : ''}${tip(`Koupit: ${nm}|Zaplatíte ${buyPrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů a uživíte o ${UNITS_PER_SOURCE} jednotky se surovinou víc.${bb ? `\nNelze: ${bb}` : ''}`)}>${ic('trade', 's')}Koupit ${nm} −${buyPrice(p, my, this.me)}</button>`
-        }).join('')}
-          ${gift}
-          ${this.rivals.some(q => q.id !== p.id && q.alive && this.me.met.includes(q.id)) ? `<span class="allylbl">${ic('war', 's')}Spojenectví proti:</span>` : ''}
-          ${this.rivals.filter(q => q.id !== p.id && q.alive && this.me.met.includes(q.id)).map(q => `<button class="btn small" data-a="dip" data-v="ally:${p.id}:${q.id}"${tip(`Spojenectví proti: ${NATIONS[q.nation].name}|Oba vyhlásíte tomuto národu válku a spojenec vás 25 tahů nenapadne. Přijme, když je k vám aspoň vstřícný (vztah 20+) a soupeř pro něj není příliš silný, nebo když s ním už válčí.`)}>${NATIONS[q.nation].name}</button>`).join('')}
-        </div>`}
-        ${foot}`
+      const trade = p.human ? '' : TRADABLE.map(r => {
+        const sb = saleBlock(s, p.id, r, my), bb = buyBlock(s, p.id, r, my)
+        const nm = RESOURCES[r].name.toLowerCase()
+        return `<button class="ibtn" data-a="dip" data-v="sell:${p.id}:${r}" ${sb ? 'disabled' : ''}${tip(`Prodat: ${nm}|Dostanete ${salePrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů. Jeden váš zdroj tím přenecháte soupeři: vy uživíte o ${UNITS_PER_SOURCE} jednotky méně, on o ${UNITS_PER_SOURCE} více.${sb ? `\nNelze: ${sb}` : ''}`)}>${resIc(r)}<b class="up">+${salePrice(p, my, this.me)}</b></button><button class="ibtn" data-a="dip" data-v="buy:${p.id}:${r}" ${bb ? 'disabled' : ''}${tip(`Koupit: ${nm}|Zaplatíte ${buyPrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů a uživíte o ${UNITS_PER_SOURCE} jednotky se surovinou víc.${bb ? `\nNelze: ${bb}` : ''}`)}>${resIc(r)}<b class="down">−${buyPrice(p, my, this.me)}</b></button>`
+      }).join('')
+      const targets = p.human ? [] : this.rivals.filter(q => q.id !== p.id && q.alive && this.me.met.includes(q.id))
+      const ally = targets.length ? `<span class="allyrow"${tip('Spojenectví proti…|Vyberte národ, proti kterému se spojíte.')}>${ic('shield', 's')}${targets.map(q => `<button class="ibtn em" data-a="dip" data-v="ally:${p.id}:${q.id}"${tip(`Spojenectví proti: ${NATIONS[q.nation].name}|Oba vyhlásíte tomuto národu válku a spojenec vás 25 tahů nenapadne. Přijme, když je k vám aspoň vstřícný (vztah 20+) a soupeř pro něj není příliš silný, nebo když s ním už válčí.`)}>${em(q.id)}</button>`).join('')}</span>` : ''
+      const main = war
+        ? `<button class="ibtn" data-a="peace" data-v="${p.id}" ${asked ? 'disabled' : ''}${tip(asked ? 'Nabídka míru čeká na odpověď' : 'Nabídnout mír')}>${ic('peace', 's')}${asked ? 'Čeká…' : 'Mír'}</button>`
+        : `<button class="ibtn danger" data-a="war" data-v="${p.id}"${tip('Vyhlásit válku')}>${ic('war', 's')}Válka</button>`
+      return `<div class="rival ${war ? 'atwar' : ''}" style="--c:${n.css}">
+        <div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt=""${tip(`${n.name} – ${n.leader}|${who}`)}><div class="who"><h3>${n.name}</h3><small>${esc(n.leader)}</small></div>
+          <div class="st ${war ? 'war' : 'peace'}"${tip(war ? 'Jste ve válce' : 'Máte mír')}>${ic(war ? 'war' : 'peace')}</div></div>
+        <div class="chips">${stats}${deals}</div>
+        ${war ? '' : `<div class="acts">${trade}${gift}</div>`}
+        <div class="acts last">${war ? '' : ally}<span class="grow"></span>${main}</div></div>`
     }).join('')
-    this.open('diplo', 'Diplomacie', `${msg ? `<p style="color:var(--gold)">${esc(msg)}</p>` : ''}<div class="rivals">${cards}</div>`)
+    this.open('diplo', 'Diplomacie', `${msg ? `<p style="color:var(--gold)">${esc(msg)}</p>` : ''}<div class="rivals">${cards}</div>${this.stateCards()}`)
+  }
+
+  /** Městské státy jako karty do okna Diplomacie: druh, vztah v bodech, výhoda a ikona úkolu; podrobnosti v bublině. */
+  private stateCards(): string {
+    const s = this.s
+    const known = stateCities(s).filter(c => c.state.met.includes(this.my))
+    if (!known.length) return ''
+    const QUEST_ICON: Record<string, string> = { camp: 'war', gold: 'gold', unit: 'str', tech: 'sci', building: 'prod' }
+    return `<h4>Městské státy</h4><div class="states">${known.map(c => {
+      const st = c.state, q = st.quest[this.my], lv = stateLevel(s, c, this.my), rel = st.rel[this.my] ?? 0, foe = stateHostile(s, c, this.my)
+      // Body vztahu: tři do přátelství, šest do spojenectví.
+      const pips = Array.from({ length: ALLY }, (_, k) => `<i class="${k < rel ? 'on' : ''}${k === FRIEND - 1 ? ' mark' : ''}"></i>`).join('')
+      return `<div class="statecard ${foe ? 'foe' : lv === 2 ? 'ally' : lv === 1 ? 'friend' : ''}" data-a="state-open" data-v="${c.id}"${tip(`${c.name} – ${STATE_KINDS[st.kind].name} městský stát|${this.stateStanding(c)}${q ? `\nÚkol: ${questText(q)} Odměna: vztah +${QUEST_POINTS[q.k]}.` : ''}\nKliknutím otevřete podrobnosti.`)}>
+        <div class="top">${ic(STATE_KINDS[st.kind].icon)}<b>${esc(c.name)}</b><span class="lv">${foe ? ic('war', 's') : lv === 2 ? '★' : lv === 1 ? '♥' : ''}</span><span class="pips">${pips}</span></div>
+        ${q ? `<div class="quest">${ic(QUEST_ICON[q.k] ?? 'flag', 's')}<span>${esc(questText(q))}</span><b>+${QUEST_POINTS[q.k]}</b></div>` : `<div class="quest none">${esc(foe ? 'bez úkolů' : 'úkol příští kolo')}</div>`}
+      </div>`
+    }).join('')}</div>`
+  }
+
+  /** První setkání s národem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
+  checkContacts(): void {
+    // Čeká, až doběhne animace a až si hráč přečte okna, která mají přednost (události, předání tahu).
+    if (this.modalOpen || this.s.over || !this.app.inGame || !this.app.myTurn || this.app.busy || this.s.popups.some(o => o.pid === this.my)) return
+    const pid = this.app.nextContact()
+    if (pid >= 0) this.showContact(pid)
+  }
+
+  /**
+   * Okno prvního setkání: kdo to je, jak si stojí a co s tím. Nabízí jen kroky, které hra už umí (dar, okno
+   * diplomacie), takže nemění pravidla ani rovnováhu.
+   */
+  showContact(pid: number): void {
+    const s = this.s, p = s.players[pid], n = NATIONS[p.nation], my = this.my
+    const GREET: Record<string, string> = {
+      aggressive: 'Tak vy jste ti noví sousedé. Držte se svých hranic a nebude zle.',
+      builder: 'Vítejte. Stavíme, co přetrvá věky – snad i vy máte lepší plány než válku.',
+      expansionist: 'Země je dost pro všechny. Zatím. Uvidíme, kdo ji osídlí dřív.',
+      scholar: 'Nové tváře, nové vědění. Rádi se od vás něčemu přiučíme.',
+      opportunist: 'Těší nás. Kdo ví, třeba spolu ještě uděláme dobrý obchod.',
+      defender: 'Naše hradby jsou pevné a naše slovo také. Přicházíte-li v míru, buďte vítáni.',
+    }
+    const quote = p.human ? `Národ vede ${this.app.seatName(p.id) || 'jiný hráč'}.` : `„${GREET[p.personality as string] ?? 'Buďte pozdraveni.'}“`
+    const mine = militaryPower(s, my), theirs = militaryPower(s, pid)
+    const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
+    const att = p.attitude[my] ?? 0
+    sfx('quest')
+    this.open('contact', `První setkání: ${n.name}`, `
+      <div class="contact" style="--c:${n.css}">
+        <img class="p" src="${UI}p_${p.nation}.png" alt="">
+        <div>
+          <h3>${esc(n.leader)}</h3><small>${esc(n.title)}</small>
+          <p class="quote">${esc(quote)}</p>
+          <div class="chips">
+            <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
+            <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, pid)}</span>
+            <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, pid).length}</span>
+            ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
+            <span class="chip"${tip(`${n.trait}|${n.traitDesc}`)}>${ic('tip', 's')}${esc(n.trait)}</span>
+          </div>
+          ${p.human ? '' : `<p class="sub">${esc(PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>`}
+        </div>
+      </div>`,
+      `<button class="btn" data-a="contact-gift" data-v="${pid}" ${this.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
+       <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi národy, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
+       <button class="btn" data-a="close">Pozdravit</button>`, '680px')
   }
 
   /** Ukáže další nabídku (mír, spojenectví), která čeká na hráče u počítače. */

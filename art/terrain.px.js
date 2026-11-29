@@ -145,3 +145,10 @@ sprite("_mtn_2", { w: 30, h: 44, outline: "k" }, (c) => {
 })
 sprite("t_mountain_1", { w: 32, h: 48 }, ...mtnBase(11), clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_1", 0, 1)))
 sprite("t_mountain_2", { w: 32, h: 48 }, ...mtnBase(14), clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_2", 0, 1)))
+
+// hluboké moře: daleko od břehu je voda tmavší a klidnější
+water("t_deep", "O", "7", "o", "i", 5)
+
+// Hory bez vlastního podstavce: stojí na souvislém povrchu, který hra maluje přes celou mapu (src/view/ground.ts).
+sprite("f_mountain_1", { w: 32, h: 48 }, clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_1", 0, 1)))
+sprite("f_mountain_2", { w: 32, h: 48 }, clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_2", 0, 1)))

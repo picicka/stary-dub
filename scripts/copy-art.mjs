@@ -9,7 +9,8 @@ if (existsSync(join(out, 'scenes/title_bg.png'))) cpSync(join(out, 'scenes/title
 let n = 0
 const made = new Set()
 for (const f of readdirSync(join(out, 'sprites'))) {
-  if (!f.endsWith('.png') || f.startsWith('_')) continue
+  // Přechody, měkké okraje a drobnosti na polích používá jen mapa z atlasu; rozhraní je samostatně nepotřebuje.
+  if (!f.endsWith('.png') || f.startsWith('_') || /^(blend|soft|d|tr)_/.test(f) || /^u_.*_w\d\.png$/.test(f) || /^city_\d_f\.png$/.test(f)) continue
   cpSync(join(out, 'sprites', f), join(dst, 'ui', f)); made.add(f); n++
 }
 // Jednotky a města existují jen jednou se zástupnými barvami (barvy národů dosazuje hra za běhu,

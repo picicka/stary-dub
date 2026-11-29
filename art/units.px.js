@@ -590,7 +590,72 @@ sprite("tool_saw", { w: 13, h: 5, outline: "k" }, `
   bb.t.t.t.t.t.
   .............`)
 
+// Snímky chůze se odvozují z kresby: noha (souvislý sloupec pod tělem i s botou) se zvedne o pixel.
+// Dvounožci střídají levou a pravou, čtyřnožci úhlopříčné páry. Stroje a lodě nohy nemají, snímky nedostanou.
+const NO_LEGS = ["galley", "trireme", "boat", "catapult", "ram", "trebuchet", "ballista"]
+const walkFrames = (g) => {
+  const rows = g.trim().split("\n").map((r) => r.trim().padEnd(20, ".").split(""))
+  let bot = 19
+  while (bot > 10 && rows[bot].every((c) => c === ".")) bot--
+  const mid = bot - 2, LEG_TOP = bot - 4
+  const runs = []
+  for (let x = 0; x < 20; x++) {
+    if (rows[mid][x] === ".") continue
+    let b = x
+    while (b + 1 < 20 && rows[mid][b + 1] !== ".") b++
+    // noha je 1–3 pixely široká a nepřerušená od kolen po botu
+    if (b - x <= 2 && [mid - 1, mid + 1].every((y) => rows[y].slice(x, b + 1).every((c) => c !== "."))) runs.push([x, b])
+    x = b
+  }
+  // dvounožec má dvě silné nohy, kůň či velbloud čtyři tenké
+  // (tenký sloupec vedle silných nohou je hůl nebo kopí, ne noha)
+  const wide = runs.filter(([a, b]) => b > a)
+  if (wide.length === 2) runs.splice(0, runs.length, ...wide)
+  else if (!(runs.length === 4 && wide.length === 0)) return null
+  // celá noha: vyplnění od sloupce dolů, nejvýš o dva pixely do stran (špička boty)
+  const leg = ([a, b]) => {
+    const cells = new Set(), todo = []
+    for (let x = a; x <= b; x++) todo.push([x, mid])
+    while (todo.length) {
+      const [x, y] = todo.pop(), key = x + "," + y
+      if (y < LEG_TOP || y > bot || x < a - 2 || x > b + 2 || cells.has(key) || rows[y][x] === ".") continue
+      cells.add(key)
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+    }
+    return [...cells].map((k) => k.split(",").map(Number))
+  }
+  const legs = runs.map(leg)
+  const lifted = (which) => {
+    const out = rows.map((r) => r.slice())
+    for (const i of which) {
+      for (const [x, y] of legs[i]) out[y][x] = "."
+      for (const [x, y] of legs[i]) if (y > LEG_TOP) out[y - 1][x] = rows[y][x]
+    }
+    return out.map((r) => r.join("")).join("\n")
+  }
+  const idx = runs.map((_, i) => i)
+  return [lifted(idx.filter((i) => i % 2 === 0)), lifted(idx.filter((i) => i % 2 === 1))]
+}
+
+// Ručně kreslené snímky tam, kde nohy nejdou odvodit: zvěd běží (w1 = nohy pod tělem, w3 = opačný rozkrok),
+// nájezdník cválá (w1 = nohy koně stažené pod břicho), templář má roucho (střídavě mizí levé a pravé chodidlo).
+// `from` = první nahrazovaný řádek kresby.
+const WALK_ROWS = {
+  scout: { from: 14, w1: [".......FF.ff........", ".......FF.ff........", ".......FF.ff........", ".......FF.ff........", ".......BB.BBB......."],
+    w3: ["......fff.FFF.......", ".....ff....FF.......", "....ff......FF......", "...BB.......FF......", "...B........BBB....."] },
+  raider: { from: 14, w1: ["...bBBBBBBBBBb......", "....bB......Bb......", "....bB......Bb......", ".....bB....Bb.......", ".....E.E..E.E......."] },
+  templar: { from: 19, w1: ["...........BB..l...."], w2: [".......BB......l...."] },
+}
+const drawnWalk = (g, spec) => Object.entries(spec).filter(([k]) => k !== "from").map(([k, rows]) => {
+  const all = g.trim().split("\n").map((r) => r.trim().padEnd(20, "."))
+  rows.forEach((r, i) => { all[spec.from + i] = r })
+  return [k, all.join("\n")]
+})
+
 for (const [type, g] of Object.entries(UNITS)) {
   sprite("_u_" + type, { w: 20, h: 20, outline: "k" }, g)
   sprite("u_" + type, { base: "_u_" + type }) // zástupné barvy N/M; národní barvy dosadí hra za běhu
+  if (WALK_ROWS[type]) { for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) sprite(`u_${type}_${k}`, { w: 20, h: 20, outline: "k" }, w); continue }
+  const walk = NO_LEGS.includes(type) ? null : walkFrames(g)
+  if (walk) walk.forEach((w, i) => sprite(`u_${type}_w${i + 1}`, { w: 20, h: 20, outline: "k" }, w))
 }

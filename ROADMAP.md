@@ -30,6 +30,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 - [ ] **Starší uložené hry.** Město s více než 200 životy se má srovnat na 200.
 - [ ] **Jak se to hraje.** Jestli nejsou opevněná města proti pěchotě bez beranidla příliš tvrdá a jestli výhled střelců a cena útoku nejsou otravné.
 - [ ] **Městské státy ve skutečné partii.** Pravidla mají testy (`tests/states.test.ts`) a v prohlížeči jsme viděli město státu, odpočet u tábora a okno s darem ve zlatě. Zbývá ověřit: jestli první státy kolem 60. tahu nepřicházejí pozdě nebo brzy, jestli jsou úkoly splnitelné a výhody (+2 a +4) stojí za námahu, darování jednotky u města, útok s potvrzením a chování ve hře po síti.
+- [ ] **Nová obtížnost.** Čtyři stupně místo tří; pravidla mají testy (`tests/difficulty.test.ts`). Na střední se změnilo chování počítače (hradby před chrámem, stráž chrámu, soustředěná palba, beranidlo o pole dál), takže starší měření vyváženosti neplatí a chce to novou simulaci 200 partií. V partii člověka ověřit, jestli je lehká opravdu lehká a těžká těžká jinak než množstvím jednotek.
 - [ ] **Městské státy a vyváženost.** Krátká zkouška šesti partií počítačů proběhla bez chyb (vznikly vždy čtyři státy, jeden až dva padly). Dlouhá simulace 200 partií s nimi ještě neběžela – tábory, které se usadí, přestanou posílat nájezdníky, a výbojný počítač státy občas dobývá.
 
 ## 2. Vyváženost
@@ -52,7 +53,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 
 ## 3. Hratelnost
 
-- [ ] **Obtížnost, která hraje chytřeji.** Dnes je to jen násobič výroby a vědy. Těžká obtížnost by mohla dřív stavět stroje, líp bránit chrám a líp volit cíle.
+- [ ] **Obtížnost – co zbývá.** Dřívější a líp složená výprava na těžké (souvisí s body Raná válka a Dobyvatel začíná pozdě) a chytřejší hospodaření: koupě toho, co zrovna chybí, a soutěž o městské státy.
 - [ ] **Setkání při souběžných tazích.** V kole, kdy se dva hráči potkají, ještě oba dotáhnou zároveň a mohou si ve stejnou chvíli vyhlásit válku. Rozhodnout, jestli to vadí.
 - [ ] **Průzkum mapy počítačem.** V některých partiích se národy nepotkají do konce hry.
 - [ ] **Animace cizích tahů při souběžné hře.** Teď se jednotky jen přesunou; zvážit krátkou animaci toho, co hráč vidí.
@@ -67,9 +68,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 
 ## 5. Úklid
 
-- [ ] **Přepínače pro simulace (`TUNE`).** Po rozhodnutí o podmínce dobytí vyházet ty, které se nepoužily.
-- [ ] **Staré pomocné skripty** `scripts/shot*.mjs` a `scripts/dbg*.mjs`: projít a smazat, co už neslouží.
-- [ ] **Složka `.claude/worktrees/`** na disku: smazat, nebo přidat do `.gitignore`.
+- [ ] **Přepínače pro simulace (`TUNE`).** Vypnuté a nepoužívané jsou pryč. Zbývá `seatNeed` a `conquestTurns`, dokud není rozhodnuto o podmínce dobytí.
 
 ## Úvaha: vylepšení polí, dělníci a cesty
 
@@ -524,5 +523,6 @@ Dvě samostatné jednotky mají dva útoky a 200 životů. Šik má jeden útok
 - [x] Návrat k ukončenému tahu při souběžných tazích, dokud ostatní táhnou. Nejde to hráči, po kterém už ve skupině táhne někdo další, ani ve hře, kde se hráči střídají.
 - [x] Jeleni se pasou, otáčejí a přecházejí; nad horami občas sněží.
 - [x] Národ hráče, který ze síťové hry odešel, může hostitel předat počítači: ten dohraje tah a vede národ dál, dokud se hráč nevrátí. Vrácený hráč hraje od následujícího tahu.
+- [x] Obtížnost, která mění i chování: lehká (×0,85, počítač bojuje neopatrně a hráči se spíš vyhýbá), střední (×1), těžká (×1,15, míří na vedoucí národ, šetří jednotky, před chrámem staví i bašty) a krutá (totéž s ×1,3). Od střední výš počítač chrám opevní a hlídá a soustředí palbu.
 - [x] Hradby jako zvláštní vrstva města: Hradby a Bašty po 100 bodech, pěchota jim ubírá 20 % škody (s beranidlem plnou), střelci 50 %, stroje plnou. Dobytému městu zůstanou hradby pobořené a obráncům čtvrtina životů. Nad městem dva proužky a na začátku tahu zpráva o ztrátách.
 - [x] Ladicí záznam: války, mír, tažení počítače s důvody, boje, města, výzkum a stav národů každých 10 tahů. Ve hře se zapíná v nápovědě (nebo adresou s `?log=1`) a stahuje jako soubor; v simulaci `scripts/strategy.mjs --log složka`.

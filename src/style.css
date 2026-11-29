@@ -147,14 +147,7 @@ table.scores { border-collapse: collapse; width: 100%; }
 table.scores td, table.scores th { padding: 3px 10px; text-align: left; border-bottom: 2px solid var(--line); }
 table.scores th { color: var(--muted); font-weight: 400; font-size: 19px; }
 
-.rivals { display: flex; gap: 14px; flex-wrap: wrap; }
-.rival { background: #0f1530; border: 2px solid var(--line); padding: 10px; width: 360px; }
-.rival .top { display: flex; gap: 10px; }
-.rival img.p { width: 96px; height: 96px; border: 2px solid var(--c); }
-.rival h3 { margin: 0; font-size: 21px; color: var(--c); font-weight: 600; }
-.rival .st { font-size: 21px; margin: 3px 0; }
 .rival .st.war { color: var(--war); } .rival .st.peace { color: var(--good); }
-.rival p { font-size: 19px; color: var(--muted); margin: 6px 0; }
 
 /* menu */
 #menu { position: absolute; inset: 0; background: #0b1020 url(/assets/title_bg.png) center / cover no-repeat; image-rendering: pixelated; display: flex; flex-direction: column; align-items: center; overflow: auto; }
@@ -454,3 +447,70 @@ table.keys kbd { margin-left: 0; font-size: 18px; padding: 1px 7px; }
 .citylabel em .ic { vertical-align: -2px; margin-right: 2px; }
 .goal.clickable { cursor: pointer; }
 .goal.clickable:hover { filter: brightness(1.2); }
+
+/* Menu ve hře: řada tlačítek nápovědy a řádky nastavení s popisem uprostřed. */
+.menurow { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 14px; }
+.menurow .btn { display: inline-flex; align-items: center; gap: 6px; }
+.volrow .grow { flex: 1; margin: 0; color: var(--muted); font-size: 18px; }
+.volrow .btn.sq { min-width: 46px; width: 46px; }
+
+/* Diplomacie: kompaktní karty národů a městských států, ikony místo vět (podrobnosti jsou v bublinách). */
+.modalbox:has(.rivals) { width: min(1180px, 94vw); }
+.rivals { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 10px; }
+.rival { background: #0f1530; border: 2px solid var(--line); border-top: 3px solid var(--c); padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rival.atwar { background: #23131c; }
+.rival.unknown { opacity: .7; }
+.rival .top { display: flex; gap: 8px; align-items: center; }
+.rival .p { width: 52px; height: 52px; border: 2px solid var(--c); flex: none; image-rendering: pixelated; }
+.rival .p.q { display: flex; align-items: center; justify-content: center; font-family: var(--head); font-size: 26px; color: #667; background: #151b33; }
+.rival .who { min-width: 0; flex: 1; }
+.rival h3 { margin: 0; font-size: 20px; color: var(--c); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rival .who small { color: var(--muted); font-size: 17px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rival .st { flex: none; padding: 3px; border: 2px solid; }
+.rival .st.war { border-color: var(--war); background: #3a1820; } .rival .st.peace { border-color: #2f6b46; background: #14301f; }
+.rival .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { display: inline-flex; align-items: center; gap: 3px; background: #1a2244; border: 1px solid var(--line); padding: 1px 6px; font-size: 18px; white-space: nowrap; }
+.chip.deal { border-color: var(--gold); color: var(--gold); }
+.chip small { color: var(--muted); font-size: 15px; }
+.chip .heart { font-size: 15px; }
+.chip .em, .ibtn.em .em { width: 18px; height: 18px; image-rendering: pixelated; }
+.chip .resic { width: 18px; height: 18px; display: inline-block; background-size: 32px 32px; background-position: -3px -12px; image-rendering: pixelated; flex: none; }
+.rival .acts { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.rival .acts.last { margin-top: auto; }
+.rival .acts .grow { flex: 1; }
+/* Ploché ikonové tlačítko: nižší než běžné, aby se karta vešla na výšku. */
+.ibtn { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px; background: #26305c; border: 1px solid #55639c; border-bottom-width: 2px; color: var(--text); font-family: var(--font); font-size: 17px; cursor: pointer; white-space: nowrap; }
+.ibtn:hover:not(:disabled) { background: #34407a; border-color: #fff; }
+.ibtn:disabled { opacity: .35; cursor: default; }
+.ibtn.danger { background: #5a1f26; border-color: var(--war); }
+.ibtn.danger:hover { background: #7a2630; }
+.ibtn.em { padding: 0 2px; }
+.ibtn .up { color: var(--good); font-weight: 400; } .ibtn .down { color: #ff9a7a; font-weight: 400; }
+.ibtn .resic { width: 18px; height: 18px; display: inline-block; background-size: 32px 32px; background-position: -3px -12px; image-rendering: pixelated; flex: none; }
+.allyrow { display: inline-flex; align-items: center; gap: 2px; }
+.modalbox:has(.rivals) { max-height: 95vh; }
+.modalbox:has(.rivals) h4 { margin: 8px 0 4px; }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 10px; }
+.statecard { background: #0f1530; border: 2px solid var(--line); padding: 7px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.statecard:hover { border-color: var(--gold); }
+.statecard.friend { border-color: #3f8f5a; } .statecard.ally { border-color: var(--gold); } .statecard.foe { border-color: var(--war); }
+.statecard .top { display: flex; align-items: center; gap: 6px; font-size: 19px; }
+.statecard .top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statecard .lv { margin-left: auto; color: var(--good); font-size: 16px; white-space: nowrap; }
+.statecard.ally .lv { color: var(--gold); }
+.statecard .pips { display: flex; align-items: center; gap: 3px; margin-left: 8px; }
+.statecard .pips i { width: 14px; height: 8px; background: #232c52; border: 1px solid var(--line); }
+.statecard .pips i.on { background: var(--good); border-color: #8fe0a4; }
+.statecard .pips i.mark { margin-right: 5px; }
+.statecard .quest { display: flex; align-items: center; gap: 5px; font-size: 17px; color: var(--muted); }
+.statecard .quest span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.statecard .quest b { color: var(--good); }
+
+/* První setkání s národem. */
+.contact { display: flex; gap: 16px; align-items: flex-start; }
+.contact .p { width: 128px; height: 128px; border: 3px solid var(--c); image-rendering: pixelated; flex: none; }
+.contact h3 { margin: 0; font-size: 24px; color: var(--c); font-weight: 600; }
+.contact small { color: var(--muted); font-size: 18px; }
+.contact .quote { font-size: 21px; margin: 8px 0; }
+.contact .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.contact .sub { color: var(--muted); font-size: 18px; margin: 0; }

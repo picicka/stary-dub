@@ -15,6 +15,7 @@ import { logClear, logEntries, logging, logOn, logRestore, logText, type LogEntr
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
 import type { BuildItem, City, CityFocus, GameState, JobId, Unit } from './game/types.ts'
+import { barbId } from './game/types.ts'
 import { setMusicMood, sfx, unlockAudio } from './audio.ts'
 import { Hud } from './ui/hud.ts'
 import type { MapHost, MapScene } from './view/MapScene.ts'
@@ -391,6 +392,7 @@ export class App implements MapHost {
     if (n && !this.hud.modalOpen) this.select(n, true)
     if (!this.hud.modalOpen) this.showPopups()
     this.hud.checkOffers()
+    this.hud.checkContacts()
   }
 
   /** Hostitel může ukončit tah hráče, kterému vypadlo spojení. */
@@ -473,6 +475,18 @@ export class App implements MapHost {
   }
 
   /** Ukáže okna určená místnímu hráči (nový věk apod.). */
+  /** Dvojice „hráč:národ“, u kterých už proběhlo okno prvního setkání (nebo se potkali před načtením hry). */
+  private greeted = new Set<string>()
+
+  /** Národ, se kterým se hráč právě poprvé setkal a ještě ho neviděl v okně setkání (−1 = žádný). */
+  nextContact(): number {
+    const s = this.state, barb = barbId(s)
+    const pid = this.player.met.find(m => m !== barb && s.players[m]?.alive && !this.greeted.has(`${this.me}:${m}`))
+    if (pid === undefined) return -1
+    this.greeted.add(`${this.me}:${pid}`)
+    return pid
+  }
+
   private showPopups(): void {
     const s = this.state
     const pop = s.popups.find(o => o.pid === this.me)
@@ -483,6 +497,9 @@ export class App implements MapHost {
 
   private begin(s: GameState, then?: () => void): void {
     this.state = s
+    // Setkání z dřívějška (načtená hra) se znovu neohlašují.
+    this.greeted.clear()
+    for (const p of s.players) for (const m of p.met) this.greeted.add(`${p.id}:${m}`)
     this.me = this.net ? Math.max(0, this.net.seat) : s.players[s.cur]?.human ? s.cur : 0
     this.inGame = true
     this.selUnit = -1; this.selCity = -1
@@ -514,17 +531,22 @@ export class App implements MapHost {
   get unit(): Unit | undefined { return this.selUnit >= 0 ? unitById(this.state, this.selUnit) : undefined }
   get city(): City | undefined { return this.selCity >= 0 ? cityById(this.state, this.selCity) : undefined }
 
-  select(u: Unit | null, center = false): void {
+  /**
+   * Vybere jednotku. `center`: `true` posune mapu, jen když jednotka není pohodlně v záběru; `'always'` ji vystředí
+   * vždy – pro výběr ze seznamu (Tab, přehled), kdy hráč neví, kde na mapě jednotka je.
+   */
+  select(u: Unit | null, center: boolean | 'always' = false): void {
     this.selCity = -1
     this.selUnit = u ? u.id : -1
-    if (u && center && !this.scene.inView(u.x, u.y)) this.scene.centerOn(u.x, u.y)
+    if (u && center && (center === 'always' || !this.scene.inView(u.x, u.y))) this.scene.centerOn(u.x, u.y)
     this.refresh()
   }
 
-  openCity(c: City | null): void {
+  /** Otevře město. `always` = vystředit mapu na město vždy (výběr z přehledu), jinak jen když není v záběru. */
+  openCity(c: City | null, always = false): void {
     this.selUnit = -1
     this.selCity = c ? c.id : -1
-    if (c && !this.scene.inView(c.x, c.y, 120)) this.scene.centerOn(c.x, c.y)
+    if (c && (always || !this.scene.inView(c.x, c.y, 120))) this.scene.centerOn(c.x, c.y)
     this.refresh()
   }
 
@@ -612,6 +634,8 @@ export class App implements MapHost {
     this.computeSelection()
     this.hud.render()
     this.scene.setCursor(this.intent(...this.scene.lastHover))
+    // První setkání s národem se ohlásí hned po akci, která k němu vedla (pohyb, konec tahu, cokoli).
+    this.hud.checkContacts()
   }
 
   /** Co udělá kliknutí na pole – podle toho se mění kurzor myši. Drží se pořadí v `onTileClick`. */
@@ -655,7 +679,7 @@ export class App implements MapHost {
     this.refresh()
     if (this.state.over) this.gameOver()
     // Po předání tahu si hráč svá okna přečte, až zase usedne k počítači.
-    else if (this.myTurn) this.showPopups()
+    else if (this.myTurn) { this.showPopups(); this.hud.checkContacts() }
   }
 
   private gameOver(): void {
@@ -1061,8 +1085,9 @@ export class App implements MapHost {
     if (this.hud.modalOpen) { if (e.key === 'Escape') this.hud.closeModal(); return }
     const k = e.key.toLowerCase()
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mainAction(e.shiftKey); return }
-    if (e.key === 'Escape') { if (this.roadMode) this.roadMode = false; else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
-    if (k === 'n' || e.key === 'Tab') { e.preventDefault(); const a = this.idleUnits(); if (a.length) { const cur = a.findIndex(u => u.id === this.selUnit); const to = e.shiftKey ? (cur < 0 ? a.length - 1 : cur + a.length - 1) : cur + 1; this.select(a[to % a.length], true) } return }
+    // Esc ruší výběr; když není co rušit, otevře menu.
+    if (e.key === 'Escape') { if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
+    if (k === 'n' || e.key === 'Tab') { e.preventDefault(); const a = this.idleUnits(); if (a.length) { const cur = a.findIndex(u => u.id === this.selUnit); const to = e.shiftKey ? (cur < 0 ? a.length - 1 : cur + a.length - 1) : cur + 1; this.select(a[to % a.length], 'always') } return }
     if (k === 't') { this.hud.showTech(); return }
     if (k === 'c') { this.hud.showTraditions(); return }
     if (k === 'l') { this.hud.toggleOverview(); return }

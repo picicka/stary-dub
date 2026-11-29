@@ -6,7 +6,7 @@ import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
   declareWar, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
-  note, pathMap, pathTo, playerIncome, previewAttack, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
+  note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap,
 } from './rules.ts'
@@ -72,6 +72,12 @@ const STATE_MARCH = 30
 /** Je město pro hráče válečným cílem? U městského státu rozhoduje nepřátelství s ním, ne válka s národem. */
 const foeCity = (s: GameState, p: Player, c: City): boolean => c.state ? stateHostile(s, c, p.id) : p.war.includes(c.owner)
 
+/** Národ s nejvyšším skóre, pokud vede aspoň o desetinu; jinak −1. */
+function leader(s: GameState): number {
+  const all = s.players.filter(q => q.alive && q.id !== barbId(s)).map(q => ({ id: q.id, v: score(s, q.id) })).sort((a, b) => b.v - a.v || a.id - b.id)
+  return all.length >= 2 && all[0].v >= all[1].v * 1.1 ? all[0].id : -1
+}
+
 function aiDiplomacy(s: GameState, p: Player): void {
   const aggro = DIFFICULTY[s.difficulty].aiAggro
   const k = per(p)
@@ -85,8 +91,12 @@ function aiDiplomacy(s: GameState, p: Player): void {
     return d
   }
   const far = 16 + Math.floor(s.turn / 8)
+  const brain = DIFFICULTY[s.difficulty].brain
+  // Chytrý počítač ví, kdo vede: proti národu s nejvyšším skóre je ochotnější jít do války a přidat se k cizí.
+  const top = brain >= 2 && s.turn >= 40 ? leader(s) : -1
+  const lead = (q: Player) => q.id === top && top !== p.id
   // Nejdřív sousedé: nejbližší a nejslabší soupeř je nejlákavější cíl.
-  const order = majors(s, p).map(q => ({ q, d: reach(q) })).sort((a, b) => (a.d + militaryPower(s, a.q.id) / 4) - (b.d + militaryPower(s, b.q.id) / 4) || a.q.id - b.q.id)
+  const order = majors(s, p).map(q => ({ q, d: reach(q) })).sort((a, b) => (a.d + militaryPower(s, a.q.id) / 4 - (lead(a.q) ? 6 : 0)) - (b.d + militaryPower(s, b.q.id) / 4 - (lead(b.q) ? 6 : 0)) || a.q.id - b.q.id)
   for (const { q, d: dist } of order) {
     if (!p.met.includes(q.id)) continue
     const theirs = militaryPower(s, q.id)
@@ -94,7 +104,7 @@ function aiDiplomacy(s: GameState, p: Player): void {
       const dur = warDuration(s, p)
       // Mír se neuzavírá s držitelem chrámu, při slibném obléhání, a mezi počítači ani tehdy, když obléhá druhá strana.
       if (s.mission.wonderBy === q.id || pressing(s, p, q) || (!q.human && pressing(s, q, p))) continue
-      if (TUNE.keepWar && mine >= theirs * 1.2 && dur < 45) continue
+      if (mine >= theirs * 1.2 && dur < 45) continue
       if (dur >= 10 && (mine < theirs * k.peaceRatio || dur >= k.peaceAfter)) {
         if (q.human) {
           if (!s.offers.some(o => o.from === p.id && o.to === q.id) && s.turn % 4 === p.id % 4) s.offers.push({ from: p.id, to: q.id })
@@ -122,9 +132,13 @@ function aiDiplomacy(s: GameState, p: Player): void {
       continue
     }
     if (qWonder && mine >= theirs * 0.8 && myMil >= 3 && dist <= far + 8) want = true
-    if (dist <= far && s.turn >= k.warFrom * TUNE.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro)) want = rand(s) < k.warChance * TUNE.warChance * aggro
+    if (dist <= far && s.turn >= k.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro / (lead(q) ? 1.25 : 1))) want = rand(s) < k.warChance * aggro * (lead(q) ? 1.6 : 1)
     // Vypočítavý národ udeří na toho, kdo už válčí s někým jiným a nemá navrch.
     if (!want && k.dogpile > 0 && dist <= far && s.turn >= 20 / aggro && myMil >= 3 && mine >= theirs * 0.85 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) want = rand(s) < k.dogpile * aggro
+    // Na vedoucí národ, který už s někým válčí, se přidá i povaha, která by jinak sama nezačala.
+    if (!want && lead(q) && dist <= far && myMil >= 4 && mine >= theirs * 0.7 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) want = rand(s) < 0.12
+    // Neopatrný počítač si hráče všímá méně: polovinu chutí k válce s ním nechá být.
+    if (want && q.human && brain === 0 && !qWonder && rand(s) < 0.5) want = false
     // Na lehké obtížnosti dostane hráč na začátku klid.
     if (q.human && s.difficulty === 'easy' && s.turn < 45 && !qWonder) want = false
     // Dobré vztahy válku oddalují.
@@ -366,6 +380,7 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   const garrison = militaryAt(s, c.x, c.y)
   const war = p.war.length > 0 || !!p.siege?.pre
   const hard = DIFFICULTY[s.difficulty].aiExtra
+  const brain = DIFFICULTY[s.difficulty].brain
   const setU = (id: UnitId | null) => { if (id) { c.build = { kind: 'unit', id }; return true } return false }
   const setB = (id: BuildingId) => { c.build = { kind: 'building', id } }
   c.build = null
@@ -384,7 +399,11 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0)) { setU('worker'); return }
   if (canBuildBuilding(s, c, 'wonder')) {
     const bestProd = cities.slice().sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
-    if (bestProd.id === c.id && (k.wonderInWar || !war)) { setB('wonder'); return }
+    if (bestProd.id === c.id && (k.wonderInWar || !war)) {
+      // Chrám přitáhne výpravy všech sousedů: nejdřív hradby, chytrý počítač i bašty.
+      if (brain >= 1) for (const b of (brain >= 2 ? ['walls', 'bastion'] : ['walls']) as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
+      setB('wonder'); return
+    }
   }
   // Loďstvo: pár lodí na obranu pobřeží, ve válce o jednu víc.
   const sea = seafarer(s, p)
@@ -397,7 +416,7 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   // Kdo drží chrám, musí ho ubránit.
   const holds = s.mission.wonderBy === p.id
   if (holds && c.buildings.includes('wonder')) for (const b of ['walls', 'bastion'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (k.martial ? TUNE.armyPlus : 0)
+  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(isWonderSite) ? 2 : 0)
   // Stroje na chystané tažení se staví, i když je vojska jinak dost.
   if (p.siege && setU(wantedEngine(s, p, c))) return
   if ((war || k.alwaysArm || holds) && mil < armyTarget) { if (setU(bestMilitary(s, p, c, false))) return }
@@ -441,6 +460,9 @@ function tryAttack(s: GameState, u: Unit, bold = 0): boolean {
   const d = UNITS[u.type]
   if (d.civilian || u.attacked || u.moves <= 0) return false
   const r = d.ranged ? d.range! : 1
+  const brain = u.owner === barbId(s) ? 1 : DIFFICULTY[s.difficulty].brain
+  // Neopatrný počítač se pouští i do nevýhodných bojů.
+  if (brain === 0) bold += 10
   let best: [number, number] | null = null
   let bv = 0
   for (const [x, y] of tilesWithin(s, u.x, u.y, r)) {
@@ -450,7 +472,11 @@ function tryAttack(s: GameState, u: Unit, bold = 0): boolean {
     const kills = pv.dmgDef >= pv.defHp
     if (kills) v += pv.city ? 80 : 30
     if (pv.city && !pv.ranged && !kills && pv.city.hp > 70 && u.hp < 70) v -= 30
-    if (!pv.ranged && pv.dmgAtt >= pv.attHp - 5 && !kills) v -= 60
+    if (!pv.ranged && pv.dmgAtt >= pv.attHp - 5 && !kills && brain >= 1) v -= 60
+    // Soustředěná palba: načatý cíl se dorazí dřív, než se začne nový.
+    if (brain >= 1 && !pv.city) v += (100 - pv.defHp) * (brain >= 2 ? 0.25 : 0.12)
+    // Chytrý počítač jednotky šetří: výměnu, ve které ztratí víc než soupeř, bere jen když se vyplatí.
+    if (brain >= 2 && !pv.ranged && !kills && !pv.city && pv.dmgAtt > pv.dmgDef) v -= 12
     if (pv.ranged) v += 8
     if (v > bv) { bv = v; best = [x, y] }
   }
@@ -611,6 +637,22 @@ function aiMilitary(s: GameState, p: Player): void {
     } else tryAttack(s, best)
   }
 
+  // Stráž chrámu: město, které chrám staví nebo drží, má kromě posádky ještě jednotky hned za hradbami.
+  const brain = DIFFICULTY[s.difficulty].brain
+  const shrine = brain >= 1 ? cities.find(isWonderSite) : undefined
+  if (shrine) {
+    const want = (shrine.buildings.includes('wonder') ? 2 : 1) + (brain >= 2 ? 1 : 0)
+    const pool = army.filter(u => !assigned.has(u.id) && s.units.includes(u) && !UNITS[u.type].siege && hexDist(u.x, u.y, shrine.x, shrine.y) <= 10)
+      .sort((a, b) => hexDist(a.x, a.y, shrine.x, shrine.y) - hexDist(b.x, b.y, shrine.x, shrine.y) || a.id - b.id).slice(0, want)
+    for (const u of pool) {
+      assigned.add(u.id)
+      if (tryAttack(s, u) && (u.moves <= 0 || !s.units.includes(u))) continue
+      if (hexDist(u.x, u.y, shrine.x, shrine.y) > 1) approach(s, u, shrine.x, shrine.y, 1)
+      else if (u.moves >= UNITS[u.type].move && !u.attacked) u.fortified = true
+      if (s.units.includes(u)) tryAttack(s, u)
+    }
+  }
+
   const field = army.filter(u => !assigned.has(u.id) && s.units.includes(u))
   if (!field.length) return
 
@@ -671,7 +713,7 @@ function aiMilitary(s: GameState, p: Player): void {
       const engOk = !canSiege(s, p, cities) || ready.some(u => UNITS[u.type].ram) || eng >= (late ? 1 : 3)
       // Rané výpravy jsou menší: mladé město má slabou obranu a čekat na velké vojsko by trvalo do půlky hry.
       const early = s.turn < EARLY_WAR
-      const enough = melee >= (late ? 2 : early ? 4 : 6) && engOk && power >= full * (late ? 0.8 : early ? 1.3 : 1.7) * TUNE.muster
+      const enough = melee >= (late ? 2 : early ? 4 : 6) && engOk && power >= full * (late ? 0.8 : early ? 1.3 : 1.7)
       if (headcount(ready) >= need && (enough || rush)) {
         // Na vzdálený cíl se vyráží ještě v míru; válka se vyhlásí, až bude výprava na dosah (viz níže).
         log(s, pid, 'tažení', `výprava vyráží na ${target.name}: jednotek ${headcount(ready)} (pěchota ${melee}, strojů ${eng}), odhad škody ${Math.round(power)} proti obraně ${full}, čekalo se ${waited} tahů${pre ? ', zatím v míru' : ''}${rush ? ', spěch kvůli chrámu' : ''}`)
@@ -711,13 +753,17 @@ function aiMilitary(s: GameState, p: Player): void {
 
   // Na pochodu táhne napřed čelo, ať zadní řady nenarážejí do stojících.
   if (target && march) field.sort((a, b) => dT(a) - dT(b) || a.id - b.id)
+  // Střelci pálí první, aby pěchota dorážela už načaté cíle.
+  if (brain >= 1) for (const u of field) if (UNITS[u.type].ranged && s.units.includes(u) && u.hp >= 40) tryAttack(s, u)
+  // Kdy se raněná jednotka stahuje: neopatrný počítač skoro nikdy, chytrý dřív.
+  const flee = brain === 0 ? 20 : brain === 1 ? 40 : 50
   for (const u of field) {
     if (!s.units.includes(u)) continue
     const ud = UNITS[u.type]
     const near = nearestCity(s, pid, u.x, u.y)
     // Zraněné jednotky se stahují a léčí.
-    if (u.hp < 40 && near) {
-      if (tryAttack(s, u, -15)) continue
+    if (u.hp < flee && near) {
+      if (tryAttack(s, u, brain >= 2 ? -25 : -15)) continue
       const t = s.tiles[idx(s, u.x, u.y)]
       if (t.owner !== pid || threatNear(s, pid, u.x, u.y, 1) > 0) approach(s, u, near.x, near.y, 1)
       continue
@@ -770,7 +816,8 @@ function aiMilitary(s: GameState, p: Player): void {
         continue
       }
       if (storm) { approach(s, u, target.x, target.y, 1); if (s.units.includes(u)) tryAttack(s, u, 55); continue }
-      approach(s, u, target.x, target.y, 3)
+      // Beranidlo čeká o pole dál než pěchota, hradby by ho rozstřílely první.
+      approach(s, u, target.x, target.y, ud.ram && brain >= 1 ? 4 : 3)
       if (s.units.includes(u)) tryAttack(s, u, engines ? 0 : 6)
       continue
     }
