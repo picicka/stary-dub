@@ -1,9 +1,9 @@
 // Založení hry, průběh celého kola a ukládání.
-import { BASE_TURNS, MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE, SCENARIOS, type Difficulty, type NationId, type ScenarioId, type TechId, DIFFICULTY } from './data.ts'
+import { BASE_TURNS, THRONE_NAME, MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE, SCENARIOS, type Difficulty, type NationId, type ScenarioId, type TechId, DIFFICULTY } from './data.ts'
 import { aiTurn, autoUnits, barbTurn } from './ai.ts'
-import { generateScenario, ISLANDS_SEEDS, tierOf, VALLEY_SEEDS, type MapOptions, placeHuts } from './mapgen.ts'
+import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
-import { eraOf, beginTurn, checkVictory, endPlayerTurn, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
+import { eraOf, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN } from './data.ts'
 import { tickStates } from './states.ts'
 import { barbId, type GameState, type Player } from './types.ts'
@@ -69,13 +69,16 @@ function drawRivals(taken: NationId[], count: number, seed: number): NationId[] 
 export function createGame(nation: NationId, difficulty: Difficulty, scenario: ScenarioId = 'valley', seedIn?: number, startSlot = 0, others: NationId[] = [], opts: GameOptions = {}): GameState {
   const humans = [nation, ...others].slice(0, MAX_HUMANS)
   if (new Set(humans).size !== humans.length) throw new Error('Každý hráč musí mít jiný národ.')
-  const total = Math.max(humans.length, Math.min(MAX_NATIONS, opts.nations ?? 3))
+  // Scénář s pevným počtem národů (Souboj v průsmyku) nastavení přebíjí.
+  const fixedN = SCENARIOS[scenario].nations
+  if (fixedN && humans.length > fixedN) throw new Error(`Scénář ${SCENARIOS[scenario].name} je pro ${fixedN} národy.`)
+  const total = fixedN ?? Math.max(humans.length, Math.min(MAX_NATIONS, opts.nations ?? 3))
   if (total < 2) throw new Error('Ve hře musí být aspoň dva národy.')
   // Bez nastavení zůstává mapa i sestava soupeřů přesně jako v misi pro jednoho hráče.
-  const custom = opts.nations !== undefined || opts.map !== undefined
+  const custom = opts.nations !== undefined || opts.map !== undefined || !!fixedN
   // Ruční scénáře mají pro každou velikost vlastní pevný kód mapy; náhodná země pokaždé jiný.
   const tier = custom ? tierOf(total) : 0
-  const seed = seedIn ?? (scenario === 'valley' ? VALLEY_SEEDS[tier] : scenario === 'islands' ? ISLANDS_SEEDS[tier] : 1 + Math.floor(Math.random() * 999983))
+  const seed = seedIn ?? (scenario === 'random' ? 1 + Math.floor(Math.random() * 999983) : handSeed(scenario, tier))
   const sc = generateScenario(seed, scenario, custom ? { ...opts.map, players: total } : undefined)
   if (sc.starts.length < total) throw new Error(`Mapa má jen ${sc.starts.length} startovních míst, národů je ${total}.`)
   placeHuts(sc, seed)
@@ -96,7 +99,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   const BARB = players.length
   players.push(makePlayer(BARB, 'barb', false, 'barbarian', slots))
   const s: GameState = {
-    version: SAVE_VERSION, seed, scenario, rng: seed * 31 + 7, turn: 1, cur: 0, maxTurns: opts.maxTurns ?? MAX_TURNS, difficulty, W: sc.W, H: sc.H, tiles: sc.tiles,
+    version: SAVE_VERSION, seed, scenario, rng: seed * 31 + 7, turn: 1, cur: 0, maxTurns: opts.maxTurns ?? SCENARIOS[scenario].turns ?? MAX_TURNS, difficulty, W: sc.W, H: sc.H, tiles: sc.tiles,
     players, cities: [], units: [], nextId: 1, notes: [],
     mission: { ruinsBy: -1, campsDestroyed: 0, questRuins: false, wonderBy: -1 },
     over: null, offers: [], deals: [], eraFirst: [0], popups: [], tutorial: [],
@@ -119,6 +122,19 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   for (const [cx, cy] of sc.camps) {
     const u = makeUnit(s, BARB, 'warrior', cx, cy)
     u.home = idx(s, cx, cy); u.fortified = true
+  }
+  // Trůnní město: na místě ruin stojí opevněné město staré říše se Slunečním chrámem a posádkou. Patří strážcům (hráči barbarů),
+  // takže nikdo nevítězí, dokud ho některý národ nedobude; pak platí běžný odpočet Slunečního chrámu.
+  if (SCENARIOS[scenario].throne) {
+    const [tx, ty] = sc.ruins
+    const founder = makeUnit(s, BARB, 'settler', tx, ty)
+    const c = foundCity(s, founder)
+    if (c) {
+      c.name = THRONE_NAME; c.throne = true; c.capital = false; c.seat = -1
+      c.pop = 8; c.buildings = ['walls', 'bastion', 'monument', 'granary', 'wonder']
+      s.mission.wonderBy = BARB
+      throneGuards(s)
+    }
   }
   // V souostroví umějí plout všichni od začátku.
   if (scenario === 'islands') for (const p of players) if (p.id !== BARB && !p.techs.includes('sailing')) p.techs.push('sailing')

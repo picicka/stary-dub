@@ -4,7 +4,7 @@ Hexová tahová 4× strategie v pixel artu, která běží v prohlížeči. Or
 
 ## Co ve hře je
 
-- Tři scénáře: ručně navržené Údolí Starého trůnu a Souostroví Sedmi větrů (každé ve třech velikostech podle počtu národů) a náhodná Neznámá země s volbou krajiny, velikosti a kódu mapy.
+- Šest scénářů: ručně navržené Údolí Starého trůnu, Souostroví Sedmi větrů a Velká řeka (každý ve třech velikostech podle počtu národů), Souboj v průsmyku pro dva, Trůnní město (místo ruin stojí opevněné město staré říše; kdo ho dobude a udrží, vyhrává) a náhodná Neznámá země s volbou krajiny, velikosti a kódu mapy.
 - Osm národů, každý s vlastností a unikátní jednotkou; ve hře 2–8 národů, které vedou lidé nebo počítač, a barbaři včetně pirátů.
 - Soupeři vedení počítačem mají šest povah (dobyvatel, stavitel, osadník, učenec, vypočítavý, obránce); každý národ má svou.
 - Hra až pro 8 hráčů u jednoho počítače: táhne se po řadě, mezi tahy mapu zakryje opona; volná místa vede počítač.

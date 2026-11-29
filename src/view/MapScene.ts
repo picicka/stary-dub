@@ -591,7 +591,7 @@ export class MapScene extends Phaser.Scene {
       for (let dir = 0; dir < 6; dir++) if (roads & (1 << dir)) objs.push(this.pic(px, py, A, `road_${dir}`).setOrigin(0, 0).setDepth(d + 1.5))
     }
     if (city) {
-      const nation = city.state ? 'free' : s.players[city.owner].nation
+      const nation = city.state || (city.throne && city.owner === barbId(s)) ? 'free' : s.players[city.owner].nation
       // Jemná grafika: město stojí na vyšlapané hlíně a vrhá měkký stín, aby do krajiny patřilo.
       if (this.fine) {
         objs.push(this.blob(px + 16, py + 22, 46 + size * 4, 30 + size * 2, 0xb99a64, 0.75, d + 0.3))

@@ -65,6 +65,8 @@ export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: B
 export type CityFocus = 'food' | 'prod' | 'gold'
 
 export interface City {
+  /** Trůnní město staré říše (scénář Trůnní město): dokud patří strážcům, nikdo nevítězí; kdo ho dobude a udrží, vyhrává. */
+  throne?: boolean
   id: number
   owner: number
   founder: number

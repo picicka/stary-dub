@@ -93,6 +93,8 @@ interface Hand {
   isles: number[][]
   /** Oblasti barbarských táborů; první polovina se použije i při nastavení „málo“. */
   camps: number[][]
+  /** Velká řeka: tok od pramene k ústí (lomená čára). Krajina je pak úrodná jen u řeky, jinde poušť. */
+  spine?: number[][]
 }
 
 /** Údolí Starého trůnu: malé (3 národy), střední (5) a velké (8). */
@@ -191,6 +193,62 @@ const ISLANDS: Hand[] = [
   },
 ]
 
+/** Souboj v průsmyku: jediná malá mapa pro dva – dvě údolí, mezi nimi hřeben se dvěma průsmyky a ruinami uprostřed. */
+const PASS: Hand[] = [
+  {
+    W: 32, H: 20,
+    starts: [[7, 10], [24, 10]],
+    ruins: [16, 10],
+    // Hřeben odshora dolů středem mapy; uprostřed ho přerušuje pahorek s ruinami, průsmyky jsou na severu a na jihu.
+    ridges: [[[16, 1], [15.5, 4], [16, 8.7]], [[16, 11.3], [15.5, 16], [16, 19]]],
+    passes: [[15.6, 4.5], [15.6, 15.5]],
+    seas: [],
+    isles: [],
+    camps: [[16, 3], [15, 17], [11, 4], [20, 16]],
+  },
+]
+
+/** Velká řeka: říční údolí pouští, malé (3 národy), střední (5) a velké (8). Řeka teče od hor na východě k moři na západě. */
+const RIVER: Hand[] = [
+  {
+    W: 46, H: 22,
+    starts: [[36, 8], [24, 13], [11, 9]],
+    ruins: [30, 13],
+    ridges: [[[43, 5], [44, 10], [43, 16]]], passes: [],
+    seas: [[2, 11, 4.5, 4.5, 0.6]],
+    isles: [],
+    camps: [[30, 4], [18, 17], [38, 17], [17, 4], [8, 16], [26, 18]],
+    spine: [[42, 10], [36, 11], [30, 10], [24, 11], [17, 10], [11, 11], [5, 11]],
+  },
+  {
+    W: 62, H: 24,
+    starts: [[53, 9], [43, 14], [32, 10], [21, 14], [10, 10]],
+    ruins: [37, 14],
+    ridges: [[[59, 6], [60, 12], [59, 18]]], passes: [],
+    seas: [[2, 12, 4.5, 5, 0.6]],
+    isles: [],
+    camps: [[48, 5], [27, 18], [15, 5], [38, 5], [48, 19], [16, 19], [27, 5], [55, 18], [6, 18], [38, 19]],
+    spine: [[58, 12], [53, 11], [47, 12], [42, 12], [37, 11], [32, 12], [26, 12], [21, 12], [15, 12], [10, 12], [5, 12]],
+  },
+  {
+    W: 82, H: 26,
+    starts: [[73, 10], [64, 16], [55, 10], [46, 16], [37, 10], [28, 16], [19, 10], [10, 16]],
+    ruins: [41, 16],
+    ridges: [[[79, 6], [80, 13], [79, 20]]], passes: [],
+    seas: [[2, 13, 4.5, 5.5, 0.6]],
+    isles: [],
+    camps: [[68, 5], [50, 21], [32, 5], [14, 21], [59, 21], [23, 5], [41, 5], [5, 20], [50, 5], [68, 21], [23, 21], [14, 5], [59, 5], [32, 21], [75, 20], [41, 22]],
+    spine: [[78, 13], [73, 13], [68, 13], [64, 13], [59, 13], [55, 13], [50, 13], [46, 13], [41, 13], [37, 13], [32, 13], [28, 13], [23, 13], [19, 13], [14, 13], [10, 13], [5, 13]],
+  },
+]
+
+/** Ruční rozvržení každého scénáře (Trůnní město se hraje v Údolí) a pevné kódy map podle velikosti. */
+const HANDS: Record<Exclude<ScenarioId, 'random'>, Hand[]> = { valley: VALLEY, islands: ISLANDS, pass: PASS, river: RIVER, throne: VALLEY }
+export const HAND_SEEDS: Record<Exclude<ScenarioId, 'random'>, number[]> = { valley: VALLEY_SEEDS, islands: ISLANDS_SEEDS, pass: [1254], river: [1370, 1265, 1151], throne: VALLEY_SEEDS }
+const handOf = (kind: ScenarioId, tier: number): Hand => { const hs = HANDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }
+/** Kód mapy ručního scénáře dané velikosti. */
+export const handSeed = (kind: ScenarioId, tier: number): number => { const hs = HAND_SEEDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }
+
 /** Rozměry náhodné mapy podle počtu národů (index = počet národů). */
 const RANDOM_SIZES: [number, number][] = [[40, 26], [40, 26], [40, 26], [40, 26], [46, 30], [52, 34], [56, 36], [60, 40], [64, 42]]
 const clampPlayers = (n: number): number => Math.max(2, Math.min(8, Math.round(n) || 3))
@@ -199,7 +257,7 @@ const clampPlayers = (n: number): number => Math.max(2, Math.min(8, Math.round(n
 export function mapSize(kind: ScenarioId, opts?: MapOptions): { W: number; H: number } {
   if (!opts) return { W: MAP_W, H: MAP_H }
   const players = clampPlayers(opts.players)
-  if (kind !== 'random') { const h = (kind === 'islands' ? ISLANDS : VALLEY)[tierOf(players)]; return { W: h.W, H: h.H } }
+  if (kind !== 'random') { const h = handOf(kind, tierOf(players)); return { W: h.W, H: h.H } }
   const [w, h] = RANDOM_SIZES[players]
   const k = opts.size === -1 ? 0.85 : opts.size === 1 ? 1.15 : 1
   return { W: Math.round(w * k), H: Math.round(h * k) }
@@ -260,12 +318,17 @@ interface Plan {
   campMode: 'hand' | 'legacy' | 'auto'
   campSpots: number[][]
   campCount: number
+  /** Velká řeka: tok od pramene k ústí; úrodná je jen niva, jinde poušť. */
+  spine?: number[][]
+  /** Na místě ruin nic nestojí (Trůnní město: místo dostane město staré říše až při zakládání hry). */
+  noRuins?: boolean
 }
 
 /** Plán ručního scénáře dané velikosti. */
 function handPlan(kind: ScenarioId, tier: number, barbarians: number): Plan {
-  const h = (kind === 'islands' ? ISLANDS : VALLEY)[tier]
+  const h = handOf(kind, tier)
   return {
+    spine: h.spine, noRuins: kind === 'throne',
     W: h.W, H: h.H, land: kind === 'islands' ? 'isles' : 'valley',
     starts: h.starts.map(s => [s[0], s[1]] as [number, number]), ruins: [h.ruins[0], h.ruins[1]],
     ridges: h.ridges, passes: h.passes, seas: h.seas, isles: h.isles, channels: [],
@@ -390,7 +453,7 @@ export function generateScenario(seed?: number, kind: ScenarioId = 'valley', opt
   const players = clampPlayers(opts?.players ?? 3)
   const tier = tierOf(players)
   const barbarians = opts?.barbarians ?? 2
-  if (seed === undefined) seed = kind === 'islands' ? ISLANDS_SEEDS[tier] : kind === 'valley' ? VALLEY_SEEDS[tier] : MISSION_SEED
+  if (seed === undefined) seed = kind === 'random' ? MISSION_SEED : handSeed(kind, tier)
   if (kind !== 'random') return build(seed, handPlan(kind, tier, barbarians))!
   if (!opts) return build(seed, legacyPlan())!
   // Náhodná mapa: když krajina nevyjde férově (málo místa, rozpadlý kontinent, osamělý start),
@@ -456,8 +519,16 @@ function build(seed: number, P: Plan): Scenario | null {
         else if (dry > 0.22) t = 'plains'
         else t = 'grass'
         const rough = fbm(fx / 4 + 200, y / 3.5 + 200, seed + 13)
+        if (P.spine) {
+          // Velká řeka: zelená niva těsně u toku, pás plání kolem ní a dál jen poušť s pahorky.
+          const d = distToPolyline(fx, y, P.spine) + (fbm(fx / 3 + 700, y / 3 + 700, seed + 57) - 0.5) * 1.6
+          t = d < 1.7 ? 'grass' : d < 3.1 ? 'plains' : 'desert'
+          if (d >= 2.2 && rough > 0.66) t = 'hills'
+          if (d >= 4 && rough > 0.82) t = 'mountain'
+        } else {
         if (rough > 0.62) t = 'hills'
         if (rough > (isles ? 0.84 : 0.76)) t = 'mountain'
+        }
       }
       tiles.push({ t, forest: false, res: null, imp: null, owner: -1, city: -1, variant: randInt(R, 3), special: null })
     }
@@ -589,7 +660,8 @@ function build(seed: number, P: Plan): Scenario | null {
     const fx = x + (y & 1) * 0.5
     const f = fbm(fx / 3.5 + 90, y / 3 + 90, seed + 9) + (1 - y / H) * 0.12
     const limit = tl.t === 'hills' ? 0.7 : tl.t === 'grass' ? 0.6 : 0.66
-    if (f > limit) tl.forest = true
+    // U Velké řeky roste les jen v nivě a řidčeji, ať zbude orná půda.
+    if (f > limit + (P.spine ? 0.07 : 0) && !(P.spine && distToPolyline(fx, y, P.spine) > 3.4)) tl.forest = true
   }
 
   // Starty: úrodné okolí bez hor a lesa přímo na startu.
@@ -615,7 +687,7 @@ function build(seed: number, P: Plan): Scenario | null {
       if (!TERRAIN[tl.t].land || tl.t === 'mountain') tl.t = 'grass'
     }
     const tl = tiles[idx(rx, ry)]
-    tl.t = 'hills'; tl.forest = false; tl.special = 'ruins'
+    tl.t = 'hills'; tl.forest = false; if (!P.noRuins) tl.special = 'ruins'
   }
 
   // Přísný plán souostroví: každý národ má vlastní ostrov s dostatkem místa.
@@ -797,6 +869,28 @@ function build(seed: number, P: Plan): Scenario | null {
     sources.push([x, y])
   }
   const riverTiles = new Set<number>()
+  // Velká řeka: tok vede pole po poli po zadané čáře od pramene až k moři; menší řeky se do něj vlévají.
+  if (P.spine) {
+    let [x, y] = [Math.round(P.spine[0][0]), Math.round(P.spine[0][1])]
+    for (let k = 1; k < P.spine.length; k++) {
+      const [tx, ty] = P.spine[k]
+      for (let guard = 0; guard < 60 && (Math.abs(x + (y & 1) * 0.5 - tx) > 0.8 || Math.abs(y - ty) > 0.5); guard++) {
+        let bd = -1, best = Infinity
+        for (let d = 0; d < 6; d++) {
+          const [nx, ny] = neighborXY(x, y, d)
+          if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) continue
+          const dd = Math.hypot(nx + (ny & 1) * 0.5 - tx, (ny - ty) * 1.15)
+          if (dd < best) { best = dd; bd = d }
+        }
+        if (bd < 0) break
+        if (tiles[idx(x, y)].t === 'mountain') tiles[idx(x, y)].t = 'hills'
+        riverTiles.add(idx(x, y))
+        mark(x, y, (bd + 1) % 6); mark(x, y, (bd + 2) % 6)
+        ;[x, y] = neighborXY(x, y, bd)
+        if (!TERRAIN[tiles[idx(x, y)].t].land) break
+      }
+    }
+  }
   for (const [sx, sy] of sources) {
     let x = sx, y = sy
     for (let guard = 0; guard < 30 && toSea[idx(x, y)] > 0; guard++) {

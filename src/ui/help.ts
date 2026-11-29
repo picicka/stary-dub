@@ -87,7 +87,7 @@ export function showAbout(h: Hud): void {
     <h4>Starý trůn</h4>
     <p>${esc('Hexová tahová strategie v pixel artu, která běží celá v prohlížeči. Původní hra s vlastními pravidly, národy i grafikou.')}</p>
     <ul>
-      <li>${esc('Tři scénáře: Údolí Starého trůnu, Souostroví Sedmi větrů a náhodná Neznámá země.')}</li>
+      <li>${esc('Šest scénářů: Údolí Starého trůnu, Souostroví Sedmi větrů, Souboj v\u00a0průsmyku pro dva, Velká řeka, Trůnní město a\u00a0náhodná Neznámá země.')}</li>
       <li>${esc('Osm národů, každý s vlastností a unikátní jednotkou; ve hře 2–\u20608 národů vedených lidmi nebo počítačem.')}</li>
       <li>${esc('Až 8 hráčů u jednoho počítače nebo po síti – prohlížeče se spojí napřímo, bez herního serveru.')}</li>
       <li>${esc('Tři cesty k vítězství: dobytí, Sluneční chrám, nebo nejvyšší skóre po posledním tahu.')}</li>

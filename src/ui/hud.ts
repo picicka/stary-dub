@@ -8,11 +8,11 @@ import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
 import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
-import { generateScenario, ISLANDS_SEEDS, mapSize, TIERS, tierOf, VALLEY_SEEDS, type Landform } from '../game/mapgen.ts'
+import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
 import { hexCenter } from '../game/hex.ts'
 
-import { CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget } from '../game/rules.ts'
+import { CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 
 import { CHAT_MAX, cleanCode } from '../net/session.ts'
@@ -337,7 +337,7 @@ export class Hud {
       case 'n-copy': sfx('click'); void navigator.clipboard?.writeText(app.joinUrl).then(() => { el.textContent = 'Zkopírováno' }, () => { this.menu.querySelector<HTMLInputElement>('#neturl')?.select() }); break
       case 'm-next': sfx('click'); this.setupStep = 1; this.picks = []; this.showSetup(); break
       case 'm-humans': this.pickHumans = Number(arg); sfx('click'); this.showSetup(); break
-      case 'm-nations': this.pickNations = Number(arg); this.pickHumans = Math.min(this.pickHumans, this.pickNations); sfx('click'); this.showSetup(); break
+      case 'm-nations': this.pickNations = Number(arg); this.pickHumans = Math.min(this.pickHumans, this.pickNations); if (SCENARIOS[this.pickScenario].nations && SCENARIOS[this.pickScenario].nations !== this.pickNations) this.pickScenario = 'valley'; sfx('click'); this.showSetup(); break
       case 'm-turns': this.pickTurns = Number(arg); sfx('click'); this.showSetup(); break
       case 'm-simul': this.pickSimul = arg === '1'; sfx('click'); this.showSetup(); break
       case 'm-land': this.pickLand = arg as Landform; sfx('click'); this.showSetup(); break
@@ -363,7 +363,16 @@ export class Hud {
         }, random && this.pickSeed ? Number(this.pickSeed) : undefined)
         break
       }
-      case 'm-scen': this.pickScenario = arg as ScenarioId; sfx('select'); this.showSetup(); break
+      case 'm-scen': {
+        // Délka doporučená předchozím scénářem se vrátí na běžnou, pokud ji hráč mezitím nezměnil.
+        if (SCENARIOS[this.pickScenario].turns === this.pickTurns && !SCENARIOS[arg as ScenarioId].turns) this.pickTurns = 160
+        this.pickScenario = arg as ScenarioId
+        // Scénář s pevným počtem národů a doporučenou délkou si obojí nastaví sám.
+        const sd = SCENARIOS[this.pickScenario]
+        if (sd.nations) { this.pickNations = sd.nations; this.pickHumans = Math.min(this.pickHumans, sd.nations) }
+        if (sd.turns) this.pickTurns = sd.turns
+        sfx('select'); this.showSetup(); break
+      }
       case 'over-menu': this.modalKind = ''; this.closeModal(); app.quitToMenu(); break
     }
   }
@@ -408,7 +417,7 @@ export class Hud {
         <button class="btn" data-a="settings">Nastavení</button>
         <button class="btn" data-a="about">O${NB}hře</button>
       </div>
-      <div class="credit">Tři scénáře · osm národů · až osm hráčů</div>`
+      <div class="credit">Šest scénářů · osm národů · až osm hráčů</div>`
   }
 
   // ------------------------------------------------------------ hra po síti
@@ -497,7 +506,11 @@ export class Hud {
     if (this.picks.includes(this.pickNation)) this.pickNation = PLAYABLE.find(n => !this.picks.includes(n))!
     const who = this.picks.length + 1
     const last = who >= this.pickHumans
-    const seg = (a: string, cur: string | number, opts: [string | number, string][]) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`
+    // Volba, která teď nejde (vrátí-li `off` důvod), je zašedlá, nejde na ni kliknout a důvod řekne bublina.
+    const seg = (a: string, cur: string | number, opts: [string | number, string][], off?: (v: string | number) => string | undefined) => `<div class="seg">${opts.map(([v, label]) => {
+      const why = v === cur ? undefined : off?.(v)
+      return why ? `<button class="off" aria-disabled="true"${tip(`Teď nejde|${why}`)}>${label}</button>` : `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`
+    }).join('')}</div>`
     const tiles = PLAYABLE.map(id => {
       const n = NATIONS[id]
       const taken = this.picks.indexOf(id)
@@ -520,7 +533,7 @@ export class Hud {
       const sz = mapSize(sid, { players, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) })
       return `<button class="scen panel ${sid === this.pickScenario ? 'sel' : ''}" data-a="m-scen" data-v="${sid}">
         <canvas width="120" height="78" data-scen="${sid}"></canvas><div><h3>${esc(SCENARIOS[sid].name)}</h3><div class="lore">${esc(SCENARIOS[sid].desc)}</div>
-        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'národy' : 'národů'} · ${sz.W} × ${sz.H} polí` : `Mapa pro ${lo}–${hi} národů · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
+        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'národy' : 'národů'} · ${sz.W} × ${sz.H} polí` : SCENARIOS[sid].nations ? `Jen pro ${SCENARIOS[sid].nations} národy · ${sz.W} × ${sz.H} polí · doporučeno ${SCENARIOS[sid].turns} tahů` : `Mapa pro ${lo}–${hi} národů · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
     }).join('')
     const scroll = this.menu.scrollTop
     const sd = SCENARIOS[this.pickScenario]
@@ -534,10 +547,10 @@ export class Hud {
     this.menu.innerHTML = this.setupStep === 0 ? `
       <h2>${this.netMode ? 'Nová hra po síti' : 'Nová hra'}</h2>
       <div class="lead">${esc('Stará říše padla a její trůn osiřel. Kolik národů se o něj utká a kde?')}</div>
-      <div class="setuprow"><span>Národů ve hře:</span>${seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]))}
+      <div class="setuprow"><span>Národů ve hře:</span>${seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]), v => (sd.nations && v !== sd.nations ? `Scénář ${sd.name} je jen pro ${sd.nations} národy. Pro jiný počet zvolte jiný scénář.` : undefined))}
         ${this.netMode ? '' : `<span>Z${NB}toho lidí:</span>${seg('m-humans', this.pickHumans, Array.from({ length: players }, (_, k) => [k + 1, String(k + 1)]))}`}</div>
       <div class="setupinfo">${esc(humansInfo)}</div>
-      <div class="scens">${scens}</div>${randomRows}
+      <div class="scens many">${scens}</div>${randomRows}
       <div class="setuprow"><span>Obtížnost:</span>${seg('m-diff', this.pickDiff, (Object.keys(DIFFICULTY) as Difficulty[]).map(d => [d, DIFFICULTY[d].name]))}
         <span>Délka hry:</span>${seg('m-turns', this.pickTurns, GAME_LENGTHS.map(([n, name]) => [n, `${name} ${n}`] as [number, string]))}</div>
       <div class="setuprow" style="margin-top:8px"><span>Barbaři:</span>${seg('m-barb', this.pickBarb, [[0, 'Žádní'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']])}</div>
@@ -572,8 +585,10 @@ export class Hud {
       const key = `${id}:${tierOf(this.pickNations)}`
       let pv = this.previewCache.get(key)
       if (!pv) {
-        const sc = generateScenario((id === 'valley' ? VALLEY_SEEDS : ISLANDS_SEEDS)[tierOf(this.pickNations)], id, { players: this.pickNations })
-        const cols = sc.tiles.map(t => (t.special === 'ruins' ? '#f2c230' : t.forest ? '#2f7a3a' : Hud.MINI[t.t]))
+        const sc = generateScenario(handSeed(id, tierOf(this.pickNations)), id, { players: this.pickNations })
+        const cols = sc.tiles.map(t => (t.special === 'ruins' ? '#f2c230' : t.river && t.t !== 'desert' && id === 'river' ? '#3d7bd0' : t.forest ? '#2f7a3a' : Hud.MINI[t.t]))
+        // Trůnní město stojí tam, kde jinde ruiny.
+        if (SCENARIOS[id].throne) cols[sc.ruins[1] * sc.W + sc.ruins[0]] = '#f2c230'
         for (const [x, y] of sc.starts) cols[y * sc.W + x] = '#ffffff'
         pv = { W: sc.W, H: sc.H, cols }
         this.previewCache.set(key, pv)
@@ -1149,7 +1164,7 @@ export class Hud {
       seen.add(c.id)
       let el = this.cityLabels.get(c.id)
       if (!el) { el = h('div', { class: 'citylabel', 'data-a': 'citylabel', 'data-v': String(c.id) }); this.labels.append(el); this.cityLabels.set(c.id, el) }
-      const n = NATIONS[c.state ? 'free' : s.players[c.owner].nation]
+      const n = NATIONS[c.state || (c.throne && c.owner === barbId(s)) ? 'free' : s.players[c.owner].nation]
       el.style.setProperty('--c', n.css)
       const vis = this.me.visible[idx(s, c.x, c.y)]
       let extra = ''
@@ -1336,7 +1351,7 @@ export class Hud {
       if (!this.me.explored[idx(s, c.x, c.y)]) continue
       const px = 4 + c.x * cw + (c.y & 1) * cw / 2, py = 3 + c.y * ch
       g.fillStyle = '#fff'; g.fillRect(px - 1, py - 1, cw + 2, ch + 2)
-      g.fillStyle = NATIONS[c.state ? 'free' : s.players[c.owner].nation].css; g.fillRect(px, py, cw, ch)
+      g.fillStyle = (c.throne ? '#f2c230' : NATIONS[c.state ? 'free' : s.players[c.owner].nation].css); g.fillRect(px, py, cw, ch)
     }
     for (const u of s.units) {
       if (!this.me.visible[idx(s, u.x, u.y)]) continue
@@ -1437,6 +1452,8 @@ export class Hud {
   /** Kdo drží Sluneční chrám a kolik tahů mu zbývá (prázdné, když chrám nestojí). */
   private templeText(): string {
     const s = this.s, left = wonderLeft(s), c = wonderCity(s)
+    // Trůnní město v rukou strážců: odpočet neběží, město čeká na dobyvatele.
+    if (c && c.throne && c.owner === barbId(s)) return ` ${c.name} drží strážci staré říše (obrana ${cityTotal(c)}). Odpočet začne, až ho někdo dobude.`
     if (left === null || !c) return ''
     const by = s.mission.wonderBy
     return by === this.my
@@ -1457,10 +1474,12 @@ export class Hud {
     return `
       <h4>Cesty k vítězství (stačí jedna)</h4>
       ${goal(false, `Dobytí: držte své sídelní město a většinu cizích (${sn.held} z ${sn.total}, potřeba ${sn.need}) po ${CONQUEST_TURNS} tahů – ${seats}.${cq ? (cq.by === this.my ? ` Odpočet běží: ještě ${left} ${turnsWord(left)}.` : ` Pozor: ${this.me.met.includes(cq.by) ? NATIONS[s.players[cq.by].nation].name : 'neznámý národ'} většinu drží, zbývá ${left} ${turnsWord(left)}!`) : ''}`, 'war')}
-      ${goal(false, `Div: objevte Sluneční kalendář, dostavte Sluneční chrám dřív než ostatní a udržte jeho město ${WONDER_TURNS} tahů.${this.templeText() || (hasTech(this.me, 'calendar') ? ' Astronomii už znáte.' : '')}`, 'sci')}
+      ${SCENARIOS[s.scenario].throne
+        ? goal(false, `Trůnní město: dobuďte Starý trůn uprostřed údolí a udržte ho ${WONDER_TURNS} tahů. Stojí v něm Sluneční chrám staré říše; vlastní tu postavit nejde.${this.templeText()}`, 'flag')
+        : goal(false, `Div: objevte Sluneční kalendář, dostavte Sluneční chrám dřív než ostatní a udržte jeho město ${WONDER_TURNS} tahů.${this.templeText() || (hasTech(this.me, 'calendar') ? ' Astronomii už znáte.' : '')}`, 'sci')}
       ${goal(false, `Sláva: mějte po ${s.maxTurns} tazích nejvyšší skóre.`, 'turn')}
       <h4>Vedlejší úkoly</h4>
-      ${goal(m.questRuins && m.ruinsBy === this.my, m.ruinsBy >= 0 && m.ruinsBy !== this.my ? `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} – bohužel vás někdo předběhl.` : `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} (odměna: zlato a technologie).`, 'flag')}
+      ${SCENARIOS[s.scenario].throne ? '' : goal(m.questRuins && m.ruinsBy === this.my, m.ruinsBy >= 0 && m.ruinsBy !== this.my ? `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} – bohužel vás někdo předběhl.` : `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} (odměna: zlato a technologie).`, 'flag')}
       ${goal(!!this.me.questCities, `Vládněte třem městům (odměna 60 zlata). Nyní: ${citiesOf(s, this.my).length}.`, 'pop')}
       ${goal(!!this.me.questCamps, `Vypalte dva barbarské tábory (odměna 60 zlata). Nyní: ${this.me.camps ?? 0}.`, 'str')}
       ${this.statesHtml()}`

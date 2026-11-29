@@ -1,8 +1,8 @@
 // Herní data: terén, suroviny, jednotky, budovy, technologie, národy.
 // Čistá data bez závislosti na Phaseru.
 
-export type ScenarioId = 'valley' | 'islands' | 'random'
-export interface ScenarioDef { name: string; short: string; desc: string; intro: string; inPlace: string; over: string; ruinsWhere: string }
+export type ScenarioId = 'valley' | 'islands' | 'random' | 'pass' | 'river' | 'throne'
+export interface ScenarioDef { name: string; short: string; desc: string; intro: string; inPlace: string; over: string; ruinsWhere: string; /** Pevný počet národů (Souboj). */ nations?: number; /** Doporučená délka hry v tazích. */ turns?: number; /** Místo ruin stojí město staré říše; kdo ho dobude a udrží, vyhrává. */ throne?: boolean }
 export const SCENARIOS: Record<ScenarioId, ScenarioDef> = {
   valley: {
     name: 'Údolí Starého trůnu', short: 'Údolí', desc: 'Ručně navržená mapa: jeden kontinent, úrodné kouty oddělené horami s průsmyky, ruiny uprostřed. Vyvážená mise pro první hru; ve kterém koutě začnete, je pokaždé jiné.',
@@ -19,7 +19,25 @@ export const SCENARIOS: Record<ScenarioId, ScenarioDef> = {
     intro: 'vede svůj lid do země, kterou nikdo nezmapoval. Někde v ní hledají nový domov i další národy.',
     inPlace: 'v této zemi', over: 'Nad Neznámou zemí', ruinsWhere: 'kdesi mezi vámi a soupeři',
   },
+  pass: {
+    name: 'Souboj v průsmyku', short: 'Průsmyk', desc: 'Malá mapa pro dva: dvě úrodná údolí, mezi nimi horský hřeben se dvěma průsmyky a ruinami uprostřed. Krátká a ostrá hra – kdo ovládne průsmyky, ovládne údolí.',
+    intro: 'obsazuje jedno ze dvou údolí. Za hřebenem se usadil jediný soupeř a přes hory vedou jen dva průsmyky.',
+    inPlace: 'v průsmyku', over: 'Nad průsmykem', ruinsWhere: 'na pahorku mezi oběma údolími', nations: 2, turns: 100,
+  },
+  river: {
+    name: 'Velká řeka', short: 'Řeka', desc: 'Říční údolí uprostřed pouště. Úrodná je jen niva podél řeky – všude jinde písek a skály. Města se řadí podél toku a o každé pole u vody se bojuje.',
+    intro: 'přivádí svůj lid k Velké řece. Zelený pás nivy je úzký a o místo u vody stojí i další národy.',
+    inPlace: 'u Velké řeky', over: 'Nad Velkou řekou', ruinsWhere: 'u řeky mezi vámi a soupeři',
+  },
+  throne: {
+    name: 'Trůnní město', short: 'Trůnní město', desc: 'Uprostřed údolí dosud stojí opevněné město staré říše se Slunečním chrámem a posádkou, která nikomu neslouží. Kdo ho dobude a udrží 15 tahů, usedne na Starý trůn. Vlastní chrám tu postavit nejde.',
+    intro: 'přichází do údolí, kterému dosud vládne poslední město staré říše. Jeho hradby jsou vysoké a posádka nikoho nepustí – zatím.',
+    inPlace: 'v Údolí', over: 'Nad Trůnním městem', ruinsWhere: 'uprostřed údolí', throne: true,
+  },
 }
+/** Jméno města staré říše ve scénáři Trůnní město a po kolika tazích se jeho posádka doplňuje. */
+export const THRONE_NAME = 'Starý trůn'
+export const THRONE_REFILL = 8
 export const SCENARIO_IDS = Object.keys(SCENARIOS) as ScenarioId[]
 
 export type TerrainId = 'ocean' | 'coast' | 'grass' | 'plains' | 'desert' | 'hills' | 'mountain'

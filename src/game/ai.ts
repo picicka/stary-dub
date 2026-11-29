@@ -1,5 +1,5 @@
 // Umělá inteligence soupeřů a barbarů.
-import { TUNE, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, THRONE_REFILL, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
@@ -8,7 +8,7 @@ import {
   declareWar, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap, swapBlock, swapUnits, canRunProject } from './rules.ts'
+  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
 
@@ -70,7 +70,8 @@ export function aiAcceptsPeace(s: GameState, aiId: number, from = 0): boolean {
 /** Kolik tahů má vojsko počítače na to, aby k napadenému městskému státu došlo. */
 const STATE_MARCH = 30
 /** Je město pro hráče válečným cílem? U městského státu rozhoduje nepřátelství s ním, ne válka s národem. */
-const foeCity = (s: GameState, p: Player, c: City): boolean => c.state ? stateHostile(s, c, p.id) : p.war.includes(c.owner)
+// Trůnní město v rukou strážců je cílem jen pro národ, který se na ně vypravil (jeho tažení míří právě tam).
+const foeCity = (s: GameState, p: Player, c: City): boolean => c.state ? stateHostile(s, c, p.id) : c.throne && c.owner === barbId(s) ? p.siege?.city === c.id : p.war.includes(c.owner)
 
 /** Národ s nejvyšším skóre, pokud vede aspoň o desetinu; jinak −1. */
 function leader(s: GameState): number {
@@ -689,6 +690,19 @@ function aiMilitary(s: GameState, p: Player): void {
   if (!field.length) return
 
   // Válečný cíl: nejbližší nepřátelské město. Jednou zvoleného cíle se vojsko drží, dokud město nepadne nebo nenastane mír.
+  // Trůnní město: národ, který zrovna neválčí a má pohromadě slušné vojsko, se čas od času vypraví na strážce.
+  // Když se výprava dlouho nerozběhne, vzdá to a zkusí to později.
+  const throne = s.cities.find(c => c.throne && c.owner === barbId(s)) ?? null
+  if (throne) {
+    const others = p.war.some(w => w !== barbId(s))
+    if (p.siege?.city === throne.id && (others || (!p.siege.go && s.turn - p.siege.since > 30))) {
+      log(s, pid, 'tažení', `výprava na ${throne.name} odložena: ${others ? 'válka s jiným národem' : 'vojsko se nesešlo'}`)
+      p.siege = null; p.peaceUntil[barbId(s)] = s.turn + 20
+    } else if (!p.siege && !others && s.turn >= 45 && s.turn >= (p.peaceUntil[barbId(s)] ?? 0) && field.length >= per(p).marchAt + 3 && rand(s) < (per(p).martial ? 0.2 : 0.08)) {
+      p.siege = { city: throne.id, go: false, since: s.turn }
+      log(s, pid, 'tažení', `plán na ${throne.name}: strážci staré říše, obrana ${cityTotal(throne)}; vlastních jednotek ${field.length}`)
+    }
+  }
   const temple = s.cities.find(c => c.buildings.includes('wonder') && foeCity(s, p, c)) ?? null
   const kept = p.siege ? s.cities.find(c => c.id === p.siege!.city && foeCity(s, p, c)) ?? null : null
   const busy = !!kept && !!p.siege?.go && (cityTotal(kept) < cityFull(kept) * 0.6 || army.filter(u => hexDist(u.x, u.y, kept.x, kept.y) <= 4).length >= 3)
@@ -729,7 +743,8 @@ function aiMilitary(s: GameState, p: Player): void {
     const plan = p.siege
     stage = cities.slice().sort((a, b) => hexDist(a.x, a.y, target!.x, target!.y) - hexDist(b.x, b.y, target!.x, target!.y) || a.id - b.id)[0] ?? null
     const k = per(p)
-    const rush = target.buildings.includes('wonder') || (isWonderSite(target) && target.prod > BUILDINGS.wonder.cost * 0.5)
+    // Na chrám v rukou jiného národa se spěchá (běží odpočet); na strážce Trůnního města ne, tam se čeká na plnou sílu.
+    const rush = target.owner !== barbId(s) && (target.buildings.includes('wonder') || (isWonderSite(target) && target.prod > BUILDINGS.wonder.cost * 0.5))
     const need = rush ? 2 : k.marchAt
     const full = cityFull(target)
     if (!plan.go) {
@@ -1046,6 +1061,8 @@ export function barbTurn(s: GameState): void {
   }
   const raidEvery = s.difficulty === 'easy' ? 22 : s.difficulty === 'normal' ? 15 : 11
   if (s.turn >= 30 && s.turn % raidEvery === 0) seaRaid(s)
+  // Trůnní město: posádka se pravidelně doplňuje a přezbrojuje.
+  if (s.turn % THRONE_REFILL === 0) throneGuards(s)
   const reach = s.difficulty === 'easy' ? 4 : s.difficulty === 'normal' ? 6 : 7
   for (const u of unitsOf(s, barbId(s))) {
     if (!s.units.includes(u)) continue

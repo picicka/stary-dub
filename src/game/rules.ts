@@ -1193,7 +1193,7 @@ function avgTechs(s: GameState): number {
 
 export function cityStrength(s: GameState, c: City): number {
   // Městský stát drží krok s dobou: počítá se mu průměrná vyspělost národů.
-  const techs = c.state ? avgTechs(s) : s.players[c.owner].techs.length
+  const techs = c.state || c.throne ? avgTechs(s) : s.players[c.owner].techs.length
   let v = 7 + c.pop * 0.9 + techs * 0.15
   // Hradby a bašty násobí obranu, jen dokud aspoň zčásti stojí.
   if (cityWalls(c) > 0) {
@@ -2449,6 +2449,35 @@ export function score(s: GameState, pid: number): number {
   return Math.round(v)
 }
 
+/**
+ * Posádka Trůnního města (scénář Trůnní město), dokud patří strážcům: jedna jednotka ve městě a dvě až čtyři kolem něj.
+ * Chybějící se doplní, slabší se přezbrojí podle toho, jak daleko je svět – město tak nejde vzít ani hned na začátku, ani zadarmo později.
+ */
+export function throneGuards(s: GameState): void {
+  const barb = barbId(s)
+  const c = s.cities.find(o => o.throne && o.owner === barb)
+  if (!c) return
+  const majors = s.players.filter(q => q.alive && q.id !== barb)
+  const era = Math.floor(majors.reduce((a, q) => a + q.era, 0) / Math.max(1, majors.length))
+  const type: UnitId = era >= 4 ? 'manatarms' : era >= 2 ? 'swordsman' : 'spearman'
+  const ring = 2 + Math.floor(era / 2)
+  const spots: [number, number][] = [[c.x, c.y], ...neighbors(s, c.x, c.y).filter(n => TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !isWater(s.tiles[idx(s, n[0], n[1])])).filter((_, k) => k % 2 === 0)]
+  let have = 0
+  for (const [x, y] of spots.slice(0, 1 + ring)) {
+    const here = unitsAt(s, x, y)
+    const g = here.find(u => u.owner === barb && !isCivilian(u))
+    if (g) {
+      // Stráž na místě: přezbrojit, je-li zastaralá, a doléčit.
+      if (UNITS[g.type].str < UNITS[type].str) g.type = type
+      g.hp = Math.min(100, g.hp + 30); have++
+    } else if (!here.length) {
+      const u = makeUnit(s, barb, type, x, y)
+      u.home = idx(s, x, y); u.fortified = true; u.moves = 0; have++
+    }
+  }
+  log(s, barb, 'stav', () => `stráž Trůnního města: ${have} jednotek (${UNITS[type].name})`)
+}
+
 /** Kolik tahů je třeba držet většinu cizích sídel k vítězství dobytím. */
 export const CONQUEST_TURNS = 5
 /** Kolik tahů je třeba udržet město se Slunečním chrámem. */
@@ -2457,7 +2486,8 @@ export const WONDER_TURNS = 15
 export function wonderCity(s: GameState): City | null { return s.cities.find(c => c.buildings.includes('wonder')) ?? null }
 /** Kolik tahů zbývá držiteli chrámu do vítězství (null = chrám nestojí). */
 export function wonderLeft(s: GameState): number | null {
-  return s.mission.wonderBy >= 0 ? Math.max(0, WONDER_TURNS - (s.turn - (s.mission.wonderSince ?? s.turn))) : null
+  // Dokud chrám drží strážci Trůnního města (hráč barbarů), žádný odpočet neběží.
+  return s.mission.wonderBy >= 0 && s.mission.wonderBy !== barbId(s) ? Math.max(0, WONDER_TURNS - (s.turn - (s.mission.wonderSince ?? s.turn))) : null
 }
 
 /** Původní sídelní města soupeřů hráče `pid`: kolik jich je a kolik jich hráč drží. */
@@ -2496,8 +2526,11 @@ export function checkVictory(s: GameState): void {
     for (const o of s.players) if (o.human && o.alive && o.id !== now.id) s.popups.push({ pid: o.id, title: 'Sluneční chrám změnil pána', text: '', wonder: { by: now.id, taken: true } })
     noteAll(s, `${nm(now)} dobyli ${temple.name} a zmocnili se Slunečního chrámu! Udrží-li město ${WONDER_TURNS} tahů, zvítězí.`, 'war', temple.x, temple.y, { [now.id]: `Sluneční chrám je váš! Udržte ${temple.name} ${WONDER_TURNS} tahů a zvítězíte.`, [was.id]: `Přišli jste o ${temple.name} i o Sluneční chrám. Získejte město zpět, než ${nm(now)} zvítězí.` })
   }
-  if (temple && s.mission.wonderSince === undefined) s.mission.wonderSince = s.turn
-  if (temple && s.turn - s.mission.wonderSince! >= WONDER_TURNS) {
+  // Strážci Trůnního města nevítězí: odpočet začne, až město dobude některý národ.
+  const guarded = s.mission.wonderBy === barbId(s)
+  if (guarded) delete s.mission.wonderSince
+  if (temple && !guarded && s.mission.wonderSince === undefined) s.mission.wonderSince = s.turn
+  if (temple && !guarded && s.turn - s.mission.wonderSince! >= WONDER_TURNS) {
     const w = s.players[s.mission.wonderBy]
     const lost = `${nm(w)} udrželi Sluneční chrám ${WONDER_TURNS} tahů. Kraj se klaní jinému trůnu.`
     s.over = w.human

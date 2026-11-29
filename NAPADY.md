@@ -49,5 +49,20 @@ Měření: `scripts/balance.mjs` (počítač proti počítači). Čísla níže 
 - **Rada u jednotek ve více městech.** Když chybí vojsko, dostanou radu na stejnou jednotku všechna nečinná města; přestane se opakovat, až ji jedno město začne stavět. Lepší by bylo poradit ji jen městu s nejvyšší výrobou.
 - **Vysvětlení k žárovce.** U pole rádce říká proč („Tip rádce: …“), u stavby, výzkumu a tradice ne. Krátké zdůvodnění v bublině by radám dodalo smysl (například „město je na stropu obyvatel“ nebo „na území máte koně“).
 
+## Scénáře
+
+Ve hře je šest scénářů (Údolí, Souostroví, Neznámá země, Souboj v průsmyku, Velká řeka, Trůnní město). Další náměty:
+
+- **Vnitřní moře.** Prstenec pevniny kolem moře s ostrovy; ruiny na prostředním ostrově. Po souši je to k sousedovi daleko, po moři blízko, takže rozhoduje loďstvo. Potřebuje nový tvar náhodné mapy.
+- **Step bez železa.** Samé pláně a pahorky, koní hojnost, železo skoro žádné, hodně barbarů a vesnic. Válčí se jízdou a lučištníky. Potřebuje jen jiné rozložení surovin a terénu.
+- **Ztracené kolonie.** Každý začíná na malém chudém ostrově; za oceánem leží velký bohatý kontinent plný barbarů a kmenových vesnic. Závod o Navigaci a o první kolonii. Potřebuje tvar mapy „domovské ostrovy a nový svět“ a počítač ochotnější zakládat města za mořem.
+- **Poslední hradba.** Hra o přežití: začínáte s rozvinutým městem za hradbami a každých deset tahů přitáhne větší vlna barbarů. Vyhráváte, když vydržíte do posledního tahu nebo dostavíte Sluneční chrám. Po síti se dá hrát společně proti vlnám. Potřebuje start s hotovým městem a plánovač vln.
+- **Dědicové říše.** Pozdní start: každý má tři města, železný věk a malé vojsko; hra trvá 80 tahů a jde rovnou o válku a diplomacii. Potřebuje sestavení pokročilého startu (města, stavby, technologie, jednotky).
+
+Hotové jsou Souboj v průsmyku, Velká řeka a Trůnní město. Z jejich simulací (58 partií počítače, 29. 11. 2026): v Souboji počítač skoro neválčí (0,3 války na hru, 15 ze 16 her končí skórem) – chce to útočnějšího soupeře pro dva; u Velké řeky se válčí hodně (v osmi národech 13 dobytých měst na hru); Trůnní město padne ve 22 z 24 her, poprvé kolem tahu 100–117.
+- **Souboj: útočnější počítač.** Ve hře dvou národů by měl počítač průsmyky obsazovat a útočit dřív.
+- **Trůnní město: vlastní vzhled města** a jméno stavby („Starý trůn“ místo Slunečního chrámu); deset tahů držení místo patnácti, pokud se ukáže, že je patnáct moc.
+- **Velká řeka: souvislejší kresba toku** – řeka je na mapě místy přerušená.
+
 ## Ostatní
 
