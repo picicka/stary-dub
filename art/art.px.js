@@ -61,15 +61,60 @@ const tall = (name, shadow, ...items) => {
   sprite(name, { w: 32, h: 48 }, ...(shadow || []), stamp("_o_" + name, 0, 0))
 }
 
+// ---- převod kresby 1× na jemnou 2× (jednotky, suroviny, zvěř)
+// 1. zvětšení s vyhlazením šikmých hran (Scale2x): schody po dvou bodech se změní na plynulou šikminu;
+// 2. světlo a stín: bod na horním nebo levém okraji materiálu zesvětlí o stupeň, na dolním nebo pravém ztmavne
+//    (světlo zleva shora jako všude jinde), takže plochy dostanou objem, který se do 20 bodů nevešel;
+// 3. obrys přidá až sprite a je poloviční.
+const HD_RAMPS = ["kJHGngmh", "kQPjpq", "kZSsz", "kKeA", "kEBblL", "kUTtuWw", "kOoiI", "kCcv", "kRra", "kYyx", "kFf", "kDd", "kXV", "k21", "kMN"]
+const hdLighter = (k) => { for (const r of HD_RAMPS) { const i = r.indexOf(k); if (i > 0 && i < r.length - 1) return r[i + 1] } return k }
+const hdDarker = (k) => { for (const r of HD_RAMPS) { const i = r.indexOf(k); if (i > 1) return r[i - 1] } return k }
+const hdSame = (a, b) => a === b || HD_RAMPS.some((r) => r.indexOf(a) > 0 && r.indexOf(b) > 0)
+const hdGrid = (g, w, h) => {
+  const src = g.trim().split("\n").map((r) => r.trim().padEnd(w, "."))
+  while (src.length < h) src.push(".".repeat(w))
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? "." : src[y][x])
+  const big = []
+  for (let y = 0; y < h; y++) {
+    const r1 = [], r2 = []
+    for (let x = 0; x < w; x++) {
+      const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1)
+      r1.push(C === A && C !== D && A !== B ? A : P, A === B && A !== C && B !== D ? B : P)
+      r2.push(D === C && D !== B && C !== A ? C : P, B === D && B !== A && D !== C ? D : P)
+    }
+    big.push(r1, r2)
+  }
+  const bat = (x, y) => (x < 0 || y < 0 || x >= w * 2 || y >= h * 2 ? "." : big[y][x])
+  const out = big.map((r) => r.slice())
+  for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++) {
+    const K = big[y][x]
+    // obrysové čáry, oči a tmavší barva národa zůstávají; světlejší barva národa umí jen ztmavnout (přebarvuje se)
+    if (K === "." || K === "k" || K === "M") continue
+    const up = bat(x, y - 1), left = bat(x - 1, y), down = bat(x, y + 1), right = bat(x + 1, y)
+    const open = (n) => n === "." || !hdSame(n, K)
+    const lit = open(up) || open(left), dark = open(down) || open(right)
+    if (lit && !dark && down === K && right === K && K !== "N") out[y][x] = hdLighter(K)
+    else if (dark && !lit && up === K && left === K) out[y][x] = hdDarker(K)
+  }
+  return out.map((r) => r.join("")).join("\n")
+}
+// Dvojice: původní sprite a jeho jemná podoba se jménem `hdName`.
+const hdPair = (name, hdName, opts, g) => {
+  sprite(name, opts, g)
+  sprite(hdName, { ...opts, w: opts.w * 2, h: opts.h * 2 }, hdGrid(g, opts.w, opts.h))
+}
+
 include("terrain.px.js")
 include("blend.px.js")
 include("features.px.js")
 include("cities.px.js")
+include("hd.px.js")
 include("overlays.px.js")
 include("units.px.js")
 include("ui.px.js")
+include("hd2.px.js")
 include("portraits.px.js")
 include("title.px.js")
 include("demo.px.js")
 
-sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "tr_*", "i_*", "city_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "u_*", "fx_*"], { pad: 2 })
+sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })

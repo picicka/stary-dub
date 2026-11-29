@@ -8,8 +8,7 @@ import {
   declareWar, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap,
-} from './rules.ts'
+  type PathMap, swapBlock, swapUnits, canRunProject } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
 
@@ -397,6 +396,16 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   }
   const anyImpTech = p.techs.some(t => ['agriculture', 'mining', 'husbandry', 'forestry'].includes(t))
   if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0)) { setU('worker'); return }
+  // Další stavba podle povahy národa, kterou město může a smí postavit.
+  const nextBuilding = (): BuildingId | null => {
+    for (const b of k.build) {
+      if (!canBuildBuilding(s, c, b)) continue
+      if ((b === 'walls' || b === 'bastion') && !war && threat === 0 && !k.wallsAlways) continue
+      if (BUILDINGS[b].maint > 0 && playerIncome(s, p.id).gold < 0 && p.gold < 30) continue
+      return b
+    }
+    return null
+  }
   if (canBuildBuilding(s, c, 'wonder')) {
     const bestProd = cities.slice().sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
     if (bestProd.id === c.id && (k.wonderInWar || !war)) {
@@ -405,6 +414,10 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
       setB('wonder'); return
     }
   }
+  // Pevné minimum i pro národ, který pořád válčí: na každé tři obyvatele jedna stavba (hradby se nepočítají).
+  // Přednost má jen přímé ohrožení města a chybějící posádka; rozšiřování říše (osadníci, dělníci) a Sluneční chrám se rozhodly výš.
+  const civic = c.buildings.filter(b => b !== 'walls' && b !== 'bastion').length
+  if (civic < Math.ceil(c.pop * 0.35) && threat === 0 && garrison) { const b = nextBuilding(); if (b) { setB(b); return } }
   // Loďstvo: pár lodí na obranu pobřeží, ve válce o jednu víc.
   const sea = seafarer(s, p)
   if (sea && isCoastal(s, c.x, c.y) && c.buildings.length >= 2 && canBuildBuilding(s, c, 'harbor')) { setB('harbor'); return }
@@ -419,17 +432,20 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(isWonderSite) ? 2 : 0)
   // Stroje na chystané tažení se staví, i když je vojska jinak dost.
   if (p.siege && setU(wantedEngine(s, p, c))) return
+  // Město má držet krok s vlastním růstem: na každých pět obyvatel aspoň tři stavby (hradby se nepočítají).
+  // Dokud za tím zaostává, staví – ledaže mu hrozí nepřítel, říše nemá ani základní posádky, chystá se tažení,
+  // nebo ve válce chybí víc než třetina vojska. Bez toho zbrojivé povahy nestavěly celou hru skoro nic.
+  const behind = civic < Math.ceil(c.pop * 0.6)
+  const calm = threat === 0 && !p.siege && mil >= cities.length * 1.5 && !(war && mil < armyTarget * 0.65)
+  if (behind && calm) { const b = nextBuilding(); if (b) { setB(b); return } }
   if ((war || k.alwaysArm || holds) && mil < armyTarget) { if (setU(bestMilitary(s, p, c, false))) return }
   // Město pod stropem obyvatel potřebuje akvadukt či kanalizaci dřív než cokoli jiného.
   if (c.pop >= popCap(c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-  for (const b of k.build) {
-    if (!canBuildBuilding(s, c, b)) continue
-    if ((b === 'walls' || b === 'bastion') && !war && threat === 0 && !k.wallsAlways) continue
-    if (BUILDINGS[b].maint > 0 && playerIncome(s, p.id).gold < 0 && p.gold < 30) continue
-    setB(b); return
-  }
+  { const b = nextBuilding(); if (b) { setB(b); return } }
   if (mil < armyTarget * 1.3 && playerIncome(s, p.id).gold > 1) { if (setU(bestMilitary(s, p, c, false))) return }
-  c.build = null
+  // Není co stavět: město obchoduje, pokud už národ zná Měnu (stejný výnos jako nečinné město, jen je to vidět).
+  // Příští tah se rozhodne znovu.
+  c.build = canRunProject(s, c, 'wealth') ? { kind: 'project', id: 'wealth' } : null
 }
 
 function aiSpend(s: GameState, p: Player): void {
@@ -485,7 +501,8 @@ function tryAttack(s: GameState, u: Unit, bold = 0): boolean {
 }
 
 /** Přiblíží jednotku k cíli na vzdálenost `range` (cílové pole samo bývá obsazené). */
-function approach(s: GameState, u: Unit, tx: number, ty: number, range: number): boolean {
+/** Přiblíží jednotku k cíli na dostřel `range`; vrací true, když se pohnula. (Vyvezeno kvůli testům.) */
+export function approach(s: GameState, u: Unit, tx: number, ty: number, range: number): boolean {
   if (u.moves <= 0) return false
   const cur = hexDist(u.x, u.y, tx, ty)
   if (cur <= range && cur >= Math.min(range, 1)) return false
@@ -515,6 +532,17 @@ function approach(s: GameState, u: Unit, tx: number, ty: number, range: number):
   const bx = best % s.W, by = (best / s.W) | 0
   if (moveUnit(s, u, bx, by)) return true
   if (u.moves <= 0 || !s.units.includes(u)) return false
+  // První krok cesty blokuje vlastní jednotka, která tam stojí opevněná: prohodit si s ní místo je rychlejší než
+  // ji obcházet (a v soutěsce jediná cesta). Posádky měst se neprohazují – město by zůstalo bez obrany – a jednotka
+  // se nikdy neprohodí dál od cíle.
+  const step = pathTo(s, pm, bx, by)?.[0]
+  if (step) {
+    const mate = unitsAt(s, step[0], step[1]).find(o => o.owner === u.owner && o.fortified && !swapBlock(s, u, o))
+    if (mate && !s.cities.some(c => c.x === mate.x && c.y === mate.y) && hexDist(step[0], step[1], tx, ty) < cur && swapUnits(s, u, mate)) {
+      if (u.moves > 0 && s.units.includes(u)) moveUnit(s, u, bx, by)
+      return true
+    }
+  }
   // Cestu ucpaly vlastní jednotky (kolona na úzké stezce): obejít je po nejbližším volném poli směrem k cíli.
   let side = -1, sh = hexDist(u.x, u.y, bx, by), sd = Infinity
   for (const [x, y] of tilesWithin(s, u.x, u.y, 2)) {

@@ -8,7 +8,7 @@ import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
-} from './game/rules.ts'
+ swapBlock } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS } from './game/states.ts'
 import { logClear, logEntries, logging, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
@@ -639,6 +639,11 @@ export class App implements MapHost {
   }
 
   /** Co udělá kliknutí na pole – podle toho se mění kurzor myši. Drží se pořadí v `onTileClick`. */
+  /** Vlastní jednotka na poli (x, y), se kterou si vybraná jednotka `u` může prohodit místo. */
+  private swapMate(u: Unit, x: number, y: number): Unit | undefined {
+    return unitsAt(this.state, x, y).find(o => o.owner === this.me && !swapBlock(this.state, u, o))
+  }
+
   private intent(x: number, y: number): CursorKind {
     const s = this.state
     if (x < 0 || !inMap(s, x, y) || this.busy || s.over || this.hud.modalOpen) return ''
@@ -654,6 +659,8 @@ export class App implements MapHost {
     if (here) return own ? 'select' : ''
     if (u.type === 'settler' && this.sites.has(i)) return 'found'
     if (this.jobs.has(i)) return 'work'
+    // Sousední vlastní jednotka stejného druhu: pravým tlačítkem si s ní vybraná jednotka prohodí místo.
+    if (this.swapMate(u, x, y)) return 'swap'
     if (own) return 'select'
     if (!path()) return 'no'
     // Neprozkoumané pole neprozradí, že je to voda.
@@ -745,6 +752,13 @@ export class App implements MapHost {
       if (job && !right && !shift && !(u.x === x && u.y === y)) {
         sfx('build')
         void this.run(() => { this.cmd({ t: 'move', unit: u.id, x, y, todo: job as JobId }) }).then(() => { const v = this.unit; if (v && (v.work || v.moves <= 0 || v.goto)) this.autoAdvance() })
+        return
+      }
+      // Pravé tlačítko (nebo Shift + klik) na sousední vlastní jednotku stejného druhu: prohodit místa.
+      const mate = right || shift ? this.swapMate(u, x, y) : undefined
+      if (mate) {
+        sfx('move')
+        void this.run(() => { const r = this.cmd({ t: 'swap', unit: u.id, with: mate.id }); if (!r.ok && r.text) this.hud.toast(r.text) }).then(() => { const v = this.unit; if (!v || v.moves <= 0) this.autoAdvance() })
         return
       }
       // Levé tlačítko pošle jednotku i na vzdálené pole; na poli s vlastní jednotkou či městem vždy vybírá (tam posílá pravé tlačítko).

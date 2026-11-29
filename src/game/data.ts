@@ -31,6 +31,14 @@ export type UnitId =
   | 'swordsman' | 'catapult' | 'chariot' | 'axeman' | 'hoplite' | 'hunter' | 'galley' | 'trireme'
   | 'manatarms' | 'knight' | 'trebuchet' | 'ram' | 'crossbow'
   | 'raider' | 'camel' | 'ballista' | 'templar'
+/** Trvalý projekt města: nic se nepostaví, výroba se průběžně mění na něco jiného. */
+export type ProjectId = 'wealth' | 'culture'
+export interface ProjectDef { name: string; desc: string; icon: string; /** Jaký díl výroby města projekt promění. */ rate: number; gives: 'gold' | 'culture'; /** Technologie, která projekt odemyká. */ tech: TechId }
+export const PROJECTS: Record<ProjectId, ProjectDef> = {
+  wealth: { name: 'Obchodování', desc: 'Město nic nestaví a polovinu své výroby mění na zlato.', icon: 'gold', rate: 0.5, gives: 'gold', tech: 'currency' },
+  culture: { name: 'Slavnosti', desc: 'Město nic nestaví a čtvrtinu své výroby mění na kulturu.', icon: 'culture', rate: 0.25, gives: 'culture', tech: 'mysticism' },
+}
+
 export type BuildingId =
   | 'monument' | 'granary' | 'workshop' | 'market' | 'library' | 'walls' | 'barracks'
   | 'temple' | 'aqueduct' | 'academy' | 'court' | 'harbor' | 'bastion' | 'bank' | 'wonder'
@@ -266,12 +274,12 @@ export const TECHS: Record<TechId, TechDef> = {
   forestry: { name: 'Dřevařství', tier: 2, row: 4, cost: C[2], req: ['archery'], unlocks: 'Pily' },
   writing: { name: 'Písmo', tier: 2, row: 5, cost: C[2], req: ['agriculture'], unlocks: 'Knihovna' },
   fishing: { name: 'Rybolov', tier: 2, row: 6, cost: C[2], req: ['sailing'], unlocks: 'Loviště' },
-  mysticism: { name: 'Mystika', tier: 3, row: 0, cost: C[3], req: ['pottery'], unlocks: 'Chrám' },
+  mysticism: { name: 'Mystika', tier: 3, row: 0, cost: C[3], req: ['pottery'], unlocks: 'Chrám, slavnosti' },
   riding: { name: 'Jezdectví', tier: 3, row: 1, cost: C[3], req: ['wheel'], unlocks: 'Jezdec' },
   iron: { name: 'Železo', tier: 3, row: 2, cost: C[3], req: ['bronze'], unlocks: 'Šermíř' },
   tactics: { name: 'Válečnictví', tier: 3, row: 3, cost: C[3], req: ['bronze', 'archery'], unlocks: 'Kasárna, šik' },
   construction: { name: 'Stavitelství', tier: 3, row: 4, cost: C[3], req: ['masonry', 'wheel'], unlocks: 'Akvadukt, mosty' },
-  currency: { name: 'Měna', tier: 3, row: 5, cost: C[3], req: ['writing'], unlocks: 'Tržiště, trhové vsi' },
+  currency: { name: 'Měna', tier: 3, row: 5, cost: C[3], req: ['writing'], unlocks: 'Tržiště, trhové vsi, obchodování' },
   navigation: { name: 'Navigace', tier: 3, row: 6, cost: C[3], req: ['fishing'], unlocks: 'Triéra, plavba přes oceán' },
   philosophy: { name: 'Filosofie', tier: 4, row: 0, cost: C[4], req: ['mysticism', 'writing'], unlocks: 'Akademie' },
   commerce: { name: 'Kupectví', tier: 4, row: 1, cost: C[4], req: ['currency'], unlocks: 'Karavanseraj, výnosnější vsi' },

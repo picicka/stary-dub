@@ -1,0 +1,232 @@
+// MCP server nad pravidly hry: nástroj pro vývoj, hráčům se nic nemění.
+// Umožní agentovi (např. Claude Code) hru přímo hrát a zkoušet – založit partii, číst stav, dávat příkazy,
+// nechat táhnout počítač a u běžícího vývojového serveru pořídit snímek mapy – bez psaní jednorázových skriptů.
+//
+// Spuštění: node scripts/mcp.mjs (mluví protokolem MCP po standardním vstupu a výstupu, jedna zpráva JSON na řádek).
+// Zapojení do Claude Code je v souboru .mcp.json v kořeni projektu.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { createGame, endTurn, serialize, deserialize } from '../src/game/state.ts'
+import { exec } from '../src/game/commands.ts'
+import { aiTurn } from '../src/game/ai.ts'
+import { NATIONS, UNITS, BUILDINGS, TERRAIN, TECHS } from '../src/game/data.ts'
+import {
+  availableBuilds, availableTechs, cityById, cityYields, citiesOf, drainEvents, idx, inMap, itemCost, itemName, militaryPower, playerIncome,
+  previewAttack, reachable, score, tileYield, tilesWithin, unitById, unitsAt, unitsOf,
+} from '../src/game/rules.ts'
+
+// Na standardní výstup smí jen protokol; cokoli, co by hra vypsala, jde na chybový výstup.
+console.log = (...a) => console.error(...a)
+
+/** Rozehraná partie (jedna na server). Hráč 0 je „člověk“, za kterého agent hraje. */
+let s = null
+const ME = 0
+const need = () => { if (!s) throw new Error('Žádná partie neběží. Nejdřív zavolejte new_game nebo load.') }
+const nat = pid => (pid === s.players.length - 1 ? 'barbaři' : NATIONS[s.players[pid].nation].name)
+const xy = i => `${i % s.W},${(i / s.W) | 0}`
+
+function unitLine(u) {
+  const flags = [u.fortified && 'opevněná', u.sleep && 'spí', u.work && `pracuje: ${u.work}`, u.goto && `cíl ${u.goto}`, u.auto && 'automatika'].filter(Boolean).join(', ')
+  return `#${u.id} ${UNITS[u.type].name} (${u.type}) na ${u.x},${u.y} · životy ${u.hp} · pohyb ${u.moves}${flags ? ` · ${flags}` : ''}`
+}
+function cityLine(c) {
+  const y = cityYields(s, c), p = s.players[c.owner]
+  const build = c.build ? `${itemName(c.build)}${c.build.kind === 'project' ? ' (projekt)' : ` ${c.prod}/${itemCost(c.build, p, c)}`}` : 'NIC (čeká na rozkaz)'
+  return `#${c.id} ${c.name}${c.capital ? ' ★' : ''} na ${c.x},${c.y} · obyvatel ${c.pop} · jídlo ${y.foodNet >= 0 ? '+' : ''}${y.foodNet}, výroba ${y.prod}, zlato ${y.gold}, věda ${y.sci}, kultura ${y.culture} · staví: ${build}${c.queue.length ? ` → ${c.queue.map(itemName).join(', ')}` : ''} · stavby: ${c.buildings.map(b => BUILDINGS[b].name).join(', ') || 'žádné'}`
+}
+
+/** Přehled stavu z pohledu hráče 0. */
+function summary() {
+  const p = s.players[ME], inc = playerIncome(s, ME)
+  const cities = citiesOf(s, ME), units = unitsOf(s, ME)
+  const waiting = []
+  if (cities.length && !p.research && availableTechs(p).length) waiting.push(`výzkum (lze: ${availableTechs(p).join(', ')})`)
+  for (const c of cities) if (!c.build) waiting.push(`město #${c.id} ${c.name} nic nestaví`)
+  const idle = units.filter(u => u.moves > 0 && !u.fortified && !u.sleep && !u.work && !u.goto && !u.auto && !u.skip)
+  if (idle.length) waiting.push(`jednotky bez rozkazu: ${idle.map(u => `#${u.id}`).join(' ')}`)
+  const rivals = s.players.filter(q => q.id !== ME && q.id !== s.players.length - 1).map(q =>
+    `${NATIONS[q.nation].name} (hráč ${q.id}${q.alive ? '' : ', vyhlazen'}${p.met.includes(q.id) ? '' : ', nepotkaný'}): měst ${citiesOf(s, q.id).length}, skóre ${score(s, q.id)}, vojsko ${militaryPower(s, q.id)}${p.war.includes(q.id) ? ', VÁLKA' : ''}`)
+  return [
+    `Tah ${s.turn}/${s.maxTurns} · ${NATIONS[p.nation].name} · mapa ${s.W}×${s.H} (${s.scenario}), obtížnost ${s.difficulty}${s.over ? ` · KONEC HRY: ${s.over.title}` : ''}`,
+    `Zlato ${p.gold} (${inc.gold >= 0 ? '+' : ''}${inc.gold}/tah) · věda +${inc.sci} · kultura ${p.culture} · výzkum: ${p.research ? `${TECHS[p.research].name} (${p.research})` : 'nic'} · technologií ${p.techs.length} · skóre ${score(s, ME)} · vojsko ${militaryPower(s, ME)}`,
+    `Města (${cities.length}):`, ...cities.map(c => '  ' + cityLine(c)),
+    `Jednotky (${units.length}):`, ...units.map(u => '  ' + unitLine(u)),
+    `Soupeři:`, ...rivals.map(r => '  ' + r),
+    waiting.length ? `Čeká na rozhodnutí: ${waiting.join('; ')}` : 'Nic nečeká, lze ukončit tah.',
+  ].join('\n')
+}
+
+/** Textová mapa výřezu: terén, města, jednotky; neprozkoumaná pole hráče 0 jako mezera (pokud není all). */
+function mapText(cx, cy, r, all) {
+  const p = s.players[ME]
+  const ch = { ocean: '~', coast: '-', grass: ',', plains: '.', desert: ':', hills: 'n', mountain: 'A' }
+  const x0 = Math.max(0, cx - r), x1 = Math.min(s.W - 1, cx + r), y0 = Math.max(0, cy - r), y1 = Math.min(s.H - 1, cy + r)
+  const rows = ['     ' + Array.from({ length: x1 - x0 + 1 }, (_, k) => String((x0 + k) % 10)).join(' ')]
+  for (let y = y0; y <= y1; y++) {
+    let row = String(y).padStart(3) + ' ' + (y & 1 ? ' ' : '')
+    for (let x = x0; x <= x1; x++) {
+      const i = idx(s, x, y), t = s.tiles[i]
+      let c = ch[t.t]
+      if (!all && !p.explored[i]) c = ' '
+      else {
+        if (t.forest) c = 'f'
+        if (t.special === 'camp') c = 'X'
+        if (t.special === 'ruins') c = '@'
+        const city = s.cities.find(o => o.x === x && o.y === y)
+        const us = (all || p.visible[i]) ? unitsAt(s, x, y) : []
+        if (city) c = city.owner === ME ? 'C' : 'c'
+        else if (us.length) c = us[0].owner === ME ? 'U' : us[0].owner === s.players.length - 1 ? 'b' : 'u'
+      }
+      row += ' ' + c
+    }
+    rows.push(row)
+  }
+  rows.push('Legenda: ~ oceán, - pobřeží, , louka, . pláně, : poušť, n pahorky, A hory, f les, X tábor barbarů, @ ruiny, C/c město (vaše/cizí), U/u/b jednotka (vaše/cizí/barbaři), mezera = neprozkoumáno. Liché řady jsou posunuté o půl pole doprava.')
+  return rows.join('\n')
+}
+
+/** Co se po příkazu stalo: události pro mapu a nové zprávy pro hráče. */
+function aftermath(notesBefore) {
+  const ev = drainEvents().filter(e => e.e !== 'sound').map(e => {
+    if (e.e === 'move') return `pohyb jednotky #${e.unit}: ${e.path.map(q => q.join(',')).join(' → ')}`
+    if (e.e === 'attack') return `útok jednotky #${e.unit} z ${e.from} na ${e.to}: obránce −${e.dmgDef}, útočník −${e.dmgAtt}`
+    if (e.e === 'die') return `jednotka #${e.unit} padla na ${e.x},${e.y}`
+    if (e.e === 'found') return `založeno město na ${e.x},${e.y}`
+    if (e.e === 'capture') return `město na ${e.x},${e.y} dobyl ${nat(e.by)}`
+    if (e.e === 'spawn') return `nová jednotka #${e.unit} na ${e.x},${e.y}`
+    if (e.e === 'cityShot') return `střelba z hradeb ${e.from} na ${e.to}: −${e.dmg}`
+    return JSON.stringify(e)
+  })
+  const notes = s.notes.slice(notesBefore).filter(n => n.pid === ME).map(n => `[${n.kind}] ${n.text}`)
+  return [ev.length ? 'Události:\n  ' + ev.slice(0, 40).join('\n  ') + (ev.length > 40 ? `\n  … a dalších ${ev.length - 40}` : '') : '', notes.length ? 'Zprávy:\n  ' + notes.join('\n  ') : ''].filter(Boolean).join('\n')
+}
+
+const TOOLS = [
+  { name: 'new_game', description: 'Založí novou partii (nahradí rozehranou). Hráč 0 je váš národ, ostatní vede počítač.',
+    inputSchema: { type: 'object', properties: {
+      nation: { type: 'string', enum: ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume'], description: 'Váš národ (výchozí aur).' },
+      difficulty: { type: 'string', enum: ['easy', 'normal', 'hard', 'brutal'], description: 'Výchozí normal.' },
+      scenario: { type: 'string', enum: ['valley', 'islands', 'random'], description: 'Mapa (výchozí valley).' },
+      seed: { type: 'number', description: 'Semínko mapy a náhody; stejné semínko = stejná partie.' },
+      nations: { type: 'number', description: 'Počet národů ve hře, 2–8 (výchozí 3).' },
+    } },
+    run: a => { s = createGame(a.nation ?? 'aur', a.difficulty ?? 'normal', a.scenario ?? 'valley', a.seed, 0, [], { nations: a.nations }); drainEvents(); return summary() } },
+  { name: 'state', description: 'Přehled partie z pohledu hráče 0: zdroje, města, jednotky, soupeři a co čeká na rozhodnutí.',
+    inputSchema: { type: 'object', properties: {} }, run: () => { need(); return summary() } },
+  { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"monument"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',
+    inputSchema: { type: 'object', properties: { cmd: { type: 'object', description: 'Příkaz hry; pole t určuje druh.' } }, required: ['cmd'] },
+    run: a => { need(); const before = s.notes.length; const r = exec(s, ME, a.cmd); return `${r.ok ? 'OK' : 'ODMÍTNUTO'}${r.text ? `: ${r.text}` : ''}\n${aftermath(before)}`.trim() } },
+  { name: 'end_turn', description: 'Ukončí tah hráče 0 a nechá odehrát soupeře; s count víckrát za sebou. S auto: true za hráče 0 předtím pokaždé zahraje počítač (rychlý posun partie dopředu).',
+    inputSchema: { type: 'object', properties: { count: { type: 'number', description: 'Kolik tahů (výchozí 1, nejvýš 200).' }, auto: { type: 'boolean', description: 'Za hráče 0 hraje počítač.' } } },
+    run: a => {
+      need()
+      const before = s.notes.length, n = Math.max(1, Math.min(200, a.count ?? 1))
+      let done = 0
+      for (; done < n && !s.over; done++) {
+        if (a.auto) { aiTurn(s, ME); endTurn(s) }
+        else { const r = exec(s, ME, { t: 'endTurn' }); if (!r.ok) return `Tah ukončit nejde: ${r.text ?? 'neznámý důvod'}\n${summary()}` }
+      }
+      const what = aftermath(before)
+      return `Odehráno tahů: ${done}.\n${n === 1 ? what : what.split('\n').slice(-25).join('\n')}\n\n${summary()}`
+    } },
+  { name: 'city', description: 'Podrobnosti města hráče 0 a seznam toho, co může stavět (jednotky, budovy, projekty) s cenami.',
+    inputSchema: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+    run: a => {
+      need(); const c = cityById(s, a.id); if (!c) throw new Error('Takové město neexistuje.')
+      const p = s.players[c.owner], y = cityYields(s, c)
+      const opts = c.owner === ME ? availableBuilds(s, c).map(it => `  ${it.kind}:${it.id} – ${itemName(it)}${it.kind === 'project' ? '' : ` (${itemCost(it, p, c)} výroby, ${Math.max(1, Math.ceil((itemCost(it, p, c) - c.prod) / Math.max(1, y.prod)))} tahů)`}`) : []
+      return [cityLine(c), `Vlastník: ${nat(c.owner)} · životy ${c.hp} · obdělávaná pole: ${c.worked.map(xy).join(' ')}`, ...(opts.length ? ['Může stavět:', ...opts] : [])].join('\n')
+    } },
+  { name: 'unit', description: 'Podrobnosti jednotky: kam letos dojde a na koho může zaútočit (s odhadem škod).',
+    inputSchema: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+    run: a => {
+      need(); const u = unitById(s, a.id); if (!u) throw new Error('Taková jednotka neexistuje.')
+      const d = UNITS[u.type], out = [unitLine(u), `Vlastník: ${nat(u.owner)} · síla ${d.str ?? 0}${d.ranged ? `, střelba ${d.ranged} na ${d.range}` : ''} · povýšení: ${u.promos.join(', ') || 'žádná'}`]
+      if (u.owner === ME) {
+        out.push(`Dojde na: ${reachable(s, u).map(xy).join(' ') || '(nikam)'}`)
+        const targets = []
+        for (const [x, y] of tilesWithin(s, u.x, u.y, d.ranged ? d.range : 1)) { const pv = previewAttack(s, u, x, y); if (pv) targets.push(`${x},${y} (obránci −${pv.dmgDef}, vám −${pv.dmgAtt}${pv.needWar >= 0 ? ', znamená válku' : ''})`) }
+        out.push(`Může zaútočit na: ${targets.join('; ') || '(nikoho)'}`)
+      }
+      return out.join('\n')
+    } },
+  { name: 'tile', description: 'Co je na poli: terén, výnosy, vylepšení, surovina, vlastník, město a jednotky.',
+    inputSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+    run: a => {
+      need(); if (!inMap(s, a.x, a.y)) throw new Error('Pole je mimo mapu.')
+      const i = idx(s, a.x, a.y), t = s.tiles[i], y = tileYield(s, i, ME), city = s.cities.find(c => c.x === a.x && c.y === a.y)
+      return [`${a.x},${a.y}: ${TERRAIN[t.t].name}${t.forest ? ', les' : ''}${t.river ? ', řeka' : ''}${t.road ? ', cesta' : ''}${t.res ? `, surovina ${t.res}` : ''}${t.imp ? `, vylepšení ${t.imp}${t.ruin ? ' (vypleněné)' : ''}` : ''}${t.special ? `, ${t.special}` : ''}`,
+        `Výnos: jídlo ${y.food}, výroba ${y.prod}, zlato ${y.gold} · území: ${t.owner >= 0 ? nat(t.owner) : 'nikoho'}${s.players[ME].explored[i] ? '' : ' · (hráč 0 pole ještě neprozkoumal)'}`,
+        city ? 'Město: ' + cityLine(city) : '', ...unitsAt(s, a.x, a.y).map(u => `Jednotka (${nat(u.owner)}): ${unitLine(u)}`)].filter(Boolean).join('\n')
+    } },
+  { name: 'map', description: 'Textová mapa výřezu kolem pole (výchozí kolem hlavního města, poloměr 8). all: true ukáže i to, co hráč 0 nezná.',
+    inputSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, radius: { type: 'number' }, all: { type: 'boolean' } } },
+    run: a => { need(); const c = citiesOf(s, ME)[0] ?? unitsOf(s, ME)[0]; return mapText(a.x ?? c?.x ?? (s.W >> 1), a.y ?? c?.y ?? (s.H >> 1), Math.max(1, Math.min(40, a.radius ?? 8)), !!a.all) } },
+  { name: 'save', description: 'Uloží rozehranou partii do souboru (JSON).',
+    inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: a => { need(); writeFileSync(a.path, serialize(s)); return `Uloženo do ${a.path}.` } },
+  { name: 'load', description: 'Načte partii ze souboru uloženého nástrojem save.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: a => { const g = deserialize(readFileSync(a.path, 'utf8')); if (!g) throw new Error('Soubor není platná uložená hra této verze.'); s = g; drainEvents(); return summary() } },
+  { name: 'screenshot', description: 'Snímek rozehrané partie tak, jak ji vykreslí hra v prohlížeči. Potřebuje běžící vývojový server (npm run dev). Vrací obrázek PNG.',
+    inputSchema: { type: 'object', properties: {
+      url: { type: 'string', description: 'Adresa vývojového serveru (výchozí http://localhost:5173).' },
+      x: { type: 'number', description: 'Pole uprostřed záběru (výchozí hlavní město).' }, y: { type: 'number' },
+      zoom: { type: 'number', description: 'Přiblížení 1–5 (výchozí 3).' },
+      reveal: { type: 'boolean', description: 'Odkrýt celou mapu (jen ve snímku, partii to nemění).' },
+      fine: { type: 'boolean', description: 'Grafika: true = více pixelů, false = méně pixelů (výchozí true).' },
+      scale: { type: 'number', description: 'Hustota snímku: 1 = 1280×800 (výchozí, menší obrázek), 2 = 2560×1600 (ostrá jemná grafika jako na displeji s dvojnásobnou hustotou).' },
+    } },
+    run: async a => {
+      need()
+      const { chromium } = await import('playwright')
+      const url = a.url ?? 'http://localhost:5173'
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: a.scale === 2 ? 2 : 1 })
+        await page.addInitScript(([key, save, fine]) => { localStorage.setItem(key, save); localStorage.setItem('hex4x-fine', fine ? '1' : '0') }, [`hex4x-save-v${s.version}`, serialize(s), a.fine !== false])
+        await page.goto(url, { timeout: 8000 }).catch(() => { throw new Error(`Vývojový server na ${url} neodpovídá. Spusťte npm run dev, nebo zadejte jeho adresu v url.`) })
+        await page.waitForFunction(() => window.game?.isRunning, null, { timeout: 15000 })
+        await page.click('[data-a="m-continue"]')
+        await page.waitForTimeout(900)
+        await page.evaluate(() => { const h = window.app.hud; for (let k = 0; k < 6 && h.modalOpen; k++) h.closeModal() })
+        const c = citiesOf(s, ME)[0] ?? unitsOf(s, ME)[0]
+        await page.evaluate(([x, y, zoom, reveal]) => {
+          const app = window.app, st = app.state, p = st.players[app.me]
+          if (reveal) { p.explored.fill(1); p.visible.fill(1) }
+          app.select(null); app.scene.syncAll(); app.scene.zoomBy(zoom - app.scene.zoom); app.scene.centerOn(x, y, false)
+        }, [a.x ?? c?.x ?? 0, a.y ?? c?.y ?? 0, Math.max(1, Math.min(5, a.zoom ?? 3)), !!a.reveal])
+        await page.waitForTimeout(700)
+        const png = await page.screenshot()
+        return { image: png.toString('base64') }
+      } finally { await browser.close() }
+    } },
+]
+
+// ---------------------------------------------------------------- protokol MCP (JSON-RPC 2.0 po řádcích)
+const send = msg => process.stdout.write(JSON.stringify(msg) + '\n')
+async function handle(m) {
+  if (m.method === 'initialize') return { protocolVersion: m.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'stary-trun', version: '0.1.0' }, instructions: 'Nástroje pro hraní a zkoušení hry Starý trůn přímo nad jejími pravidly. Začněte new_game, pak state; hraje se nástrojem command a tahy se ukončují end_turn. Souřadnice polí jsou x,y od levého horního rohu.' }
+  if (m.method === 'ping') return {}
+  if (m.method === 'tools/list') return { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) }
+  if (m.method === 'tools/call') {
+    const tool = TOOLS.find(t => t.name === m.params?.name)
+    if (!tool) throw Object.assign(new Error(`Neznámý nástroj: ${m.params?.name}`), { code: -32602 })
+    try {
+      const out = await tool.run(m.params.arguments ?? {})
+      return { content: [typeof out === 'string' ? { type: 'text', text: out } : { type: 'image', data: out.image, mimeType: 'image/png' }] }
+    } catch (e) {
+      // Chyba nástroje se vrací jako výsledek, aby ji agent viděl a mohl zareagovat.
+      return { content: [{ type: 'text', text: `Chyba: ${e?.message ?? e}` }], isError: true }
+    }
+  }
+  throw Object.assign(new Error(`Neznámá metoda: ${m.method}`), { code: -32601 })
+}
+createInterface({ input: process.stdin }).on('line', async line => {
+  if (!line.trim()) return
+  let m
+  try { m = JSON.parse(line) } catch { send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Neplatný JSON' } }); return }
+  if (m.id === undefined) return // oznámení (např. notifications/initialized) odpověď nečekají
+  try { send({ jsonrpc: '2.0', id: m.id, result: await handle(m) }) }
+  catch (e) { send({ jsonrpc: '2.0', id: m.id, error: { code: e.code ?? -32603, message: e.message } }) }
+})

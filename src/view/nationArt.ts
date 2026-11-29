@@ -75,10 +75,14 @@ export function nationIconUrl(frame: string, nation: NationId): string {
   urls.set(key, url)
   return url
 }
+/** Jemná grafika: ikony jednotek a měst v rozhraní se berou z podob ve dvojnásobném rozlišení (`u_<typ>h`, `city_<n>h`). */
+let fineIcons = false
+export function setFineIcons(on: boolean): void { fineIcons = on }
+const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
 /** Ikona jednotky (i `boat`, `workerb`) v barvách národa. */
-export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(`u_${type}`, nation)
+export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(`u_${type}`), nation)
 /** Obrázek města velikosti 1–3 v barvách národa. */
-export const cityIconUrl = (size: number, nation: NationId): string => nationIconUrl(`city_${size}`, nation)
+export const cityIconUrl = (size: number, nation: NationId): string => nationIconUrl(fineFrame(`city_${size}`), nation)
 
 /** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny národy (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {

@@ -319,6 +319,17 @@ const ICONS = {
     WW..Wu..uu
     .WWWWuuut.
     ..tWWutt..`,
+  ic_swap: `
+    ......w...
+    ......ww..
+    .wwwwwwww.
+    ......ww..
+    ......w...
+    ...v......
+    ..vv......
+    .vvvvvvvv.
+    ..vv......
+    ...v......`,
   ic_road: `
     .ggggLlbg.
     ggggLlbggg

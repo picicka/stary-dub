@@ -14,7 +14,8 @@ const KIND: Record<string, number> = { ocean: WATER, coast: WATER, grass: GRASS,
 const c = (hex: string): number => { const n = parseInt(hex.slice(1), 16); return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0 }
 const h = c('#8ed65a'), m = c('#6cc24c'), g = c('#62b846'), n = c('#57ad43'), G = c('#3f9440'), H = c('#2a6f3c')
 const q = c('#e6dc78'), p = c('#c9c458'), j = c('#bcb84e'), P = c('#9fa644'), Q = c('#7c8a3a')
-const z = c('#f8e6a4'), s_ = c('#ecca78'), S = c('#d9ad5c'), Z = c('#b07f42')
+// (DUNE_SHADE se nejmenuje S jako v paletě: S je v paintGround hustota povrchu)
+const z = c('#f8e6a4'), s_ = c('#ecca78'), DUNE_SHADE = c('#d9ad5c'), Z = c('#b07f42')
 const A = c('#b4c95a'), e = c('#93ad48'), K = c('#6f8a40')
 const w = c('#f7f5ee'), W = c('#cdd6e6'), u = c('#b3bac9'), t = c('#8a90a2'), T = c('#5c6278')
 const x_ = c('#fff0a0'), r = c('#d6453d')
@@ -63,11 +64,23 @@ function distanceTo(mask: Uint8Array, seed: number, cw: number, ch: number): Flo
 
 /**
  * @param deep pole oceánu kreslená jako hlubina (viz MapScene.findDeep)
- * @returns `sea` je jednobarevný podklad pod animovanými vodními poli: kdyby mezi dvěma poli při vykreslení
+ * @param S hustota povrchu: 1 = jeden bod na pixel kresby, 2 = dvojnásobná (jemnější krajina pod hrubší kresbou
+ *   jednotek a staveb). Příboj a podklad moře zůstávají v hustotě 1.
+ * @returns `light` a `depth` jsou hladké vrstvy ve čtvrtinovém rozlišení, které hra roztáhne s vyhlazením:
+ *   měkké světlo a stíny hor nad krajinou a plynulé prohlubování moře od břehu. `sea` je jednobarevný podklad pod animovanými vodními poli: kdyby mezi dvěma poli při vykreslení
  * zůstala vlasová mezera, prosvítá jím voda, ne tmavé pozadí.
  */
-export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData; shore: ImageData[]; sea: ImageData } {
-  const cw = s.W * TILE_W + 16, ch = s.H * ROW_H + 8
+/** Plynulé přimíchání barvy (r, g, b) v míře t 0–1; jen pro jemnou krajinu, která se nedrží palety. */
+function tint(col: number, r: number, g: number, b: number, t: number): number {
+  if (t <= 0) return col
+  const k = Math.min(1, t), mix = (v: number, to: number) => Math.round(v + (to - v) * k)
+  return (0xff000000 | (mix((col >> 16) & 255, b) << 16) | (mix((col >> 8) & 255, g) << 8) | mix(col & 255, r)) >>> 0
+}
+
+export function paintGround(s: GameState, deep: Uint8Array, S = 1): { ground: ImageData; shore: ImageData[]; sea: ImageData; light: ImageData; depth: ImageData } {
+  // Rozměry ve světových pixelech (w1, h1) a v bodech povrchu (cw, ch).
+  const w1 = s.W * TILE_W + 16, h1 = s.H * ROW_H + 8
+  const cw = w1 * S, ch = h1 * S
   const img = new ImageData(cw, ch)
   const out = new Uint32Array(img.data.buffer)
   // Každá mapa má vlastní šum.
@@ -78,14 +91,15 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
   // Které pole leží pod kterým pixelem.
   const hexAt = new Int32Array(cw * ch)
   for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
-    const [hx, hy] = pixelToHex(px + 0.5, py + 0.5)
+    const [hx, hy] = pixelToHex((px + 0.5) / S, (py + 0.5) / S)
     hexAt[py * cw + px] = hx >= 0 && hy >= 0 && hx < s.W && hy < s.H ? hy * s.W + hx : -1
   }
-  const tileAt = (px: number, py: number): number => {
-    const ix = Math.round(px), iy = Math.round(py)
+  /** Pole pod bodem ve světových souřadnicích. */
+  const tileAt = (wx: number, wy: number): number => {
+    const ix = Math.round(wx * S), iy = Math.round(wy * S)
     return ix < 0 || iy < 0 || ix >= cw || iy >= ch ? -1 : hexAt[iy * cw + ix]
   }
-  const kindAt = (px: number, py: number): number => { const i = tileAt(px, py); return i < 0 ? NONE : tileKind[i] }
+  const kindAt = (wx: number, wy: number): number => { const i = tileAt(wx, wy); return i < 0 ? NONE : tileKind[i] }
   const pick = (list: number[], i: number): number => list[i < 0 ? 0 : i >= list.length ? list.length - 1 : i]
   /** Jak moc je svah v bodě přivrácený ke světlu (zleva shora): kladné = osvětlený, záporné = ve stínu. */
   const slope = (px: number, py: number, sx: number, sy: number, k: number, d: number, k2 = -1, sx2 = 1, sy2 = 1, a2 = 0): number => {
@@ -100,12 +114,13 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
     const own = hexAt[at]
     if (own < 0) continue
     const ownK = tileKind[own]
-    const jx = (vn(px / 19, py / 19, seed + 1) - 0.5) * 15 + (vn(px / 6, py / 6, seed + 2) - 0.5) * 5 + (hash01(px, py, 3) - 0.5) * 1.4
-    const jy = (vn(px / 19, py / 19, seed + 4) - 0.5) * 13 + (vn(px / 6, py / 6, seed + 5) - 0.5) * 4 + (hash01(px, py, 6) - 0.5) * 1.4
-    let shoreK = kindAt(px + jx * 0.5, py + jy * 0.5)
+    const wx = px / S, wy = py / S
+    const jx = (vn(wx / 19, wy / 19, seed + 1) - 0.5) * 15 + (vn(wx / 6, wy / 6, seed + 2) - 0.5) * 5 + (hash01(px, py, 3) - 0.5) * 1.4
+    const jy = (vn(wx / 19, wy / 19, seed + 4) - 0.5) * 13 + (vn(wx / 6, wy / 6, seed + 5) - 0.5) * 4 + (hash01(px, py, 6) - 0.5) * 1.4
+    let shoreK = kindAt(wx + jx * 0.5, wy + jy * 0.5)
     if (shoreK === NONE) shoreK = ownK
     if (shoreK === WATER) { kindMap[at] = WATER; continue }
-    const k = kindAt(px + jx, py + jy)
+    const k = kindAt(wx + jx, wy + jy)
     kindMap[at] = k > WATER ? k : shoreK
   }
   const toWater = distanceTo(kindMap, WATER, cw, ch)
@@ -119,6 +134,7 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
     let k = kindMap[at]
     if (k === NONE) continue
     const own = hexAt[at]
+    const wx = px / S, wy = py / S
     if (k === WATER) {
       // Zátoka zakousnutá do pole souše: pod ní žádné vodní pole není, vodu doplní povrch sám.
       if (tileKind[own] !== WATER) out[at] = SEA
@@ -126,43 +142,53 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
     }
     let col = g
     if (k === GRASS) {
-      const v = vn(px / 46, py / 38, seed + 10) * 0.6 + vn(px / 9, py / 6, seed + 11) * 0.4
+      const v = vn(wx / 46, wy / 38, seed + 10) * 0.6 + vn(wx / 9, wy / 6, seed + 11) * 0.4
       let ti = v < 0.44 ? 0 : v < 0.58 ? 1 : 2
-      const sl = slope(px, py, 26, 20, seed + 12, 2)
+      const sl = slope(wx, wy, 26, 20, seed + 12, 2)
       if (sl > 0.075) ti++; else if (sl < -0.085) ti--
       col = pick([n, g, m, h], ti)
     } else if (k === PLAINS) {
-      const v = vn(px / 44, py / 36, seed + 13) * 0.6 + vn(px / 10, py / 6, seed + 14) * 0.4
+      const v = vn(wx / 44, wy / 36, seed + 13) * 0.6 + vn(wx / 10, wy / 6, seed + 14) * 0.4
       let ti = v < 0.45 ? 1 : v < 0.62 ? 2 : 3
-      const sl = slope(px, py, 26, 20, seed + 15, 2)
+      const sl = slope(wx, wy, 26, 20, seed + 15, 2)
       if (sl > 0.085) ti++; else if (sl < -0.085) ti--
       col = pick([P, j, p, q], ti)
     } else if (k === DESERT) {
       // Duny: světlý hřeben a pod ním stín, v pásech prohnutých šumem.
-      const wave = py + (vn(px / 26, py / 26, seed + 30) - 0.5) * 34 + px * 0.22
+      const wave = wy + (vn(wx / 26, wy / 26, seed + 30) - 0.5) * 34 + wx * 0.22
       const ph = ((wave % 8) + 8) % 8
       col = s_
-      if (vn(px / 13, py / 9, seed + 31) > 0.42) { if (ph < 1) col = z; else if (ph < 2.3) col = S }
-      else if (vn(px / 10, py / 7, seed + 33) > 0.68) col = z
+      if (vn(wx / 13, wy / 9, seed + 31) > 0.42) { if (ph < 1) col = z; else if (ph < 2.3) col = DUNE_SHADE }
+      else if (vn(wx / 10, wy / 7, seed + 33) > 0.68) col = z
     } else if (k === HILLS) {
-      const sl = slope(px, py, 11, 8, seed + 40, 1.5, seed + 41, 25, 21, 0.7)
+      const sl = slope(wx, wy, 11, 8, seed + 40, 1.5, seed + 41, 25, 21, 0.7)
       col = sl > 0.06 ? A : sl < -0.06 ? K : e
     } else {
       // Skalnatý, tmavší podklad hor.
-      const sl = slope(px, py, 9, 7, seed + 42, 1.5, seed + 43, 22, 18, 0.7)
+      const sl = slope(wx, wy, 9, 7, seed + 42, 1.5, seed + 43, 22, 18, 0.7)
       col = sl > 0.07 ? e : sl < -0.06 ? H : K
     }
     // Pláž: pruh písku podél vody, různě široký; u vody tmavší mokrý písek.
-    const reach = 2.2 + vn(px / 7, py / 7, seed + 60) * 3.6
-    if (toWater[at] < reach) { col = toWater[at] < reach * 0.45 ? s_ : z; k = BEACH; kindMap[at] = BEACH }
-    // Hora vrhá stín na východ a jihovýchod.
-    if (tileKind[own] !== MOUNTAIN) {
+    const reach = 2.2 + vn(wx / 7, wy / 7, seed + 60) * 3.6
+    // Jemná krajina: barva se po velkých plochách plynule mění – sušší žlutavé pásy, sytější vlhké kouty.
+    if (S > 1 && k !== MOUNTAIN) {
+      const dry = Math.max(0, vn(wx / 150, wy / 120, seed + 90) - 0.5) * 2, lush = Math.max(0, vn(wx / 110, wy / 130, seed + 91) - 0.52) * 2
+      if (k === GRASS) col = tint(tint(col, 196, 204, 92, dry * 0.5), 44, 128, 76, lush * 0.42)
+      else if (k === PLAINS) col = tint(tint(col, 222, 192, 112, dry * 0.45), 150, 184, 84, lush * 0.4)
+      else if (k === DESERT) col = tint(col, 244, 190, 128, dry * 0.35)
+      else col = tint(tint(col, 176, 176, 92, dry * 0.4), 84, 132, 72, lush * 0.35)
+    }
+    // Pláž: pruh písku podél vody, různě široký; u vody tmavší mokrý písek.
+    const shoreDist = toWater[at] / S
+    if (shoreDist < reach) { col = shoreDist < reach * 0.45 ? s_ : z; k = BEACH; kindMap[at] = BEACH }
+    // Hora vrhá stín na východ a jihovýchod. V jemné krajině ho nahrazuje měkký stín ve vrstvě světla.
+    if (S === 1 && tileKind[own] !== MOUNTAIN) {
       let dark = false
       for (const [ox, oy, rad, dith] of [[8, 4, 13, 0], [15, 7, 10, 1]] as const) {
-        const ti = tileAt(px - ox, py - oy)
+        const ti = tileAt(wx - ox, wy - oy)
         if (ti < 0 || tileKind[ti] !== MOUNTAIN) continue
         const [mx, my] = hexCenter(ti % s.W, (ti / s.W) | 0)
-        if (Math.hypot(px - ox - mx, (py - oy - my - 3) * 1.2) < rad && (!dith || (px + py) % 2 === 0)) dark = true
+        if (Math.hypot(wx - ox - mx, (wy - oy - my - 3) * 1.2) < rad && (!dith || (px + py) % 2 === 0)) dark = true
       }
       if (dark) col = shade(col)
     }
@@ -177,15 +203,17 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
   for (let py = 1; py < ch - 1; py++) for (let px = 1; px < cw - 1; px++) {
     const k = kindMap[py * cw + px]
     if (k <= WATER || k === BEACH) continue
-    const v = hash01(px, py, seed + 20)
+    // V jemné krajině jsou značky menší, proto jich na plochu přibude jen dvakrát, ne čtyřikrát.
+    const v = hash01(px, py, seed + 20) * S
+    const wx = px / S, wy = py / S
     if (k === GRASS) {
       if (v < 0.011) { dot(px, py, k, G); dot(px - 1, py - 1, k, h); dot(px + 1, py - 1, k, h) }
       else if (v < 0.017) dot(px, py, k, G)
-      else if (v < 0.029 && vn(px / 30, py / 30, seed + 21) > 0.6) { dot(px, py, k, [w, x_, r, w][Math.floor(hash01(px, py, 22) * 4)]); dot(px, py + 1, k, G) }
+      else if (v < 0.029 && vn(wx / 30, wy / 30, seed + 21) > 0.6) { dot(px, py, k, [w, x_, r, w][Math.floor(hash01(px, py, 22) * 4)]); dot(px, py + 1, k, G) }
     } else if (k === PLAINS) {
       if (v < 0.012) { const len = 2 + Math.floor(hash01(px, py, 23) * 2); for (let i = 0; i < len; i++) dot(px + i, py, k, P) }
       else if (v < 0.018) { dot(px, py, k, Q); dot(px - 1, py - 1, k, q); dot(px + 1, py - 1, k, q) }
-      else if (v < 0.023 && vn(px / 28, py / 28, seed + 24) > 0.55) { dot(px, py, k, G); dot(px, py - 1, k, m) }
+      else if (v < 0.023 && vn(wx / 28, wy / 28, seed + 24) > 0.55) { dot(px, py, k, G); dot(px, py - 1, k, m) }
     } else if (k === DESERT) {
       if (v < 0.004) { dot(px, py, k, Z); dot(px - 1, py, k, z) }
     } else if (k === HILLS) {
@@ -198,15 +226,17 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
   }
 
   // 3. Příboj: pěna se ve čtyřech snímcích přelévá k písku a zpět, za ní řídké vlnky a průsvitná mělčina.
+  //    Kreslí se v hustotě 1 (stejné pixely jako animovaná voda pod ním), z jemné mapy si bere každý S-tý bod.
+  const fine = (px: number, py: number): number => (py * S + (S >> 1)) * cw + px * S + (S >> 1)
   const shore: ImageData[] = []
   const SHALLOW = (RIPPLE & 0x00ffffff) | (0x50 << 24)
   for (let f = 0; f < 4; f++) {
-    const fi = new ImageData(cw, ch), fo = new Uint32Array(fi.data.buffer)
+    const fi = new ImageData(w1, h1), fo = new Uint32Array(fi.data.buffer)
     const off = [0, 0.7, 1.4, 0.7][f]
-    for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
-      const at = py * cw + px
-      if (kindMap[at] !== WATER) continue
-      const d = toLand[at]
+    for (let py = 0; py < h1; py++) for (let px = 0; px < w1; px++) {
+      const src = fine(px, py), at = py * w1 + px
+      if (kindMap[src] !== WATER) continue
+      const d = toLand[src] / S
       if (d > 8) continue
       const wv = vn(px / 5, py / 5, seed + 70) * 1.3
       if (d < 0.9 + off) fo[at] = z
@@ -216,11 +246,64 @@ export function paintGround(s: GameState, deep: Uint8Array): { ground: ImageData
     }
     shore.push(fi)
   }
-  const seaImg = new ImageData(cw, ch), so = new Uint32Array(seaImg.data.buffer)
+  const seaImg = new ImageData(w1, h1), so = new Uint32Array(seaImg.data.buffer)
   const OCEAN = c('#2c5fb4'), DEEP = c('#214896')
-  for (let i = 0; i < so.length; i++) {
-    const ti = hexAt[i]
-    if (ti >= 0) so[i] = tileKind[ti] !== WATER || s.tiles[ti].t === 'coast' ? SEA : deep[ti] ? DEEP : OCEAN
+  for (let py = 0; py < h1; py++) for (let px = 0; px < w1; px++) {
+    const ti = hexAt[fine(px, py)]
+    if (ti >= 0) so[py * w1 + px] = tileKind[ti] !== WATER || s.tiles[ti].t === 'coast' ? SEA : deep[ti] ? DEEP : OCEAN
   }
-  return { ground: img, shore, sea: seaImg }
+
+  // 4. Hladké vrstvy ve čtvrtinovém rozlišení (hra je roztáhne s vyhlazením, takže přechody nejsou schodovité).
+  const QD = 4, lw = Math.ceil(w1 / QD), lh = Math.ceil(h1 / QD)
+  const light = new ImageData(lw, lh), depth = new ImageData(lw, lh)
+  const rgba = (img: ImageData, i: number, r: number, g: number, b: number, a: number): void => { img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255) }
+  for (let ly = 0; ly < lh; ly++) for (let lx = 0; lx < lw; lx++) {
+    const wx = Math.min(w1 - 1, lx * QD + QD / 2), wy = Math.min(h1 - 1, ly * QD + QD / 2), i = ly * lw + lx
+    const src = fine(Math.floor(wx), Math.floor(wy)), own = hexAt[src]
+    if (own < 0) continue
+    // Světlo: krajina je po velkých plochách o něco světlejší a teplejší, nebo tmavší a chladnější.
+    const b = vn(wx / 95, wy / 75, seed + 80) - 0.5
+    // Měkký stín hor na východ a jihovýchod, sílí směrem k úpatí.
+    let shadow = 0
+    for (const [ox, oy] of [[0, 0], [-14, 0], [14, 0], [-7, -11], [7, -11], [-7, 11], [7, 11]]) {
+      const ti = tileAt(wx - 10 + ox, wy - 5 + oy)
+      if (ti < 0) continue
+      const [mx, my] = hexCenter(ti % s.W, (ti / s.W) | 0)
+      if (tileKind[ti] === MOUNTAIN) shadow = Math.max(shadow, 1 - Math.hypot(wx - 10 - mx, (wy - 5 - my - 2) * 1.25) / 17)
+      // Pahorkatina leží výš než okolí: vrhá kratší a slabší stín.
+      else if (tileKind[ti] === HILLS && tileKind[own] !== HILLS) shadow = Math.max(shadow, (1 - Math.hypot(wx - 6 - mx, (wy - 3 - my) * 1.25) / 15) * 0.5)
+    }
+    if (tileKind[own] === MOUNTAIN) shadow *= 0.4
+    const dark = Math.max(b < 0 ? Math.min(0.15, -b * 0.55) : 0, shadow > 0 ? shadow * 0.4 : 0)
+    if (dark > 0.004) rgba(light, i, 12, 14, 40, dark)
+    else if (b > 0) rgba(light, i, 255, 240, 200, Math.min(0.11, b * 0.45))
+    // Hloubka moře: u břehu prosvítá mělčina, dál od něj voda plynule tmavne.
+    if (kindMap[src] === WATER) {
+      const d = toLand[src] / S
+      if (d < 13) rgba(depth, i, 154, 234, 226, (1 - d / 13) * 0.3)
+      else if (d > 26) rgba(depth, i, 10, 18, 62, Math.min(0.42, (d - 26) / 140))
+    }
+  }
+  return { ground: img, shore, sea: seaImg, light, depth }
+}
+
+/**
+ * Mřížka: tenké orámování všech hexů přes celou mapu. Bod patří do mřížky, když jeho soused vpravo nebo dole leží
+ * už v jiném poli, takže čáry sedí přesně na hranách polí a jsou jeden bod silné. `S` je hustota jako u krajiny.
+ */
+export function paintGrid(W: number, H: number, S = 1): ImageData {
+  const cw = (W * TILE_W + 16) * S, ch = (H * ROW_H + 8) * S
+  const img = new ImageData(cw, ch), out = new Uint32Array(img.data.buffer)
+  const hexAt = new Int32Array(cw * ch)
+  for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
+    const [hx, hy] = pixelToHex((px + 0.5) / S, (py + 0.5) / S)
+    hexAt[py * cw + px] = hx >= 0 && hy >= 0 && hx < W && hy < H ? hy * W + hx : -1
+  }
+  // tmavá průsvitná čára: je vidět na trávě i na písku a na vodě neruší
+  const LINE = ((0x5c << 24) | (0x24 << 16) | (0x10 << 8) | 0x0a) >>> 0
+  for (let py = 0; py < ch - 1; py++) for (let px = 0; px < cw - 1; px++) {
+    const at = py * cw + px, a = hexAt[at]
+    if (a !== hexAt[at + 1] || a !== hexAt[at + cw]) { if (a >= 0 || hexAt[at + 1] >= 0 || hexAt[at + cw] >= 0) out[at] = LINE }
+  }
+  return img
 }

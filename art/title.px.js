@@ -31,9 +31,11 @@ const tbuild = (c, x, yb, w, h, roof) => {           // backlit house: lit right
   if (h > 4) c.px(x + 1 + (x % 3), yb - h + 2, "#ffd870")
 }
 
-scene("title_bg", { w: 320, h: 180 },
+// Dvě podoby: `title_bg` s pixelovými přechody oblohy a moře (obrázky pro sdílení) a `title_fg` bez nich –
+// na úvodní obrazovce pod ním leží hladký přechod v rozlišení obrazovky (public/assets/title_sky.svg).
+const titleScene = (name, smooth) => scene(name, { w: 320, h: 180 },
   layer("sky",
-    grad(0, 0, 320, 104, ["#1f2556", "#2e2f6c", "#4a3a82", "#7a4a90", "#b8588c", "#e8786e", "#f6a25a", "#fcd078", "#fff0b0"], "v", 0.5),
+    smooth ? rect(0, 0, 0, 0, "k") : grad(0, 0, 320, 104, ["#1f2556", "#2e2f6c", "#4a3a82", "#7a4a90", "#b8588c", "#e8786e", "#f6a25a", "#fcd078", "#fff0b0"], "v", 0.5),
     (c) => { const r = c.rng(5); for (let i = 0; i < 46; i++) { const x = Math.floor(r() * 320), y = Math.floor(r() * 34); c.px(x, y, r() < 0.3 ? "#ffffff" : "#a8a8e0") } },
     // sun
     circ(226, 88, 21, "#fcd078"), circ(226, 88, 17, "#fff0b0"), circ(226, 88, 13, "$"),
@@ -45,7 +47,7 @@ scene("title_bg", { w: 320, h: 180 },
     }),
   layer("far", ridge(11, 100, 34, 26, "#9a6a9c", 20, "#f0a898", 106), ridge(23, 102, 24, 18, "#6a5290", 15, "#d890a0", 106, "#a878a8")),
   layer("sea",
-    grad(0, 102, 320, 34, ["#fcd487", "#f0a070", "#b8708e", "#6a5a98", "#3e4a88"], "v", 0.7),
+    smooth ? rect(0, 0, 0, 0, "k") : grad(0, 102, 320, 34, ["#fcd487", "#f0a070", "#b8708e", "#6a5a98", "#3e4a88"], "v", 0.7),
     (c) => { // sun glitter path
       const r = c.rng(9)
       for (let y = 102; y < 134; y++) { const w = 5 + (y - 102) * 0.5; for (let k = 0; k < 4; k++) { const x = Math.round(226 + (r() - 0.5) * 2 * w), len = 1 + Math.floor(r() * (3 + (y - 102) / 6)); c.hline(x - (len >> 1), y, len, y < 110 ? "$" : y < 120 ? "#fff0b0" : "#fcd078") } }
@@ -117,3 +119,5 @@ scene("title_bg", { w: 320, h: 180 },
       for (const [x, y] of [[132, 44], [140, 40], [147, 46], [196, 62], [203, 59]]) { c.px(x, y, "#3a2a50"); c.px(x - 1, y - 1, "#3a2a50"); c.px(x + 1, y - 1, "#3a2a50") }
     }),
   glow("$", { r: 34, strength: 0.35, color: "#ffd890" }))
+titleScene("title_bg", false)
+titleScene("title_fg", true)

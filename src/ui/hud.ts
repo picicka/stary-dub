@@ -1,8 +1,7 @@
 // Rozhraní v HTML nad plátnem: lišta, panely, okna, menu, tutoriál.
 import {
   BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, PILLAGE_GOLD, NATIONS, PLAYABLE, RESOURCES, TECHS, TECH_IDS, TERRAIN, UNITS, UNIT_IDS, BRANCHES, BRANCH_IDS, branchOf,
-  type BuildingId, type Difficulty, type ImprovementId, type NationId, type TechId, type UnitId,
-} from '../game/data.ts'
+  type BuildingId, type Difficulty, type ImprovementId, type NationId, type TechId, type UnitId, PROJECTS } from '../game/data.ts'
 import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts'
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, type PersonaId, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
@@ -21,11 +20,17 @@ import { ALLY, STATE_BONUS, STATE_FROM, STATE_MAX, bonusText, campOutlook, FOE_T
 import { barbId, type BuildItem, type City, type CityFocus, type Note, type Unit } from '../game/types.ts'
 import { isMusicOn, isMuted, musicVolume, nowPlaying, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx, sfxVolume } from '../audio.ts'
 import type { App } from '../app.ts'
-import { cityIconUrl, unitIconUrl } from '../view/nationArt.ts'
+import { cityIconUrl, setFineIcons, unitIconUrl } from '../view/nationArt.ts'
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 
 /** Složka s obrázky rozhraní včetně základní adresy webu. */
-export const UI = `${import.meta.env.BASE_URL}assets/ui/`
+/** Složka obrázků rozhraní; v jemné grafice jejich podoby ve dvojnásobném rozlišení (viz `setUiFine`). */
+export let UI = `${import.meta.env.BASE_URL}assets/ui/`
+/** Přepne obrázky rozhraní (ikony, portréty, erby) i ikony jednotek a měst na jemné, nebo zpět. */
+export function setUiFine(on: boolean): void {
+  UI = `${import.meta.env.BASE_URL}assets/${on ? 'ui2' : 'ui'}/`
+  setFineIcons(on)
+}
 const NB = ' '
 /** Česká typografie: pevná mezera za jednopísmennými předložkami a spojkami a mezi číslem a jednotkou. */
 export function typo(s: string): string {
@@ -176,6 +181,7 @@ export class Hud {
     const un: string[] = []
     for (const u of UNIT_IDS) if (UNITS[u].tech === id && (!UNITS[u].nation || UNITS[u].nation === this.pickedNation)) un.push(`jednotka ${UNITS[u].name}`)
     for (const b of BUILDING_IDS) if (BUILDINGS[b].tech === id) un.push(`budova ${BUILDINGS[b].name} (${BUILDINGS[b].desc})`)
+    for (const pr of Object.values(PROJECTS)) if (pr.tech === id) un.push(`projekt města ${pr.name} (${pr.desc})`)
     for (const i of Object.keys(IMPROVEMENTS) as ImprovementId[]) if (IMPROVEMENTS[i].tech === id) un.push(`vylepšení ${IMPROVEMENTS[i].name}`)
     const extra: Partial<Record<TechId, string>> = {
       bronze: 'na mapě se objeví ložiska železa; dělníci mohou mýtit les (jednorázová výroba pro město)', wheel: 'dělníci mohou stavět cesty (pohyb za půl bodu; řeku cesta překlene až se Stavitelstvím)', irrigation: 'farmy u řeky dávají +1 jídlo', calendar: 'kdo dostaví Sluneční chrám a udrží ho, vyhrává misi',
@@ -246,8 +252,8 @@ export class Hud {
       case 'advise': if (app.city) app.advise(app.city); break
       case 'focus': if (app.city) app.focusCity(app.city, (arg || null) as CityFocus | null); break
       case 'border': if (app.city) app.borderMode(app.city, arg as 'auto' | 'manual'); break
-      case 'mute': setMuted(!isMuted()); this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); break
-      case 'music': setMusic(!isMusicOn()); sfx('click'); this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); break
+      case 'mute': setMuted(!isMuted()); if (app.inGame) this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
+      case 'music': setMusic(!isMusicOn()); sfx('click'); if (app.inGame) this.render(); if (this.modalKind === 'sound') this.showSound(); else if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
       case 'sound': sfx('click'); this.showSound(); break
       case 'zoom': app.scene.zoomBy(Number(arg)); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'menu': sfx('click'); this.showGameMenu(); break
@@ -255,6 +261,16 @@ export class Hud {
       case 'quit': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
+      case 'gfx': {
+        const fine = arg === '1'
+        if (fine === app.scene.fine) break
+        sfx('click'); app.scene.setFine(fine); setUiFine(fine)
+        if (app.inGame) this.render()
+        if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings()
+        break
+      }
+      case 'grid': sfx('click'); app.scene.setGrid(!app.scene.grid); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
+      case 'settings': sfx('click'); this.showSettings(); break
       case 'hints': app.toggleHints(); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'note': {
         const n = this.s.notes[Number(arg)]
@@ -344,6 +360,30 @@ export class Hud {
       <p class="sub">${esc('Hudba se mění podle hry: jiná v míru a ve válce, jiná v každém věku. Mezi skladbami je krátká pauza.')}</p>`, undefined, '440px')
   }
 
+  /** Řádek nastavení grafiky: volba ze dvou podob, obě se dají přepnout kdykoli za běhu. */
+  private gfxRow(): string {
+    const fine = this.app.scene.fine
+    return `<div class="volrow"><span>Grafika</span><div class="seg">
+        <button class="${fine ? '' : 'on'}" data-a="gfx" data-v="0"${tip('Méně pixelů|Původní pixel art: hrubší kresba krajiny, jednotek i ikon, bez hladkých prvků. Méně náročné na výkon.')}>Méně pixelů</button>
+        <button class="${fine ? 'on' : ''}" data-a="gfx" data-v="1"${tip('Více pixelů|Jemná grafika: vše ve dvojnásobném rozlišení, měkké světlo a stíny, plynulá hloubka moře. Na displeji s dvojnásobnou hustotou se kreslí v jeho plném rozlišení.')}>Více pixelů</button>
+      </div><p class="grow">${esc(fine ? 'Dvojnásobné rozlišení, měkké světlo a stíny.' : 'Původní pixel art.')}</p></div>`
+  }
+
+  /** Řádek nastavení mřížky (orámování hexů na mapě). */
+  private gridRow(): string {
+    const on = this.app.scene.grid
+    return `<div class="volrow"><span>Mřížka</span><p class="grow">${esc(on ? 'Hexy na mapě jsou orámované.' : 'Mapa je bez orámování polí.')}</p><button class="btn small" data-a="grid"${tip('Mřížka|Tenké orámování všech polí mapy. Pomáhá odhadnout vzdálenosti a to, které pole je které, když hranice terénu nesedí přesně na hexy.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
+  }
+
+  /** Nastavení z úvodní obrazovky: grafika a zvuk (ve hře je totéž v menu). */
+  showSettings(): void {
+    this.open('settings', 'Nastavení', `
+      ${this.gfxRow()}
+      ${this.gridRow()}
+      <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
+      <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>`, undefined, '560px')
+  }
+
   /**
    * Menu ve hře: všechno, co se nemění každý tah (nastavení, nápověda, informace, odchod), aby horní lišta
    * zůstala jen pro stav říše a okna, která hráč otevírá pořád.
@@ -359,6 +399,8 @@ export class Hud {
       </div>
       <h4>Nastavení</h4>
       <div class="volrow"><span>Tipy</span><p class="grow">${esc(this.app.hints ? 'Žárovka označuje doporučené volby a rádce radí.' : 'Doporučení a rady rádce jsou skryté.')}</p><button class="btn small" data-a="hints"${tip('Tipy (I)')}>${this.app.hints ? 'Vypnout' : 'Zapnout'}</button></div>
+      ${this.gfxRow()}
+      ${this.gridRow()}
       <div class="volrow"><span>Mapa</span><p class="grow">${esc(`Přiblížení ${this.app.scene.zoom}×`)}</p><button class="btn small sq" data-a="zoom" data-v="-1"${tip('Oddálit (−)|Jde i kolečkem myši.')}>−</button><button class="btn small sq" data-a="zoom" data-v="1"${tip('Přiblížit (+)|Jde i kolečkem myši.')}>+</button></div>
       <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
       <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
@@ -402,6 +444,7 @@ export class Hud {
         <button class="btn" data-a="m-net">Hra po síti</button>
         <button class="btn" data-a="m-help">Jak hrát</button>
         <button class="btn" data-a="pedia" data-v="units">Encyklopedie</button>
+        <button class="btn" data-a="settings">Nastavení</button>
         <button class="btn" data-a="about">O${NB}hře</button>
       </div>
       <div class="credit">Tři scénáře · osm národů · až osm hráčů</div>`
@@ -786,7 +829,9 @@ export class Hud {
       <div class="actions">${acts.join('')}</div>`
   }
 
-  private itemIcon(it: BuildItem, owner: number): string { return it.kind === 'unit' ? this.unitIcon(it.id, owner) : `${UI}b_${it.id}.png` }
+  private itemIcon(it: BuildItem, owner: number): string { return it.kind === 'unit' ? this.unitIcon(it.id, owner) : it.kind === 'project' ? `${UI}ic_${PROJECTS[it.id].icon}.png` : `${UI}b_${it.id}.png` }
+  /** Co projekt městu za tah dává, slovy (např. „+4 zlata za tah“). */
+  private projectGain(it: BuildItem, prod: number): string { if (it.kind !== 'project') return ''; const pr = PROJECTS[it.id]; return `+${Math.floor(prod * pr.rate)} ${pr.gives === 'gold' ? 'zlata' : 'kultury'} za tah` }
 
   private renderCity(): void {
     const c = this.app.city
@@ -811,8 +856,10 @@ export class Hud {
       const why = buyItemBlock(s, c, it), bc = buyItemCost(s, c, it)
       return `<button class="btn small buyit" data-a="buy-item" data-v="${it.kind}:${it.id}" ${why ? 'disabled' : ''}${tip(why ? `Koupit za ${bc} zlata|${why}` : `Koupit za ${bc} zlata|Vznikne hned. Rozestavěná výroba a fronta zůstanou, jak jsou. Máte ${this.me.gold} zlata.`)}>${ic('gold', 's')}${bc}</button>`
     }
-    let acc = c.build ? turns(c.build) : 0
+    let acc = c.build && c.build.kind !== 'project' ? turns(c.build) : 0
     const queue = c.queue.map((it, i) => {
+      if (it.kind === 'project') return `<div class="qitem"><b>${i + 2}.</b><img src="${this.itemIcon(it, this.my)}" alt=""><span class="n">${itemName(it)}</span><span class="c">potom trvale</span>
+        <button class="btn small" data-a="q-del" data-v="${i}"${tip('Odebrat z fronty')}>✕</button></div>`
       acc += Math.max(1, Math.ceil(itemCost(it, this.me, c) / Math.max(1, y.prod)))
       return `<div class="qitem"><b>${i + 2}.</b><img src="${this.itemIcon(it, this.my)}" alt=""><span class="n">${itemName(it)}</span><span class="c">za ${acc} t.</span>
         ${buyBtn(it)}
@@ -820,7 +867,11 @@ export class Hud {
         <button class="btn small" data-a="q-del" data-v="${i}"${tip('Odebrat z fronty')}>✕</button></div>`
     }).join('')
     let cur = `<div class="current"><div class="n">Město nic nestaví – výroba se mění na zlato.<br><b style="color:var(--gold)">Vyberte, co stavět.</b></div></div>`
-    if (c.build) {
+    if (c.build?.kind === 'project') {
+      cur = `<div class="current"><img src="${this.itemIcon(c.build, this.my)}" alt=""><div class="n"><b>${itemName(c.build)}</b>
+        <div class="sub">${esc(`${this.projectGain(c.build, y.prod)} · běží, dokud nezvolíte něco jiného`)}</div></div>
+        <button class="btn small" data-a="q-del" data-v="-1"${tip('Ukončit|Město projekt ukončí; na řadu přijde další položka z fronty.')}>✕</button></div>`
+    } else if (c.build) {
       const cost = itemCost(c.build, this.me, c), t = turns(c.build), bc = buyCost(s, c)
       const wonder = c.build.kind === 'building' && c.build.id === 'wonder'
       cur = `<div class="current"><img src="${this.itemIcon(c.build, this.my)}" alt=""><div class="n"><b>${itemName(c.build)}</b>
@@ -829,8 +880,14 @@ export class Hud {
         <button class="btn small" data-a="q-del" data-v="-1"${tip('Zrušit|Přestane stavět tuto položku; na řadu přijde další z fronty. Nastřádaná výroba zůstane.')}>✕</button></div>`
     }
     const row = (it: BuildItem) => {
-      const def = it.kind === 'unit' ? UNITS[it.id] : BUILDINGS[it.id]
       const isCur = sameItem(c.build, it)
+      if (it.kind === 'project') {
+        // Projekt: nic nestojí a nikdy neskončí, město jím jen mění výrobu na zlato nebo kulturu.
+        const pr = PROJECTS[it.id], queued = c.queue.some(q => sameItem(q, it))
+        return `<div class="buildrow"><button class="build ${isCur ? 'cur' : ''}" data-a="build" data-v="${it.kind}:${it.id}"${tip(`${pr.name}|${pr.desc}\nBěží, dokud nezvolíte něco jiného; zařazený do fronty přijde na řadu, až město dostaví vše ostatní.\nKlik: zařadit na konec · Shift + klik: spustit hned`)}><img src="${this.itemIcon(it, this.my)}" alt="">
+          <span class="n">${pr.name}${queued ? ' <em class="inq">ve frontě</em>' : ''}<small>${esc(pr.desc)}</small></span><span class="c">${esc(this.projectGain(it, y.prod).replace(' za tah', ''))}<br>za tah</span></button></div>`
+      }
+      const def = it.kind === 'unit' ? UNITS[it.id] : BUILDINGS[it.id]
       const isRec = sameItem(rec, it)
       const inQ = c.queue.filter(q => sameItem(q, it)).length
       const tt = (it.kind === 'unit' ? this.unitTip(it.id) : this.buildingTip(it.id)) + '\nKlik: zařadit do fronty · Shift + klik: stavět hned'
@@ -877,6 +934,10 @@ export class Hud {
       ${opts.filter(o => o.kind === 'unit').map(row).join('')}${blocked}
       <h4>Budovy</h4>
       ${opts.filter(o => o.kind === 'building').map(row).join('') || '<div class="sub">Vše dostupné je postaveno. Nové budovy odemyká výzkum.</div>'}
+      <h4>Projekty</h4>
+      <div class="sub">${esc('Když město nemá co stavět: projekt běží trvale a mění výrobu na zlato nebo kulturu.')}</div>
+      ${opts.filter(o => o.kind === 'project').map(row).join('')}
+      ${Object.values(PROJECTS).filter(pr => !hasTech(this.me, pr.tech)).map(pr => `<div class="build off"${tip(`${pr.name}|${pr.desc}\nOdemkne technologie ${TECHS[pr.tech].name}.`)}><img src="${UI}ic_${pr.icon}.png" alt=""><span class="n">${pr.name}<small>${esc(`Vyžaduje technologii ${TECHS[pr.tech].name}`)}</small></span></div>`).join('')}
       <h4>Postaveno</h4>
       <div class="built">${built}</div>
       </div>`
@@ -1038,7 +1099,8 @@ export class Hud {
       const need = growthNeed(s, c)
       const grow = y.foodNet > 0 ? `růst za ${Math.ceil((need - c.food) / y.foodNet)} t.` : y.foodNet < 0 ? '<span style="color:var(--bad)">hladoví</span>' : 'neroste'
       let what = '<b style="color:var(--gold)">nic nestaví!</b>'
-      if (c.build) {
+      if (c.build?.kind === 'project') what = `${esc(itemName(c.build))} <small>${esc(this.projectGain(c.build, y.prod))}</small>`
+      else if (c.build) {
         const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod)))
         what = `${esc(itemName(c.build))} <small>${t} ${turnsWord(t)}</small>${c.queue.length ? ` <small>· pak ${c.queue.map(q => esc(itemName(q))).join(', ')}</small>` : ''}`
       }
@@ -1101,7 +1163,8 @@ export class Hud {
       const vis = this.me.visible[idx(s, c.x, c.y)]
       let extra = ''
       if (c.owner === this.my) {
-        if (c.build) { const y = cityYields(s, c); const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod))); extra = `<em>${esc(itemName(c.build))} · ${t} t.${c.queue.length ? ` → ${esc(itemName(c.queue[0]))}${c.queue.length > 1 ? '…' : ''}` : ''}</em>`; el.dataset.tip = typo(`${c.name}|Staví: ${itemName(c.build)}, hotovo za ${t} ${turnsWord(t)}.${c.queue.length ? `\nVe frontě potom: ${c.queue.map(q => itemName(q)).join(', ')}.` : '\nFronta je prázdná.'}\nKliknutím otevřete město.`) }
+        if (c.build?.kind === 'project') extra = `<em>${esc(itemName(c.build))}</em>`
+        else if (c.build) { const y = cityYields(s, c); const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod))); extra = `<em>${esc(itemName(c.build))} · ${t} t.${c.queue.length ? ` → ${esc(itemName(c.queue[0]))}${c.queue.length > 1 ? '…' : ''}` : ''}</em>`; el.dataset.tip = typo(`${c.name}|Staví: ${itemName(c.build)}, hotovo za ${t} ${turnsWord(t)}.${c.queue.length ? `\nVe frontě potom: ${c.queue.map(q => itemName(q)).join(', ')}.` : '\nFronta je prázdná.'}\nKliknutím otevřete město.`) }
         else { extra = `<em style="color:var(--gold)">nečinné!</em>`; el.dataset.tip = typo(`${c.name}|Město nic nestaví, výroba se mění na zlato.\nKliknutím otevřete město a vyberete stavbu.`) }
       }
       if (isState(c)) {
@@ -1668,6 +1731,7 @@ export class Hud {
       <h4>Ovládání</h4><ul>
         <li>${esc('Levé tlačítko: výběr jednotky či města. S vybranou jednotkou kliknutí na pole = pohyb (i na více tahů, jednotka pak chodí sama), na červený rámeček = útok.')}</li>
         <li>${esc('Shift + klik: přidá jednotce na cestě další průjezdní bod (fronta rozkazů, nejvýš 6). Pravé tlačítko: pošle jednotku i na pole s vlastní jednotkou či městem.')}</li>
+        <li>${esc('Prohození: pravé tlačítko (nebo Shift + klik) na sousední vlastní jednotku stejného druhu si s ní vymění místo, mají-li obě ještě pohyb. Kurzor nad ní ukáže dvě šipky.')}</li>
         <li>${esc('Najetím myši na kteroukoli ikonu, tlačítko, stavbu nebo technologii zobrazíte nápovědu.')}</li>
         <li>${esc('Tažení myší nebo WASD / šipky: posun mapy. Kolečko nebo + a −: přiblížení.')}</li>
         <li>${esc('Osadníci: blikající světlé značky ukazují doporučená místa pro město, kliknutím tam osadníky pošlete a po příchodu město sami založí. Po najetí myší na pole uvidíte, jak je pro město dobré.')}</li>

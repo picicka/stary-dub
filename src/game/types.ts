@@ -1,4 +1,4 @@
-import type { TraditionId, ScenarioId, BuildingId, Difficulty, ImprovementId, NationId, PersonaId, PromoId, ResourceId, TechId, TerrainId, UnitId } from './data.ts'
+import type { TraditionId, ScenarioId, BuildingId, Difficulty, ImprovementId, NationId, PersonaId, PromoId, ResourceId, TechId, TerrainId, UnitId, ProjectId } from './data.ts'
 
 /** Práce dělníků: vylepšení pole, cesta, vymýcení lesa, nebo oprava po vyplenění. */
 export type JobId = ImprovementId | 'road' | 'clear' | 'repair'
@@ -59,7 +59,7 @@ export interface CityState {
   ally: number
 }
 
-export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: BuildingId }
+export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: BuildingId } | { kind: 'project'; id: ProjectId }
 
 export type CityFocus = 'food' | 'prod' | 'gold'
 

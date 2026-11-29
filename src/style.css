@@ -150,14 +150,15 @@ table.scores th { color: var(--muted); font-weight: 400; font-size: 19px; }
 .rival .st.war { color: var(--war); } .rival .st.peace { color: var(--good); }
 
 /* menu */
-#menu { position: absolute; inset: 0; background: #0b1020 url(/assets/title_bg.png) center / cover no-repeat; image-rendering: pixelated; display: flex; flex-direction: column; align-items: center; overflow: auto; }
+/* Úvodní obrazovka: pixelová kresba (title_fg) nad hladkým přechodem oblohy a moře v rozlišení obrazovky (title_sky.svg). */
+#menu { position: absolute; inset: 0; background: url(/assets/title_fg.png) center / cover no-repeat, url(/assets/title_sky.svg) center / cover no-repeat #0b1020; image-rendering: pixelated; display: flex; flex-direction: column; align-items: center; overflow: auto; }
 #menu .title { margin-top: 9vh; text-align: center; }
 #menu h1 { font-size: clamp(54px, 9vw, 120px); margin: 0; font-weight: 700; color: #fff3c4; letter-spacing: 3px; text-shadow: 0 5px 0 #7a3d12, 0 9px 0 #2a1608, 0 0 34px #f2c23088; line-height: 1; }
 #menu .subtitle { font-size: clamp(18px, 2.2vw, 28px); color: #fff3c4; text-shadow: 0 2px 0 #2a1608, 0 0 12px #000; margin-top: 12px; letter-spacing: 2px; }
 #menu .buttons { margin-top: auto; margin-bottom: 9vh; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 #menu .buttons .btn { min-width: 300px; font-size: 24px; padding: 6px 20px; }
 #menu .credit { position: absolute; bottom: 8px; right: 12px; font-size: 18px; color: #fff9; text-shadow: 0 1px 0 #000; }
-#menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_bg.png); justify-content: flex-start; padding: 18px 0 30px; }
+#menu.setup { background: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_fg.png) center / cover no-repeat, url(/assets/title_sky.svg) center / cover no-repeat #0b1020; justify-content: flex-start; padding: 18px 0 30px; }
 #menu.setup h2 { font-size: 32px; color: var(--gold); margin: 6px 0 2px; font-weight: 600; }
 #menu.setup .lead { color: var(--muted); margin-bottom: 12px; max-width: 900px; text-align: center; padding: 0 20px; }
 .cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 1240px; }
@@ -514,3 +515,17 @@ table.keys kbd { margin-left: 0; font-size: 18px; padding: 1px 7px; }
 .contact .quote { font-size: 21px; margin: 8px 0; }
 .contact .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .contact .sub { color: var(--muted); font-size: 18px; margin: 0; }
+
+/* Jemná grafika: měkké ztmavení okrajů obrazu a barevné ladění (teplé světlo zleva shora, chladný stín vpravo dole)
+   nad mapou, v rozlišení obrazovky a pod rozhraním. */
+#game::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(ellipse at 50% 46%, transparent 55%, rgba(8, 10, 30, .22) 82%, rgba(6, 8, 24, .5) 100%), linear-gradient(135deg, rgba(255, 214, 140, .11) 0%, rgba(255, 214, 140, 0) 42%, rgba(40, 60, 150, 0) 58%, rgba(40, 60, 150, .13) 100%); }
+body.fine #game::after { opacity: 1; }
+
+/* Jemná grafika: rámy panelů a tlačítek ve dvojnásobném rozlišení (řez je proto dvojnásobný, šířka rámu stejná). */
+body.fine .panel { border-image: url(/assets/ui2/ui_panel.png) 16 fill / 16px stretch; }
+body.fine .btn { border-image: url(/assets/ui2/ui_button.png) 16 fill / 12px stretch; }
+body.fine .btn:hover { border-image-source: url(/assets/ui2/ui_button_hover.png); }
+body.fine .btn:active { border-image-source: url(/assets/ui2/ui_button_down.png); }
+body.fine .btn.small { border-image-width: 9px; }
+/* Volba grafiky v nastavení: dvě tlačítka vedle sebe, menší než přepínače v nastavení nové hry. */
+.volrow .seg button { font-size: 16px; padding: 3px 10px; white-space: nowrap; }

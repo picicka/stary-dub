@@ -21,9 +21,12 @@ for (let i = 0; i < 6; i++) {
 }
 
 // resources: small motif in the lower-left of the hex (around x 4..16, y 14..26)
-const res = (name, ...items) => {
-  sprite("_o_" + name, { w: 13, h: 12, outline: "k" }, ...items)
+// `rh_<jméno>` je jemná podoba téže kresby na poli 64×64 (hra ji zmenšuje na polovinu).
+const res = (name, g) => {
+  sprite("_o_" + name, { w: 13, h: 12, outline: "k" }, g)
   sprite(name, { w: 32, h: 32 }, stamp("_o_" + name, 3, 13))
+  sprite("_oh_" + name, { w: 26, h: 24, outline: "k" }, hdGrid(g, 13, 12))
+  sprite(name.replace("r_", "rh_"), { w: 64, h: 64 }, stamp("_oh_" + name, 7, 27))
 }
 res("r_wheat", `
   ..x...x...x..
@@ -311,7 +314,7 @@ sprite("mk_up", { w: 7, h: 7, outline: "k" }, `
   ..hmh..`)
 
 // ryba jako samostatný obrázek, aby mohla vyskakovat; zvlášť čeření hladiny pod ní a šplouchnutí při dopadu
-sprite("an_fish", { w: 13, h: 12, outline: "k" }, `
+hdPair("an_fish", "anh_fish", { w: 13, h: 12, outline: "k" }, `
   .............
   .............
   .....aaa.....
@@ -320,7 +323,7 @@ sprite("an_fish", { w: 13, h: 12, outline: "k" }, `
   rrayyyyyyyy..
   rr.axxxxxa...
   r...aaaa.....`)
-sprite("an_ripple", { w: 13, h: 12, outline: "k" }, `
+hdPair("an_ripple", "anh_ripple", { w: 13, h: 12, outline: "k" }, `
   .............
   ..........v..
   .............
@@ -331,7 +334,7 @@ sprite("an_ripple", { w: 13, h: 12, outline: "k" }, `
   .............
   .............
   .vvv....vv...`)
-sprite("an_splash", { w: 13, h: 12, outline: "k" }, `
+hdPair("an_splash", "anh_splash", { w: 13, h: 12, outline: "k" }, `
   .............
   .............
   .............
@@ -344,7 +347,7 @@ sprite("an_splash", { w: 13, h: 12, outline: "k" }, `
   .vvwwvvvwwvv.`)
 
 // jelen jako samostatný obrázek, aby se dal hýbat: stojí, pase se
-sprite("an_deer", { w: 13, h: 12, outline: "k" }, `
+hdPair("an_deer", "anh_deer", { w: 13, h: 12, outline: "k" }, `
   .......l.l...
   .......ll.l..
   ........lL...
@@ -356,7 +359,7 @@ sprite("an_deer", { w: 13, h: 12, outline: "k" }, `
   .l.b...l.b...
   .l.b...l.b...
   .B.B...B.B...`)
-sprite("an_deer_g", { w: 13, h: 12, outline: "k" }, `
+hdPair("an_deer_g", "anh_deer_g", { w: 13, h: 12, outline: "k" }, `
   .............
   .............
   .............

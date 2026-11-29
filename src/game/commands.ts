@@ -8,6 +8,7 @@ import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
+  swapBlock, swapUnits,
 } from './rules.ts'
 import { giftGold, giftUnit, stateAttacked } from './states.ts'
 import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
@@ -16,6 +17,8 @@ import { barbId, type BuildItem, type CityFocus, type GameState, type JobId } fr
 export type Command =
   /** Pohyb na pole (i na více tahů). `todo` = co udělat po příchodu: práce dělníků, nebo založení města. */
   | { t: 'move'; unit: number; x: number; y: number; todo?: JobId | 'found'; war?: boolean }
+  /** Prohodit místo se sousední vlastní jednotkou `with`. */
+  | { t: 'swap'; unit: number; with: number }
   /** Další průjezdní bod do fronty rozkazů. */
   | { t: 'waypoint'; unit: number; x: number; y: number }
   /** Útok; `war` = útočník tím vědomě vyhlašuje válku. */
@@ -112,6 +115,13 @@ function run(s: GameState, pid: number, c: Command): Result {
         u.escort = ward.id
         follow(s, u)
         return OK
+      }
+      case 'swap': {
+        const o = unitById(s, c.with)
+        const err = swapBlock(s, u, o)
+        if (err || !o) return no(err ?? undefined)
+        delete o.escort
+        return swapUnits(s, u, o) ? OK : no()
       }
       case 'move': {
         if (c.war) {

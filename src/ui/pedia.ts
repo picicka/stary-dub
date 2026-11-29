@@ -3,8 +3,7 @@
 import {
   BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
   TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost,
-  type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId,
-} from '../game/data.ts'
+  type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS } from '../game/data.ts'
 import { REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS } from '../game/rules.ts'
 import { unitIconUrl } from '../view/nationArt.ts'
 import { esc, ic, tip, UI } from './hud.ts'
@@ -112,6 +111,8 @@ function techEntry(id: TechId, nation: NationId): string {
   const imps = (Object.keys(IMPROVEMENTS) as ImprovementId[]).filter(i => IMPROVEMENTS[i].tech === id).map(i => esc(IMPROVEMENTS[i].name))
   if (ROAD.tech === id) imps.push(esc(ROAD.name))
   if (imps.length) facts.push(fact('Vylepšení polí', list(imps)))
+  const projects = Object.values(PROJECTS).filter(pr => pr.tech === id).map(pr => esc(`${pr.name} (${pr.desc})`))
+  if (projects.length) facts.push(fact('Projekty měst', list(projects)))
   const next = TECH_IDS.filter(t => TECHS[t].req.includes(id))
   if (next.length) facts.push(fact('Vede k', list(next.map(techLink))))
   return entry('techs', id, `<img class="pi" src="${techArtUrl(id, nation)}" alt="">`, d.name, stat('sci', d.cost, 'Cena ve vědě'), esc(d.unlocks), facts)

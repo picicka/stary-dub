@@ -50,3 +50,15 @@ Pak otevřete adresu, kterou Vite vypíše.
 - `art/` – zdroje pixel artu, výstup je v `public/assets/`.
 
 Složka `.claude/skills/` obsahuje pomocné návody z kolekce [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pod licencí Apache-2.0 (viz `LICENSE` a `NOTICE` tamtéž).
+
+## MCP server pro vývoj
+
+`scripts/mcp.mjs` zpřístupňuje pravidla hry přes protokol MCP, takže agent (například Claude Code) může hru přímo hrát a zkoušet bez jednorázových skriptů. Hráčům se tím nic nemění, do sestavené hry se nedostane.
+
+Claude Code si server načte sám ze souboru `.mcp.json` v kořeni projektu (při prvním spuštění se zeptá na povolení). Nástroje:
+
+- `new_game`, `save`, `load` – založení partie (národ, obtížnost, mapa, semínko, počet národů) a její uložení do souboru;
+- `state`, `city`, `unit`, `tile`, `map` – přehled partie, podrobnosti města a jednotky včetně možností, pole a textová mapa;
+- `command` – libovolný příkaz hry za hráče 0 (stejné příkazy jako rozhraní, viz `src/game/commands.ts`);
+- `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče;
+- `screenshot` – snímek partie tak, jak ji vykreslí hra; potřebuje běžící `npm run dev`.

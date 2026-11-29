@@ -2,8 +2,7 @@
 import {
   ERAS, GOLDEN_TURNS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitId, type Yields,
-  PERSONAS, type PersonaId,
-} from './data.ts'
+  PERSONAS, type PersonaId, PROJECTS, type ProjectId } from './data.ts'
 import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
 import { log } from './log.ts'
@@ -283,7 +282,9 @@ export function cityYields(s: GameState, c: City): CityYields {
     const m = DIFFICULTY[s.difficulty].aiMult
     prod = Math.max(1, Math.round(prod * m)); sci = Math.max(1, Math.round(sci * m)); food = Math.round(food * (0.5 + m / 2))
   }
-  return { food, prod, gold, sci, culture, foodNet: food - c.pop * 2 }
+  // Běžící projekt mění část výroby na zlato nebo kulturu.
+  const pj = projectYield(c, prod)
+  return { food, prod, gold: gold + pj.gold, sci, culture: culture + pj.culture, foodNet: food - c.pop * 2 }
 }
 
 /** Odkud město bere kulturu (pro výpočet i pro nápovědu). */
@@ -705,6 +706,41 @@ export function moveUnit(s: GameState, u: Unit, tx: number, ty: number): boolean
   return true
 }
 
+/**
+ * Proč si dvě jednotky nemohou prohodit místa, nebo null. Prohazují se jen vlastní sousední jednotky stejného druhu
+ * (dvě vojenské, nebo dvě civilní – různé druhy se na poli snesou a prohazovat nepotřebují), obě musí mít ještě
+ * pohyb a každá musí smět na pole té druhé.
+ */
+export function swapBlock(s: GameState, u: Unit, o: Unit | undefined): string | null {
+  if (!o || o.id === u.id || o.owner !== u.owner) return 'Prohodit se dá jen s vlastní jednotkou.'
+  if (hexDist(u.x, u.y, o.x, o.y) !== 1) return 'Jednotky musí stát hned vedle sebe.'
+  if (isCivilian(u) !== isCivilian(o)) return 'Tyto jednotky se na jedno pole vejdou, není co prohazovat.'
+  if (u.moves <= 0 || o.moves <= 0) return 'Na prohození musí mít obě jednotky ještě pohyb.'
+  if (!canEnterTile(s, u, s.tiles[idx(s, o.x, o.y)]) || !canEnterTile(s, o, s.tiles[idx(s, u.x, u.y)])) return 'Jedna z jednotek na pole té druhé nesmí.'
+  return null
+}
+
+/**
+ * Prohodí dvě sousední jednotky, aby se nemusely obcházet. Každá zaplatí běžnou cenu kroku na pole té druhé
+ * (nalodění a vylodění stojí jako vždy celý zbytek pohybu). Vrací true, když k prohození došlo.
+ */
+export function swapUnits(s: GameState, u: Unit, o: Unit): boolean {
+  if (swapBlock(s, u, o)) return false
+  const a = idx(s, u.x, u.y), b = idx(s, o.x, o.y)
+  const cost = (w: Unit, from: number, to: number) => (stepEndsTurn(s, w, from, to) ? w.moves : Math.min(w.moves, moveCost(s, w, from, to)))
+  const cu = cost(u, a, b), co = cost(o, b, a)
+  const at: [number, number] = [u.x, u.y], bt: [number, number] = [o.x, o.y]
+  for (const w of [u, o]) { clearOrders(w); stopUnit(w); w.auto = false; w.moved = true }
+  u.moves = Math.max(0, u.moves - cu); o.moves = Math.max(0, o.moves - co)
+  u.x = bt[0]; u.y = bt[1]; o.x = at[0]; o.y = at[1]
+  // Dvě události pohybu za sebou v opačném směru přehraje mapa naráz.
+  emit({ e: 'move', unit: u.id, owner: u.owner, path: [at, bt] })
+  emit({ e: 'move', unit: o.id, owner: o.owner, path: [bt, at] })
+  arrive(s, u); arrive(s, o)
+  updateVisibility(s, u.owner)
+  return true
+}
+
 /** Dělníci po příchodu na místo začnou s naplánovanou prací. */
 function doTodo(s: GameState, u: Unit): void {
   const job = u.todo
@@ -1028,12 +1064,20 @@ export function isRuined(c: City | undefined, it: BuildItem): boolean { return !
 
 /** Cena položky; s městem `c` počítá i s tím, že poškozená stavba se jen opravuje. */
 export function itemCost(it: BuildItem, p?: Player, c?: City): number {
+  // Projekt se nikdy nedokončí: běží, dokud ho hráč nevymění.
+  if (it.kind === 'project') return Infinity
   if (it.kind === 'unit') return UNITS[it.id].cost
   const cost = BUILDINGS[it.id].cost
   const full = p?.nation === 'morv' && it.id !== 'wonder' ? Math.round(cost * 0.85) : cost
   return isRuined(c, it) ? Math.ceil(full * REPAIR_COST) : full
 }
-export function itemName(it: BuildItem): string { return it.kind === 'unit' ? UNITS[it.id].name : BUILDINGS[it.id].name }
+export function itemName(it: BuildItem): string { return it.kind === 'unit' ? UNITS[it.id].name : it.kind === 'project' ? PROJECTS[it.id].name : BUILDINGS[it.id].name }
+/** Kolik zlata nebo kultury za tah městu dává projekt, který právě běží (jinak 0). */
+export function projectYield(c: City, prod: number): { gold: number; culture: number } {
+  const pr = c.build?.kind === 'project' ? PROJECTS[c.build.id] : null
+  const n = pr ? Math.floor(prod * pr.rate) : 0
+  return { gold: pr?.gives === 'gold' ? n : 0, culture: pr?.gives === 'culture' ? n : 0 }
+}
 
 /**
  * Může město jednotku stavět? `held` = položka už ve výrobě či frontě je, takže si surovinu drží sama
@@ -1069,10 +1113,14 @@ export function canBuildBuilding(s: GameState, c: City, id: BuildingId): boolean
   return true
 }
 
+/** Smí město projekt spustit? Projekty odemyká výzkum (obchodování Měna, slavnosti Mystika). */
+export function canRunProject(s: GameState, c: City, id: ProjectId): boolean { return hasTech(s.players[c.owner], PROJECTS[id].tech) }
+
 export function availableBuilds(s: GameState, c: City): BuildItem[] {
   const out: BuildItem[] = []
   for (const id of UNIT_IDS) if (canBuildUnit(s, c, id)) out.push({ kind: 'unit', id })
   for (const id of BUILDING_IDS) if (canBuildBuilding(s, c, id)) out.push({ kind: 'building', id })
+  for (const id of Object.keys(PROJECTS) as ProjectId[]) if (canRunProject(s, c, id)) out.push({ kind: 'project', id })
   return out
 }
 
@@ -1096,6 +1144,7 @@ export const sameItem = (a: BuildItem | null, b: BuildItem | null): boolean => !
 export const QUEUE_MAX = 8
 
 function stillValid(s: GameState, c: City, it: BuildItem, held = false): boolean {
+  if (it.kind === 'project') return canRunProject(s, c, it.id)
   return it.kind === 'unit' ? canBuildUnit(s, c, it.id, held) || it.id === 'settler' : canBuildBuilding(s, c, it.id)
 }
 
@@ -1103,9 +1152,28 @@ function stillValid(s: GameState, c: City, it: BuildItem, held = false): boolean
 export function enqueue(s: GameState, c: City, it: BuildItem, front = false): string | null {
   if (!stillValid(s, c, it)) return 'Tuto položku teď město stavět nemůže.'
   if (it.kind === 'building' && (sameItem(c.build, it) || c.queue.some(q => sameItem(q, it)))) return 'Tato budova už ve frontě je.'
+  // Projekt (obchodování, slavnosti) nikdy neskončí, proto ve výrobě smí být jen jeden a vždy až za vším ostatním:
+  // běží, když město nemá co stavět, a po dokončení čehokoli dalšího se k němu město samo vrátí.
+  const project = (q: BuildItem | null) => q?.kind === 'project'
+  if (project(it)) {
+    c.queue = c.queue.filter(q => !project(q))
+    if (!c.build || project(c.build)) { c.build = it; return null }
+    if (front) { c.queue.unshift(c.build); c.build = it } else c.queue.push(it)
+    return null
+  }
   if (!c.build) { c.build = it; return null }
+  if (project(c.build)) {
+    // Skutečná stavba projekt vystřídá; projekt počká na konci fronty.
+    const waiting = c.build
+    c.build = it
+    c.queue = c.queue.filter(q => !project(q))
+    c.queue.push(waiting)
+    return null
+  }
   if (c.queue.length >= QUEUE_MAX) return 'Fronta výroby je plná.'
-  if (front) { c.queue.unshift(c.build); c.build = it } else c.queue.push(it)
+  if (front) { c.queue.unshift(c.build); c.build = it }
+  else if (project(c.queue[c.queue.length - 1])) c.queue.splice(c.queue.length - 1, 0, it)
+  else c.queue.push(it)
   return null
 }
 
@@ -1132,7 +1200,7 @@ function nextQueued(s: GameState, c: City): BuildItem | null {
 }
 
 export function buyCost(s: GameState, c: City): number {
-  if (!c.build) return 0
+  if (!c.build || c.build.kind === 'project') return 0
   const left = Math.max(0, itemCost(c.build, s.players[c.owner], c) - c.prod)
   const m = s.players[c.owner].nation === 'thal' ? 0.7 : 1
   return Math.ceil(left * 2.6 * m)
@@ -1162,6 +1230,7 @@ export function buyItemCost(s: GameState, c: City, it: BuildItem): number {
 
 /** Proč položku nejde hned koupit, nebo null. */
 export function buyItemBlock(s: GameState, c: City, it: BuildItem): string | null {
+  if (it.kind === 'project') return 'Projekt se nekupuje, běží průběžně.'
   if (it.kind === 'building' && it.id === 'wonder') return 'Sluneční chrám koupit nelze.'
   if (!stillValid(s, c, it)) return 'Tuto položku teď město stavět nemůže.'
   if (it.kind === 'unit') {
@@ -1215,7 +1284,7 @@ export function makeUnit(s: GameState, owner: number, type: UnitId, x: number, y
 
 function completeBuild(s: GameState, c: City): boolean {
   const it = c.build
-  if (!it) return false
+  if (!it || it.kind === 'project') return false
   if (it.kind === 'unit') {
     const civ = !!UNITS[it.id].civilian
     const spot = spawnSpot(s, c, civ, !!UNITS[it.id].naval)
@@ -1297,7 +1366,9 @@ function processCity(s: GameState, c: City): void {
       c.build = nextQueued(s, c)
     }
   }
-  if (c.build) {
+  if (c.build?.kind === 'project') {
+    // Projekt výrobu nestřádá: mění ji průběžně na zlato nebo kulturu (započítáno ve výnosech města, viz cityYields).
+  } else if (c.build) {
     // Loděnice staví lodě o polovinu rychleji.
     const ship = c.build.kind === 'unit' && UNITS[c.build.id].naval && c.buildings.includes('shipyard')
     c.prod += ship ? Math.round(y.prod * 1.5) : y.prod

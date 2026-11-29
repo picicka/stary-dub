@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">
+<!-- Hladký přechod oblohy a moře pod pixelovou kresbou úvodní obrazovky (art/title.px.js, scéna title_fg). Barvy jsou stejné jako v ní. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0.0000" stop-color="#1f2556"/><stop offset="0.1250" stop-color="#2e2f6c"/><stop offset="0.2500" stop-color="#4a3a82"/><stop offset="0.3750" stop-color="#7a4a90"/><stop offset="0.5000" stop-color="#b8588c"/><stop offset="0.6250" stop-color="#e8786e"/><stop offset="0.7500" stop-color="#f6a25a"/><stop offset="0.8750" stop-color="#fcd078"/><stop offset="1.0000" stop-color="#fff0b0"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0.0000" stop-color="#fcd487"/><stop offset="0.2500" stop-color="#f0a070"/><stop offset="0.5000" stop-color="#b8708e"/><stop offset="0.7500" stop-color="#6a5a98"/><stop offset="1.0000" stop-color="#3e4a88"/></linearGradient>
+<radialGradient id="sun" cx="226" cy="88" r="70" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff8d0" stop-opacity=".75"/><stop offset=".35" stop-color="#ffd890" stop-opacity=".35"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="320" height="104" fill="url(#sky)"/>
+<rect y="102" width="320" height="34" fill="url(#sea)"/>
+<rect y="136" width="320" height="44" fill="#3e4a88"/>
+<rect width="320" height="136" fill="url(#sun)"/>
+</svg>

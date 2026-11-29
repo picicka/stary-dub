@@ -652,10 +652,14 @@ const drawnWalk = (g, spec) => Object.entries(spec).filter(([k]) => k !== "from"
   return [k, all.join("\n")]
 })
 
+// Každá jednotka má i jemnou podobu `u_<typ>h` (a její snímky chůze `u_<typ>h_wN`), převedenou z téže kresby.
+const unitPair = (name, g) => {
+  sprite(name, { w: 20, h: 20, outline: "k" }, g)
+  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, hdGrid(g, 20, 20))
+}
 for (const [type, g] of Object.entries(UNITS)) {
-  sprite("_u_" + type, { w: 20, h: 20, outline: "k" }, g)
-  sprite("u_" + type, { base: "_u_" + type }) // zástupné barvy N/M; národní barvy dosadí hra za běhu
-  if (WALK_ROWS[type]) { for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) sprite(`u_${type}_${k}`, { w: 20, h: 20, outline: "k" }, w); continue }
+  unitPair("u_" + type, g) // zástupné barvy N/M; národní barvy dosadí hra za běhu
+  if (WALK_ROWS[type]) { for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) unitPair(`u_${type}_${k}`, w); continue }
   const walk = NO_LEGS.includes(type) ? null : walkFrames(g)
-  if (walk) walk.forEach((w, i) => sprite(`u_${type}_w${i + 1}`, { w: 20, h: 20, outline: "k" }, w))
+  if (walk) walk.forEach((w, i) => unitPair(`u_${type}_w${i + 1}`, w))
 }
