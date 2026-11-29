@@ -653,9 +653,28 @@ const drawnWalk = (g, spec) => Object.entries(spec).filter(([k]) => k !== "from"
 })
 
 // Každá jednotka má i jemnou podobu `u_<typ>h` (a její snímky chůze `u_<typ>h_wN`), převedenou z téže kresby.
+// Ruční detaily jemné podoby, které automatický převod nepřidá: [x, y, barva] v bodech jemné kresby 40 × 40.
+// Platí i pro snímky chůze, proto se týkají jen horní poloviny postavy (nohy se mezi snímky hýbou).
+const HD_DETAIL = {
+  warrior: [
+    // přezka na opasku a záhyby haleny
+    [18, 26, "y"], [19, 26, "x"], [18, 27, "Y"], [19, 27, "y"],
+    [19, 19, "M"], [19, 21, "M"], [19, 23, "M"], [22, 20, "M"], [22, 22, "M"],
+    // cvoky na štítu a kovová puklice uprostřed
+    [4, 19, "W"], [9, 18, "W"], [3, 25, "W"], [10, 26, "W"], [6, 28, "W"],
+    [6, 22, "u"], [7, 22, "W"], [6, 23, "t"], [7, 23, "u"],
+    // suky a otlučená hlava kyje
+    [30, 5, "B"], [32, 8, "B"], [29, 8, "b"], [31, 3, "w"],
+    // ústa a stín pod bradou
+    [21, 13, "R"], [20, 13, "F"], [18, 15, "F"], [19, 15, "F"],
+  ],
+}
 const unitPair = (name, g) => {
   sprite(name, { w: 20, h: 20, outline: "k" }, g)
-  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, hdGrid(g, 20, 20))
+  const type = name.replace(/^u_([a-z]+).*/, "$1")
+  const rows = hdGrid(g, 20, 20).split("\n").map((r) => r.split(""))
+  for (const [x, y, k] of HD_DETAIL[type] ?? []) if (rows[y]?.[x] && rows[y][x] !== ".") rows[y][x] = k
+  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, rows.map((r) => r.join("")).join("\n"))
 }
 for (const [type, g] of Object.entries(UNITS)) {
   unitPair("u_" + type, g) // zástupné barvy N/M; národní barvy dosadí hra za běhu

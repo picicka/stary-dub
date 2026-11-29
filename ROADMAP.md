@@ -16,12 +16,17 @@ Věci, které jsou nasazené, ale nikdo je nevyzkoušel v podmínkách, pro kte
 - [ ] **Nasazení na GitHub Pages.** Po posledních pushích zkontrolovat, že stránka běží s novou verzí.
 - [ ] **Odehrát celou partii jako člověk.** Všechno ladění proběhlo počítač proti počítači. Zajímá nás hlavně 160 tahů, chrám za 800, obléhání se stroji a beranidlem a držení chrámu 15 tahů.
 - [ ] **Nalodění strojů u počítače.** Šlo ven bez testu. Změřit ostrovní mapy před a po.
+- [ ] **Jemná grafika na skutečných zařízeních.** Výchozí je „Více pixelů“ (krajina, stavby, jednotky i rozhraní ve dvojnásobném rozlišení, měkké světlo, na displeji s dvojnásobnou hustotou plátno v plném rozlišení). Výkon je změřený jen se softwarovým vykreslováním (47 proti 59 snímkům za vteřinu na celé odkryté mapě). Vyzkoušet starší notebook a telefon; podle výsledku udělat na mobilech výchozí „Méně pixelů“. Čárky mezi vodními poli se nepodařilo vyvolat – oprava (podklad pod vodou) je ověřená jen úvahou.
+- [ ] **Novinky v síťové hře.** Prohazování jednotek, útok za pochodu, projekty měst, kmenové vesnice, flotily a okno prvního setkání jdou přes běžné příkazy, ale ve dvou prohlížečích proti sobě je nikdo nezkoušel.
+- [ ] **Cesty na více tahů v rukou člověka.** Rozkaz se už neztrácí kvůli stráži tábora o dvě pole dál ani kvůli vlastním jednotkám v cestě (čekání, objížďka) a cesta se hledá podle tahů, ne bodů pohybu. Měřeno jen na pravidlech (`tests/goto.test.ts`). Sledovat, jestli zvěd procházející kolem barbarů neumírá častěji – vojenskou jednotku teď zastaví až nepřítel hned vedle.
+- [ ] **MCP server (`scripts/mcp.mjs`).** Všech 11 nástrojů prošlo vlastním testovacím klientem; přes Claude Code ho ještě nikdo nepoužil.
 
 ## K otestování
 
 Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a prošla krátkou zkouškou v prohlížeči. Zbývá ověřit, co testy nepokryjí.
 
 - [ ] **Simulace 200 partií.** Srovnat s posledním měřením (chrám 120, dobytí 2, skóre 78) a pustit `scripts/strategy.mjs --base`: jak často počítač dobude město s hradbami a bez nich. Stroje po přesunu nestřílejí, útok stojí pohyb a léčení na nepřátelském území je pomalejší – počítač o tom při plánování výprav neví.
+- [x] **Simulace po úpravách stavění, cen staveb, vesnic, cest a flotil** (200 partií proti 200 na verzi před nimi, střední obtížnost, 29. 11. 2026): konce chrám 113 → 109, dobytí 7 → 6, skóre 80 → 85; průměrný konec 150,8 → 151,9; vyhlazených národů 47 → 63 z 920; žádná chyba za běhu. Rozdíly mezi povahami (stavitel 1,62 → 1,90, učenec 1,40 → 1,68, obránce 1,17 → 0,82) jsou při zhruba 17 očekávaných výhrách na povahu v mezích náhody. Dobyvatel zůstává nejslabší (0,42).
 - [ ] **Počítač a stroje.** Ověřit, že se stroji dojede, počká tah a pak pálí, a že na opevněná města vozí beranidlo.
 - [ ] **Dobyvatel začíná pozdě.** Tažení je přestavěné (pochod v míru, seřadiště před městem, větší výprava se stroji, výzkum a tradice směrem k vojsku) a dobyvatel teď získá 0,87 města na partii místo 0,60; polovina výprav končí dobytím. První výprava ale vyráží až kolem 109. tahu, protože v 50. tahu má jen 5 jednotek a 8 obyvatel. Bez rychlejšího raného hospodářství nebo menších raných výprav se dřív nedostane.
 - [ ] **Animace střelby.** Šípy obloukem ve třech, kámen ze stroje vysokým obloukem, totéž u střelby města. V prohlížeči střelba proběhla bez chyb, let střel jsme ale neviděli.
@@ -57,18 +62,26 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 - [ ] **Setkání při souběžných tazích.** V kole, kdy se dva hráči potkají, ještě oba dotáhnou zároveň a mohou si ve stejnou chvíli vyhlásit válku. Rozhodnout, jestli to vadí.
 - [ ] **Průzkum mapy počítačem.** V některých partiích se národy nepotkají do konce hry.
 - [ ] **Animace cizích tahů při souběžné hře.** Teď se jednotky jen přesunou; zvážit krátkou animaci toho, co hráč vidí.
-- [ ] **Překryv názvu a ceny ve stromu technologií** u dlouhých názvů.
+- [x] **Překryv názvu a ceny ve stromu technologií.** Cena a počet tahů jsou na štítku nad horní hranou karty.
+- [x] **Prohazování sousedních jednotek** pravým tlačítkem (i u počítače, když mu cestu blokuje opevněná vlastní jednotka), **útok za pochodu** (oranžový rám: dojít a hned zaútočit), **schování starších jednotek** ve výrobě města a **středění mapy** při výběru ze seznamu.
+- [x] **Menu ve hře** (nastavení grafiky, mřížky a zvuku, nápověda, O hře), **diplomacie v kartách** včetně městských států a **okno prvního setkání** s národem.
+- [ ] **Přátelský pozdrav při prvním setkání.** Okno teď nabízí jen dar a diplomacii; zvážit malý bonus ke vztahu za pozdrav (zásah do vyváženosti a síťové hry).
+- [ ] **Útok za pochodu bere nejbližší pole,** ne to nejvýhodnější pro boj (kopec, les).
 
 ## 4. Obsah
 
 - [x] **Městské státy.** Barbarský tábor, který přežije do svého tahu dozrání (60.–84. tah) a neleží blízko města ani na něčím území, se usadí; za hru vzniknou nejvýš čtyři. Stát má jedno z pěti zaměření (výroba, zlato, jídlo, věda, kultura), zadává úkoly a za body vztahu dává přátelům +2 a jedinému spojenci +4. Jde dobýt jako běžné město.
 - [ ] **Městské státy – co zbývá.** Úkol „propojit se cestou“ (chce cesty přes cizí území), zapojení spojeneckého státu do války (zatím záměrně ne), vlastní heslo v encyklopedii.
 - [ ] **Obléhací věž** jako pozdější obdoba beranidla.
-- [ ] **Další využití zlata a vědy na konci hry**, až je strom vyzkoumaný.
+- [ ] **Další využití zlata a vědy na konci hry.** Města mají projekty Obchodování (Měna) a Slavnosti (Mystika); chybí projekt na vědu a odbyt pro nahromaděné zlato.
+- [x] **Kmenové vesnice.** Zhruba jedna na 170 polí; první příchozí dostane jeden ze šesti srovnatelných darů (`tests/huts.test.ts`). Nejsou v encyklopedii a do rozehraných uložených her se nedoplní.
+- [x] **Flotily a loďstva.** Lodě se spojují jako šik a voj (Navigace, Loďařství); počítač je spojuje ve válce.
 
 ## 5. Úklid
 
 - [ ] **Přepínače pro simulace (`TUNE`).** Vypnuté a nepoužívané jsou pryč. Zbývá `seatNeed` a `conquestTurns`, dokud není rozhodnuto o podmínce dobytí.
+- [x] **Rozdělení největších souborů.** Z `hud.ts` jsou venku okna diplomacie (`ui/diplo.ts`), nápověda (`ui/help.ts`) a nastavení (`ui/settings.ts`); z `MapScene.ts` data mapy, výroba textur, animace jednotek a drobný život (`view/mapData.ts`, `textures.ts`, `unitAnim.ts`, `ambient.ts`). Zbývá `hud.ts` (1 600 řádků: panel města, strom výzkumu, popisky) a `rules.ts` (2 500 řádků).
+- [ ] **Jednotky v jemné grafice jsou převedené automaticky** z kresby 20 × 20 (vyhlazení hran, světlo a stín, jemnější oči); ruční detaily má jen válečník (`HD_DETAIL` v `art/units.px.js`). Tabulka rozměrů v `art/hd2.px.js` se musí opravit ručně, když se změní velikost zdrojového obrázku.
 
 ## Úvaha: vylepšení polí, dělníci a cesty
 

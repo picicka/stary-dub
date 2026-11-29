@@ -548,35 +548,55 @@ function occupancy(s: GameState): Map<number, Unit[]> {
   return m
 }
 
-export interface PathMap { dist: Float32Array; prev: Int32Array; stop: Uint8Array }
+export interface PathMap { dist: Float32Array; prev: Int32Array; stop: Uint8Array; /** Kolikátý tah od teď jednotka na pole dorazí (0 = letos). */ turns: Uint16Array }
 
-/** Dijkstra od jednotky. `budget` = jen pole dosažitelná v tomto tahu (pravidlo: s kladným zbytkem pohybu lze vždy udělat krok). */
 /**
- * (dokumentace níže) `avoidOwn` = pole s vlastní jednotkou, na kterém nejde zastavit, se bere jako neprůchodné:
- * objížďka pro jednotku, které vlastní jednotky ucpaly cestu.
+ * Mapa cest jednotky: pro každé pole nejlepší cesta ze současného místa. „Nejlepší“ znamená co nejdřívější tah
+ * příchodu a při shodě co nejvíc zbylého pohybu – ne nejmenší součet bodů pohybu. Počítá se stejně, jako jednotka
+ * opravdu chodí: letos jí zbývá `u.moves`, každý další tah začíná s plným pohybem, na pole smí vstoupit s jakýmkoli
+ * zbytkem pohybu (zaplatí nejvýš to, co má) a nalodění či vylodění tah ukončí. Dvě drahá pole na konci tahů tak
+ * vyjdou líp než pět levných, když ušetří tah.
+ *
+ * `dist` = body pohybu skutečně utracené cestou (pro pole dosažitelná letos tedy nejvýš `u.moves`), `turns` = kolikátý
+ * tah od teď jednotka dorazí (0 = letos), `stop` = lze na poli zastavit.
+ * `budget` = jen letošní tah s tímto pohybem. `fogFor` = hráč, podle jehož znalostí se plánuje (neznámé pole se bere
+ * jako průchozí). `avoidOwn` = pole s vlastní jednotkou, na kterém nejde zastavit, se bere jako neprůchodné: objížďka
+ * pro jednotku, které vlastní jednotky ucpaly cestu.
  */
 export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player, avoidOwn = false): PathMap {
   const n = s.W * s.H
   const dist = new Float32Array(n).fill(Infinity)
   const prev = new Int32Array(n).fill(-1)
   const stop = new Uint8Array(n)
+  const turns = new Uint16Array(n)
+  const left = new Float32Array(n)
+  const best = new Int32Array(n).fill(0x7fffffff)
   const occ = occupancy(s)
   const start = idx(s, u.x, u.y)
-  const fullTurn = Math.max(2, UNITS[u.type].move)
-  dist[start] = 0
-  // Přihrádky po půlbodech pohybu (cesty stojí 0,5).
-  const B = budget !== undefined ? Math.round(budget * 2) : undefined
-  const buckets: number[][] = [[start]]
+  const pl = s.players[u.owner], naval = isNaval(u), d = UNITS[u.type]
+  // Plný pohyb na začátku tahu: na souši podle jednotky, pozemní jednotce na vodě podle umění plavby národa.
+  const onLand = d.move + (u.promos.includes('march') ? 1 : 0) + (d.mounted && pl.nation === 'tark' ? 1 : 0) + (naval && pl.nation === 'thal' ? 1 : 0) + (naval && pl.traditions.includes('sea') ? 1 : 0)
+  const afloat = embarkSpeed(pl)
+  const refill = (i: number): number => (!naval && isWater(s.tiles[i]) ? afloat : onLand)
+  const m0 = budget ?? u.moves
+  // Přihrádky po půlbodech pohybu (cesty stojí 0,5): klíč roste s tahem a uvnitř tahu s utraceným pohybem.
+  const K = Math.round(Math.max(onLand, afloat, m0) * 2) + 1
+  const key = (t: number, l: number): number => t * K + (K - 1 - Math.round(l * 2))
+  const buckets: number[][] = []
+  dist[start] = 0; left[start] = m0; best[start] = key(0, m0)
+  ;(buckets[best[start]] ??= []).push(start)
   for (let c = 0; c < buckets.length; c++) {
     const b = buckets[c]
     if (!b) continue
     for (let k = 0; k < b.length; k++) {
       const i = b[k]
-      if (dist[i] * 2 !== c) continue
-      if (B !== undefined && c >= B) continue
+      if (best[i] !== c) continue
+      let t = turns[i], l = left[i]
+      // Pohyb došel: s omezením na letošní tah se dál nejde, jinak začíná další tah.
+      if (l <= 0) { if (budget !== undefined) continue; t++; l = refill(i) }
       const x = i % s.W, y = (i / s.W) | 0
-      for (let d = 0; d < 6; d++) {
-        const [nx, ny] = neighborXY(x, y, d)
+      for (let dir = 0; dir < 6; dir++) {
+        const [nx, ny] = neighborXY(x, y, dir)
         if (!inMap(s, nx, ny)) continue
         const ni = idx(s, nx, ny)
         let lvl: number
@@ -584,16 +604,17 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
         else if (fogFor && !fogFor.visible[ni]) lvl = canEnterTile(s, u, s.tiles[ni]) && !s.cities.some(ct => ct.x === nx && ct.y === ny && ct.owner !== u.owner) ? 0 : 2
         else lvl = blockLevel(s, u, nx, ny, occ)
         if (lvl === 2 || (avoidOwn && lvl === 1)) continue
-        let nc = c + (stepEndsTurn(s, u, i, ni) ? (B ?? fullTurn * 2) : Math.round(moveCost(s, u, i, ni) * 2))
-        if (B !== undefined && nc > B) nc = B
-        if (nc / 2 < dist[ni]) {
-          dist[ni] = nc / 2; prev[ni] = i; stop[ni] = lvl === 0 ? 1 : 0
-          ;(buckets[nc] ??= []).push(ni)
+        const spend = stepEndsTurn(s, u, i, ni) ? l : Math.min(l, moveCost(s, u, i, ni))
+        const nk = key(t, l - spend)
+        if (nk < best[ni]) {
+          best[ni] = nk; turns[ni] = t; left[ni] = l - spend
+          dist[ni] = dist[i] + spend; prev[ni] = i; stop[ni] = lvl === 0 ? 1 : 0
+          ;(buckets[nk] ??= []).push(ni)
         }
       }
     }
   }
-  return { dist, prev, stop }
+  return { dist, prev, stop, turns }
 }
 
 export function pathTo(s: GameState, pm: PathMap, tx: number, ty: number): [number, number][] | null {

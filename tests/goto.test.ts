@@ -83,3 +83,48 @@ test('cesta na více tahů: nepřítel o dvě pole dál vojáka nezastaví, hned
   assert.equal(u.goto, null, 'nepřítel hned vedle cestu přeruší')
   assert.ok(s.notes.slice(notes).some(n => n.pid === 0 && n.text.includes('přerušil cestu')), 'hráč se dozví proč')
 })
+
+// ---------------------------------------------------------------- cesta podle tahů
+import { pathMap, pathTo, pathTurns } from '../src/game/rules.ts'
+
+test('hledání cesty: bere cestu, která ušetří tah, i když stojí víc bodů pohybu', () => {
+  const { s, c } = field()
+  // Dvě cesty z A do B. Horní: čtyři pole louka–les–louka–les (součet 6 bodů, ale válečník se dvěma body pohybu ji
+  // ujde za 2 tahy, protože do lesa vstoupí se zbytkem pohybu). Dolní oklika: pět luk (5 bodů, 3 tahy).
+  // Všude jinde jsou hory, aby jiná cesta nebyla.
+  const y = c.y + 4, x0 = c.x - 2
+  for (const [x, yy] of tilesWithin(s, x0 + 2, y, 5)) s.tiles[idx(s, x, yy)].t = 'mountain'
+  const upper: [number, number][] = [[x0 + 1, y], [x0 + 2, y], [x0 + 3, y], [x0 + 4, y]]
+  for (const [x, yy] of [[x0, y], ...upper]) s.tiles[idx(s, x, yy)].t = 'grass'
+  s.tiles[idx(s, x0 + 2, y)].forest = true; s.tiles[idx(s, x0 + 4, y)].forest = true
+  // dolní oklika: řada o pole níž, napojená na začátek a konec
+  const lower: [number, number][] = []
+  let cur: [number, number] = [x0, y]
+  for (const dir of [1, 0, 0, 0, 5]) { cur = neighborXY(cur[0], cur[1], dir); lower.push(cur) }
+  if (cur[0] !== x0 + 4 || cur[1] !== y) return // tvar mřížky tu oklika nedovolí (lichý/sudý řádek); test se netýká
+  for (const [x, yy] of lower.slice(0, -1)) { const t = s.tiles[idx(s, x, yy)]; t.t = 'grass'; t.forest = false }
+  const u = makeUnit(s, 0, 'warrior', x0, y)
+  const pm = pathMap(s, u)
+  const goal = idx(s, x0 + 4, y)
+  assert.equal(pm.turns[goal], 1, 'do cíle dojde příští tah (dva tahy chůze)')
+  const path = pathTo(s, pm, x0 + 4, y)!
+  assert.deepEqual(path, upper, 'jde horem přes les')
+  assert.equal(pathTurns(s, u, path), 1, 'odhad tahů v rozhraní říká totéž')
+  exec(s, 0, { t: 'move', unit: u.id, x: x0 + 4, y })
+  turn(s)
+  assert.deepEqual([u.x, u.y], [x0 + 4, y], 'a opravdu tam za dva tahy je')
+})
+
+test('hledání cesty: pole dosažitelná letos mají stejnou cenu jako dřív a nikdy víc, než kolik jednotce zbývá', () => {
+  const { s, c } = field()
+  const u = makeUnit(s, 0, 'warrior', c.x + 2, c.y)
+  s.tiles[idx(s, c.x + 3, c.y)].forest = true
+  const pm = pathMap(s, u)
+  assert.equal(pm.dist[idx(s, c.x + 3, c.y)], 2, 'les stojí dva body')
+  assert.equal(pm.turns[idx(s, c.x + 3, c.y)], 0)
+  u.moves = 1
+  const pm1 = pathMap(s, u)
+  assert.equal(pm1.dist[idx(s, c.x + 3, c.y)], 1, 'se zbylým bodem vstoupí do lesa za ten jeden bod')
+  assert.equal(pm1.turns[idx(s, c.x + 3, c.y)], 0)
+  assert.equal(pm1.turns[idx(s, c.x + 4, c.y)], 1, 'o pole dál až příští tah')
+})

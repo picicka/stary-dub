@@ -1,0 +1,149 @@
+// Pohyb jednotek na mapě: práce dělníků s nářadím, krok při chůzi, prach a brázda za jednotkou, střely.
+import type { MapScene, UnitView } from './MapScene.ts'
+import { A, D_FOG } from './mapData.ts'
+
+/**
+ * Animace práce dělníků podle toho, co stavějí: krumpáč (důl), motyka (farma), kladivo (ohrada),
+ * pila (pila v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
+ */
+export function animateWork(sc: MapScene, v: UnitView, job: string | null): void {
+  if (job === (v.job ?? null)) return
+  v.work?.stop(); v.tool?.destroy()
+  v.work = undefined; v.tool = undefined; v.job = job ?? undefined
+  v.spr.setY(0)
+  if (!job) return
+  const kind = job === 'mine' ? 'pick' : job === 'farm' ? 'hoe' : job === 'pasture' || job === 'village' || job === 'repair' || job === 'fishery' ? 'hammer' : job === 'lumber' || job === 'clear' ? 'saw' : 'shovel'
+  const tool = sc.pic(0, 0, A, `tool_${kind}`)
+  v.c.addAt(tool, 2)
+  v.tool = tool
+  const dur = { pick: 950, hoe: 850, hammer: 1100, saw: 560, shovel: 1300 }[kind]
+  const chip = { pick: [0xcdd6e6, 0x8a90a2], hoe: [0x8c5a36, 0x5f3a26], hammer: [0xe2b77c, 0xbd8752], saw: [0xe2b77c, 0xf8e6a4], shovel: [0x8c5a36, 0xb07f42] }[kind]
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+  const ease = (t: number) => t * t * (3 - 2 * t)
+  let last = 0
+  v.work = sc.tweens.addCounter({
+    from: 0, to: 1, duration: dur, repeat: -1,
+    onUpdate: tw => {
+      const t = tw.getValue() ?? 0
+      const dir = v.spr.flipX ? -1 : 1
+      let ang = 0, ox = 0, oy = 0, body = 0
+      let hits: number[] = []
+      if (kind === 'pick' || kind === 'hoe') {
+        // Pomalý nápřah za hlavu, rychlý úder před sebe.
+        const hi = kind === 'pick' ? -55 : -25, lo = kind === 'pick' ? 105 : 98
+        ang = t < 0.5 ? lerp(lo, hi, ease(seg(t, 0.08, 0.5))) : t < 0.62 ? lerp(hi, lo, seg(t, 0.5, 0.62) ** 2) : lo
+        body = t >= 0.58 && t < 0.78 ? 1 : 0
+        hits = [0.62]
+      } else if (kind === 'hammer') {
+        // Tři rychlé údery a krátká pauza.
+        const k = t < 0.75 ? (t / 0.25) % 1 : 0
+        ang = t < 0.75 ? (k < 0.55 ? lerp(88, 30, ease(k / 0.55)) : lerp(30, 88, ((k - 0.55) / 0.45) ** 2)) : 60
+        hits = [0.24, 0.49, 0.74]
+      } else if (kind === 'saw') {
+        // Tah pilou tam a zpět, tělo se pohupuje s ní.
+        ang = 14
+        ox = 3 * Math.sin(t * Math.PI * 2)
+        body = ox > 1.5 ? 1 : 0
+        hits = [0.2, 0.7]
+      } else {
+        // Lopata: zarazit do země, nabrat, odhodit hlínu, vrátit.
+        if (t < 0.25) { ang = lerp(150, 172, ease(t / 0.25)); oy = lerp(0, 3, ease(t / 0.25)); body = 1 }
+        else if (t < 0.5) { ang = lerp(172, 95, ease(seg(t, 0.25, 0.5))); oy = lerp(3, 0, seg(t, 0.25, 0.5)) }
+        else if (t < 0.64) ang = lerp(95, 35, seg(t, 0.5, 0.64) ** 2)
+        else ang = lerp(35, 150, ease(seg(t, 0.64, 1)))
+        hits = [0.57]
+      }
+      if (kind === 'saw') tool.setOrigin(dir < 0 ? 0.88 : 0.12, 0.45)
+      else tool.setOrigin(0.5, 0.92)
+      tool.setFlipX(dir < 0).setAngle(ang * dir).setPosition((3.5 + ox) * dir, -0.5 + oy + body)
+      v.spr.setY(body)
+      // Odletující úlomky, hlína či piliny v okamžiku úderu.
+      for (const h of hits) {
+        if (!(last < h && t >= h) || !v.c.visible || sc.playing) continue
+        const far = kind === 'shovel' ? -9 : kind === 'saw' ? 7 : 10
+        sc.chips(v.c.x + far * dir * v.c.scaleX, v.c.y + (kind === 'shovel' ? -6 : 6), chip, kind === 'shovel' ? 5 : 3, kind === 'shovel' ? -dir : dir)
+      }
+      last = t
+    },
+  })
+}
+
+export function chips(sc: MapScene, x: number, y: number, colors: number[], n: number, dir: number): void {
+  for (let k = 0; k < n; k++) {
+    const r = sc.add.rectangle(x, y, 1, 1, colors[k % colors.length]).setDepth(D_FOG - 6)
+    const dx = dir * (1 + Math.random() * 5) + (Math.random() - 0.5) * 3, up = 2 + Math.random() * 4
+    sc.tweens.add({ targets: r, x: x + dx, duration: 420, ease: 'Linear' })
+    sc.tweens.add({ targets: r, y: y - up, duration: 160, ease: 'Quad.easeOut', onComplete: () => { sc.tweens.add({ targets: r, y: y + 3, alpha: 0.2, duration: 260, ease: 'Quad.easeIn', onComplete: () => r.destroy() }) } })
+  }
+}
+
+/**
+ * Střela po balistické křivce: `n` střel vyletí krátce po sobě, stoupají do výšky `arc` × vzdálenost a natáčejí se po směru letu.
+ * Vrátí se, až dopadne první.
+ */
+export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> {
+  const dist = Math.hypot(tx - fx, ty - fy)
+  const h = Math.max(6, dist * arc)
+  return new Promise(done => {
+    for (let k = 0; k < n; k++) {
+      const ox = k ? (Math.random() - 0.5) * 6 : 0, oy = k ? (Math.random() - 0.5) * 4 : 0
+      const pr = sc.pic(fx, fy, A, frame).setDepth(D_FOG - 4).setVisible(false)
+      let px = fx, py = fy
+      sc.tweens.addCounter({
+        from: 0, to: 1, duration: dur, delay: k * 55, ease: 'Linear',
+        onStart: () => pr.setVisible(true),
+        onUpdate: tw => {
+          const p = tw.getValue() ?? 0
+          const x = fx + (tx + ox - fx) * p, y = fy + (ty + oy - fy) * p - 4 * h * p * (1 - p)
+          pr.setPosition(x, y)
+          if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
+          px = x; py = y
+        },
+        onComplete: () => { pr.destroy(); if (k === 0) done() },
+      })
+    }
+  })
+}
+
+/** Obláček prachu (na souši) nebo zpěněná brázda (na vodě) za jednotkou v pohybu. */
+export function trail(sc: MapScene, x: number, y: number, water: boolean, back: number): void {
+  if (sc.calm) return
+  for (let k = 0; k < 2; k++) {
+    const r = sc.add.rectangle(x - back * (2 + k * 2), y + 8 + (water ? k : -k), water ? 2 : 1, 1, water ? 0xe8f6ff : 0xd9c9a0, water ? 0.8 : 0.7).setDepth(D_FOG - 40)
+    sc.tweens.add({ targets: r, x: r.x - back * (water ? 4 : 2), y: r.y - (water ? 0 : 3), alpha: 0, duration: water ? 520 : 340, onComplete: () => r.destroy() })
+  }
+}
+
+/**
+ * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
+ * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
+ */
+export function stride(sc: MapScene, v: UnitView, dur: number, gait: 'walk' | 'ride' | 'sail'): void {
+  if (sc.calm) return
+  const extra = v.extra ?? []
+  // Snímky kroku (zvednutá levá a pravá noha) mají jen jednotky s nohama; ostatní se jen pohupují.
+  const base = v.key, cut = base.lastIndexOf('_')
+  const step = (i: number) => `${base.slice(0, cut)}_w${i}${base.slice(cut)}`
+  // Běžec má tři snímky (nohy pod tělem, rozkrok, pod tělem, opačný rozkrok), cválající kůň jen jeden navíc.
+  const has = (i: number) => sc.textures.get(A).has(step(i))
+  const steps = gait === 'sail' || !has(1) ? null : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
+  // Pěší udělá na pole dva kroky, kůň jeden cval.
+  const beats = gait === 'ride' ? 2 : 4
+  let shown = base
+  sc.tweens.addCounter({
+    from: 0, to: 1, duration: dur,
+    onUpdate: tw => {
+      const p = tw.getValue() ?? 0
+      const hop = (q: number) => gait === 'walk' ? -Math.abs(Math.sin(q * Math.PI * 2)) * 1.6 : gait === 'ride' ? -Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 2.6 : Math.sin(q * Math.PI * 2) * 0.6
+      v.spr.y = hop(p)
+      v.spr.setAngle(gait === 'ride' ? Math.sin(p * Math.PI * 2) * -5 * (v.spr.flipX ? -1 : 1) : gait === 'sail' ? Math.sin(p * Math.PI * 2) * 3 : 0)
+      extra.forEach((im, k) => { im.y = -3 + hop((p + 0.3 + k * 0.2) % 1) })
+      if (steps) {
+        const fr = steps[Math.min(beats - 1, Math.floor(p * beats)) % 4]
+        if (fr !== shown) { shown = fr; v.spr.setFrame(fr); extra.forEach((im, k) => im.setFrame(steps[(Math.floor(p * beats) + 2 * (k + 1)) % 4])) }
+      }
+    },
+    onComplete: () => { v.spr.y = 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if (steps && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
+  })
+}

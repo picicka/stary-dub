@@ -2,26 +2,34 @@
 import {
   BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, PILLAGE_GOLD, NATIONS, PLAYABLE, RESOURCES, TECHS, TECH_IDS, TERRAIN, UNITS, UNIT_IDS, BRANCHES, BRANCH_IDS, branchOf,
   type BuildingId, type Difficulty, type ImprovementId, type NationId, type TechId, type UnitId, PROJECTS } from '../game/data.ts'
+
 import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts'
+
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
-import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, type PersonaId, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
+
+import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { generateScenario, ISLANDS_SEEDS, mapSize, TIERS, tierOf, VALLEY_SEEDS, type Landform } from '../game/mapgen.ts'
+
 import { hexCenter } from '../game/hex.ts'
-import {
-  CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount,
-  atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx,
-  cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, militaryPower, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength,
-  unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, xpLevel,
-} from '../game/rules.ts'
+
+import { CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
+
 import { CHAT_MAX, cleanCode } from '../net/session.ts'
+
 import { tipKey } from '../game/commands.ts'
-import { ALLY, STATE_BONUS, STATE_FROM, STATE_MAX, bonusText, campOutlook, FOE_TURNS, FRIEND, giftUnitTarget, isState, QUEST_POINTS, questText, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, type StateCity } from '../game/states.ts'
-import { barbId, type BuildItem, type City, type CityFocus, type Note, type Unit } from '../game/types.ts'
-import { isMusicOn, isMuted, musicVolume, nowPlaying, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx, sfxVolume } from '../audio.ts'
+
+import { ALLY, bonusText, campOutlook, FOE_TURNS, FRIEND, giftUnitTarget, isState, QUEST_POINTS, questText, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, type StateCity } from '../game/states.ts'
+import { barbId, type BuildItem, type CityFocus, type Note, type Unit } from '../game/types.ts'
+import { isMusicOn, isMuted, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx } from '../audio.ts'
 import type { App } from '../app.ts'
-import { cityIconUrl, setFineIcons, unitIconUrl } from '../view/nationArt.ts'
+
+import { setFineIcons, unitIconUrl } from '../view/nationArt.ts'
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
+
+import * as diplo from './diplo.ts'
+import * as help from './help.ts'
+import * as settings from './settings.ts'
 
 /** Složka s obrázky rozhraní včetně základní adresy webu. */
 /** Složka obrázků rozhraní; v jemné grafice jejich podoby ve dvojnásobném rozlišení (viz `setUiFine`). */
@@ -31,7 +39,7 @@ export function setUiFine(on: boolean): void {
   UI = `${import.meta.env.BASE_URL}assets/${on ? 'ui2' : 'ui'}/`
   setFineIcons(on)
 }
-const NB = ' '
+export const NB = ' '
 /** Česká typografie: pevná mezera za jednopísmennými předložkami a spojkami a mezi číslem a jednotkou. */
 export function typo(s: string): string {
   return s
@@ -47,8 +55,8 @@ export const ic = (n: string, cls = '') => `<img class="ic ${cls}" src="${UI}ic_
 const mv = (n: number) => String(Math.round(n * 2) / 2).replace('.', ',')
 /** Žárovka u doporučené volby. */
 const REC = `<img class="rec-ic" src="${import.meta.env.BASE_URL}assets/ui/ic_tip.png" alt="tip">`
-const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
-const turnsWord = (n: number) => (n === 1 ? 'tah' : n >= 2 && n <= 4 ? 'tahy' : 'tahů')
+export const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
+export const turnsWord = (n: number) => (n === 1 ? 'tah' : n >= 2 && n <= 4 ? 'tahy' : 'tahů')
 
 function h<T extends HTMLElement = HTMLDivElement>(tag: string, attrs: Record<string, string> = {}, html = ''): T {
   const e = document.createElement(tag) as T
@@ -112,7 +120,8 @@ export class Hud {
   private netMode = false
   private netCode = ''
 
-  private app: App
+  /** Aplikace; čtou ji i oddělené moduly oken (diplo.ts, help.ts, settings.ts). */
+  readonly app: App
 
   constructor(app: App) {
     this.app = app
@@ -196,15 +205,15 @@ export class Hud {
     return `${d.name}|Cena: ${d.cost} bodů vědy${d.req.length ? `\nVyžaduje: ${d.req.map(r => TECHS[r].name).join(', ')}` : ''}\nOdemyká: ${un.join('; ') || d.unlocks}`
   }
 
-  private get pickedNation(): NationId { return this.app.inGame ? this.me.nation : this.pickNation }
+  get pickedNation(): NationId { return this.app.inGame ? this.me.nation : this.pickNation }
 
   get modalOpen(): boolean { return !this.modal.classList.contains('hidden') }
-  private get s() { return this.app.state }
-  private get me() { return this.app.state.players[this.app.me] }
+  get s() { return this.app.state }
+  get me() { return this.app.state.players[this.app.me] }
   /** Id hráče, který se na hru dívá. */
-  private get my(): number { return this.app.me }
+  get my(): number { return this.app.me }
   /** Ostatní národy (bez barbarů). */
-  private get rivals() { return this.s.players.filter(p => p.id !== barbId(this.s) && p.id !== this.my) }
+  get rivals() { return this.s.players.filter(p => p.id !== barbId(this.s) && p.id !== this.my) }
 
   // ------------------------------------------------------------ delegované kliky
 
@@ -354,84 +363,25 @@ export class Hud {
   // ------------------------------------------------------------ menu
 
   /** Okno se zvukem: hlasitost hudby a zvuků, vypnutí hudby, ztlumení všeho a název hrané skladby. */
-  showSound(): void {
-    const track = nowPlaying()
-    this.open('sound', `${ic('sound')}Zvuk a hudba`, `
-      <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
-      <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
-      <p class="sub">${esc(!isMusicOn() || isMuted() ? 'Hudba je vypnutá.' : track ? `Právě hraje: ${track}.` : 'Mezi skladbami je chvíle ticha.')}</p>
-      <p class="sub">${esc('Hudba se mění podle hry: jiná v míru a ve válce, jiná v každém věku. Mezi skladbami je krátká pauza.')}</p>`, undefined, '440px')
-  }
+  showSound(): void { settings.showSound(this) }
 
   /** Řádek nastavení grafiky: volba ze dvou podob, obě se dají přepnout kdykoli za běhu. */
-  private gfxRow(): string {
-    const fine = this.app.scene.fine
-    return `<div class="volrow"><span>Grafika</span><div class="seg">
-        <button class="${fine ? '' : 'on'}" data-a="gfx" data-v="0"${tip('Méně pixelů|Původní pixel art: hrubší kresba krajiny, jednotek i ikon, bez hladkých prvků. Méně náročné na výkon.')}>Méně pixelů</button>
-        <button class="${fine ? 'on' : ''}" data-a="gfx" data-v="1"${tip('Více pixelů|Jemná grafika: vše ve dvojnásobném rozlišení, měkké světlo a stíny, plynulá hloubka moře. Na displeji s dvojnásobnou hustotou se kreslí v jeho plném rozlišení.')}>Více pixelů</button>
-      </div><p class="grow">${esc(fine ? 'Dvojnásobné rozlišení, měkké světlo a stíny.' : 'Původní pixel art.')}</p></div>`
-  }
+  gfxRow(): string { return settings.gfxRow(this) }
 
   /** Řádek nastavení mřížky (orámování hexů na mapě). */
-  private gridRow(): string {
-    const on = this.app.scene.grid
-    return `<div class="volrow"><span>Mřížka</span><p class="grow">${esc(on ? 'Hexy na mapě jsou orámované.' : 'Mapa je bez orámování polí.')}</p><button class="btn small" data-a="grid"${tip('Mřížka|Tenké orámování všech polí mapy. Pomáhá odhadnout vzdálenosti a to, které pole je které, když hranice terénu nesedí přesně na hexy.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
-  }
+  gridRow(): string { return settings.gridRow(this) }
 
   /** Nastavení z úvodní obrazovky: grafika a zvuk (ve hře je totéž v menu). */
-  showSettings(): void {
-    this.open('settings', 'Nastavení', `
-      ${this.gfxRow()}
-      ${this.gridRow()}
-      <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
-      <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>`, undefined, '560px')
-  }
+  showSettings(): void { settings.showSettings(this) }
 
   /**
    * Menu ve hře: všechno, co se nemění každý tah (nastavení, nápověda, informace, odchod), aby horní lišta
    * zůstala jen pro stav říše a okna, která hráč otevírá pořád.
    */
-  showGameMenu(): void {
-    const track = nowPlaying()
-    this.open('gmenu', 'Menu', `
-      <h4>Nápověda</h4>
-      <div class="menurow">
-        <button class="btn" data-a="help"${tip('Nápověda (H)|Cíl hry, ovládání a klávesové zkratky.')}>${ic('help', 's')}Jak hrát</button>
-        <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, národy, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
-        <button class="btn" data-a="about">${ic('star', 's')}O${NB}hře</button>
-      </div>
-      <h4>Nastavení</h4>
-      <div class="volrow"><span>Tipy</span><p class="grow">${esc(this.app.hints ? 'Žárovka označuje doporučené volby a rádce radí.' : 'Doporučení a rady rádce jsou skryté.')}</p><button class="btn small" data-a="hints"${tip('Tipy (I)')}>${this.app.hints ? 'Vypnout' : 'Zapnout'}</button></div>
-      ${this.gfxRow()}
-      ${this.gridRow()}
-      <div class="volrow"><span>Mapa</span><p class="grow">${esc(`Přiblížení ${this.app.scene.zoom}×`)}</p><button class="btn small sq" data-a="zoom" data-v="-1"${tip('Oddálit (−)|Jde i kolečkem myši.')}>−</button><button class="btn small sq" data-a="zoom" data-v="1"${tip('Přiblížit (+)|Jde i kolečkem myši.')}>+</button></div>
-      <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
-      <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
-      <p class="sub">${esc(!isMusicOn() || isMuted() ? 'Hudba je vypnutá.' : track ? `Právě hraje: ${track}.` : 'Mezi skladbami je chvíle ticha.')}</p>`,
-      `<button class="btn" data-a="quit"${tip('Hlavní menu|Hra se ukládá sama, můžete v ní později pokračovat.')}>Odejít do hlavního menu</button><button class="btn" data-a="close">Zpět do hry</button>`, '560px')
-  }
+  showGameMenu(): void { settings.showGameMenu(this) }
 
   /** Informace o hře: co to je, v jaké verzi, jak se ukládá a z čeho je postavená. */
-  showAbout(): void {
-    const inGame = this.app.inGame
-    const build = typeof __BUILD__ === 'string' ? __BUILD__ : 'vývojové'
-    const version = typeof __VERSION__ === 'string' && __VERSION__ ? __VERSION__ : ''
-    this.open('about', `${ic('star')}O${NB}hře`, `
-      <h4>Starý trůn</h4>
-      <p>${esc('Hexová tahová strategie v pixel artu, která běží celá v prohlížeči. Původní hra s vlastními pravidly, národy i grafikou.')}</p>
-      <ul>
-        <li>${esc('Tři scénáře: Údolí Starého trůnu, Souostroví Sedmi větrů a náhodná Neznámá země.')}</li>
-        <li>${esc('Osm národů, každý s vlastností a unikátní jednotkou; ve hře 2–\u20608 národů vedených lidmi nebo počítačem.')}</li>
-        <li>${esc('Až 8 hráčů u jednoho počítače nebo po síti – prohlížeče se spojí napřímo, bez herního serveru.')}</li>
-        <li>${esc('Tři cesty k vítězství: dobytí, Sluneční chrám, nebo nejvyšší skóre po posledním tahu.')}</li>
-      </ul>
-      <h4>Ukládání</h4>
-      <p>${esc('Hra se ukládá sama po každém tahu do tohoto prohlížeče. Nic se neodesílá na server; smazáním dat prohlížeče o uloženou hru přijdete.')}</p>
-      <h4>Z čeho je postavená</h4>
-      <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písma Pixelify Sans a VT323. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
-      <p class="sub">${esc(`${version ? `Verze ${version} · ` : ''}sestavení ${build}`)}</p>`,
-      inGame ? `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>` : undefined, '620px')
-  }
+  showAbout(): void { help.showAbout(this) }
 
   showTitle(): void {
     setMusicMood('menu')
@@ -1347,7 +1297,8 @@ export class Hud {
       const x = i % s.W, y = (i / s.W) | 0
       const t = s.tiles[i]
       const px = 4 + x * cw + (y & 1) * cw / 2, py = 3 + y * ch
-      g.fillStyle = t.forest ? '#2f7a3a' : Hud.MINI[t.t]
+      // Kmenová vesnice je na minimapě světlá tečka, dokud ji někdo nevybere.
+      g.fillStyle = t.special === 'hut' ? '#fff3c4' : t.forest ? '#2f7a3a' : Hud.MINI[t.t]
       g.fillRect(px, py, cw, ch)
       if (t.owner >= 0) { g.globalAlpha = 0.55; g.fillStyle = NATIONS[t.owner === barbId(s) ? 'free' : s.players[t.owner].nation].css; g.fillRect(px, py, cw, ch); g.globalAlpha = 1 }
       if (!this.me.visible[i]) { g.fillStyle = '#0b102066'; g.fillRect(px, py, cw, ch) }
@@ -1380,7 +1331,7 @@ export class Hud {
 
   // ------------------------------------------------------------ okna
 
-  private open(kind: string, title: string, body: string, foot = `<button class="btn" data-a="close">Zavřít</button>`, width = ''): void {
+  open(kind: string, title: string, body: string, foot = `<button class="btn" data-a="close">Zavřít</button>`, width = ''): void {
     this.modalKind = kind
     this.modal.classList.remove('hidden')
     // Předání počítače zakrývá celou mapu, ať další hráč nevidí cizí říši.
@@ -1487,7 +1438,7 @@ export class Hud {
   }
 
   /** Jednou větou, jak na tom hráč u městského státu je. */
-  private stateStanding(c: StateCity): string {
+  stateStanding(c: StateCity): string {
     const s = this.s, st = c.state, rel = st.rel[this.my] ?? 0, lv = stateLevel(s, c, this.my)
     if (stateHostile(s, c, this.my)) return `Jste v nepřátelství; uklidní se ${Math.max(1, (st.foe[this.my] ?? 0) - s.turn)} ${turnsWord(Math.max(1, (st.foe[this.my] ?? 0) - s.turn))} po posledním útoku.`
     const ally = st.ally >= 0 && st.ally !== this.my ? ` Spojencem je ${this.me.met.includes(st.ally) ? NATIONS[s.players[st.ally].nation].name : 'neznámý národ'} (${st.rel[st.ally]} bodů).` : ''
@@ -1611,121 +1562,19 @@ export class Hud {
     this.open('popup', `${ic('star')}${esc(title)}`, `<p style="font-size:21px;line-height:1.3">${esc(text)}</p>`, `<button class="btn big" data-a="close">Výborně</button>`, '620px')
   }
 
-  showDiplo(msg = ''): void {
-    const s = this.s
-    const mine = militaryPower(s, this.my)
-    const my = this.my
-    const em = (pid: number) => `<img class="em" src="${UI}em_${s.players[pid].nation}.png" alt="">`
-    const resIc = (r: string) => `<i class="resic" style="background-image:url(${UI}r_${r}.png)"></i>`
-    const cards = this.rivals.map(p => {
-      const n = NATIONS[p.nation]
-      if (!this.me.met.includes(p.id)) return `<div class="rival unknown" style="--c:#667"${tip('Neznámý národ|Tento národ jste zatím nepotkali. Pošlete zvědy za hory.')}><div class="top"><div class="p q">?</div><div class="who"><h3>Neznámý národ</h3><small>zatím jste se nepotkali</small></div></div></div>`
-      if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"><div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>národ byl vyhlazen</small></div></div></div>`
-      const war = atWar(s, my, p.id)
-      const theirs = militaryPower(s, p.id)
-      // Síla vojska proti vašemu: šipky místo věty.
-      const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
-      const others = p.war.filter(w => w !== my && w !== barbId(s))
-      const asked = s.offers.some(o => o.from === my && o.to === p.id && o.kind !== 'ally')
-      const att = p.attitude[my], pact = s.turn < p.pactUntil[my] ? p.pactUntil[my] - s.turn : 0
-      const who = p.human ? `Národ vede ${this.app.seatName(p.id) || 'jiný hráč'}.` : PERSONAS[p.personality as PersonaId]?.desc ?? ''
-      const stats = `
-        <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
-        <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, p.id)}</span>
-        <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, p.id).length}</span>
-        ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod a společný boj; kazí ho vyhlášení války a odmítnutí pomoci. Přátelský národ vás nenapadne a spíš přijme spojenectví.`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
-        ${pact ? `<span class="chip"${tip(`Spojenec|Ještě ${pact} ${turnsWord(pact)} vás nenapadne.`)}>${ic('shield', 's')}${pact}</span>` : ''}
-        ${others.length ? `<span class="chip"${tip(`Válčí s: ${others.map(w => NATIONS[s.players[w].nation].name).join(', ')}`)}>${ic('war', 's')}${others.map(em).join('')}</span>` : ''}`
-      const deals = s.deals.filter(d => (d.seller === p.id && d.buyer === my) || (d.buyer === p.id && d.seller === my)).map(d => {
-        const sell = d.seller === my, left = d.until - s.turn
-        return `<span class="chip deal"${tip(`${sell ? 'Prodáváte' : 'Kupujete'}: ${RESOURCES[d.res].name.toLowerCase()}|${sell ? '+' : '−'}${d.gpt} zlata za tah, ještě ${left} ${turnsWord(left)}.`)}>${resIc(d.res)}${sell ? '+' : '−'}${d.gpt}${ic('gold', 's')}<small>${left}${NB}t.</small></span>`
-      }).join('')
-      const gift = `<button class="ibtn" data-a="dip" data-v="gift:${p.id}" ${this.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů.`)}>${ic('gold', 's')}${GIFT}</button>`
-      // Lidský soupeř: jen válka, mír a dar; ostatní si hráči domluví sami.
-      const trade = p.human ? '' : TRADABLE.map(r => {
-        const sb = saleBlock(s, p.id, r, my), bb = buyBlock(s, p.id, r, my)
-        const nm = RESOURCES[r].name.toLowerCase()
-        return `<button class="ibtn" data-a="dip" data-v="sell:${p.id}:${r}" ${sb ? 'disabled' : ''}${tip(`Prodat: ${nm}|Dostanete ${salePrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů. Jeden váš zdroj tím přenecháte soupeři: vy uživíte o ${UNITS_PER_SOURCE} jednotky méně, on o ${UNITS_PER_SOURCE} více.${sb ? `\nNelze: ${sb}` : ''}`)}>${resIc(r)}<b class="up">+${salePrice(p, my, this.me)}</b></button><button class="ibtn" data-a="dip" data-v="buy:${p.id}:${r}" ${bb ? 'disabled' : ''}${tip(`Koupit: ${nm}|Zaplatíte ${buyPrice(p, my, this.me)} zlata za tah po ${DEAL_TURNS} tahů a uživíte o ${UNITS_PER_SOURCE} jednotky se surovinou víc.${bb ? `\nNelze: ${bb}` : ''}`)}>${resIc(r)}<b class="down">−${buyPrice(p, my, this.me)}</b></button>`
-      }).join('')
-      const targets = p.human ? [] : this.rivals.filter(q => q.id !== p.id && q.alive && this.me.met.includes(q.id))
-      const ally = targets.length ? `<span class="allyrow"${tip('Spojenectví proti…|Vyberte národ, proti kterému se spojíte.')}>${ic('shield', 's')}${targets.map(q => `<button class="ibtn em" data-a="dip" data-v="ally:${p.id}:${q.id}"${tip(`Spojenectví proti: ${NATIONS[q.nation].name}|Oba vyhlásíte tomuto národu válku a spojenec vás 25 tahů nenapadne. Přijme, když je k vám aspoň vstřícný (vztah 20+) a soupeř pro něj není příliš silný, nebo když s ním už válčí.`)}>${em(q.id)}</button>`).join('')}</span>` : ''
-      const main = war
-        ? `<button class="ibtn" data-a="peace" data-v="${p.id}" ${asked ? 'disabled' : ''}${tip(asked ? 'Nabídka míru čeká na odpověď' : 'Nabídnout mír')}>${ic('peace', 's')}${asked ? 'Čeká…' : 'Mír'}</button>`
-        : `<button class="ibtn danger" data-a="war" data-v="${p.id}"${tip('Vyhlásit válku')}>${ic('war', 's')}Válka</button>`
-      return `<div class="rival ${war ? 'atwar' : ''}" style="--c:${n.css}">
-        <div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt=""${tip(`${n.name} – ${n.leader}|${who}`)}><div class="who"><h3>${n.name}</h3><small>${esc(n.leader)}</small></div>
-          <div class="st ${war ? 'war' : 'peace'}"${tip(war ? 'Jste ve válce' : 'Máte mír')}>${ic(war ? 'war' : 'peace')}</div></div>
-        <div class="chips">${stats}${deals}</div>
-        ${war ? '' : `<div class="acts">${trade}${gift}</div>`}
-        <div class="acts last">${war ? '' : ally}<span class="grow"></span>${main}</div></div>`
-    }).join('')
-    this.open('diplo', 'Diplomacie', `${msg ? `<p style="color:var(--gold)">${esc(msg)}</p>` : ''}<div class="rivals">${cards}</div>${this.stateCards()}`)
-  }
+  showDiplo(msg = ''): void { diplo.showDiplo(this, msg) }
 
   /** Městské státy jako karty do okna Diplomacie: druh, vztah v bodech, výhoda a ikona úkolu; podrobnosti v bublině. */
-  private stateCards(): string {
-    const s = this.s
-    const known = stateCities(s).filter(c => c.state.met.includes(this.my))
-    if (!known.length) return ''
-    const QUEST_ICON: Record<string, string> = { camp: 'war', gold: 'gold', unit: 'str', tech: 'sci', building: 'prod' }
-    return `<h4>Městské státy</h4><div class="states">${known.map(c => {
-      const st = c.state, q = st.quest[this.my], lv = stateLevel(s, c, this.my), rel = st.rel[this.my] ?? 0, foe = stateHostile(s, c, this.my)
-      // Body vztahu: tři do přátelství, šest do spojenectví.
-      const pips = Array.from({ length: ALLY }, (_, k) => `<i class="${k < rel ? 'on' : ''}${k === FRIEND - 1 ? ' mark' : ''}"></i>`).join('')
-      return `<div class="statecard ${foe ? 'foe' : lv === 2 ? 'ally' : lv === 1 ? 'friend' : ''}" data-a="state-open" data-v="${c.id}"${tip(`${c.name} – ${STATE_KINDS[st.kind].name} městský stát|${this.stateStanding(c)}${q ? `\nÚkol: ${questText(q)} Odměna: vztah +${QUEST_POINTS[q.k]}.` : ''}\nKliknutím otevřete podrobnosti.`)}>
-        <div class="top">${ic(STATE_KINDS[st.kind].icon)}<b>${esc(c.name)}</b><span class="lv">${foe ? ic('war', 's') : lv === 2 ? '★' : lv === 1 ? '♥' : ''}</span><span class="pips">${pips}</span></div>
-        ${q ? `<div class="quest">${ic(QUEST_ICON[q.k] ?? 'flag', 's')}<span>${esc(questText(q))}</span><b>+${QUEST_POINTS[q.k]}</b></div>` : `<div class="quest none">${esc(foe ? 'bez úkolů' : 'úkol příští kolo')}</div>`}
-      </div>`
-    }).join('')}</div>`
-  }
+  stateCards(): string { return diplo.stateCards(this) }
 
   /** První setkání s národem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
-  checkContacts(): void {
-    // Čeká, až doběhne animace a až si hráč přečte okna, která mají přednost (události, předání tahu).
-    if (this.modalOpen || this.s.over || !this.app.inGame || !this.app.myTurn || this.app.busy || this.s.popups.some(o => o.pid === this.my)) return
-    const pid = this.app.nextContact()
-    if (pid >= 0) this.showContact(pid)
-  }
+  checkContacts(): void { diplo.checkContacts(this) }
 
   /**
    * Okno prvního setkání: kdo to je, jak si stojí a co s tím. Nabízí jen kroky, které hra už umí (dar, okno
    * diplomacie), takže nemění pravidla ani rovnováhu.
    */
-  showContact(pid: number): void {
-    const s = this.s, p = s.players[pid], n = NATIONS[p.nation], my = this.my
-    const GREET: Record<string, string> = {
-      aggressive: 'Tak vy jste ti noví sousedé. Držte se svých hranic a nebude zle.',
-      builder: 'Vítejte. Stavíme, co přetrvá věky – snad i vy máte lepší plány než válku.',
-      expansionist: 'Země je dost pro všechny. Zatím. Uvidíme, kdo ji osídlí dřív.',
-      scholar: 'Nové tváře, nové vědění. Rádi se od vás něčemu přiučíme.',
-      opportunist: 'Těší nás. Kdo ví, třeba spolu ještě uděláme dobrý obchod.',
-      defender: 'Naše hradby jsou pevné a naše slovo také. Přicházíte-li v míru, buďte vítáni.',
-    }
-    const quote = p.human ? `Národ vede ${this.app.seatName(p.id) || 'jiný hráč'}.` : `„${GREET[p.personality as string] ?? 'Buďte pozdraveni.'}“`
-    const mine = militaryPower(s, my), theirs = militaryPower(s, pid)
-    const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
-    const att = p.attitude[my] ?? 0
-    sfx('quest')
-    this.open('contact', `První setkání: ${n.name}`, `
-      <div class="contact" style="--c:${n.css}">
-        <img class="p" src="${UI}p_${p.nation}.png" alt="">
-        <div>
-          <h3>${esc(n.leader)}</h3><small>${esc(n.title)}</small>
-          <p class="quote">${esc(quote)}</p>
-          <div class="chips">
-            <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
-            <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, pid)}</span>
-            <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, pid).length}</span>
-            ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
-            <span class="chip"${tip(`${n.trait}|${n.traitDesc}`)}>${ic('tip', 's')}${esc(n.trait)}</span>
-          </div>
-          ${p.human ? '' : `<p class="sub">${esc(PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>`}
-        </div>
-      </div>`,
-      `<button class="btn" data-a="contact-gift" data-v="${pid}" ${this.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
-       <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi národy, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
-       <button class="btn" data-a="close">Pozdravit</button>`, '680px')
-  }
+  showContact(pid: number): void { diplo.showContact(this, pid) }
 
   /** Ukáže další nabídku (mír, spojenectví), která čeká na hráče u počítače. */
   checkOffers(): void {
@@ -1749,41 +1598,7 @@ export class Hud {
       `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přijmout mír</button>`, '600px')
   }
 
-  showHelp(): void {
-    this.open('help', `${ic('help')}Jak hrát`, `
-      <h4>Cíl</h4><p>${esc('Vyhrajte jednou ze tří cest: dobytím (držte své sídelní město a většinu cizích po 5 tahů – ostatní se o odpočtu dozvědí a mohou zasáhnout), dostavbou Slunečního chrámu, nebo nejvyšším skóre po posledním tahu.')}</p>
-      <h4>Ovládání</h4><ul>
-        <li>${esc('Levé tlačítko: výběr jednotky či města. S vybranou jednotkou kliknutí na pole = pohyb (i na více tahů, jednotka pak chodí sama), na červený rámeček = útok, na oranžový = dojít k nepříteli a hned zaútočit.')}</li>
-        <li>${esc('Shift + klik: přidá jednotce na cestě další průjezdní bod (fronta rozkazů, nejvýš 6). Pravé tlačítko: pošle jednotku i na pole s vlastní jednotkou či městem.')}</li>
-        <li>${esc('Prohození: pravé tlačítko (nebo Shift + klik) na sousední vlastní jednotku stejného druhu si s ní vymění místo, mají-li obě ještě pohyb. Kurzor nad ní ukáže dvě šipky.')}</li>
-        <li>${esc('Najetím myši na kteroukoli ikonu, tlačítko, stavbu nebo technologii zobrazíte nápovědu.')}</li>
-        <li>${esc('Tažení myší nebo WASD / šipky: posun mapy. Kolečko nebo + a −: přiblížení.')}</li>
-        <li>${esc('Osadníci: blikající světlé značky ukazují doporučená místa pro město, kliknutím tam osadníky pošlete a po příchodu město sami založí. Po najetí myší na pole uvidíte, jak je pro město dobré.')}</li>
-        <li>${esc('I: tipy rádce zapnout / vypnout. Žárovka značí doporučenou volbu – stavbu ve městě, technologii, tradici, místo pro město i pole pro dělníky.')}</li>
-        <li>${esc('L: přehled měst a jednotek – postranní seznam, co se kde staví a co která jednotka dělá.')}</li>
-        <li>${esc('Enter: další rozhodnutí nebo konec tahu (Shift+Enter ukončí tah hned). Tab nebo N: další jednotka, Shift + Tab předchozí. T: technologie. M: mise. K: encyklopedie se všemi zkratkami. Esc: zrušit výběr.')}</li>
-        <li>${esc('Jednotky: B založit město, F opevnit, G doprovázet civilní jednotku (voják s ní pak chodí sám), Z spát, X přeskočit tah, E automatika (dělníci vylepšují pole, zvěd a lodě zkoumají mapu).')}</li></ul>
-      <h4>Města</h4><p>${esc('Obyvatelé obdělávají pole, která město zabralo (nejdál 3 pole od něj), a přinášejí jídlo (růst), výrobu (stavby a jednotky) a zlato. Každý obyvatel sní 2 jídla a dává 1 vědu. Kultura (monument, chrám) rozšiřuje hranice pole po poli: první stojí 8 kultury, každé další o 2 víc. Za zlato lze rozestavěnou položku dokončit ihned.')}</p>
-      <p>${esc('Fronta výroby: kliknutí na položku ji zařadí na konec fronty, Shift + klik ji začne stavět hned. Ve frontě lze položky posouvat dopředu (▲) a rušit (✕).')}</p>
-      <h4>Kultura, tradice a věky</h4><p>${esc('Kultura měst se sčítá do společné pokladnice národa. Jakmile jí je dost, vyberete si tradici (klávesa C) – trvalou výhodu pro celý národ. První stojí 30 kultury, každá další víc. Zároveň každé město svou kulturou rozšiřuje hranice.')}</p>
-      <p>${esc(`Výzkum vás posouvá věky: ${ERAS.slice(1).map(e => `${e.name} při ${e.techs} technologiích`).join(', ')}. Vstup do věku je milník s odměnou ve zlatě a kultuře; národ, který do věku vstoupí první, získá zlatý věk (+1 výroba, zlato a kultura v každém městě na ${GOLDEN_TURNS} tahů). Každý národ začíná s jednou technologií, kterou si přinesl z domoviny.`)}</p>
-      <h4>Cesty a řeky</h4><p>${esc('Po objevu Kola stavějí dělníci cesty (2 tahy na pole, v lese a pahorkatině 3; rozkaz Cesta do… postaví celou trasu). Krok z cesty na cestu stojí půl bodu pohybu, města se počítají jako cesta. Řeky tečou po hranách polí: pole u řeky dává +1 zlato, přechod řeky stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší. Cesta sama řeku nepřeklene; most na ní vznikne, až národ, kterému některý břeh patří, objeví Stavitelství. Město spojené cestou s hlavním městem (nebo přístavem na přístav) má po objevu Kupectví z každé trhové vsi +1 zlato navíc.')}</p>
-      <h4>Ladicí záznam</h4><p>${esc('Zapisuje, co se ve hře děje a proč se počítač rozhodl, jak se rozhodl: války, mír, tažení, boje, města, výzkum. Hru neovlivňuje a nikam se neposílá – zůstává ve vašem prohlížeči a dá se stáhnout jako textový soubor.')}</p>
-      <p><button class="btn small" data-a="log-toggle">${this.app.logOn ? 'Vypnout záznam' : 'Zapnout záznam'}</button> <button class="btn small" data-a="log-save" ${this.app.logOn && this.app.logSize ? '' : 'disabled'}>Stáhnout záznam (${this.app.logSize} řádků)</button></p>
-      <h4>Hra po síti</h4><p>${esc('Chat otevřete tlačítkem s bublinou nahoře (klávesa Y), zvonek vedle něj zazvoní všem ostatním hráčům. Když táhnete zároveň s ostatními a ukončíte tah dřív, hlavní tlačítko vás k tahu vrátí, dokud ostatní ještě táhnou. Útok na národ, se kterým máte mír, i zajetí jeho dělníků znamená válku – hra se nejdřív zeptá.')}</p>
-      <h4>Zkušenosti a přezbrojení</h4><p>${esc('Výběr povýšení stojí 1 bod pohybu a vyléčí 25 životů; jednotka bez pohybu si ho vybere až v dalším tahu. Jednotky získávají bojem zkušenosti a při 10, 25 a 45 bodech si vyberou povýšení: Výcvik (+15 % útok), Zocelení (+20 % obrana), Ranhojič (rychlejší léčení) nebo Pochodník (+1 pohyb). Zastaralou jednotku lze na vlastním území za zlato přezbrojit (klávesa U): válečník → kopiník → šermíř, zvěd → jezdec, galéra → triéra. Na mapě má jednotka u nohou zlatý šíp za každé povýšení, nad jednotkou čekající na povýšení se pohupuje hvězda a šipka nahoru značí, že ji lze přezbrojit – bílá hned, šedá až na vlastním území nebo s dostatkem zlata.')}</p>
-      <h4>Obchod a spojenectví</h4><p>${esc('V okně Diplomacie vidíte vztah každého soupeře k vám. Koně a železo můžete prodávat či kupovat za zlato za tah, darem vztah zlepšíte. Vstřícný soupeř přijme spojenectví proti třetímu národu a 25 tahů vás nenapadne; někdy o pomoc požádá sám.')}</p>
-      <h4>Lodě a nalodění</h4><p>${esc('Technologie Plavba dovolí pozemním jednotkám vstoupit na pobřežní vody, Navigace i na oceán. Nalodění i vylodění ukončí tah; naloděná jednotka pluje 3 pole za tah (s Navigací 4), nemůže útočit a brání se silou 4. Pobřežní město staví galéry (boj zblízka proti lodím a člunům) a triéry (střelba na 2 pole, i na břeh a města) a přístav (+1 jídlo z vodních polí, +2 zlato).')}</p>
-      <h4>Suroviny</h4><p>${esc('Obilí, zvěř, ryby, kámen a zlato zvyšují výnos pole. Koně a železo jsou strategické: teprve s ohradou (koně) či dolem (železo) na vašem území jdou stavět jezdci a šermíři, a každý takový zdroj uživí jen 2 jednotky. Kdo chce víc jezdců či šermířů, potřebuje víc ložisek nebo surovinu dokoupit; přijdete-li o zdroj, hotové jednotky vám zůstanou, ale nové nepostavíte. Železo se na mapě objeví až po objevu Bronzu. Stav obou surovin ukazují ikony v horní liště, všechny suroviny na vašem území najdete v Přehledu (L). Chybějící surovinu lze koupit v Diplomacii.')}</p>
-      <h4>Pole a vylepšení</h4><p>${esc('Louky dávají jídlo, pláně jídlo i výrobu, pahorkatina výrobu, les výrobu. Na poli stojí vždy jen jedno vylepšení a na rovině si vybíráte: farma (jídlo), nebo trhová ves (zlato). Na pahorkatině se hloubí doly, v lese stojí pily – nebo les vymýtíte za jednorázovou výrobu pro město. Koně a zvěř chtějí ohradu, ryby loviště (staví ho nalodění dělníci). Zavlažování přidá jídlo jen farmám u řeky, pila u řeky dává výrobu navíc. Přestavba na jiné vylepšení trvá o 2 tahy déle. Rozpracovaná práce na poli zůstane, i když dělníci odejdou. Koně a železo je nutné vylepšit, aby šlo stavět jezdce a šermíře.')}</p>
-      <h4>Plenění</h4><p>${esc('Bojová jednotka na poli národa, se kterým válčíte, může pole vyplenit (klávesa P): vylepšení, napodruhé i cesta, přestane fungovat, dokud je dělníci neopraví, a vy získáte zlato. Vypleněný důl či ohrada nedodává surovinu, vypleněná cesta přeruší spojení měst. Oprava trvá polovinu doby stavby. Plení i barbaři.')}</p>
-      <h4>Šik a voj</h4><p>${esc('Lodě se spojují stejně: dvě ve flotilu (Navigace), tři v loďstvo (Loďařství). Dvě stejné jednotky stojící vedle sebe se po objevu Válečnictví spojí v šik (klávesa J), se Zbrojířstvím tři ve voj. Vznikne jedna jednotka na jednom poli se silou +50 %, respektive +90 %; hodí se tam, kde je málo místa, hlavně u hradeb. Životů má dál nejvýš 100 – při spojení dostane průměr spojovaných jednotek – a zkušenosti přebírá od zkušenější. Žold a suroviny se platí dál za každou jednotku. Rozdělit ji lze jen na vlastním území. Spojovat se smí pěchota, jízda a střelci.')}</p>
-      <h4>Boj</h4><p>${esc('Na jednom poli může stát jedna vojenská a jedna civilní jednotka. V boji zblízka utrpí ztráty obě strany, střelci (dostřel 2) odvetu nedostanou. Pahorkatina a les dávají obránci +25 %, opevnění dalších +25 %. Kopiníci mají +50 % proti jízdě, obléhací stroje trojnásobný účinek proti městům a poloviční proti jednotkám. Jednotka, která se celý tah nehýbe, se léčí (nejrychleji ve městě). Opevnění (+25 % k obraně) platí hned, jen když jednotka v tahu neútočila a zbyl jí pohyb; jinak až od příštího tahu. Opevněná jednotka má na mapě štít. Útok zblízka stojí tolik pohybu jako vstup na pole cíle – jednotka s plným pohybem smí zaútočit vždy. Střelci na dvě pole nevidí přes les, pahorkatinu ani hory; z pahorkatiny se střílí přes les i přes jiné pahorky. Obléhací stroje nestřílejí v tahu, kdy se přesunuly. Po objevu Válečnictví pomáhá obklíčení: útok zblízka je o 10 % silnější za každou další vaši jednotku pro boj zblízka u cíle a obránce o 10 % za každou svou jednotku vedle sebe. Šermíři, sekerníci a zbrojnoši mají +25 % proti kopiníkům, jízda +25 % proti střelcům a strojům. Zraněná jednotka ztrácí nejvýš 35 % síly. Na území národa, se kterým válčíte, se jednotky léčí jen o 5 životů za tah. Spící jednotku probudí jen nepřítel, kterého vidíte do dvou polí.')}</p>
-      <p>${esc(`Město má 200 životů obránců; dobudete ho, když je útoky srazíte na nulu a vstoupíte do něj jednotkou pro boj zblízka. Stavby Hradby a Bašty přidají po 100 bodech hradeb, které berou rány místo obránců: od pěchoty jen 20 % škody (s beranidlem u města plnou), od střelců 50 %, od obléhacích strojů plnou. Co hradby nepoberou, projde na obránce. Dobyté město si hradby nechá tak pobořené, jak jsou, a obráncům zbude čtvrtina životů. Zhruba polovina ostatních staveb se při dobývání poškodí: nefungují, dokud je ve výrobě města neopravíte za 35 % ceny. Města střílejí na nepřátele do 2 polí – jednou za tah, cíl můžete vybrat v otevřeném městě kliknutím na jednotku v červeném rámu, jinak město vystřelí samo na nejslabší – a každý tah si opraví 10 životů. Obléhejte proto se stroji: beranidlo samo neútočí, ale pěchotě útočící na město, u kterého stojí, přidá +50 % síly a jednotkám hned u města +50 % obrany proti odvetě i střelbě z hradeb; katapult, balista a trebuchet mají proti městům trojnásobný účinek, proti jednotkám jen poloviční. Stojí-li hned u města aspoň ${SIEGE_UNITS} vaše bojové jednotky, je v obležení a neopravuje se.`)}</p>
-      <h4>Více hráčů</h4><p>${esc('Při zakládání hry zvolte, kolik národů se utká (2–8) a kolik z nich vedou lidé u tohoto počítače. Každý si vybere národ a pak táhnete jeden po druhém; mezi tahy mapu zakryje opona a počítač si předáte. Po posledním z vás táhnou soupeři vedení počítačem a barbaři. Zprávy, mlhu i rady má každý své. Mezi sebou si můžete vyhlásit válku, nabídnout mír (druhý hráč odpoví, až bude na tahu) a poslat dar; vše ostatní si domluvíte u stolu.')}</p>
-      <h4>Městské státy</h4><p>${esc(`Barbarský tábor, který přežije dost dlouho (první kolem ${STATE_FROM}. tahu), se usadí a stane se městským státem; odpočet vidíte u tábora na mapě. Nevznikne na území některého národa ani blízko města a za hru jich přibudou nejvýš ${STATE_MAX}. Městský stát se nerozpíná a sám neútočí. Zadává úkoly (vypálit tábor, poslat zlato, darovat jednotku, objevit technologii, postavit stavbu) a za každý přičte body vztahu. Od ${FRIEND} bodů jste přítel a dostáváte +${STATE_BONUS} podle zaměření státu (výroba, zlato, jídlo, věda, nebo kultura). Kdo má aspoň ${ALLY} bodů a nejvíc ze všech, je spojenec s dvojnásobnou výhodou; spojenec je vždy jen jeden. Stát lze i dobýt jako každé jiné město – útokem ale přijdete o body a pád státu vám zazlí i ostatní.`)}</p>
-      <h4>Pokladna</h4><p>${esc('Každá vojenská jednotka nad volný limit (3 + 2 za město) stojí 1 zlato za tah, některé budovy také. Prázdná pokladna brzdí výzkum.')}</p>`, `<button class="btn" data-a="pedia" data-v="units">Encyklopedie</button><button class="btn" data-a="guide" data-v="0">Návod krok za krokem</button><button class="btn" data-a="close">Zavřít</button>`, '820px')
-  }
+  showHelp(): void { help.showHelp(this) }
 
   /** Encyklopedie; `at` je záložka, případně „záložka:heslo“, na které se má okno otevřít. */
   showPedia(at = 'units'): void {
@@ -1795,40 +1610,7 @@ export class Hud {
   }
 
   /** Úvodní návod po stránkách. */
-  showGuide(page = 0): void {
-    const nat = this.pickedNation
-    const img = (src: string, w: number) => `<img src="${src}" style="width:${w}px" alt="">`
-    const pic = (name: string, w = 72) => img(`${UI}${name}.png`, w)
-    const upic = (type: string, w = 72) => img(unitIconUrl(type, nat), w)
-    const li = (items: string[]) => `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
-    const pages: [string, string, string][] = [
-      ['O co jde', pic(`p_${nat}`, 120) + pic('f_ruins', 96) + pic('b_wonder', 80),
-        `<p>${esc('Vedete svůj národ v zemi, kde osiřel trůn staré říše. Hraje se na tahy: nejdřív rozdáte rozkazy vy, potom táhnou soupeři a barbaři. Délku hry volíte při zakládání (běžně 120 tahů).')}</p>` +
-        li(['Dobytí: držte své sídelní město a většinu cizích po 5 tahů.', `Div: vyzkoumejte Sluneční kalendář, dostavte Sluneční chrám jako první a udržte jeho město ${WONDER_TURNS} tahů. Kdo město dobude, získá chrám pro sebe.`, 'Sláva: mějte po posledním tahu nejvyšší skóre.']) +
-        `<p>${esc('Stačí jedna z cest. Prohrajete, když ztratíte všechna města nebo když Sluneční chrám dostaví a udrží soupeř.')}</p>`],
-      ['Mapa a ovládání', pic('t_grass_1', 96) + pic('hex_move', 96) + pic('hex_attack', 96),
-        li(['Mapu posouváte tažením myši nebo klávesami WASD, kolečkem přibližujete.', 'Kliknutím vyberete jednotku nebo město. Esc výběr zruší.', 'S vybranou jednotkou: klik na světlé pole = pohyb ještě tento tah, klik kamkoli dál = cesta na více tahů (jednotka pak chodí sama), klik na červený rámeček = útok.', 'Shift + klik přidá jednotce další průjezdní bod.', 'Najeďte myší na cokoli v rozhraní a zobrazí se nápověda. Dole uprostřed vidíte popis pole pod kurzorem.'])],
-      ['První město', upic('settler', 88) + img(cityIconUrl(1, nat), 110),
-        `<p>${esc('Začínáte s osadníky, válečníkem a zvědem. Vyberte osadníky a založte město (klávesa B) – místo, kde stojí, je dobré.')}</p>` +
-        li(['Kliknutím na město otevřete jeho okno. Obyvatelé obdělávají okolní pole a přinášejí jídlo (růst), výrobu (stavby) a zlato.', 'Vyberte, co stavět. Další kliknutí přidávají položky do fronty, takže město může mít plán na mnoho tahů dopředu.', 'Na začátek: válečník nebo zvěd, pak dělníci a osadníci pro druhé město. Žárovka u položky značí, co rádce doporučuje.'])],
-      ['Pole, dělníci a kultura', upic('worker', 80) + pic('i_farm', 80) + pic('i_mine', 80) + pic('ic_culture', 60),
-        li(['Dělníci staví na polích ve vašem území farmy, doly, ohrady a pily, později trhové vsi a loviště. Na rovině volíte mezi farmou a vsí. Když dělníky vyberete, pole k vylepšení se označí blikající světlou značkou – stačí na ně kliknout. Rozkaz Automaticky (E) je nechá pracovat samostatně.', 'Po objevu Kola stavějí i cesty: pohyb po nich stojí polovinu. Most přes řeku přijde až se Stavitelstvím.', 'Koně a železo je nutné vylepšit (ohrada, důl), teprve pak lze stavět jízdu a šermíře.', 'Kultura rozšiřuje hranice města. Každé město ji střádá zvlášť a zabírá za ni okolní pole po jednom, nejdál 3 pole od sebe; každé další je dražší. Vybírá si je samo (nejdřív suroviny), v okně města můžete přepnout na ruční výběr. Zrychlí to monument, chrám a velké město.', 'Město bez akvaduktu neporoste přes 6 obyvatel, bez kanalizace přes 12.', 'Kultura všech měst se navíc sčítá a národ si za ni vybírá tradice – trvalé výhody ve čtyřech větvích (ukazatel kultury nahoře, klávesa C). Všechny se stihnout nedají; dokončená větev přinese zlatý věk.'])],
-      ['Výzkum', pic('ic_sci', 72) + pic('b_library', 80) + pic('b_academy', 80),
-        li(['Vědu dávají obyvatelé, knihovny a akademie. Co zkoumat, volíte ve stromu technologií (klávesa T nebo ukazatel nahoře). Kliknete-li na vzdálenou technologii, naplánuje se celá cesta k ní.', 'Technologie odemykají jednotky, budovy a vylepšení polí. Po najetí myší na kartu uvidíte přesně co.', 'Každý národ začíná s jednou hotovou technologií. Počet objevů vás posouvá do dalších věků – kdo je v novém věku první, získá zlatý věk.', 'Sluneční kalendář na vrcholu stromu odemyká Sluneční chrám; vede k němu učenecká a stavitelská větev, ne celý strom. Po něm lze opakovaně zkoumat Správu říše, která přidává zlato.'])],
-      ['Vojsko a boj', upic('warrior', 80) + upic('archer', 80) + pic('f_camp', 96),
-        li(['Na jednom poli stojí nejvýš jedna vojenská a jedna civilní jednotka.', 'Zblízka utrpí ztráty obě strany, střelci (dostřel 2 pole) odvetu nedostanou. Před útokem vidíte odhad ztrát.', 'Les a pahorkatina pomáhají obránci, opevnění (F) také, útok přes řeku je slabší. Jednotka, která se tah nehýbe, se léčí.', 'Bojem jednotky sbírají zkušenosti a vybírají si povýšení; staré jednotky lze za zlato přezbrojit.', 'Barbarský tábor vypálíte tím, že na něj vstoupíte. Město dobudete, když mu srazíte hradby na nulu a vejdete do něj pěchotou.'])],
-      ['Lodě', upic('galley', 80) + upic('trireme', 80) + upic('boat', 80) + pic('b_harbor', 80),
-        li(['Po objevu Plavby se pozemní jednotky mohou nalodit: stačí je poslat na pobřežní vodu. Nalodění i vylodění ukončí tah.', 'Na člunech jednotka nemůže útočit a skoro se neubrání, zato obepluje hory i hradby.', 'Pobřežní město staví galéry (boj s loděmi a čluny) a později triéry, které střílejí i na břeh a města.', 'Navigace otevře oceán. Přístav dává jídlo z vodních polí a zlato.'])],
-      ['Konec tahu', pic('ic_turn', 72) + pic(`em_${nat}`, 80),
-        li(['Tlačítko vpravo dole (Enter) vás vždy zavede k tomu, co čeká na rozhodnutí: výzkum, město bez výroby, jednotka bez rozkazu. Když nic nečeká, ukončí tah.', 'Shift + Enter ukončí tah hned.', 'Rádce vpravo nahoře vám v prvních tazích napoví další krok. Cíle mise ukáže tlačítko Mise (M), celá pravidla tlačítko s otazníkem (H).'])],
-    ]
-    const n = pages.length
-    const p = Math.max(0, Math.min(n - 1, page))
-    const [title, pics, text] = pages[p]
-    const dots = pages.map((_, i) => `<i class="${i === p ? 'on' : ''}" data-a="guide" data-v="${i}"></i>`).join('')
-    const foot = `<button class="btn" data-a="close">${p === n - 1 ? 'Zavřít' : 'Přeskočit návod'}</button>${p > 0 ? `<button class="btn" data-a="guide" data-v="${p - 1}">Zpět</button>` : ''}${p < n - 1 ? `<button class="btn big" data-a="guide" data-v="${p + 1}">Další</button>` : `<button class="btn big" data-a="close">${this.app.inGame ? 'Hrát!' : 'Rozumím'}</button>`}`
-    this.open('guide', `Jak hrát – ${esc(title)} <small>${p + 1} / ${n}</small>`, `<div class="guide"><div class="pics">${pics}</div><div class="txt">${text}</div></div><div class="dots">${dots}</div>`, foot, '860px')
-  }
+  showGuide(page = 0): void { help.showGuide(this, page) }
 
   showGameOver(): void {
     const s = this.s, o = s.over!

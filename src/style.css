@@ -543,3 +543,7 @@ h4.withchk { display: flex; align-items: center; }
 .chk:hover { color: var(--text); }
 .chk i { width: 14px; height: 14px; border: 2px solid var(--line); background: #0f1530; display: inline-block; }
 .chk.on i { background: var(--gold); border-color: var(--gold); box-shadow: inset 0 0 0 2px #0f1530; }
+
+/* Jemná grafika: úvodní obrazovka s kresbou ve dvojnásobném rozlišení. */
+body.fine #menu { background-image: url(/assets/title_fg2.png), url(/assets/title_sky.svg); }
+body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_fg2.png), url(/assets/title_sky.svg); }

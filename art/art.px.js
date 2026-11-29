@@ -96,6 +96,14 @@ const hdGrid = (g, w, h) => {
     if (lit && !dark && down === K && right === K && K !== "N") out[y][x] = hdLighter(K)
     else if (dark && !lit && up === K && left === K) out[y][x] = hdDarker(K)
   }
+  // Oko: tmavý čtvereček 2 × 2 obklopený kůží (ze zvětšeného jediného bodu) se zjemní na bělmo a zornici se stínem pod ním.
+  const skin = (v) => v === "f" || v === "F"
+  for (let y = 1; y < h * 2 - 2; y++) for (let x = 1; x < w * 2 - 2; x++) {
+    if (out[y][x] !== "k" || out[y][x + 1] !== "k" || out[y + 1][x] !== "k" || out[y + 1][x + 1] !== "k") continue
+    const ring = [out[y - 1][x], out[y - 1][x + 1], out[y + 2][x], out[y + 2][x + 1], out[y][x - 1], out[y + 1][x - 1], out[y][x + 2], out[y + 1][x + 2]]
+    if (ring.filter(skin).length < 6) continue
+    out[y][x] = "w"; out[y + 1][x] = "f"; out[y + 1][x + 1] = "F"
+  }
   return out.map((r) => r.join("")).join("\n")
 }
 // Dvojice: původní sprite a jeho jemná podoba se jménem `hdName`.

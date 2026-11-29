@@ -7,6 +7,8 @@ mkdirSync(join(dst, 'ui'), { recursive: true })
 cpSync(join(out, 'atlas.png'), join(dst, 'atlas.png'))
 cpSync(join(out, 'atlas.json'), join(dst, 'atlas.json'))
 for (const f of ['title_bg.png', 'title_fg.png']) if (existsSync(join(out, 'scenes', f))) cpSync(join(out, 'scenes', f), join(dst, f))
+// Jemná podoba úvodní obrazovky vzniká převodem scény (art/hd2.px.js) jako obyčejný obrázek.
+if (existsSync(join(out, 'sprites', 'h2_title_fg.png'))) cpSync(join(out, 'sprites', 'h2_title_fg.png'), join(dst, 'title_fg2.png'))
 let n = 0
 const made = new Set()
 for (const f of readdirSync(join(out, 'sprites'))) {

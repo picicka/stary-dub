@@ -28,6 +28,7 @@ export function aiTurn(s: GameState, pid: number): void {
     if (u.type === 'settler') aiSettler(s, p, u, claimed)
     else if (u.type === 'worker') aiWorker(s, p, u, claimed)
   }
+  aiHuts(s, p)
   aiMilitary(s, p)
   aiNavy(s, p)
   // Komu po tažení zbyl pohyb na cizím vylepšeném poli, ten plení.
@@ -883,6 +884,17 @@ function aiMilitary(s: GameState, p: Player): void {
 /** Lodě: střílejí a útočí na vše v dosahu, stíhají nepřítele u pobřeží, ve válce ostřelují přímořská města, jinak hlídkují doma. */
 function aiNavy(s: GameState, p: Player): void {
   const pid = p.id
+  // Ve válce s jiným národem se zdravé stejné lodě spojují ve flotilu či loďstvo: na moři rozhoduje síla jedné
+  // lodi, ne jejich počet. Aspoň dvě samostatná plavidla si národ nechává, ať má čím hlídat pobřeží.
+  if (p.war.some(w => w !== barbId(s))) {
+    let afloat = unitsOf(s, pid).filter(isNaval).length
+    for (const u of unitsOf(s, pid).filter(isNaval)) {
+      if (afloat <= 2) break
+      if (!s.units.includes(u) || u.hp < 70 || u.moves <= 0) continue
+      const to = mergeTargets(s, u).filter(o => o.hp >= 70).sort((a, b) => unitSize(b) - unitSize(a))[0]
+      if (to && mergeUnits(s, u, to)) afloat--
+    }
+  }
   for (const u of unitsOf(s, pid).filter(isNaval)) {
     if (!s.units.includes(u)) continue
     const ud = UNITS[u.type]
@@ -929,6 +941,31 @@ export function autoUnits(s: GameState, pid = 0): void {
     }
   }
   followAll(s, pid)
+}
+
+/**
+ * O kmenové vesnice se soutěží: ke každé známé vesnici vyrazí nejbližší volná bojová jednotka, která tam dojde
+ * do tří tahů. Posádky měst a jednotky na tažení zůstávají, kde jsou, a kde hrozí nepřítel, tam se nechodí.
+ */
+function aiHuts(s: GameState, p: Player): void {
+  if (p.siege?.go) return
+  const huts: number[] = []
+  for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].special === 'hut' && p.explored[i]) huts.push(i)
+  if (!huts.length) return
+  const free = unitsOf(s, p.id).filter(u => !isCivilian(u) && !isNaval(u) && u.moves > 0 && u.hp >= 50 && !cityAt(s, u.x, u.y) && !isEmbarked(s, u))
+  const sent = new Set<number>()
+  for (const h of huts) {
+    const hx = h % s.W, hy = (h / s.W) | 0
+    if (threatNear(s, p.id, hx, hy, 2) > 0) continue
+    let best: Unit | null = null, bt = 3, bd = Infinity
+    for (const u of free) {
+      if (sent.has(u.id) || hexDist(u.x, u.y, hx, hy) > 8) continue
+      const pm = pathMap(s, u)
+      if (pm.dist[h] === Infinity || !pm.stop[h]) continue
+      if (pm.turns[h] < bt || (pm.turns[h] === bt && pm.dist[h] < bd)) { bt = pm.turns[h]; bd = pm.dist[h]; best = u }
+    }
+    if (best && bt < 3) { sent.add(best.id); moveUnit(s, best, hx, hy); best.goto = null }
+  }
 }
 
 /**

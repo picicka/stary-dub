@@ -1,13 +1,26 @@
 // Vykreslení mapy v Phaseru: terén, města, jednotky, mlha války, zvýraznění a animace událostí.
 import Phaser from 'phaser'
 import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
+
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
+
 import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget } from '../game/rules.ts'
+
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
+
 import { sfx } from '../audio.ts'
+
 import { addNationFrames } from './nationArt.ts'
+
 import { cursorCss, type CursorKind } from './cursor.ts'
+
+import * as ambient from './ambient.ts'
 import { paintGrid, paintGround } from './ground.ts'
+
+import * as textures from './textures.ts'
+import * as unitAnim from './unitAnim.ts'
+import { A, D_FOG, seaBorder, hash01, WATER_RANK, DECALS, EDGE_ENDS } from './mapData.ts'
+
 
 export interface MapHost {
   state: GameState
@@ -18,40 +31,8 @@ export interface MapHost {
   onCameraMove(): void
 }
 
-interface UnitView { foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
-const A = 'atlas'
-const D_FOG = 100000
-
-/**
- * Barva hranice na vodě: národ, jehož barva s mořem splývá (modrá, tyrkysová), tam má hranici výrazně zesvětlenou.
- */
-function seaBorder(col: number): number {
-  const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
-  const [r, g, b] = rgb(col)
-  const near = [0x3d7bd0, 0x4cc0cc, 0x2c5fb4].some(w => { const [wr, wg, wb] = rgb(w); return Math.hypot(r - wr, g - wg, b - wb) < 80 })
-  if (!near) return col
-  const up = (v: number) => Math.round(v + (255 - v) * 0.72)
-  return (up(r) << 16) | (up(g) << 8) | up(b)
-}
-
-/** Stálý „náhodný“ zlomek 0–1 pro pole a pořadové číslo (stejný při každém vykreslení). */
-function hash01(x: number, y: number, k: number): number {
-  let n = (Math.imul(x + 31, 374761393) + Math.imul(y + 17, 668265263) + Math.imul(k + 7, 1274126177)) | 0
-  n = Math.imul(n ^ (n >>> 13), 1274126177)
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296
-}
-/** Pořadí vod při přechodech: mělčí přerůstá přes hranu do hlubší. */
-const WATER_RANK: Record<string, number> = { deep: 0, ocean: 1, coast: 2 }
-/** Drobnosti na prázdných polích podle terénu. */
-const DECALS: Record<string, string[]> = {
-  grass: ['d_flowers_1', 'd_grass_1', 'd_bush_1', 'd_flowers_2', 'd_rock_1', 'd_grass_1', 'd_bush_2', 'd_stump', 'd_pebbles'],
-  plains: ['d_grass_2', 'd_flowers_3', 'd_drybush', 'd_rock_1', 'd_grass_2', 'd_bush_1', 'd_pebbles'],
-  desert: ['d_cactus', 'd_rock_s', 'd_drybush', 'd_bones', 'd_rock_s', 'd_pebbles'],
-  hills: ['d_rock_1', 'd_rock_2', 'd_bush_1', 'd_pebbles', 'd_grass_1'],
-}
-/** Konce hrany hexu ve směru 0–5 (od levého horního rohu obrázku pole). */
-const EDGE_ENDS: [number, number, number, number][] = [[31, 8, 31, 24], [31, 24, 16, 31], [16, 31, 1, 24], [1, 24, 1, 8], [1, 8, 16, 1], [16, 1, 31, 8]]
 
 export class MapScene extends Phaser.Scene {
   host!: MapHost
@@ -71,7 +52,7 @@ export class MapScene extends Phaser.Scene {
   private dragStart = { x: 0, y: 0, sx: 0, sy: 0 }
   private zoomAcc = 0
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
-  private playing = false
+  playing = false
   /** Obrázky, které se hýbou samy: lesy a tábory (snímek „_w“), stíny mraků, čas a krok oživení mapy. */
   private swaying = new Map<number, { imgs: Phaser.GameObjects.Image[]; frames: string[]; camp: boolean; on: boolean }>()
   private clouds: Phaser.GameObjects.Image[] = []
@@ -86,7 +67,7 @@ export class MapScene extends Phaser.Scene {
   /** Oceán daleko od břehu se kreslí jako tmavší hlubina. */
   private deep: Uint8Array = new Uint8Array(0)
   /** Hrany s řekou (ve světových pixelech), po kterých běhají odlesky. */
-  private riverEdges: [number, number, number, number, number][] = []
+  riverEdges: [number, number, number, number, number][] = []
   /** Souvislý povrch pevniny pod vším ostatním (viz ground.ts). */
   private ground?: Phaser.GameObjects.Image
   private groundSig = ''
@@ -196,7 +177,7 @@ export class MapScene extends Phaser.Scene {
   private tick = 0
   private flockAt = 40
   private selId = -1
-  private calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   private ready = false
   lastHover: [number, number] = [-1, -1]
 
@@ -693,7 +674,7 @@ export class MapScene extends Phaser.Scene {
   private hd(frame: string): string { return this.fine && this.textures.get(A).has(`h2_${frame}`) ? `h2_${frame}` : frame }
 
   /** Obrázek z atlasu; v jemné grafice jeho jemná podoba zmenšená na polovinu, takže zabírá stejné místo. */
-  private pic(x: number, y: number, key: string, frame: string): Phaser.GameObjects.Image {
+  pic(x: number, y: number, key: string, frame: string): Phaser.GameObjects.Image {
     const f = key === A ? this.hd(frame) : frame
     return this.add.image(x, y, key, f).setScale(f.startsWith('h2_') ? 0.5 : 1)
   }
@@ -788,52 +769,7 @@ export class MapScene extends Phaser.Scene {
   // ------------------------------------------------------------ život na mapě
 
   /** Drobné textury pro oživení mapy: pták ve dvou snímcích a stín mraku. */
-  private makeAmbientTextures(): void {
-    if (this.textures.exists('bird')) return
-    const bird = this.textures.createCanvas('bird', 10, 3)!
-    const b = bird.getContext()
-    b.fillStyle = '#1a1426'
-    // křídla nahoře, křídla dole
-    for (const [x, y] of [[0, 0], [1, 1], [2, 2], [3, 1], [4, 0], [5, 1], [6, 1], [7, 0], [8, 1], [9, 1]]) b.fillRect(x, y, 1, 1)
-    bird.add('up', 0, 0, 0, 5, 3); bird.add('down', 0, 5, 0, 5, 3)
-    bird.refresh()
-    const cloud = this.textures.createCanvas('cloud', 40, 18)!
-    const c = cloud.getContext()
-    c.fillStyle = '#0a1024'
-    for (const [cx, cy, rx, ry] of [[14, 10, 12, 6], [25, 8, 11, 6], [22, 12, 14, 5], [8, 12, 7, 4]]) {
-      for (let y = 0; y < 18; y++) for (let x = 0; x < 40; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1) c.fillRect(x, y, 1, 1)
-    }
-    cloud.refresh()
-    // Měkký stín mraku pro jemnou grafiku: prolnuté kruhové přechody, roztahuje se s vyhlazením.
-    const soft = this.textures.createCanvas('cloudSoft', 96, 48)!
-    const g = soft.getContext()
-    for (const [cx, cy, r] of [[34, 26, 22], [56, 22, 20], [50, 30, 24], [22, 30, 14], [72, 28, 16]]) {
-      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r)
-      grad.addColorStop(0, 'rgba(10,16,36,0.55)'); grad.addColorStop(1, 'rgba(10,16,36,0)')
-      g.fillStyle = grad; g.fillRect(0, 0, 96, 48)
-    }
-    soft.refresh()
-    soft.setFilter(Phaser.Textures.FilterMode.LINEAR)
-    // Měkká skvrna (bílá, hra ji barví): stín pod stavbami, lesní půda, hlína kolem měst.
-    const blob = this.textures.createCanvas('blob', 64, 64)!
-    const bg = blob.getContext()
-    const rg = bg.createRadialGradient(32, 32, 0, 32, 32, 32)
-    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.55, 'rgba(255,255,255,0.72)'); rg.addColorStop(1, 'rgba(255,255,255,0)')
-    bg.fillStyle = rg; bg.fillRect(0, 0, 64, 64)
-    blob.refresh(); blob.setFilter(Phaser.Textures.FilterMode.LINEAR)
-    // Vlny: světlé protáhlé hřebeny, které na sebe navazují přes okraje textury.
-    const waves = this.textures.createCanvas('waves', 128, 128)!
-    const wg = waves.getContext(), wi = wg.createImageData(128, 128)
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-      const u = x / 128 * Math.PI * 2, v = y / 128 * Math.PI * 2
-      const a = Math.sin(u * 2 + Math.sin(v * 2) * 1.2) * Math.sin(v * 5 + Math.sin(u * 3) * 0.9)
-      const i = (y * 128 + x) * 4
-      wi.data[i] = 200; wi.data[i + 1] = 240; wi.data[i + 2] = 255; wi.data[i + 3] = Math.round(Math.max(0, a) ** 2.2 * 255)
-    }
-    wg.putImageData(wi, 0, 0)
-    waves.refresh(); waves.setFilter(Phaser.Textures.FilterMode.LINEAR)
-    if (!this.anims.exists('bird')) this.anims.create({ key: 'bird', frames: [{ key: 'bird', frame: 'up' }, { key: 'bird', frame: 'down' }], frameRate: 5, repeat: -1 })
-  }
+  makeAmbientTextures(): void { textures.makeAmbientTextures(this) }
 
   /** Stíny mraků rozmístí po nové mapě; dál už jen plují po větru. */
   private placeClouds(): void {
@@ -985,91 +921,16 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Drobný život ve výřezu: poryvy větru v trávě, odlesky na řekách a motýli nad loukami. */
-  private breeze(view: Phaser.Geom.Rectangle, tick: number): void {
-    const s = this.host.state
-    const me = s.players[this.host.me]
-    const y0 = Math.max(0, Math.floor(view.y / ROW_H) - 1), y1 = Math.min(s.H - 1, Math.ceil(view.bottom / ROW_H))
-    const x0 = Math.max(0, Math.floor(view.x / TILE_W) - 1), x1 = Math.min(s.W - 1, Math.ceil(view.right / TILE_W))
-    // Čím větší výřez, tím menší šance na pole, ať se obraz nezahltí.
-    const rate = Math.min(1, 220 / Math.max(1, (y1 - y0 + 1) * (x1 - x0 + 1)))
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = idx(s, x, y), t = s.tiles[i]
-      if (!me.explored[i] || (t.t !== 'grass' && t.t !== 'plains') || t.forest || t.imp || t.city >= 0) continue
-      const px = x * TILE_W + (y & 1) * 16, py = y * ROW_H
-      // Poryv větru (stejný jako u lesů a obilí) žene po trávě světlé proužky.
-      const gust = Math.sin(x * 0.5 + y * 0.28 - tick * 0.22) + Math.sin(x * 1.7 - y * 1.3 + tick * 0.6) * 0.35
-      if (gust > 0.6 && Math.random() < 0.1 * rate) {
-        const r = this.add.rectangle(Math.round(px + 6 + Math.random() * 16), Math.round(py + 8 + Math.random() * 16), 3, 1, t.t === 'grass' ? 0x8ed65a : 0xe6dc78, 0).setDepth(y * 10 + 0.9)
-        this.tweens.add({ targets: r, x: r.x + 7, duration: 620, ease: 'Linear', onComplete: () => r.destroy() })
-        this.tweens.add({ targets: r, alpha: 0.85, duration: 200, yoyo: true, hold: 180 })
-      }
-      // Motýl: barevná tečka, která se třepotavě přenese o kus dál.
-      if (t.t === 'grass' && me.visible[i] && Math.random() < 0.0035 * rate) {
-        const bx = px + 8 + Math.random() * 16, by = py + 10 + Math.random() * 12, dir = Math.random() < 0.5 ? -1 : 1
-        const b = this.add.rectangle(bx, by, 1, 1, [0xffffff, 0xfff0a0, 0xf08a2c, 0xf7b7d2][Math.floor(Math.random() * 4)]).setDepth(y * 10 + 8)
-        this.tweens.addCounter({
-          from: 0, to: 1, duration: 3600 + Math.random() * 1600,
-          onUpdate: tw => {
-            const p = tw.getValue() ?? 0
-            b.setPosition(Math.round(bx + dir * p * 22 + Math.sin(p * 19) * 2), Math.round(by - Math.sin(p * Math.PI) * 6 + Math.cos(p * 31) * 1.5))
-            b.setVisible(Math.sin(p * 140) > -0.5)
-          },
-          onComplete: () => b.destroy(),
-        })
-      }
-    }
-    // Odlesky plují po řekách.
-    const edges = this.riverEdges
-    for (let k = Math.min(4, edges.length); k > 0; k--) {
-      const e = edges[Math.floor(Math.random() * edges.length)]
-      if (!view.contains(e[0], e[1])) continue
-      const g = this.add.rectangle(e[0], e[1], 2, 1, 0xdff6ff, 0).setDepth(e[4])
-      this.tweens.add({ targets: g, x: e[2], y: e[3], duration: 900, ease: 'Linear', onComplete: () => g.destroy() })
-      this.tweens.add({ targets: g, alpha: 0.9, duration: 300, yoyo: true, hold: 200 })
-    }
-  }
+  breeze(view: Phaser.Geom.Rectangle, tick: number): void { ambient.breeze(this, view, tick) }
 
   /** Obláček prachu (na souši) nebo zpěněná brázda (na vodě) za jednotkou v pohybu. */
-  private trail(x: number, y: number, water: boolean, back: number): void {
-    if (this.calm) return
-    for (let k = 0; k < 2; k++) {
-      const r = this.add.rectangle(x - back * (2 + k * 2), y + 8 + (water ? k : -k), water ? 2 : 1, 1, water ? 0xe8f6ff : 0xd9c9a0, water ? 0.8 : 0.7).setDepth(D_FOG - 40)
-      this.tweens.add({ targets: r, x: r.x - back * (water ? 4 : 2), y: r.y - (water ? 0 : 3), alpha: 0, duration: water ? 520 : 340, onComplete: () => r.destroy() })
-    }
-  }
+  trail(x: number, y: number, water: boolean, back: number): void { unitAnim.trail(this, x, y, water, back) }
 
   /**
    * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
    * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
    */
-  private stride(v: UnitView, dur: number, gait: 'walk' | 'ride' | 'sail'): void {
-    if (this.calm) return
-    const extra = v.extra ?? []
-    // Snímky kroku (zvednutá levá a pravá noha) mají jen jednotky s nohama; ostatní se jen pohupují.
-    const base = v.key, cut = base.lastIndexOf('_')
-    const step = (i: number) => `${base.slice(0, cut)}_w${i}${base.slice(cut)}`
-    // Běžec má tři snímky (nohy pod tělem, rozkrok, pod tělem, opačný rozkrok), cválající kůň jen jeden navíc.
-    const has = (i: number) => this.textures.get(A).has(step(i))
-    const steps = gait === 'sail' || !has(1) ? null : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
-    // Pěší udělá na pole dva kroky, kůň jeden cval.
-    const beats = gait === 'ride' ? 2 : 4
-    let shown = base
-    this.tweens.addCounter({
-      from: 0, to: 1, duration: dur,
-      onUpdate: tw => {
-        const p = tw.getValue() ?? 0
-        const hop = (q: number) => gait === 'walk' ? -Math.abs(Math.sin(q * Math.PI * 2)) * 1.6 : gait === 'ride' ? -Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 2.6 : Math.sin(q * Math.PI * 2) * 0.6
-        v.spr.y = hop(p)
-        v.spr.setAngle(gait === 'ride' ? Math.sin(p * Math.PI * 2) * -5 * (v.spr.flipX ? -1 : 1) : gait === 'sail' ? Math.sin(p * Math.PI * 2) * 3 : 0)
-        extra.forEach((im, k) => { im.y = -3 + hop((p + 0.3 + k * 0.2) % 1) })
-        if (steps) {
-          const fr = steps[Math.min(beats - 1, Math.floor(p * beats)) % 4]
-          if (fr !== shown) { shown = fr; v.spr.setFrame(fr); extra.forEach((im, k) => im.setFrame(steps[(Math.floor(p * beats) + 2 * (k + 1)) % 4])) }
-        }
-      },
-      onComplete: () => { v.spr.y = 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if (steps && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
-    })
-  }
+  stride(v: UnitView, dur: number, gait: 'walk' | 'ride' | 'sail'): void { unitAnim.stride(this, v, dur, gait) }
 
   // ------------------------------------------------------------ jednotky
 
@@ -1102,105 +963,15 @@ export class MapScene extends Phaser.Scene {
    * Animace práce dělníků podle toho, co stavějí: krumpáč (důl), motyka (farma), kladivo (ohrada),
    * pila (pila v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
    */
-  private animateWork(v: UnitView, job: string | null): void {
-    if (job === (v.job ?? null)) return
-    v.work?.stop(); v.tool?.destroy()
-    v.work = undefined; v.tool = undefined; v.job = job ?? undefined
-    v.spr.setY(0)
-    if (!job) return
-    const kind = job === 'mine' ? 'pick' : job === 'farm' ? 'hoe' : job === 'pasture' || job === 'village' || job === 'repair' || job === 'fishery' ? 'hammer' : job === 'lumber' || job === 'clear' ? 'saw' : 'shovel'
-    const tool = this.pic(0, 0, A, `tool_${kind}`)
-    v.c.addAt(tool, 2)
-    v.tool = tool
-    const dur = { pick: 950, hoe: 850, hammer: 1100, saw: 560, shovel: 1300 }[kind]
-    const chip = { pick: [0xcdd6e6, 0x8a90a2], hoe: [0x8c5a36, 0x5f3a26], hammer: [0xe2b77c, 0xbd8752], saw: [0xe2b77c, 0xf8e6a4], shovel: [0x8c5a36, 0xb07f42] }[kind]
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-    const seg = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
-    const ease = (t: number) => t * t * (3 - 2 * t)
-    let last = 0
-    v.work = this.tweens.addCounter({
-      from: 0, to: 1, duration: dur, repeat: -1,
-      onUpdate: tw => {
-        const t = tw.getValue() ?? 0
-        const dir = v.spr.flipX ? -1 : 1
-        let ang = 0, ox = 0, oy = 0, body = 0
-        let hits: number[] = []
-        if (kind === 'pick' || kind === 'hoe') {
-          // Pomalý nápřah za hlavu, rychlý úder před sebe.
-          const hi = kind === 'pick' ? -55 : -25, lo = kind === 'pick' ? 105 : 98
-          ang = t < 0.5 ? lerp(lo, hi, ease(seg(t, 0.08, 0.5))) : t < 0.62 ? lerp(hi, lo, seg(t, 0.5, 0.62) ** 2) : lo
-          body = t >= 0.58 && t < 0.78 ? 1 : 0
-          hits = [0.62]
-        } else if (kind === 'hammer') {
-          // Tři rychlé údery a krátká pauza.
-          const k = t < 0.75 ? (t / 0.25) % 1 : 0
-          ang = t < 0.75 ? (k < 0.55 ? lerp(88, 30, ease(k / 0.55)) : lerp(30, 88, ((k - 0.55) / 0.45) ** 2)) : 60
-          hits = [0.24, 0.49, 0.74]
-        } else if (kind === 'saw') {
-          // Tah pilou tam a zpět, tělo se pohupuje s ní.
-          ang = 14
-          ox = 3 * Math.sin(t * Math.PI * 2)
-          body = ox > 1.5 ? 1 : 0
-          hits = [0.2, 0.7]
-        } else {
-          // Lopata: zarazit do země, nabrat, odhodit hlínu, vrátit.
-          if (t < 0.25) { ang = lerp(150, 172, ease(t / 0.25)); oy = lerp(0, 3, ease(t / 0.25)); body = 1 }
-          else if (t < 0.5) { ang = lerp(172, 95, ease(seg(t, 0.25, 0.5))); oy = lerp(3, 0, seg(t, 0.25, 0.5)) }
-          else if (t < 0.64) ang = lerp(95, 35, seg(t, 0.5, 0.64) ** 2)
-          else ang = lerp(35, 150, ease(seg(t, 0.64, 1)))
-          hits = [0.57]
-        }
-        if (kind === 'saw') tool.setOrigin(dir < 0 ? 0.88 : 0.12, 0.45)
-        else tool.setOrigin(0.5, 0.92)
-        tool.setFlipX(dir < 0).setAngle(ang * dir).setPosition((3.5 + ox) * dir, -0.5 + oy + body)
-        v.spr.setY(body)
-        // Odletující úlomky, hlína či piliny v okamžiku úderu.
-        for (const h of hits) {
-          if (!(last < h && t >= h) || !v.c.visible || this.playing) continue
-          const far = kind === 'shovel' ? -9 : kind === 'saw' ? 7 : 10
-          this.chips(v.c.x + far * dir * v.c.scaleX, v.c.y + (kind === 'shovel' ? -6 : 6), chip, kind === 'shovel' ? 5 : 3, kind === 'shovel' ? -dir : dir)
-        }
-        last = t
-      },
-    })
-  }
+  animateWork(v: UnitView, job: string | null): void { unitAnim.animateWork(this, v, job) }
 
-  private chips(x: number, y: number, colors: number[], n: number, dir: number): void {
-    for (let k = 0; k < n; k++) {
-      const r = this.add.rectangle(x, y, 1, 1, colors[k % colors.length]).setDepth(D_FOG - 6)
-      const dx = dir * (1 + Math.random() * 5) + (Math.random() - 0.5) * 3, up = 2 + Math.random() * 4
-      this.tweens.add({ targets: r, x: x + dx, duration: 420, ease: 'Linear' })
-      this.tweens.add({ targets: r, y: y - up, duration: 160, ease: 'Quad.easeOut', onComplete: () => { this.tweens.add({ targets: r, y: y + 3, alpha: 0.2, duration: 260, ease: 'Quad.easeIn', onComplete: () => r.destroy() }) } })
-    }
-  }
+  chips(x: number, y: number, colors: number[], n: number, dir: number): void { unitAnim.chips(this, x, y, colors, n, dir) }
 
   /**
    * Střela po balistické křivce: `n` střel vyletí krátce po sobě, stoupají do výšky `arc` × vzdálenost a natáčejí se po směru letu.
    * Vrátí se, až dopadne první.
    */
-  private lob(fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> {
-    const dist = Math.hypot(tx - fx, ty - fy)
-    const h = Math.max(6, dist * arc)
-    return new Promise(done => {
-      for (let k = 0; k < n; k++) {
-        const ox = k ? (Math.random() - 0.5) * 6 : 0, oy = k ? (Math.random() - 0.5) * 4 : 0
-        const pr = this.pic(fx, fy, A, frame).setDepth(D_FOG - 4).setVisible(false)
-        let px = fx, py = fy
-        this.tweens.addCounter({
-          from: 0, to: 1, duration: dur, delay: k * 55, ease: 'Linear',
-          onStart: () => pr.setVisible(true),
-          onUpdate: tw => {
-            const p = tw.getValue() ?? 0
-            const x = fx + (tx + ox - fx) * p, y = fy + (ty + oy - fy) * p - 4 * h * p * (1 - p)
-            pr.setPosition(x, y)
-            if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
-            px = x; py = y
-          },
-          onComplete: () => { pr.destroy(); if (k === 0) done() },
-        })
-      }
-    })
-  }
+  lob(fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> { return unitAnim.lob(this, fx, fy, tx, ty, frame, n, dur, arc) }
 
   private unitVisible(u: Unit): boolean {
     const s = this.host.state
@@ -1415,29 +1186,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Šedobílé obrázky vylepšení a města pro návrhy na mapě (textura „ghost“). */
-  private makeGhosts(): void {
-    if (this.textures.exists('ghost')) return
-    const names = ['i_farm', 'i_mine', 'i_pasture', 'i_lumber', 'city_1'].filter(n => this.textures.get(A).has(n))
-    const frames = names.map(n => this.textures.getFrame(A, n))
-    const tex = this.textures.createCanvas('ghost', frames.reduce((a, f) => a + f.cutWidth + 2, 0), Math.max(...frames.map(f => f.cutHeight)))!
-    const ctx = tex.getContext()
-    let x = 0
-    frames.forEach((f, k) => {
-      ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, x, 0, f.cutWidth, f.cutHeight)
-      const img = ctx.getImageData(x, 0, f.cutWidth, f.cutHeight)
-      const d = img.data
-      for (let q = 0; q < d.length; q += 4) {
-        // stín pod obrázkem (poloprůhledný) pryč, zbytek do světlé šedi
-        if (d[q + 3] < 255) { d[q + 3] = 0; continue }
-        const l = Math.round(105 + (0.3 * d[q] + 0.59 * d[q + 1] + 0.11 * d[q + 2]) * 0.59)
-        d[q] = l; d[q + 1] = l; d[q + 2] = Math.min(255, l + 8)
-      }
-      ctx.putImageData(img, x, 0)
-      tex.add(names[k], 0, x, 0, f.cutWidth, f.cutHeight)
-      x += f.cutWidth + 2
-    })
-    tex.refresh()
-  }
+  makeGhosts(): void { textures.makeGhosts(this) }
 
   /** Návrh na mapě: šedobílý obrázek, který pomalu bliká, aby nešel splést s hotovou stavbou. */
   private ghost(frame: string, x: number, y: number, scale: number, blink = true, alpha = 0.95): void {
