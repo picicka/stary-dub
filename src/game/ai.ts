@@ -955,6 +955,13 @@ function explore(s: GameState, p: Player, u: Unit): boolean {
     }
     return best
   }
+  // Známá kmenová vesnice na dosah pár tahů má přednost před hranicí poznaného světa: kdo přijde první, bere dar.
+  {
+    const pm = pathMap(s, u)
+    let hut = -1, hd = 10
+    for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].special === 'hut' && p.explored[i] && pm.dist[i] < hd && pm.stop[i] && threatNear(s, p.id, i % s.W, (i / s.W) | 0, 2) === 0) { hd = pm.dist[i]; hut = i }
+    if (hut >= 0) { moveUnit(s, u, hut % s.W, (hut / s.W) | 0); u.goto = null; return true }
+  }
   let best = pick(naval)
   if (best < 0 && !naval && hasTech(p, 'sailing')) {
     // Na souši není co zkoumat: po moři dál. Jednotky počítače se jinak samy nenaloďují.

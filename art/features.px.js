@@ -120,6 +120,25 @@ const camp = (name, flick) => tall(name, [shadowBlob(15, 42, 13, 3)], (c) => {
 camp("f_camp", false)
 camp("f_camp_w", true)
 
+// Kmenová vesnice: tři kulaté chýše se slaměnou střechou kolem totemu, bez palisády – na rozdíl od tábora přátelská.
+const roundHut = (c, x, yb, w, h) => {
+  c.rect(x, yb - h, w, h, "L"); c.rect(x + w - 2, yb - h, 2, h, "l"); c.hline(x, yb - 1, w, "b")
+  c.rect(x + (w >> 1) - 1, yb - Math.min(4, h), 2, Math.min(4, h), "E")
+  const ty = yb - h, ax = x + w / 2
+  c.poly([x - 2, ty, ax, ty - h - 1, x + w + 1, ty], "y"); c.poly([ax, ty - h - 1, x + w + 1, ty, ax + 1, ty], "Y")
+  c.hline(x - 2, ty, w + 4, "Y"); c.px(Math.floor(ax), ty - h - 1, "x")
+}
+tall("f_hut", [shadowBlob(15, 42, 13, 3)], (c) => {
+  roundHut(c, 3, 31, 8, 5)
+  roundHut(c, 18, 30, 9, 5)
+  // totem uprostřed
+  c.rect(14, 22, 2, 12, "b"); c.vline(14, 22, 12, "l"); c.rect(12, 24, 6, 2, "r"); c.px(13, 24, "w"); c.px(16, 24, "w"); c.rect(13, 28, 4, 2, "d"); c.rect(13, 20, 4, 2, "y"); c.px(14, 19, "x")
+  roundHut(c, 10, 41, 10, 6)
+  // sušák s kůží a džbán
+  c.vline(23, 35, 6, "b"); c.vline(28, 35, 6, "b"); c.hline(23, 35, 6, "l"); c.rect(24, 36, 4, 3, "L"); c.px(25, 37, "l")
+  c.rect(4, 38, 2, 3, "b"); c.px(4, 38, "l")
+})
+
 // Sun Temple: golden stepped pyramid, stair, shrine and sun disc
 tall("f_wonder", [shadowBlob(16, 43, 14, 3)], (c) => {
   const tiers = [[1, 36, 28, 6], [4, 30, 22, 6], [7, 24, 16, 6], [10, 19, 10, 5]]

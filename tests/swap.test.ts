@@ -86,3 +86,55 @@ test('počítač: s jednotkou, která není opevněná, ani s posádkou města s
   approach(s, u, row[2][0], row[2][1], 0)
   assert.deepEqual([block.x, block.y], row[1], 'jednotka, která se sama ještě může hnout, zůstává')
 })
+
+// ---------------------------------------------------------------- flotila a loďstvo
+import { mergeBlock, mergeUnits, splitBlock, splitUnit, unitSize, formationName, isWater, neighbors } from '../src/game/rules.ts'
+
+/** Dvě (nebo tři) sousední pole pobřežní vody u města hráče 0, nebo null, když u města žádná taková nejsou. */
+function sea(n: number) {
+  const { s, c } = field()
+  const water = (x: number, y: number) => isWater(s.tiles[idx(s, x, y)])
+  for (const [x, y] of tilesWithin(s, c.x, c.y, 12)) {
+    if (!water(x, y)) continue
+    const near = neighbors(s, x, y).filter(([nx, ny]) => water(nx, ny))
+    if (near.length >= n - 1) { s.tiles[idx(s, x, y)].t = 'coast'; for (const [nx, ny] of near) s.tiles[idx(s, nx, ny)].t = 'coast'; return { s, spots: [[x, y], ...near] as [number, number][] } }
+  }
+  return null
+}
+
+test('lodě: dvě stejné lodě se s Navigací spojí ve flotilu, tři s Loďařstvím v loďstvo', () => {
+  const f = sea(3)
+  assert.ok(f, 'mapa má u města vodu')
+  const { s, spots } = f!
+  const a = makeUnit(s, 0, 'galley', spots[0][0], spots[0][1]), b = makeUnit(s, 0, 'galley', spots[1][0], spots[1][1]), c3 = makeUnit(s, 0, 'galley', spots[2][0], spots[2][1])
+  assert.match(mergeBlock(s, b, a) ?? '', /Navigace/, 'bez technologie to nejde')
+  s.players[0].techs.push('navigation')
+  assert.equal(mergeBlock(s, b, a), null)
+  assert.ok(mergeUnits(s, b, a))
+  assert.equal(unitSize(a), 2)
+  assert.equal(formationName(2, true), 'Flotila')
+  assert.match(mergeBlock(s, c3, a) ?? '', /Loďařství/, 'třetí loď potřebuje další technologii')
+  s.players[0].techs.push('shipbuilding')
+  assert.ok(mergeUnits(s, c3, a))
+  assert.equal(unitSize(a), 3)
+  assert.equal(formationName(3, true), 'Loďstvo')
+})
+
+test('lodě: galéru s triérou spojit nejde a flotila se rozdělí zpátky na vodu', () => {
+  const f = sea(2)
+  assert.ok(f)
+  const { s, spots } = f!
+  s.players[0].techs.push('navigation', 'shipbuilding')
+  const a = makeUnit(s, 0, 'galley', spots[0][0], spots[0][1]), t = makeUnit(s, 0, 'trireme', spots[1][0], spots[1][1])
+  assert.match(mergeBlock(s, t, a) ?? '', /stejného druhu/)
+  killUnit(s, t)
+  const b = makeUnit(s, 0, 'galley', spots[1][0], spots[1][1])
+  assert.ok(mergeUnits(s, b, a))
+  // Na volném moři (pole nikomu nepatří) i ve vlastních vodách se flotila smí rozdělit; lodě zůstanou na vodě.
+  s.tiles[idx(s, a.x, a.y)].owner = -1
+  assert.equal(splitBlock(s, a), null)
+  assert.ok(splitUnit(s, a))
+  const ships = s.units.filter(u => u.owner === 0 && u.type === 'galley')
+  assert.equal(ships.length, 2)
+  assert.ok(ships.every(u => isWater(s.tiles[idx(s, u.x, u.y)])), 'obě lodě stojí na vodě')
+})

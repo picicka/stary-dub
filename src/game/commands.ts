@@ -8,7 +8,7 @@ import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  swapBlock, swapUnits,
+  swapBlock, swapUnits, retryStuck,
 } from './rules.ts'
 import { giftGold, giftUnit, stateAttacked } from './states.ts'
 import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
@@ -134,6 +134,8 @@ function run(s: GameState, pid: number, c: Command): Result {
         if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) return no(c.todo ? 'Tam dělníci cestu nedovedou.' : 'Tam se jednotka nedostane.')
         if (c.todo) u.todo = c.todo
         moveUnit(s, u, c.x, c.y)
+        // Přesun mohl uvolnit cestu jednotkám, které na ni čekaly.
+        retryStuck(s, pid)
         followAll(s, pid)
         const city = cityAt(s, c.x, c.y)
         return { ok: true, city: c.todo === 'found' && city?.owner === pid && !s.units.includes(u) ? city.id : undefined }

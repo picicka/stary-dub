@@ -72,6 +72,7 @@ function mapText(cx, cy, r, all) {
         if (t.forest) c = 'f'
         if (t.special === 'camp') c = 'X'
         if (t.special === 'ruins') c = '@'
+        if (t.special === 'hut') c = 'h'
         const city = s.cities.find(o => o.x === x && o.y === y)
         const us = (all || p.visible[i]) ? unitsAt(s, x, y) : []
         if (city) c = city.owner === ME ? 'C' : 'c'
@@ -81,7 +82,7 @@ function mapText(cx, cy, r, all) {
     }
     rows.push(row)
   }
-  rows.push('Legenda: ~ oceán, - pobřeží, , louka, . pláně, : poušť, n pahorky, A hory, f les, X tábor barbarů, @ ruiny, C/c město (vaše/cizí), U/u/b jednotka (vaše/cizí/barbaři), mezera = neprozkoumáno. Liché řady jsou posunuté o půl pole doprava.')
+  rows.push('Legenda: ~ oceán, - pobřeží, , louka, . pláně, : poušť, n pahorky, A hory, f les, X tábor barbarů, @ ruiny, h kmenová vesnice, C/c město (vaše/cizí), U/u/b jednotka (vaše/cizí/barbaři), mezera = neprozkoumáno. Liché řady jsou posunuté o půl pole doprava.')
   return rows.join('\n')
 }
 

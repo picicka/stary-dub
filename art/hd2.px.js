@@ -57,7 +57,7 @@ const hd2 = (name, frame, w, h) => sprite("h2_" + name + (frame === null ? "" : 
 })
 // Zdrojové obrázky a jejich rozměry (u animací číslo snímku). Když se změní velikost zdroje, je třeba ji opravit i tady.
 const HD2 = [["d_rock_1",null,6,5],["d_rock_2",null,7,5],["d_rock_s",null,6,5],["d_bush_1",null,7,5],["d_bush_2",null,7,6],["d_stump",null,5,4],["d_cactus",null,6,8],["d_drybush",null,7,5],["d_bones",null,6,5],["d_flowers_1",null,5,3],["d_flowers_2",null,5,3],["d_flowers_3",null,5,3],["d_grass_1",null,6,3],["d_grass_2",null,6,3],["d_pebbles",null,4,3],
-  ["f_ruins",null,32,48],["f_camp",null,32,48],["f_camp_w",null,32,48],["f_wonder",null,32,48],["i_clear",null,32,48],["i_ruin",null,32,48],
+  ["f_ruins",null,32,48],["f_hut",null,32,48],["f_camp",null,32,48],["f_camp_w",null,32,48],["f_wonder",null,32,48],["i_clear",null,32,48],["i_ruin",null,32,48],
   ["hex_cursor",0,32,32],["hex_cursor",1,32,32],["hex_move",null,32,32],["hex_attack",null,32,32],["hex_worked",null,32,32],
   ["border_0",null,32,32],["border_1",null,32,32],["border_2",null,32,32],["border_3",null,32,32],["border_4",null,32,32],["border_5",null,32,32],
   ["road_0",null,32,32],["road_1",null,32,32],["road_2",null,32,32],["road_3",null,32,32],["road_4",null,32,32],["road_5",null,32,32],["road_c",null,32,32],

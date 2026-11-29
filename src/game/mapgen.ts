@@ -843,3 +843,30 @@ export function asciiMap(s: Scenario): string {
   }
   return rows.join('\n')
 }
+
+/**
+ * Rozmístí na hotovou mapu kmenové vesnice: zhruba jednu na 170 polí, na volné souši dál od startů (ať ji nikdo
+ * nemá hned za humny), od táborů, ruin i od sebe. Pořadí kandidátů určuje hash, takže stejný seed dá stejné vesnice.
+ * Volá se až při zakládání partie – samotné mapy (a jejich otisky v testech) zůstávají beze změny – a nemění les
+ * ani suroviny.
+ */
+export function placeHuts(sc: Scenario, seed: number): void {
+  const { W, H, tiles, starts, ruins, camps } = sc
+  const want = Math.round(W * H / 170)
+  const free: [number, number, number][] = []
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const tl = tiles[y * W + x]
+    if (!TERRAIN[tl.t].passable || tl.special || tl.res || tl.forest) continue
+    if (starts.some(s => hexDist(s[0], s[1], x, y) < 4) || hexDist(ruins[0], ruins[1], x, y) < 3) continue
+    if (camps.some(c => hexDist(c[0], c[1], x, y) < 3)) continue
+    free.push([x, y, hash(x, y, seed + 321)])
+  }
+  free.sort((a, b) => a[2] - b[2])
+  const huts: [number, number][] = []
+  for (const [x, y] of free) {
+    if (huts.length >= want) break
+    if (huts.some(h => hexDist(h[0], h[1], x, y) < 5)) continue
+    tiles[y * W + x].special = 'hut'
+    huts.push([x, y])
+  }
+}

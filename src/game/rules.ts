@@ -551,7 +551,11 @@ function occupancy(s: GameState): Map<number, Unit[]> {
 export interface PathMap { dist: Float32Array; prev: Int32Array; stop: Uint8Array }
 
 /** Dijkstra od jednotky. `budget` = jen pole dosažitelná v tomto tahu (pravidlo: s kladným zbytkem pohybu lze vždy udělat krok). */
-export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player): PathMap {
+/**
+ * (dokumentace níže) `avoidOwn` = pole s vlastní jednotkou, na kterém nejde zastavit, se bere jako neprůchodné:
+ * objížďka pro jednotku, které vlastní jednotky ucpaly cestu.
+ */
+export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player, avoidOwn = false): PathMap {
   const n = s.W * s.H
   const dist = new Float32Array(n).fill(Infinity)
   const prev = new Int32Array(n).fill(-1)
@@ -579,7 +583,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player)
         if (fogFor && !fogFor.explored[ni]) lvl = 0
         else if (fogFor && !fogFor.visible[ni]) lvl = canEnterTile(s, u, s.tiles[ni]) && !s.cities.some(ct => ct.x === nx && ct.y === ny && ct.owner !== u.owner) ? 0 : 2
         else lvl = blockLevel(s, u, nx, ny, occ)
-        if (lvl === 2) continue
+        if (lvl === 2 || (avoidOwn && lvl === 1)) continue
         let nc = c + (stepEndsTurn(s, u, i, ni) ? (B ?? fullTurn * 2) : Math.round(moveCost(s, u, i, ni) * 2))
         if (B !== undefined && nc > B) nc = B
         if (nc / 2 < dist[ni]) {
@@ -612,7 +616,7 @@ export function reachable(s: GameState, u: Unit): number[] {
 
 function clearOrders(u: Unit): void { u.fortified = false; delete u.fortWait; u.sleep = false; u.work = null; u.workLeft = 0 }
 /** Zruší cestu i frontu průjezdních bodů. */
-export function stopUnit(u: Unit): void { u.goto = null; u.way = []; u.todo = null; u.roadTo = null }
+export function stopUnit(u: Unit): void { u.goto = null; u.way = []; u.todo = null; u.roadTo = null; delete u.stuck }
 
 /** Vojenská jednotka, která doprovází civilní jednotku `ward`. */
 export function escortOf(s: GameState, ward: Unit): Unit | undefined {
@@ -662,13 +666,35 @@ export function pathTurns(s: GameState, u: Unit, path: [number, number][]): numb
   return turns
 }
 
+/** Kolik tahů jednotka počká, než vzdá cestu, kterou jí ucpaly vlastní jednotky. */
+export const STUCK_TURNS = 3
+
+/**
+ * Jednotky hráče, které čekají na uvolnění cesty, to zkusí znovu (po cizím přesunu se mohla uvolnit).
+ * `aging` = volá se jednou za tah: čekání se počítá, aby po STUCK_TURNS tazích skončilo.
+ */
+export function retryStuck(s: GameState, pid: number, aging = false): void {
+  // Dokud se někdo pohne, může se uvolnit cesta dalšímu: opakovat, nejvýš tolikrát, kolik jednotek čeká.
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = false
+    for (const u of unitsOf(s, pid)) {
+      if (!u.stuck || !u.goto || u.moves <= 0 || u.escort !== undefined) continue
+      if (moveUnit(s, u, u.goto[0], u.goto[1])) moved = true
+    }
+    if (!moved) break
+  }
+  if (aging) for (const u of unitsOf(s, pid)) if (u.stuck && u.goto) u.stuck++
+}
+
 /** Posune jednotku směrem k cíli, kam až letos dojde. Vrací true, pokud se pohnula. */
-export function moveUnit(s: GameState, u: Unit, tx: number, ty: number): boolean {
+export function moveUnit(s: GameState, u: Unit, tx: number, ty: number, detour = false): boolean {
   if (u.x === tx && u.y === ty) { u.goto = null; const m = nextWaypoint(s, u); if (!u.goto) doTodo(s, u); return m }
   const p = s.players[u.owner]
-  const pm = pathMap(s, u, undefined, p.human ? p : undefined)
+  // `detour` = druhý pokus téhož volání: cesta, která se vlastním jednotkám vyhne (viz níže). Když neexistuje,
+  // nic se nemění a rozhodne první pokus.
+  const pm = pathMap(s, u, undefined, p.human ? p : undefined, detour)
   const path = pathTo(s, pm, tx, ty)
-  if (!path) { stopUnit(u); return false }
+  if (!path) { if (!detour) stopUnit(u); return false }
   const walked: [number, number][] = [[u.x, u.y]]
   let lastStop = 0
   let moves = u.moves
@@ -685,10 +711,24 @@ export function moveUnit(s: GameState, u: Unit, tx: number, ty: number): boolean
     if (lvl === 0) lastStop = walked.length - 1
   }
   if (lastStop === 0) {
-    // Nelze se hnout (zablokováno); u cíle hned vedle rozkaz zrušíme.
-    if (u.moves <= 0) u.goto = [tx, ty]; else { const todo = u.todo; stopUnit(u); if (todo) note(s, u.owner, 'Dělníci se na místo práce nedostali, cesta je zablokovaná.', 'info', u.x, u.y) }
+    if (detour) return false
+    // Jednotka se letos nehne. Bez pohybu rozkaz prostě trvá.
+    if (u.moves <= 0) { u.goto = [tx, ty]; return false }
+    // Stojí-li v cestě jen vlastní jednotky (první krok je průchozí, jen na něm nejde zastavit), rozkaz trvá a jednotka
+    // počká: ty druhé se nejspíš hnou. Zkusí to znovu, jakmile se něco pohne, a nejdéle tři tahy.
+    // Počítač si ucpanou cestu řeší po svém (úkrok, prohození), u něj se rozkaz ruší hned jako dřív.
+    if (!p.human) { stopUnit(u); return false }
+    const waited = u.stuck ?? 0
+    // Když už jednou čekala a cesta je ucpaná dál (typicky jednotkou, která sama došla do cíle a stojí), obejde je.
+    if (walked.length > 1 && waited >= 1 && moveUnit(s, u, tx, ty, true)) return true
+    if (walked.length > 1 && waited < STUCK_TURNS) { u.goto = [tx, ty]; u.stuck = waited || 1; return false }
+    // Jinak (cesta opravdu neprůchodná, nebo čekání nepomohlo) se rozkaz ruší – a hráč se to dozví.
+    const todo = u.todo
+    stopUnit(u); delete u.stuck
+    if (p.human) note(s, u.owner, todo ? 'Dělníci se na místo práce nedostali, cesta je zablokovaná.' : `${UNITS[u.type].name}: cesta k cíli je zablokovaná, jednotka čeká na nový rozkaz.`, 'info', u.x, u.y)
     return false
   }
+  delete u.stuck
   walked.length = lastStop + 1
   let spent = 0
   for (let k = 0; k < lastStop; k++) spent += costs[k]
@@ -799,6 +839,7 @@ function arrive(s: GameState, u: Unit): void {
       }
     }
   }
+  if (t.special === 'hut' && u.owner !== barbId(s)) { t.special = null; hutGift(s, u) }
   if (t.special === 'ruins' && u.owner !== barbId(s)) {
     t.special = null
     s.mission.ruinsBy = u.owner
@@ -810,6 +851,37 @@ function arrive(s: GameState, u: Unit): void {
     note(s, pl.id, `V ruinách Starého trůnu jste našli zlato (50) a staré svitky${tech ? ` – objevena technologie ${TECHS[tech].name}` : ''}.`, 'good', u.x, u.y)
     noteAll(s, `${NATIONS[pl.nation].name} vyplenili ruiny Starého trůnu dřív než vy.`, 'bad', u.x, u.y, { [pl.id]: null })
   }
+}
+
+/** Co kmenová vesnice dává; všechny dary mají být zhruba stejně cenné, aby o rané hře nerozhodovalo štěstí. */
+export const HUT = { gold: 40, culture: 18, science: 0.3, food: 12, xp: 8, reveal: 5 }
+
+/**
+ * Dar kmenové vesnice prvnímu příchozímu: zlato, kultura, pokrok ve výzkumu, zásoby pro nejbližší město,
+ * zkušenost pro jednotku, nebo znalost okolí. Losuje se jen z darů, které mají pro příchozího smysl.
+ */
+function hutGift(s: GameState, u: Unit): void {
+  const p = s.players[u.owner]
+  const city = citiesOf(s, p.id).filter(c => hexDist(c.x, c.y, u.x, u.y) <= 10).sort((a, b) => hexDist(a.x, a.y, u.x, u.y) - hexDist(b.x, b.y, u.x, u.y))[0]
+  const gifts: (() => string)[] = [
+    () => { p.gold += HUT.gold; return `darovali vám ${HUT.gold} zlata` },
+    () => { p.culture += HUT.culture; return `naučili vás své písně a příběhy (+${HUT.culture} kultury)` },
+    () => {
+      for (const [x, y] of tilesWithin(s, u.x, u.y, HUT.reveal)) p.explored[idx(s, x, y)] = 1
+      return 'popsali vám kraj široko daleko (odkryta mapa v okolí)'
+    },
+  ]
+  if (p.research) gifts.push(() => {
+    const n = Math.ceil(techCost(p, p.research!) * HUT.science)
+    p.progress += n
+    return `podělili se o své vědění (+${n} vědy na ${TECHS[p.research!].name})`
+  })
+  if (city) gifts.push(() => { city.food += HUT.food; return `poslali zásoby do města ${city.name} (+${HUT.food} jídla)` })
+  if (!isCivilian(u)) gifts.push(() => { u.hp = 100; gainXp(s, u, HUT.xp); return `ošetřili a vycvičili vaši jednotku ${UNITS[u.type].name} (plné životy, +${HUT.xp} zkušeností)` })
+  const what = gifts[Math.floor(rand(s) * gifts.length)]()
+  if (p.human) emit({ e: 'sound', id: 'quest' })
+  note(s, p.id, `Kmenová vesnice vás přijala: ${what}.`, 'good', u.x, u.y)
+  log(s, p.id, 'vesnice', () => `kmenová vesnice na ${u.x},${u.y}: ${what}`)
 }
 
 // ---------------------------------------------------------------- technologie
@@ -2129,26 +2201,30 @@ export const unitSize = (u: Unit): number => u.size ?? 1
 export const FORMATION = [1, 1, 1.5, 1.9]
 /** O kolik líp se brání šik či voj hoplítů. */
 export const HOPLITE_FORMATION = 0.25
-export const formationName = (n: number): string => n === 3 ? 'Voj' : n === 2 ? 'Šik' : ''
+/** Jméno spojení: u pozemních jednotek šik a voj, u lodí (`naval`) flotila a loďstvo. */
+export const formationName = (n: number, naval = false): string => n === 3 ? (naval ? 'Loďstvo' : 'Voj') : n === 2 ? (naval ? 'Flotila' : 'Šik') : ''
 /** Počet jednotek včetně těch spojených (pro žold, suroviny a velikost vojska). */
 export const headcount = (units: Unit[]): number => units.reduce((a, u) => a + unitSize(u), 0)
 
 function mergeable(u: Unit): boolean {
   const d = UNITS[u.type]
-  return !d.civilian && !d.siege && !d.ram && !d.naval && u.type !== 'scout'
+  // Spojují se i lodě (flotila a loďstvo); stroje, beranidla, zvědi a civilisté ne.
+  return !d.civilian && !d.siege && !d.ram && u.type !== 'scout'
 }
 
 /** Proč se jednotka `u` nemůže připojit k jednotce `to`, nebo null. */
 export function mergeBlock(s: GameState, u: Unit, to: Unit): string | null {
   if (u === to || u.owner !== to.owner) return 'Spojit lze jen dvě vlastní jednotky.'
-  if (!mergeable(u) || !mergeable(to)) return 'Spojovat se smí jen pěchota, jízda a střelci.'
+  if (!mergeable(u) || !mergeable(to)) return 'Spojovat se smí jen pěchota, jízda, střelci a lodě.'
   if (u.type !== to.type) return 'Spojit lze jen jednotky stejného druhu.'
   if (hexDist(u.x, u.y, to.x, to.y) !== 1) return 'Jednotky musí stát vedle sebe.'
   if (isEmbarked(s, u) || isEmbarked(s, to)) return 'Na vodě se spojit nelze.'
   const n = unitSize(u) + unitSize(to)
-  if (n > 3) return 'Ve voji mohou být nejvýš tři jednotky.'
-  const need: TechId = n === 3 ? 'armory' : 'tactics'
-  if (!hasTech(s.players[u.owner], need)) return `${formationName(n)} vyžaduje technologii ${TECHS[need].name}.`
+  if (n > 3) return isNaval(u) ? 'V loďstvu mohou být nejvýš tři lodě.' : 'Ve voji mohou být nejvýš tři jednotky.'
+  // Lodě se učí plout pohromadě s mořeplaveckými technologiemi téhož stupně, jako má pozemní vojsko.
+  const naval = isNaval(u)
+  const need: TechId = naval ? (n === 3 ? 'shipbuilding' : 'navigation') : n === 3 ? 'armory' : 'tactics'
+  if (!hasTech(s.players[u.owner], need)) return `${formationName(n, naval)} vyžaduje technologii ${TECHS[need].name}.`
   if (u.moves <= 0) return 'Jednotka už v tomto tahu nemá pohyb.'
   return null
 }
@@ -2178,7 +2254,9 @@ export function mergeUnits(s: GameState, u: Unit, to: Unit): boolean {
 function splitSpots(s: GameState, u: Unit): [number, number][] {
   return neighbors(s, u.x, u.y).filter(([x, y]) => {
     const t = s.tiles[idx(s, x, y)]
-    if (!TERRAIN[t.t].passable || (t.owner !== u.owner && t.owner !== -1)) return false
+    // Loď se rozestupuje po vodě, kam smí plout; pozemní jednotka po průchozí souši.
+    if (isNaval(u) ? !canEnterTile(s, u, t) : !TERRAIN[t.t].passable) return false
+    if (t.owner !== u.owner && t.owner !== -1) return false
     const c = cityAt(s, x, y)
     if (c && c.owner !== u.owner) return false
     return !unitsAt(s, x, y).some(o => o.owner !== u.owner || !isCivilian(o))
@@ -2188,7 +2266,9 @@ function splitSpots(s: GameState, u: Unit): [number, number][] {
 /** Proč šik či voj nejde rozdělit, nebo null. */
 export function splitBlock(s: GameState, u: Unit): string | null {
   if (unitSize(u) < 2) return 'Jednotka není spojená.'
-  if (s.tiles[idx(s, u.x, u.y)].owner !== u.owner) return 'Rozdělit lze jen na vlastním území.'
+  // Lodě se smějí rozdělit i na volném moři, které nikomu nepatří.
+  const owner = s.tiles[idx(s, u.x, u.y)].owner
+  if (owner !== u.owner && !(isNaval(u) && owner === -1)) return 'Rozdělit lze jen na vlastním území.'
   if (isEmbarked(s, u)) return 'Na vodě se rozdělit nelze.'
   if (splitSpots(s, u).length < unitSize(u) - 1) return 'Vedle není dost volných polí.'
   return null
@@ -2344,11 +2424,21 @@ export function beginTurn(s: GameState, pid: number): void {
       // Budí jen nepřítel, kterého hráč opravdu vidí – a hráč se dozví proč.
       if (u.sleep && enemySeen(s, u, 2)) { u.sleep = false; note(s, pid, `${UNITS[u.type].name} se probudil: nepřítel je na dohled.`, 'info', u.x, u.y) }
       if (!u.goto || u.escort !== undefined) continue
-      // Nepřítel na dohled cestu přeruší, ať hráč rozhodne sám.
-      if (enemyNear(s, u, 2)) { stopUnit(u); continue }
+      // Nepřítel cestu přeruší, ať hráč rozhodne sám – ale jen ten, kterého hráč vidí, a u vojenské jednotky až
+      // když stojí hned vedle (kolem stráže barbarského tábora o dvě pole dál má jít dál). Hráč se o tom dozví.
+      if (enemySeen(s, u, isCivilian(u) ? 2 : 1)) {
+        stopUnit(u); delete u.stuck
+        note(s, pid, `${UNITS[u.type].name} přerušil cestu: nepřítel je ${isCivilian(u) ? 'na dohled' : 'hned vedle'}.`, 'info', u.x, u.y)
+        continue
+      }
       moveUnit(s, u, u.goto[0], u.goto[1])
     }
-    for (const u of unitsOf(s, pid)) if (u.roadTo && !u.work) { if (enemyNear(s, u, 2)) stopUnit(u); else roadStep(s, u) }
+    // Kdo čekal na uvolnění cesty, zkusí to znovu teď, když se ostatní pohnuli.
+    retryStuck(s, pid, true)
+    for (const u of unitsOf(s, pid)) if (u.roadTo && !u.work) {
+      if (enemySeen(s, u, 2)) { stopUnit(u); note(s, pid, 'Dělníci přerušili stavbu cesty: nepřítel je na dohled.', 'info', u.x, u.y) }
+      else roadStep(s, u)
+    }
     followAll(s, pid)
   }
 }

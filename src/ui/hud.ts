@@ -89,6 +89,8 @@ export class Hud {
   private hoverXY: [number, number] = [-1, -1]
   private toastTimer = 0
   private modalKind = ''
+  /** Ukazovat ve výrobě města i jednotky, které už mají lepšího nástupce? */
+  private showOldUnits = (() => { try { return localStorage.getItem('hex4x-oldunits') === '1' } catch { return false } })()
   private pickNation: NationId = 'aur'
   private pickDiff: Difficulty = 'normal'
   private pickScenario: ScenarioId = 'valley'
@@ -188,7 +190,7 @@ export class Hud {
       construction: 'cesty na vašem území překlenou řeku mostem', tactics: 'dvě stejné jednotky se mohou spojit v šik', armory: 'tři stejné jednotky se mohou spojit ve voj', commerce: 'trhové vsi dávají +1 zlato navíc ve městě spojeném cestou nebo přístavem s hlavním městem',
       empire: 'každé dokončení přidá +1 zlato za tah v každém městě; další kolo je dražší',
       fishing: 'nalodění dělníci stavějí loviště na pobřežních polích s rybami',
-      sailing: 'pozemní jednotky se mohou nalodit a plout po pobřežních vodách', navigation: 'naloděné jednotky smějí na oceán a plují rychleji',
+      sailing: 'pozemní jednotky se mohou nalodit a plout po pobřežních vodách', navigation: 'naloděné jednotky smějí na oceán a plují rychleji; dvě stejné lodě se mohou spojit ve flotilu',
     }
     if (extra[id]) un.push(extra[id]!)
     return `${d.name}|Cena: ${d.cost} bodů vědy${d.req.length ? `\nVyžaduje: ${d.req.map(r => TECHS[r].name).join(', ')}` : ''}\nOdemyká: ${un.join('; ') || d.unlocks}`
@@ -270,6 +272,7 @@ export class Hud {
         break
       }
       case 'grid': sfx('click'); app.scene.setGrid(!app.scene.grid); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
+      case 'old-units': sfx('click'); this.showOldUnits = !this.showOldUnits; try { localStorage.setItem('hex4x-oldunits', this.showOldUnits ? '1' : '0') } catch { /* nic */ } this.render(); break
       case 'settings': sfx('click'); this.showSettings(); break
       case 'hints': app.toggleHints(); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'note': {
@@ -800,8 +803,8 @@ export class Hud {
       else if (u.type === 'scout' || isNaval(u)) acts.push(btn('auto', 'Zkoumat', 'E', 'move', false, 'Automatický průzkum|Jednotka bude sama odkrývat neznámá pole, dokud je co zkoumat.'))
       if (!civ && !emb) acts.push(btn('fortify', 'Opevnit', 'F', 'shield', false, u.attacked || u.moves <= 0 ? '+25 % k obraně, jednotka čeká. Protože v tomto tahu útočila nebo už nemá pohyb, začne opevnění platit až od příštího tahu.' : '+25 % k obraně, jednotka čeká. Platí hned.'))
       // Spojení se sousední stejnou jednotkou a rozdělení zpět.
-      if (!civ && mergeTargets(s, u).length) { const n = unitSize(u) + unitSize(mergeTargets(s, u)[0]); acts.push(btn('merge', n === 3 ? 'Spojit ve voj' : 'Spojit v šik', 'J', 'shield', false, `${formationName(n)}|Jednotka se připojí k sousední stejné jednotce. Vznikne jedna jednotka na jednom poli se silou +${Math.round(((FORMATION[n] ?? 1) - 1) * 100)} %. Životy se zprůměrují, zkušenosti se berou od zkušenější. Žold i suroviny se dál počítají za každou zvlášť. Stojí zbytek tahu.`)) }
-      if (!civ && unitSize(u) > 1) { const why = splitBlock(s, u); acts.push(btn('split', 'Rozdělit', '', 'move', !!why, `Rozdělit ${formationName(unitSize(u)).toLowerCase()}|Jednotky se rozestoupí na volná sousední pole, každá se stejnými životy a zkušenostmi. Jde jen na vlastním území.${why ? `\nNelze: ${why}` : ''}`)) }
+      if (!civ && mergeTargets(s, u).length) { const n = unitSize(u) + unitSize(mergeTargets(s, u)[0]); acts.push(btn('merge', isNaval(u) ? (n === 3 ? 'Spojit v loďstvo' : 'Spojit ve flotilu') : n === 3 ? 'Spojit ve voj' : 'Spojit v šik', 'J', 'shield', false, `${formationName(n, isNaval(u))}|Jednotka se připojí k sousední stejné jednotce. Vznikne jedna jednotka na jednom poli se silou +${Math.round(((FORMATION[n] ?? 1) - 1) * 100)} %. Životy se zprůměrují, zkušenosti se berou od zkušenější. Žold i suroviny se dál počítají za každou zvlášť. Stojí zbytek tahu.`)) }
+      if (!civ && unitSize(u) > 1) { const why = splitBlock(s, u); acts.push(btn('split', 'Rozdělit', '', 'move', !!why, `Rozdělit ${formationName(unitSize(u), isNaval(u)).toLowerCase()}|Jednotky se rozestoupí na volná sousední pole, každá se stejnými životy a zkušenostmi. Jde jen na vlastním území.${why ? `\nNelze: ${why}` : ''}`)) }
       if (!civ && !pillageBlock(s, u)) acts.push(btn('pillage', 'Vyplenit', 'P', 'str', false, `Vyplenit pole|Vylepšení (napodruhé cesta) na tomto poli přestane fungovat, dokud ho nepřítel neopraví. Stojí zbytek tahu a přinese ${PILLAGE_GOLD} zlata. Vypleněný důl či ohrada nedodává surovinu, vypleněná cesta přeruší spojení měst.`))
       if (!civ && !isNaval(u) && unitsOf(s, this.my).some(o => isCivilian(o) && Math.abs(o.x - u.x) <= 1 && Math.abs(o.y - u.y) <= 1 && !escortBlock(s, u, o))) acts.push(btn('escort', 'Doprovázet', 'G', 'shield', false, 'Doprovod|Jednotka se sváže s vaší civilní jednotkou na stejném nebo sousedním poli: půjde všude s ní a bude ji chránit, dokud jí nedáte jiný rozkaz.'))
       acts.push(btn('sleep', 'Spát', 'Z', 'skip'))
@@ -813,8 +816,8 @@ export class Hud {
     // Šik a voj: síla se násobí, jméno to říká.
     const size = unitSize(u), fm = FORMATION[size] ?? 1
     const one = (v: number) => Math.round(v * fm * 10) / 10
-    const title = size > 1 ? `${formationName(size)}: ${d.name}` : d.name
-    const str = d.str ? `<span data-tip="Síla zblízka${size > 1 ? ` (${formationName(size).toLowerCase()}: ${size} jednotky, +${Math.round((fm - 1) * 100)} %)` : ''}">${ic('str', 's')}${one(d.str)}${u.vet ? '★' : ''}</span>` : ''
+    const title = size > 1 ? `${formationName(size, isNaval(u))}: ${d.name}` : d.name
+    const str = d.str ? `<span data-tip="Síla zblízka${size > 1 ? ` (${formationName(size, isNaval(u)).toLowerCase()}: ${size} jednotky, +${Math.round((fm - 1) * 100)} %)` : ''}">${ic('str', 's')}${one(d.str)}${u.vet ? '★' : ''}</span>` : ''
     const rng = d.ranged ? `<span data-tip="Střelecká síla, dostřel ${d.range}">${ic('rng', 's')}${one(d.ranged)}</span>` : ''
     this.unitPanel.classList.remove('hidden')
     this.unitPanel.innerHTML = `
@@ -896,6 +899,25 @@ export class Hud {
         <span class="n">${isRuined(c, it) ? `<em class="fix">Opravit:</em> ` : ''}${def.name}${inQ ? ` <em class="inq">ve frontě${inQ > 1 ? ` ${inQ}×` : ''}</em>` : ''}<small>${esc(extra + def.desc)}</small></span><span class="c">${ic('prod', 's')}${itemCost(it, this.me, c)}<br>${turns(it)}${NB}${turnsWord(turns(it))}</span></button>${isCur ? '' : buyBtn(it)}</div>`
     }
     const opts = availableBuilds(s, c)
+    // Starší jednotky: město umí postavit jejich nástupce (v řetězu přezbrojení), který je ve všem aspoň stejně dobrý
+    // a umí totéž. Zvěd ani kopiník tak nezmizí kvůli jezdci či šermíři – ti jejich úlohu nezastanou.
+    const unitOpts = opts.filter(o => o.kind === 'unit')
+    const covers = (a: UnitId, b: UnitId): boolean => {
+      const x = UNITS[a], y = UNITS[b]
+      return y.str >= x.str && (y.ranged ?? 0) >= (x.ranged ?? 0) && (y.range ?? 0) >= (x.range ?? 0) && y.move >= x.move && (y.sight ?? 0) >= (x.sight ?? 0)
+        && !!y.naval === !!x.naval && !!y.civilian === !!x.civilian && (!x.antiMounted || !!y.antiMounted) && (!x.ignoreTerrain || !!y.ignoreTerrain) && (!x.siege || !!y.siege) && (!x.ocean || !!y.ocean)
+    }
+    const successors = (id: UnitId, seen = new Set<UnitId>()): UnitId[] => {
+      const out: UnitId[] = []
+      for (const t of UNITS[id].upgrade ?? []) {
+        if (seen.has(t)) continue
+        seen.add(t)
+        // národní jednotka, která cíl přezbrojení nahrazuje, se počítá místo něj
+        out.push(t, ...UNIT_IDS.filter(o => UNITS[o].replaces === t), ...successors(t, seen))
+      }
+      return out
+    }
+    const older = unitOpts.filter(o => successors(o.id as UnitId).some(n => n !== o.id && unitOpts.some(q => q.id === n) && covers(o.id as UnitId, n)))
     const blocked = UNIT_IDS.filter(id => {
       const d = UNITS[id]
       if (d.nation && d.nation !== this.me.nation) return false
@@ -930,8 +952,8 @@ export class Hud {
       <h4>Výroba a fronta</h4>
       ${cur}${queue}
       <div class="sub hint">Klik na položku ji zařadí do fronty, Shift + klik ji začne stavět hned.</div>
-      <h4>Jednotky</h4>
-      ${opts.filter(o => o.kind === 'unit').map(row).join('')}${blocked}
+      <h4 class="withchk">Jednotky${older.length ? `<button class="chk ${this.showOldUnits ? 'on' : ''}" data-a="old-units"${tip(`Starší jednotky|Jednotky, které město umí nahradit lepší jednotkou téhož druhu: ${older.map(o => UNITS[o.id as UnitId].name).join(', ')}. Bývají levnější, proto jdou zobrazit.`)}><i></i>starší (${older.length})</button>` : ''}</h4>
+      ${unitOpts.filter(o => this.showOldUnits || !older.includes(o) || sameItem(c.build, o) || sameItem(rec, o) || c.queue.some(q => sameItem(q, o))).map(row).join('')}${blocked}
       <h4>Budovy</h4>
       ${opts.filter(o => o.kind === 'building').map(row).join('') || '<div class="sub">Vše dostupné je postaveno. Nové budovy odemyká výzkum.</div>'}
       <h4>Projekty</h4>
@@ -1232,6 +1254,7 @@ export class Hud {
     const t = s.tiles[i]
     const parts: string[] = [TERRAIN[t.t].name + (t.forest ? ', les' : '')]
     if (t.special === 'ruins') parts.push('<b style="color:var(--gold)">Ruiny Starého trůnu</b>')
+    if (t.special === 'hut') parts.push('<b style="color:var(--good)">Kmenová vesnice</b> (první, kdo vstoupí, dostane dar)')
     if (t.special === 'camp') { const left = campOutlook(s, i); parts.push(`<b style="color:var(--bad)">Barbarský tábor</b>${left === null ? '' : ` (za ${left}${NB}${turnsWord(left)} městský stát)`}`) }
     if (t.res && resourceVisible(this.me, t.res)) parts.push(`<b>${RESOURCES[t.res].name}</b>`)
     const strat = t.res && resourceVisible(this.me, t.res) && RESOURCES[t.res].strategic ? t.res : null
@@ -1530,7 +1553,8 @@ export class Hud {
     const avail = availableTechs(p)
     const recTech = this.app.hints ? adviseTech(this.s, p) : null
     // Sedm sloupců; opakovatelná technologie stojí ve stejném sloupci pod vrcholovou.
-    const W = 166, H = 70, GX = 16, GY = 12
+    // Mezera mezi řadami nechává místo na štítek s cenou, který sedí nad horní hranou karty.
+    const W = 166, H = 70, GX = 16, GY = 19
     const col = (t: TechId) => Math.min(TECHS[t].tier, 7)
     const pos = (t: TechId) => [(col(t) - 1) * (W + GX), (TECHS[t].repeat ? 3 : TECHS[t].row) * (H + GY)]
     let lines = ''
@@ -1729,7 +1753,7 @@ export class Hud {
     this.open('help', `${ic('help')}Jak hrát`, `
       <h4>Cíl</h4><p>${esc('Vyhrajte jednou ze tří cest: dobytím (držte své sídelní město a většinu cizích po 5 tahů – ostatní se o odpočtu dozvědí a mohou zasáhnout), dostavbou Slunečního chrámu, nebo nejvyšším skóre po posledním tahu.')}</p>
       <h4>Ovládání</h4><ul>
-        <li>${esc('Levé tlačítko: výběr jednotky či města. S vybranou jednotkou kliknutí na pole = pohyb (i na více tahů, jednotka pak chodí sama), na červený rámeček = útok.')}</li>
+        <li>${esc('Levé tlačítko: výběr jednotky či města. S vybranou jednotkou kliknutí na pole = pohyb (i na více tahů, jednotka pak chodí sama), na červený rámeček = útok, na oranžový = dojít k nepříteli a hned zaútočit.')}</li>
         <li>${esc('Shift + klik: přidá jednotce na cestě další průjezdní bod (fronta rozkazů, nejvýš 6). Pravé tlačítko: pošle jednotku i na pole s vlastní jednotkou či městem.')}</li>
         <li>${esc('Prohození: pravé tlačítko (nebo Shift + klik) na sousední vlastní jednotku stejného druhu si s ní vymění místo, mají-li obě ještě pohyb. Kurzor nad ní ukáže dvě šipky.')}</li>
         <li>${esc('Najetím myši na kteroukoli ikonu, tlačítko, stavbu nebo technologii zobrazíte nápovědu.')}</li>
@@ -1753,7 +1777,7 @@ export class Hud {
       <h4>Suroviny</h4><p>${esc('Obilí, zvěř, ryby, kámen a zlato zvyšují výnos pole. Koně a železo jsou strategické: teprve s ohradou (koně) či dolem (železo) na vašem území jdou stavět jezdci a šermíři, a každý takový zdroj uživí jen 2 jednotky. Kdo chce víc jezdců či šermířů, potřebuje víc ložisek nebo surovinu dokoupit; přijdete-li o zdroj, hotové jednotky vám zůstanou, ale nové nepostavíte. Železo se na mapě objeví až po objevu Bronzu. Stav obou surovin ukazují ikony v horní liště, všechny suroviny na vašem území najdete v Přehledu (L). Chybějící surovinu lze koupit v Diplomacii.')}</p>
       <h4>Pole a vylepšení</h4><p>${esc('Louky dávají jídlo, pláně jídlo i výrobu, pahorkatina výrobu, les výrobu. Na poli stojí vždy jen jedno vylepšení a na rovině si vybíráte: farma (jídlo), nebo trhová ves (zlato). Na pahorkatině se hloubí doly, v lese stojí pily – nebo les vymýtíte za jednorázovou výrobu pro město. Koně a zvěř chtějí ohradu, ryby loviště (staví ho nalodění dělníci). Zavlažování přidá jídlo jen farmám u řeky, pila u řeky dává výrobu navíc. Přestavba na jiné vylepšení trvá o 2 tahy déle. Rozpracovaná práce na poli zůstane, i když dělníci odejdou. Koně a železo je nutné vylepšit, aby šlo stavět jezdce a šermíře.')}</p>
       <h4>Plenění</h4><p>${esc('Bojová jednotka na poli národa, se kterým válčíte, může pole vyplenit (klávesa P): vylepšení, napodruhé i cesta, přestane fungovat, dokud je dělníci neopraví, a vy získáte zlato. Vypleněný důl či ohrada nedodává surovinu, vypleněná cesta přeruší spojení měst. Oprava trvá polovinu doby stavby. Plení i barbaři.')}</p>
-      <h4>Šik a voj</h4><p>${esc('Dvě stejné jednotky stojící vedle sebe se po objevu Válečnictví spojí v šik (klávesa J), se Zbrojířstvím tři ve voj. Vznikne jedna jednotka na jednom poli se silou +50 %, respektive +90 %; hodí se tam, kde je málo místa, hlavně u hradeb. Životů má dál nejvýš 100 – při spojení dostane průměr spojovaných jednotek – a zkušenosti přebírá od zkušenější. Žold a suroviny se platí dál za každou jednotku. Rozdělit ji lze jen na vlastním území. Spojovat se smí pěchota, jízda a střelci.')}</p>
+      <h4>Šik a voj</h4><p>${esc('Lodě se spojují stejně: dvě ve flotilu (Navigace), tři v loďstvo (Loďařství). Dvě stejné jednotky stojící vedle sebe se po objevu Válečnictví spojí v šik (klávesa J), se Zbrojířstvím tři ve voj. Vznikne jedna jednotka na jednom poli se silou +50 %, respektive +90 %; hodí se tam, kde je málo místa, hlavně u hradeb. Životů má dál nejvýš 100 – při spojení dostane průměr spojovaných jednotek – a zkušenosti přebírá od zkušenější. Žold a suroviny se platí dál za každou jednotku. Rozdělit ji lze jen na vlastním území. Spojovat se smí pěchota, jízda a střelci.')}</p>
       <h4>Boj</h4><p>${esc('Na jednom poli může stát jedna vojenská a jedna civilní jednotka. V boji zblízka utrpí ztráty obě strany, střelci (dostřel 2) odvetu nedostanou. Pahorkatina a les dávají obránci +25 %, opevnění dalších +25 %. Kopiníci mají +50 % proti jízdě, obléhací stroje trojnásobný účinek proti městům a poloviční proti jednotkám. Jednotka, která se celý tah nehýbe, se léčí (nejrychleji ve městě). Opevnění (+25 % k obraně) platí hned, jen když jednotka v tahu neútočila a zbyl jí pohyb; jinak až od příštího tahu. Opevněná jednotka má na mapě štít. Útok zblízka stojí tolik pohybu jako vstup na pole cíle – jednotka s plným pohybem smí zaútočit vždy. Střelci na dvě pole nevidí přes les, pahorkatinu ani hory; z pahorkatiny se střílí přes les i přes jiné pahorky. Obléhací stroje nestřílejí v tahu, kdy se přesunuly. Po objevu Válečnictví pomáhá obklíčení: útok zblízka je o 10 % silnější za každou další vaši jednotku pro boj zblízka u cíle a obránce o 10 % za každou svou jednotku vedle sebe. Šermíři, sekerníci a zbrojnoši mají +25 % proti kopiníkům, jízda +25 % proti střelcům a strojům. Zraněná jednotka ztrácí nejvýš 35 % síly. Na území národa, se kterým válčíte, se jednotky léčí jen o 5 životů za tah. Spící jednotku probudí jen nepřítel, kterého vidíte do dvou polí.')}</p>
       <p>${esc(`Město má 200 životů obránců; dobudete ho, když je útoky srazíte na nulu a vstoupíte do něj jednotkou pro boj zblízka. Stavby Hradby a Bašty přidají po 100 bodech hradeb, které berou rány místo obránců: od pěchoty jen 20 % škody (s beranidlem u města plnou), od střelců 50 %, od obléhacích strojů plnou. Co hradby nepoberou, projde na obránce. Dobyté město si hradby nechá tak pobořené, jak jsou, a obráncům zbude čtvrtina životů. Zhruba polovina ostatních staveb se při dobývání poškodí: nefungují, dokud je ve výrobě města neopravíte za 35 % ceny. Města střílejí na nepřátele do 2 polí – jednou za tah, cíl můžete vybrat v otevřeném městě kliknutím na jednotku v červeném rámu, jinak město vystřelí samo na nejslabší – a každý tah si opraví 10 životů. Obléhejte proto se stroji: beranidlo samo neútočí, ale pěchotě útočící na město, u kterého stojí, přidá +50 % síly a jednotkám hned u města +50 % obrany proti odvetě i střelbě z hradeb; katapult, balista a trebuchet mají proti městům trojnásobný účinek, proti jednotkám jen poloviční. Stojí-li hned u města aspoň ${SIEGE_UNITS} vaše bojové jednotky, je v obležení a neopravuje se.`)}</p>
       <h4>Více hráčů</h4><p>${esc('Při zakládání hry zvolte, kolik národů se utká (2–8) a kolik z nich vedou lidé u tohoto počítače. Každý si vybere národ a pak táhnete jeden po druhém; mezi tahy mapu zakryje opona a počítač si předáte. Po posledním z vás táhnou soupeři vedení počítačem a barbaři. Zprávy, mlhu i rady má každý své. Mezi sebou si můžete vyhlásit válku, nabídnout mír (druhý hráč odpoví, až bude na tahu) a poslat dar; vše ostatní si domluvíte u stolu.')}</p>

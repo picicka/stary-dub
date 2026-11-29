@@ -59,6 +59,8 @@ export class App implements MapHost {
   inGame = false
   private reach = new Set<number>()
   private targets = new Set<number>()
+  /** Cíle útoku za pochodu: pole s nepřítelem → pole, na které se jednotka nejdřív přesune a odkud zaútočí. */
+  private charge = new Map<number, number>()
   private pm: PathMap | null = null
   /** Za kolik tahů dorazí vybraná jednotka na pole pod kurzorem (0 = letos), nebo -1. */
   hoverEta = -1
@@ -552,7 +554,7 @@ export class App implements MapHost {
 
   private computeSelection(): void {
     this.jobBest = -1
-    this.reach.clear(); this.targets.clear(); this.pm = null; this.gotoEta = -1; this.jobs.clear(); this.sites.clear()
+    this.reach.clear(); this.targets.clear(); this.charge.clear(); this.pm = null; this.gotoEta = -1; this.jobs.clear(); this.sites.clear()
     if (!this.unit || this.unit.type !== 'worker') this.roadMode = false
     const u = this.unit
     const c = this.city
@@ -578,7 +580,9 @@ export class App implements MapHost {
       if (pv && s.players[this.me].visible[idx(s, x, y)]) { this.targets.add(idx(s, x, y)); this.reach.delete(idx(s, x, y)) }
     }
     this.pm = pathMap(s, u, undefined, s.players[this.me])
+    this.findCharge(u)
     this.scene.showSelection(u, [...this.reach], [...this.targets])
+    this.scene.showCharge([...this.charge.keys()])
     if (this.hints && u.type === 'worker' && !u.work) {
       let best = -1, bv = -Infinity
       for (let i = 0; i < s.tiles.length; i++) {
@@ -639,6 +643,43 @@ export class App implements MapHost {
   }
 
   /** Co udělá kliknutí na pole – podle toho se mění kurzor myši. Drží se pořadí v `onTileClick`. */
+  /**
+   * Najde nepřátele, na které jednotka letos zaútočí, když se nejdřív přesune: pro každé pole, kam dojde a zbude
+   * jí pohyb, se zkusí, na koho odtud dosáhne. Jednotka se k tomu na chvíli „postaví“ na zkoušené pole (hned se
+   * vrací), aby rozhodovala stejná pravidla jako při skutečném útoku – výhled střelců, stroje po přesunu, voda.
+   * Vybírá se nejbližší pole; útok, který by znamenal vyhlášení války, se takhle nenabízí.
+   */
+  private findCharge(u: Unit): void {
+    this.charge.clear()
+    const s = this.state, d = UNITS[u.type], pm = this.pm, me = this.player
+    if (!pm || d.civilian || u.attacked || u.moves <= 0) return
+    const range = d.ranged ? d.range! : 1
+    const keep = { x: u.x, y: u.y, moves: u.moves, moved: u.moved }
+    const stops = [...this.reach].filter(i => pm.dist[i] < keep.moves).sort((a, b) => pm.dist[a] - pm.dist[b])
+    try {
+      for (const r of stops) {
+        u.x = r % s.W; u.y = (r / s.W) | 0; u.moves = keep.moves - pm.dist[r]; u.moved = true
+        for (const [x, y] of tilesWithin(s, u.x, u.y, range)) {
+          const i = idx(s, x, y)
+          if (this.targets.has(i) || this.charge.has(i) || !me.visible[i]) continue
+          const pv = previewAttack(s, u, x, y)
+          if (pv && pv.needWar < 0 && !attackBlock(s, u, x, y)) this.charge.set(i, r)
+        }
+      }
+    } finally { u.x = keep.x; u.y = keep.y; u.moves = keep.moves; u.moved = keep.moved }
+  }
+
+  /** Útok za pochodu: jednotka dojde na pole `via` a odtud zaútočí na (x, y). */
+  private orderCharge(u: Unit, via: number, x: number, y: number): void {
+    const s = this.state, vx = via % s.W, vy = (via / s.W) | 0
+    void this.run(() => { const r = this.cmd({ t: 'move', unit: u.id, x: vx, y: vy }); if (!r.ok && r.text) this.hud.toast(r.text) }).then(() => {
+      const v = this.unit
+      // Cestou se mohlo něco změnit (odkrytý nepřítel, zajatý civilista): útočí se, jen když to pořád jde.
+      if (v && v.id === u.id && v.x === vx && v.y === vy && previewAttack(s, v, x, y) && !attackBlock(s, v, x, y)) this.orderAttack(v, x, y)
+      else if (!v || v.moves <= 0) this.autoAdvance()
+    })
+  }
+
   /** Vlastní jednotka na poli (x, y), se kterou si vybraná jednotka `u` může prohodit místo. */
   private swapMate(u: Unit, x: number, y: number): Unit | undefined {
     return unitsAt(this.state, x, y).find(o => o.owner === this.me && !swapBlock(this.state, u, o))
@@ -655,6 +696,7 @@ export class App implements MapHost {
     const path = () => !!this.pm && !!pathTo(s, this.pm, x, y)
     if (this.roadMode) return path() ? 'road' : 'no'
     if (this.targets.has(i)) return previewAttack(s, u, x, y)?.ranged ? 'shoot' : 'attack'
+    if (this.charge.has(i)) return UNITS[u.type].ranged ? 'shoot' : 'attack'
     const here = u.x === x && u.y === y
     if (here) return own ? 'select' : ''
     if (u.type === 'settler' && this.sites.has(i)) return 'found'
@@ -724,6 +766,8 @@ export class App implements MapHost {
     }
     if (u) {
       if (this.targets.has(i)) { this.orderAttack(u, x, y); return }
+      // Nepřítel, ke kterému jednotka letos dojde a ještě zaútočí: přesun a útok jedním kliknutím.
+      if (this.charge.has(i) && !right && !shift) { this.orderCharge(u, this.charge.get(i)!, x, y); return }
       // Nepřítel na dosah, ale útok nejde: říct proč (málo pohybu, výhled, stroj po přesunu).
       const blocked = this.player.visible[i] ? attackBlock(s, u, x, y) : null
       if (blocked) { sfx('error'); this.hud.toast(blocked); return }
@@ -1082,6 +1126,9 @@ export class App implements MapHost {
     if (!u || this.busy || x < 0 || !this.pm) { this.scene.clearPath(); return }
     const i = idx(this.state, x, y)
     if (this.targets.has(i) || (u.x === x && u.y === y)) { this.scene.clearPath(); return }
+    // Útok za pochodu: ukázat cestu na pole, odkud jednotka zaútočí.
+    const via = this.charge.get(i)
+    if (via !== undefined) { const p = pathTo(this.state, this.pm, via % this.state.W, (via / this.state.W) | 0); if (p) this.scene.showPath(p, () => true); else this.scene.clearPath(); return }
     const path = pathTo(this.state, this.pm, x, y)
     if (!path || path.length > 60) { this.scene.clearPath(); return }
     this.hoverEta = pathTurns(this.state, u, path)

@@ -638,6 +638,7 @@ export class MapScene extends Phaser.Scene {
       if (t.imp && t.imp !== 'farm') { if (this.fine) objs.push(this.blob(px + 20, py + 25, 30, 16, 0x0a1024, 0.28, d + 0.35)); ruined(tall(`i_${t.imp}`, 4, impFine(t.imp))) }
       if (t.imp && t.ruin) tall('i_ruin', 4.5)
       if (t.special === 'ruins') tall('f_ruins', 4)
+      if (t.special === 'hut') tall('f_hut', 4)
       if (t.special === 'camp') sway('f_camp', 4)
       if (wonder) tall('f_wonder', 5)
       // Prázdné pole oživí pár drobností: kameny, keře, květy. Každé pole má jiné a vždy stejné.
@@ -1350,6 +1351,14 @@ export class MapScene extends Phaser.Scene {
     for (const i of targets) {
       const [, y, px, py] = this.tilePos(i)
       this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setDepth(y * 10 + 9))
+    }
+  }
+
+  /** Cíle útoku za pochodu (jednotka k nim nejdřív dojde): stejný rám jako u útoku, jen oranžový a slabší. */
+  showCharge(targets: number[]): void {
+    for (const i of targets) {
+      const [, y, px, py] = this.tilePos(i)
+      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setTint(0xffb35e).setAlpha(0.8).setDepth(y * 10 + 9))
     }
   }
 

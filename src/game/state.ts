@@ -1,7 +1,7 @@
 // Založení hry, průběh celého kola a ukládání.
 import { MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE, SCENARIOS, type Difficulty, type NationId, type ScenarioId, type TechId, DIFFICULTY } from './data.ts'
 import { aiTurn, autoUnits, barbTurn } from './ai.ts'
-import { generateScenario, ISLANDS_SEEDS, tierOf, VALLEY_SEEDS, type MapOptions } from './mapgen.ts'
+import { generateScenario, ISLANDS_SEEDS, tierOf, VALLEY_SEEDS, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
 import { eraOf, beginTurn, checkVictory, endPlayerTurn, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN } from './data.ts'
@@ -78,6 +78,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   const seed = seedIn ?? (scenario === 'valley' ? VALLEY_SEEDS[tier] : scenario === 'islands' ? ISLANDS_SEEDS[tier] : 1 + Math.floor(Math.random() * 999983))
   const sc = generateScenario(seed, scenario, custom ? { ...opts.map, players: total } : undefined)
   if (sc.starts.length < total) throw new Error(`Mapa má jen ${sc.starts.length} startovních míst, národů je ${total}.`)
+  placeHuts(sc, seed)
   const slots = total + 1
   const players = humans.map((n, i) => makePlayer(i, n, true, 'human', slots))
   let rivals: NationId[]

@@ -13,7 +13,8 @@ export interface Tile {
   /** Město, kterému pole patří, nebo -1. */
   city: number
   variant: number
-  special: 'ruins' | 'camp' | null
+  /** Zvláštní místo: ruiny Starého trůnu, barbarský tábor, nebo kmenová vesnice (`hut`), která prvního příchozího obdaruje. */
+  special: 'ruins' | 'camp' | 'hut' | null
   road?: boolean
   /** Vylepšení je vypleněné: na poli zůstává, ale nefunguje, dokud ho dělníci neopraví. */
   ruin?: boolean
@@ -108,6 +109,8 @@ export interface City {
 }
 
 export interface Unit {
+  /** Kolikátý tah jednotka čeká, až jí vlastní jednotky uvolní cestu k cíli (viz moveUnit); jinak chybí. */
+  stuck?: number
   id: number
   owner: number
   type: UnitId

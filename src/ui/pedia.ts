@@ -218,6 +218,7 @@ function rulesTab(): string {
       <li>${esc('Zraněná jednotka ztrácí nejvýš 35 % síly.')}</li>
       <li>${esc('Na území národa, se kterým válčíte, se jednotky léčí jen o 5 životů za tah.')}</li>
       <li>${esc('Šik a voj: dvě stejné jednotky vedle sebe se s Válečnictvím spojí v šik (+50 % síly), se Zbrojířstvím tři ve voj (+90 %). Životy se zprůměrují a zůstává jich nejvýš 100; žold a suroviny se platí za každou jednotku. Rozdělit jde jen na vlastním území.')}</li>
+      <li>${esc('Lodě se spojují stejně jako pozemní vojsko: dvě stejné ve flotilu (Navigace), tři v loďstvo (Loďařství).')}</li>
       <li>${esc('Plenění: bojová jednotka na poli nepřítele vyřadí vylepšení, napodruhé cestu, a získá zlato. Vypleněné pole nefunguje, dokud ho dělníci neopraví.')}</li></ul>
     <h4>Povýšení</h4>
     <p>${esc(`Jednotky sbírají bojem zkušenosti. Při ${list(XP_LEVELS.map(String))} bodech si vyberou jedno povýšení. Výběr stojí 1 bod pohybu a vyléčí 25 životů:`)}</p>
