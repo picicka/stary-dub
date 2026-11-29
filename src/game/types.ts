@@ -154,6 +154,10 @@ export interface Unit {
 
 export interface Player {
   id: number
+  /** Technologie, u kterých národ splnil heuréku (jsou pro něj levnější). */
+  eureka?: TechId[]
+  /** Kolik nepřátelských jednotek národ zničil v boji. */
+  kills?: number
   nation: NationId
   human: boolean
   alive: boolean
@@ -263,7 +267,7 @@ export interface GameState {
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
   eraFirst: number[]
   /** Zprávy, které má rozhraní ukázat hráči `pid` v okně (nový věk apod.). */
-  popups: { pid: number; title: string; text: string }[]
+  popups: { pid: number; title: string; text: string; /** Sluneční chrám získal jiný národ: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean } }[]
   tutorial: string[]
 }
 

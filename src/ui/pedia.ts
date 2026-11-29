@@ -1,7 +1,7 @@
 // Encyklopedie: přehled jednotek, staveb, výzkumu, národů, polí, pravidel a kláves.
 // Čte jen herní data, ne stav hry – jde tedy otevřít i z hlavního menu.
 import {
-  BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
+  BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
   TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost,
   type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS } from '../game/data.ts'
 import { REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS } from '../game/rules.ts'
@@ -83,7 +83,14 @@ function buildingsTab(): string {
     const stats = stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: zlato za tah') : '')
     return entry('buildings', id, `<img class="pi" src="${UI}b_${id}.png" alt="">`, d.name, stats, esc(d.desc), [fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku')])
   })
-  return `<p class="plead">${esc('Každou stavbu může mít město jen jednou. Údržba se platí ze společné pokladny každý tah.')}</p><div class="pgrid">${cards.join('')}</div>`
+  // Národní stavby: každý národ staví jednu běžnou stavbu ve vlastní, lepší podobě.
+  const own = PLAYABLE.filter(n => NATION_BUILDING[n]).map(n => {
+    const nb = NATION_BUILDING[n]!, d = BUILDINGS[nb.base]
+    return entry('buildings', `n_${n}`, `<img class="pi" src="${UI}b_n_${n}.png" style="border-color:${NATIONS[n].css}" alt="">`, nb.name, stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: zlato za tah') : ''), esc(nb.desc),
+      [fact('Národ', link('nations', n, NATIONS[n].name)), fact('Místo stavby', buildingLink(nb.base)), fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku')])
+  })
+  return `<p class="plead">${esc('Každou stavbu může mít město jen jednou. Údržba se platí ze společné pokladny každý tah.')}</p><div class="pgrid">${cards.join('')}</div>
+    <h4>Národní stavby</h4><p class="plead">${esc('Každý národ staví jednu běžnou stavbu ve vlastní podobě: stojí stejně, ale dává něco navíc. Dobyté město ji promění ve stavbu nového pána.')}</p><div class="pgrid">${own.join('')}</div>`
 }
 
 // ---------------------------------------------------------------- výzkum
@@ -136,7 +143,8 @@ function nationsTab(): string {
     const p = PERSONAS[n.persona]
     return entry('nations', id, `<img class="pi big" src="${UI}p_${id}.png" style="border-color:${n.css}" alt="">`, n.name, `<span class="ps">${esc(`${n.leader}, ${n.title}`)}</span>`, esc(n.lore), [
       fact(n.trait, esc(n.traitDesc)),
-      fact('Unikátní jednotka', `${unitLink(n.unique)} místo jednotky ${unitLink(UNITS[n.unique].replaces!)}`),
+      fact('Národní jednotka', `${unitLink(n.unique)} místo jednotky ${unitLink(UNITS[n.unique].replaces!)}; nestárne – s každým věkem sílí`),
+      ...(NATION_BUILDING[id] ? [fact('Národní stavba', `${link('buildings', `n_${id}`, NATION_BUILDING[id]!.name)} místo stavby ${buildingLink(NATION_BUILDING[id]!.base)}: ${esc(NATION_BUILDING[id]!.desc)}`)] : []),
       fact('Vede-li ho počítač', esc(`${p.name}. ${p.desc}`)),
     ])
   })

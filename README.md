@@ -62,3 +62,7 @@ Claude Code si server načte sám ze souboru `.mcp.json` v kořeni projektu (p�
 - `command` – libovolný příkaz hry za hráče 0 (stejné příkazy jako rozhraní, viz `src/game/commands.ts`);
 - `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče;
 - `screenshot` – snímek partie tak, jak ji vykreslí hra; potřebuje běžící `npm run dev`.
+
+### Diagnostika potíží od hráčů
+
+V menu hry je okno **Diagnostika**: hráč v něm zapne ladicí záznam a stáhne balíček (`stary-trun-diagnostika-tahN.json`) s uloženou partií, záznamem, označením sestavení a nastavením zobrazení. Balíček načte nástroj `load` stejně jako běžnou uloženou hru; záznam z něj uloží vedle do souboru `.log.txt`. Partie pak pokračuje od tahu, kdy ji hráč stáhl, takže se chyba dá zopakovat a prozkoumat.

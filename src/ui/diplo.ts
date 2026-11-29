@@ -4,7 +4,7 @@ import type { Hud } from './hud.ts'
 import { sfx } from '../audio.ts'
 import { NATIONS, PERSONAS, type PersonaId, RESOURCES } from '../game/data.ts'
 import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, saleBlock, salePrice } from '../game/diplo.ts'
-import { UNITS_PER_SOURCE, atWar, citiesOf, militaryPower, score } from '../game/rules.ts'
+import { UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord } from './hud.ts'
@@ -123,4 +123,36 @@ export function showContact(h: Hud, pid: number): void {
     `<button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
      <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi národy, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
      <button class="btn" data-a="close">Pozdravit</button>`, '680px')
+}
+
+/** Sluneční chrám získal jiný národ: okno, které se nedá přehlédnout – kdo, kde, kolik tahů zbývá a co s tím. */
+export function showWonderAlert(h: Hud, by: number, taken: boolean): void {
+  const s = h.s, p = s.players[by], n = NATIONS[p.nation], my = h.my
+  const c = wonderCity(s), left = wonderLeft(s) ?? WONDER_TURNS
+  // Mezitím mohl chrám zase změnit pána nebo padnout; pak už výstraha neplatí.
+  if (!c || c.owner !== by) return
+  const war = atWar(s, my, by)
+  const mine = militaryPower(s, my), theirs = militaryPower(s, by)
+  const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
+  const seen = h.me.explored?.[c.y * s.W + c.x]
+  sfx('war')
+  h.open('wonderalert', `${ic('warn')}${taken ? 'Sluneční chrám změnil pána' : 'Sluneční chrám stojí'}`, `
+    <div class="contact wonderalert" style="--c:${n.css}">
+      <img class="p" src="${UI}p_${p.nation}.png" alt="">
+      <div>
+        <h3>${esc(`${n.name} ${taken ? 'dobyli' : 'dostavěli'} Sluneční chrám`)}</h3><small>${esc(`${n.leader}, ${n.title}`)}</small>
+        <p class="quote">${esc(taken ? `Město ${c.name} padlo a\u00a0chrám s\u00a0ním. Odpočet běží znovu od začátku.` : `Předběhli vás. Chrám stojí ve městě ${c.name}${seen ? '' : ', které jste ještě neviděli'}.`)}</p>
+        <div class="countdown"><b>${left}</b><span>${esc(`${left === 1 ? 'tah zbývá' : left < 5 ? 'tahy zbývají' : 'tahů zbývá'} do jejich vítězství`)}</span></div>
+        <div class="chips">
+          <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
+          <span class="chip"${tip('Obrana města s chrámem: obránci + hradby')}>${ic('shield', 's')}${cityTotal(c)}</span>
+          <span class="chip"${tip('Obyvatel města')}>${ic('pop', 's')}${c.pop}</span>
+          <span class="chip"${tip(war ? 'Jste ve válce.' : 'Zatím s nimi máte mír.')}>${ic(war ? 'war' : 'peace', 's')}${war ? 'válka' : 'mír'}</span>
+        </div>
+        <p class="sub">${esc(`Zastaví je jen dobytí města ${c.name}: kdo ho dobude, získá chrám pro sebe a\u00a0odpočet začne jemu. Vlastní chrám už postavit nejde.`)}</p>
+      </div>
+    </div>`,
+    `<button class="btn" data-a="temple-go">${ic('flag', 's')}Ukázat město</button>
+     <button class="btn" data-a="diplo"${tip('Diplomacie|Válka, mír a spojenectví proti staviteli chrámu.')}>${ic('peace', 's')}Diplomacie</button>
+     <button class="btn" data-a="close">Rozumím</button>`, '700px')
 }

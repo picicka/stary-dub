@@ -44,6 +44,8 @@ export class MapScene extends Phaser.Scene {
   private borders: Phaser.GameObjects.Image[] = []
   private borderSig = ''
   private units = new Map<number, UnitView>()
+  /** Jednotky, které při posledním zobrazení patřily hráči (jejich smrt se ohlásí výrazněji). */
+  private mineView = new Set<number>()
   private marks: Phaser.GameObjects.Image[] = []
   private pathDots: Phaser.GameObjects.Image[] = []
   private cursor!: Phaser.GameObjects.Sprite
@@ -993,6 +995,7 @@ export class MapScene extends Phaser.Scene {
 
   private placeUnit(u: Unit, v: UnitView): void {
     const s = this.host.state
+    if (u.owner === this.host.me) this.mineView.add(u.id); else this.mineView.delete(u.id)
     const [px, py] = this.unitXY(u)
     v.c.setPosition(px, py).setDepth(u.y * 10 + (isCivilian(u) ? 6 : 7)).setVisible(this.unitVisible(u))
     const inCity = s.cities.some(c => c.x === u.x && c.y === u.y)
@@ -1297,7 +1300,9 @@ export class MapScene extends Phaser.Scene {
             await this.tween({ targets: v.c, x: cx, y: cy - 2, duration: dur, ease: first && end ? 'Sine.easeInOut' : first ? 'Sine.easeIn' : end ? 'Sine.easeOut' : 'Linear' })
           }
         } else if (ev.e === 'attack') {
-          const vis = this.seen(ev.to[0], ev.to[1]) || this.seen(ev.from[0], ev.from[1]) || ev.owner === this.host.me
+          // Viditelnost se počítá ze stavu po tahu: padla-li hráčova jednotka, pole už nevidí. Proto stačí i to,
+          // že na cílovém poli ještě stojí zobrazená jednotka (hráčova vlastní nebo ta, kterou před tahem viděl).
+          const vis = this.seen(ev.to[0], ev.to[1]) || this.seen(ev.from[0], ev.from[1]) || ev.owner === this.host.me || this.shownAt(ev.to[0], ev.to[1])
           if (!vis) continue
           const v = this.units.get(ev.unit)
           const [fx, fy] = hexCenter(ev.from[0], ev.from[1])
@@ -1338,7 +1343,7 @@ export class MapScene extends Phaser.Scene {
           if (ev.dmgAtt) this.floater?.(fx, fy - 10, `−${ev.dmgAtt}`, '#ffb35e')
           await this.wait(230 * sp)
         } else if (ev.e === 'cityShot') {
-          if (!this.seen(ev.to[0], ev.to[1])) continue
+          if (!this.seen(ev.to[0], ev.to[1]) && !this.shownAt(ev.to[0], ev.to[1])) continue
           const [fx, fy] = hexCenter(ev.from[0], ev.from[1])
           const [tx, ty] = hexCenter(ev.to[0], ev.to[1])
           sfx('shoot')
@@ -1351,10 +1356,27 @@ export class MapScene extends Phaser.Scene {
           if (!v) continue
           this.units.delete(ev.unit)
           v.work?.stop()
-          if (v.c.visible && this.seen(ev.x, ev.y)) {
+          // Jednotka, kterou hráč před tahem viděl (vlastní vždy), padne viditelně – i když pole po její smrti zmizelo v mlze.
+          if (v.c.visible) {
+            const mine = this.mineView.has(ev.unit)
+            if (mine && !this.inView(ev.x, ev.y, 6)) { this.centerOn(ev.x, ev.y); await this.wait(260) }
             sfx('die')
-            this.fx('smoke', 'fx_smoke_0', v.c.x, v.c.y)
-            await this.tween({ targets: v.c, alpha: 0, y: v.c.y + 3, duration: 220 * sp })
+            v.bar.setVisible(false); v.barBg.setVisible(false)
+            v.rank?.setVisible(false); v.promo?.setVisible(false); v.up?.setVisible(false); v.fort?.setVisible(false)
+            if (this.calm) await this.tween({ targets: v.c, alpha: 0, duration: 300 })
+            else {
+              // Zásah zčervená, jednotka se skácí na bok, chvíli leží a rozplyne se v prachu. Smrt se nezrychluje ani v rychlém přehrávání tahu soupeřů.
+              const dir = v.spr.flipX ? 1 : -1
+              v.spr.setTint(0xff6b5e)
+              v.extra?.forEach(im => im.setTint(0xff6b5e))
+              await this.tween({ targets: v.c, y: v.c.y - 3, duration: 90, ease: 'Quad.easeOut' })
+              this.tweens.add({ targets: [v.spr, ...(v.extra ?? [])], angle: 82 * dir, duration: 230, ease: 'Quad.easeIn' })
+              await this.tween({ targets: v.c, y: v.c.y + 7, duration: 230, ease: 'Bounce.easeOut' })
+              this.fx('smoke', 'fx_smoke_0', v.c.x, v.c.y + 2)
+              if (mine) { this.cameras.main.shake(140, 0.004); this.floater?.(v.c.x, v.c.y - 14, 'padl', '#ff6b5e') }
+              await this.wait(mine ? 260 : 120)
+              await this.tween({ targets: v.c, alpha: 0, duration: 320, ease: 'Quad.easeIn' })
+            }
           }
           v.c.destroy()
         } else if (ev.e === 'found') {
@@ -1393,6 +1415,13 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Jednotky, které se mají objevit ještě před animací (aby šly rozpohybovat). */
+  /** Stojí na poli zobrazená jednotka? (Podle toho, co hráč viděl naposledy, ne podle stavu po tahu.) */
+  private shownAt(hx: number, hy: number): boolean {
+    const [cx, cy] = hexCenter(hx, hy)
+    for (const v of this.units.values()) if (v.c.visible && Math.hypot(v.c.x - cx, v.c.y - (cy - 2)) < 12) return true
+    return false
+  }
+
   ensureUnitViews(): void {
     const s = this.host.state
     for (const u of s.units) if (!this.units.has(u.id)) { const v = this.makeUnitView(u); v.key = this.frameOf(u); this.placeUnit(u, v); v.c.setVisible(false) }

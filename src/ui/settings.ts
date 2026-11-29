@@ -39,6 +39,7 @@ export function showGameMenu(h: Hud): void {
       <button class="btn" data-a="help"${tip('Nápověda (H)|Cíl hry, ovládání a klávesové zkratky.')}>${ic('help', 's')}Jak hrát</button>
       <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, národy, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
       <button class="btn" data-a="about">${ic('star', 's')}O${NB}hře</button>
+      <button class="btn" data-a="diag"${tip('Diagnostika|Ladicí záznam, balíček pro nahlášení potíží a vývojový MCP server.')}>${ic('help', 's')}Diagnostika</button>
     </div>
     <h4>Nastavení</h4>
     <div class="volrow"><span>Tipy</span><p class="grow">${esc(h.app.hints ? 'Žárovka označuje doporučené volby a rádce radí.' : 'Doporučení a rady rádce jsou skryté.')}</p><button class="btn small" data-a="hints"${tip('Tipy (I)')}>${h.app.hints ? 'Vypnout' : 'Zapnout'}</button></div>

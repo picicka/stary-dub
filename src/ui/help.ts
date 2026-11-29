@@ -20,13 +20,13 @@ export function showHelp(h: Hud): void {
       <li>${esc('L: přehled měst a jednotek – postranní seznam, co se kde staví a co která jednotka dělá.')}</li>
       <li>${esc('Enter: další rozhodnutí nebo konec tahu (Shift+Enter ukončí tah hned). Tab nebo N: další jednotka, Shift + Tab předchozí. T: technologie. M: mise. K: encyklopedie se všemi zkratkami. Esc: zrušit výběr.')}</li>
       <li>${esc('Jednotky: B založit město, F opevnit, G doprovázet civilní jednotku (voják s ní pak chodí sám), Z spát, X přeskočit tah, E automatika (dělníci vylepšují pole, zvěd a lodě zkoumají mapu).')}</li></ul>
-    <h4>Města</h4><p>${esc('Obyvatelé obdělávají pole, která město zabralo (nejdál 3 pole od něj), a přinášejí jídlo (růst), výrobu (stavby a jednotky) a zlato. Každý obyvatel sní 2 jídla a dává 1 vědu. Kultura (monument, chrám) rozšiřuje hranice pole po poli: první stojí 8 kultury, každé další o 2 víc. Za zlato lze rozestavěnou položku dokončit ihned.')}</p>
+    <h4>Města</h4><p>${esc('Obyvatelé obdělávají pole, která město zabralo (nejdál 3 pole od něj), a přinášejí jídlo (růst), výrobu (stavby a jednotky) a zlato. Každý obyvatel sní 2 jídla; každí dva obyvatelé dávají 1 vědu. Kultura (monument, chrám) rozšiřuje hranice pole po poli: první stojí 8 kultury, každé další o 2 víc. Za zlato lze rozestavěnou položku dokončit ihned.')}</p>
     <p>${esc('Fronta výroby: kliknutí na položku ji zařadí na konec fronty, Shift + klik ji začne stavět hned. Ve frontě lze položky posouvat dopředu (▲) a rušit (✕).')}</p>
     <h4>Kultura, tradice a věky</h4><p>${esc('Kultura měst se sčítá do společné pokladnice národa. Jakmile jí je dost, vyberete si tradici (klávesa C) – trvalou výhodu pro celý národ. První stojí 30 kultury, každá další víc. Zároveň každé město svou kulturou rozšiřuje hranice.')}</p>
     <p>${esc(`Výzkum vás posouvá věky: ${ERAS.slice(1).map(e => `${e.name} při ${e.techs} technologiích`).join(', ')}. Vstup do věku je milník s odměnou ve zlatě a kultuře; národ, který do věku vstoupí první, získá zlatý věk (+1 výroba, zlato a kultura v každém městě na ${GOLDEN_TURNS} tahů). Každý národ začíná s jednou technologií, kterou si přinesl z domoviny.`)}</p>
+    <h4>Heuréky</h4><p>${esc('Skoro každá technologie má úkol – postavit farmu, potkat jiný národ, vypálit tábor. Jeho splnění ji zlevní o 40 %, i když ji už zkoumáte. Úkol najdete ve stromu technologií v bublině nad kartou; splněný má zlatý štítek. Lišta pod stromem ukazuje, jak daleko jsou ve výzkumu národy, které znáte.')}</p>
     <h4>Cesty a řeky</h4><p>${esc('Po objevu Kola stavějí dělníci cesty (2 tahy na pole, v lese a pahorkatině 3; rozkaz Cesta do… postaví celou trasu). Krok z cesty na cestu stojí půl bodu pohybu, města se počítají jako cesta. Řeky tečou po hranách polí: pole u řeky dává +1 zlato, přechod řeky stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší. Cesta sama řeku nepřeklene; most na ní vznikne, až národ, kterému některý břeh patří, objeví Stavitelství. Město spojené cestou s hlavním městem (nebo přístavem na přístav) má po objevu Kupectví z každé trhové vsi +1 zlato navíc.')}</p>
-    <h4>Ladicí záznam</h4><p>${esc('Zapisuje, co se ve hře děje a proč se počítač rozhodl, jak se rozhodl: války, mír, tažení, boje, města, výzkum. Hru neovlivňuje a nikam se neposílá – zůstává ve vašem prohlížeči a dá se stáhnout jako textový soubor.')}</p>
-    <p><button class="btn small" data-a="log-toggle">${h.app.logOn ? 'Vypnout záznam' : 'Zapnout záznam'}</button> <button class="btn small" data-a="log-save" ${h.app.logOn && h.app.logSize ? '' : 'disabled'}>Stáhnout záznam (${h.app.logSize} řádků)</button></p>
+    <h4>Ladicí záznam</h4><p>${esc('Zápis toho, co se ve hře děje a proč se počítač rozhodl, jak se rozhodl, najdete v\u00a0Menu pod tlačítkem Diagnostika. Tam se dá i\u00a0stáhnout.')}</p>
     <h4>Hra po síti</h4><p>${esc('Chat otevřete tlačítkem s bublinou nahoře (klávesa Y), zvonek vedle něj zazvoní všem ostatním hráčům. Když táhnete zároveň s ostatními a ukončíte tah dřív, hlavní tlačítko vás k tahu vrátí, dokud ostatní ještě táhnou. Útok na národ, se kterým máte mír, i zajetí jeho dělníků znamená válku – hra se nejdřív zeptá.')}</p>
     <h4>Zkušenosti a přezbrojení</h4><p>${esc('Výběr povýšení stojí 1 bod pohybu a vyléčí 25 životů; jednotka bez pohybu si ho vybere až v dalším tahu. Jednotky získávají bojem zkušenosti a při 10, 25 a 45 bodech si vyberou povýšení: Výcvik (+15 % útok), Zocelení (+20 % obrana), Ranhojič (rychlejší léčení) nebo Pochodník (+1 pohyb). Zastaralou jednotku lze na vlastním území za zlato přezbrojit (klávesa U): válečník → kopiník → šermíř, zvěd → jezdec, galéra → triéra. Na mapě má jednotka u nohou zlatý šíp za každé povýšení, nad jednotkou čekající na povýšení se pohupuje hvězda a šipka nahoru značí, že ji lze přezbrojit – bílá hned, šedá až na vlastním území nebo s dostatkem zlata.')}</p>
     <h4>Obchod a spojenectví</h4><p>${esc('V okně Diplomacie vidíte vztah každého soupeře k vám. Koně a železo můžete prodávat či kupovat za zlato za tah, darem vztah zlepšíte. Vstřícný soupeř přijme spojenectví proti třetímu národu a 25 tahů vás nenapadne; někdy o pomoc požádá sám.')}</p>
@@ -98,4 +98,24 @@ export function showAbout(h: Hud): void {
     <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písma Pixelify Sans a VT323. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
     <p class="sub">${esc(`${version ? `Verze ${version} · ` : ''}sestavení ${build}`)}</p>`,
     inGame ? `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>` : undefined, '620px')
+}
+
+/** Diagnostika: ladicí záznam, balíček s uloženou hrou ke stažení a informace o vývojovém MCP serveru. */
+export function showDiag(h: Hud): void {
+  const app = h.app
+  const build = typeof __BUILD__ === 'string' ? __BUILD__ : 'vývojové'
+  h.open('diag', `${ic('help')}Diagnostika`, `
+    <p>${esc('Když se hra chová divně, pošlete autorovi balíček pro diagnostiku. Je v\u00a0něm uložená partie, nastavení zobrazení, označení sestavení a\u00a0ladicí záznam. Nic se neodesílá samo: soubor vznikne ve vašem prohlížeči a\u00a0pošlete ho, komu chcete.')}</p>
+    <div class="menurow"><button class="btn" data-a="diag-save">${ic('book', 's')}Stáhnout balíček pro diagnostiku</button></div>
+    <h4>Ladicí záznam</h4>
+    <p>${esc('Zapisuje, co se ve hře děje a\u00a0proč se počítač rozhodl, jak se rozhodl: války, mír, tažení, boje, města, výzkum. Běží pořád a\u00a0hru neovlivňuje; sahá od chvíle, kdy jste hru naposledy otevřeli. Chcete-li, aby přežil i\u00a0obnovení stránky, zapněte uchovávání.')}</p>
+    <div class="menurow"><button class="btn small" data-a="log-toggle">${app.logOn ? 'Neuchovávat po obnovení' : 'Uchovávat i po obnovení'}</button><button class="btn small" data-a="log-save" ${app.logSize ? '' : 'disabled'}>${esc(`Stáhnout jen záznam (${app.logSize}\u00a0řádků)`)}</button></div>
+    <h4>MCP server pro vývoj</h4>
+    <p>${esc('Přes vývojový MCP server umí hru hrát a\u00a0zkoumat programovací agent (například Claude Code). Běží jen u\u00a0vývojáře nad zdrojovým kódem; k\u00a0téhle stránce se nepřipojuje.')}</p>
+    <ul>
+      <li>${esc('Spuštění: ')}<code>node scripts/mcp.mjs</code>${esc(', zapojení je v\u00a0souboru ')}<code>.mcp.json</code>.</li>
+      <li>${esc('Stažený balíček načte nástroj ')}<code>load</code>${esc(' a\u00a0partie pokračuje od tahu, kdy jste ji stáhli.')}</li>
+    </ul>
+    <p class="sub">${esc(`Sestavení ${build} · tah ${h.s.turn} · záznam ${app.logSize}\u00a0řádků${app.logOn ? ', uchovává se' : ''}`)}</p>`,
+    `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>`, '640px')
 }

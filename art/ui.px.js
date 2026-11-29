@@ -542,6 +542,84 @@ bicon("b_wonder", (c) => {
   c.circ(9, 3, 3, "y"); c.circ(9, 3, 2, "x"); c.px(8, 2, "w")
   c.px(4, 3, "a"); c.px(14, 3, "a"); c.px(5, 0, "a"); c.px(13, 0, "a"); c.px(5, 6, "a"); c.px(13, 6, "a")
 })
+// ---- Národní stavby (src/game/data.ts: NATION_BUILDING): každý národ má vlastní obrázek místo běžné stavby.
+// Aurané – Říční sýpka: hliněná sila na břehu řeky, obilí a sluneční kotouč.
+bicon("b_n_aur", (c) => {
+  c.rect(0, 14, 18, 4, "i"); c.hline(0, 14, 18, "v"); c.hline(0, 16, 18, "o"); c.px(3, 15, "w"); c.px(12, 15, "w"); c.px(8, 17, "I")
+  for (const [x, w, top] of [[2, 6, 4], [9, 7, 6]]) {
+    c.rect(x, top + 3, w, 14 - top - 3, "s"); c.rect(x + w - 2, top + 3, 2, 14 - top - 3, "S"); c.vline(x, top + 3, 14 - top - 3, "z")
+    c.clip((px, py) => py < top + 4, () => { c.ellipse(x + (w >> 1), top + 4, w >> 1, 4, "z"); c.clip((px) => px > x + w / 2, () => c.ellipse(x + (w >> 1), top + 4, w >> 1, 4, "s")) })
+    c.hline(x, top + 4, w, "Z"); c.rect(x + 2, 11, 2, 3, "E")
+  }
+  c.circ(15, 2, 2, "y"); c.px(15, 2, "x"); c.px(14, 1, "x")
+  c.vline(0, 9, 5, "G"); c.px(0, 8, "y"); c.px(1, 10, "y"); c.vline(17, 9, 5, "G"); c.px(17, 8, "y"); c.px(16, 10, "y")
+})
+// Kharové – Kovárna: kamenná výheň s ohněm, komín s jiskrami a kovadlina.
+bicon("b_n_khar", (c) => {
+  c.rect(1, 6, 12, 12, "t"); c.rect(10, 6, 3, 12, "T"); c.hline(1, 6, 12, "u"); c.vline(1, 6, 12, "u")
+  for (let y = 9; y < 18; y += 3) for (let x = 2 + (y % 2) * 2; x < 12; x += 4) c.hline(x, y, 2, "T")
+  c.rect(8, 0, 4, 6, "T"); c.vline(8, 0, 6, "t"); c.hline(8, 0, 4, "u")
+  c.rect(3, 10, 6, 8, "E"); c.hline(4, 9, 4, "E")
+  c.rect(4, 14, 4, 4, "r"); c.rect(5, 13, 2, 4, "a"); c.px(5, 15, "y"); c.px(6, 14, "y"); c.px(5, 12, "y"); c.px(6, 16, "x")
+  c.px(12, 1, "a"); c.px(12, 3, "y"); c.px(13, 2, "a"); c.px(13, 0, "y"); c.px(9, 1, "E"); c.px(10, 2, "E")
+  c.rect(13, 12, 5, 2, "U"); c.hline(13, 12, 5, "t"); c.px(12, 12, "U"); c.rect(14, 14, 3, 2, "U"); c.rect(13, 16, 5, 2, "T"); c.hline(13, 16, 5, "t")
+})
+// Thalassové – Maják: bílá věž s modrými pruhy na skále, světlo a příboj.
+bicon("b_n_thal", (c) => {
+  c.rect(0, 14, 18, 4, "i"); c.hline(0, 16, 18, "o"); c.hline(0, 17, 18, "O"); c.px(2, 15, "v"); c.px(15, 15, "v"); c.px(16, 14, "w")
+  c.poly([3, 15, 6, 11, 12, 11, 15, 15], "t"); c.hline(6, 11, 6, "u"); c.px(4, 14, "T"); c.px(13, 13, "T"); c.hline(3, 15, 12, "T")
+  c.poly([7, 11, 8, 4, 10, 4, 11, 11], "w"); c.poly([10, 4, 11, 11, 10, 11], "W")
+  c.hline(7, 9, 4, "d"); c.hline(8, 6, 3, "d"); c.px(10, 9, "D"); c.px(10, 6, "D")
+  c.rect(7, 2, 5, 2, "x"); c.px(9, 2, "w"); c.hline(7, 4, 5, "D"); c.poly([7, 2, 9, 0, 11, 2], "r"); c.px(10, 1, "R")
+  c.hline(2, 2, 4, "x"); c.hline(13, 2, 4, "x"); c.px(1, 1, "y"); c.px(17, 3, "y"); c.px(0, 3, "y"); c.px(16, 1, "y")
+})
+// Sylvané – Posvátný háj: starý strom s fialovými lampiony a kamenný oltář.
+bicon("b_n_sylv", (c) => {
+  c.rect(0, 15, 18, 3, "G"); c.hline(0, 15, 18, "g"); c.px(3, 16, "H"); c.px(13, 17, "H"); c.px(8, 16, "m")
+  c.rect(8, 8, 3, 8, "b"); c.vline(8, 8, 8, "l"); c.vline(10, 8, 8, "B"); c.px(7, 15, "b"); c.px(11, 15, "B")
+  c.ellipse(9, 5, 8, 5, "G"); c.ellipse(8, 4, 6, 4, "g"); c.ellipse(6, 3, 3, 2, "m"); c.px(5, 2, "h"); c.px(12, 3, "m")
+  c.clip((x, y) => y > 6, () => c.ellipse(9, 5, 8, 5, "H"))
+  c.px(3, 8, "V"); c.px(3, 9, "X"); c.px(14, 9, "V"); c.px(14, 10, "X"); c.px(6, 10, "V"); c.px(12, 7, "V")
+  c.rect(1, 12, 5, 3, "u"); c.hline(1, 12, 5, "W"); c.px(3, 13, "V"); c.rect(13, 13, 4, 2, "t"); c.hline(13, 13, 4, "u")
+})
+// Tarkové – Chánova stáj: jurta s praporem, ohrada a kůň.
+bicon("b_n_tark", (c) => {
+  c.rect(0, 15, 18, 3, "p"); c.hline(0, 15, 18, "q"); c.px(4, 16, "P"); c.px(14, 17, "P")
+  c.rect(1, 9, 11, 7, "z"); c.rect(9, 9, 3, 7, "s"); c.hline(1, 12, 11, "a"); c.hline(1, 13, 11, "r")
+  c.poly([0, 9, 6, 3, 12, 9], "s"); c.poly([6, 3, 12, 9, 7, 9], "S"); c.hline(0, 9, 13, "Z"); c.px(6, 2, "E")
+  c.rect(5, 12, 3, 4, "E"); c.px(5, 12, "B"); c.px(7, 12, "B")
+  c.vline(6, 0, 3, "b"); c.rect(7, 0, 3, 2, "a"); c.px(9, 1, "r")
+  c.rect(13, 10, 4, 3, "b"); c.hline(13, 10, 4, "l"); c.rect(16, 8, 2, 3, "b"); c.px(17, 8, "l"); c.px(16, 7, "B"); c.px(12, 11, "B")
+  c.vline(13, 13, 3, "B"); c.vline(16, 13, 3, "B")
+})
+// Zahirové – Bazar: kupole s půlměsícem, pruhovaná markýza a hromádky koření.
+bicon("b_n_zahi", (c) => {
+  c.rect(1, 8, 16, 10, "z"); c.rect(13, 8, 4, 10, "s"); c.hline(1, 17, 16, "S")
+  c.clip((x, y) => y < 8, () => { c.ellipse(9, 8, 5, 6, "c"); c.clip((x) => x > 10, () => c.ellipse(9, 8, 5, 6, "C")); c.px(6, 4, "v"); c.px(7, 3, "v") })
+  c.vline(9, 0, 2, "y"); c.px(10, 0, "x")
+  c.hline(1, 8, 16, "Z")
+  for (let x = 1; x < 17; x++) { const k = Math.floor((x - 1) / 2) % 2 ? "w" : "c"; c.vline(x, 9, 2, k); c.px(x, 11, k === "w" ? "W" : "C") }
+  c.rect(7, 13, 4, 5, "E"); c.hline(8, 12, 2, "E")
+  c.rect(2, 15, 3, 2, "a"); c.px(3, 14, "a"); c.rect(13, 15, 3, 2, "y"); c.px(14, 14, "x"); c.px(5, 16, "r"); c.px(12, 16, "g")
+})
+// Morvané – Kamenný akvadukt: dvě patra bílých oblouků, voda nahoře a lešení kameníků.
+bicon("b_n_morv", (c) => {
+  c.rect(0, 1, 18, 2, "c"); c.hline(0, 1, 18, "v"); c.px(5, 2, "w"); c.px(12, 2, "w"); c.px(16, 2, "C")
+  c.rect(0, 3, 18, 15, "W"); c.hline(0, 3, 18, "w"); c.hline(0, 10, 18, "u"); c.hline(0, 11, 18, "w")
+  for (const x of [1, 5, 9, 13]) { c.rect(x, 6, 3, 4, "_"); c.px(x + 1, 5, "_"); c.vline(x + 3, 5, 5, "u") }
+  for (const x of [1, 7, 13]) { c.rect(x, 14, 4, 4, "_"); c.hline(x + 1, 13, 2, "_"); c.vline(x + 4, 13, 5, "u") }
+  c.px(0, 16, "t"); c.px(6, 16, "t"); c.px(12, 16, "t"); c.hline(0, 17, 1, "t")
+  c.px(4, 8, "t"); c.px(8, 8, "t"); c.px(12, 8, "t"); c.px(17, 8, "t")
+})
+// Lumenové – Skriptorium: psací pult se svitkem, brkem a svící pod klenutým oknem.
+bicon("b_n_lume", (c) => {
+  c.rect(0, 0, 18, 18, "X"); c.rect(1, 1, 16, 12, "D"); c.box(0, 0, 18, 18, "E")
+  c.clip((x, y) => y < 8, () => c.ellipse(9, 8, 5, 7, "I")); c.rect(5, 8, 9, 3, "I"); c.vline(9, 2, 9, "D"); c.hline(5, 6, 9, "D"); c.px(7, 4, "w"); c.px(11, 8, "v")
+  c.rect(1, 12, 16, 2, "l"); c.hline(1, 12, 16, "L"); c.rect(2, 14, 2, 4, "b"); c.rect(14, 14, 2, 4, "b")
+  c.rect(4, 9, 8, 3, "w"); c.hline(5, 10, 5, "u"); c.px(4, 9, "z"); c.px(11, 9, "z"); c.px(4, 11, "s"); c.px(11, 11, "s")
+  c.line(12, 10, 15, 5, "w"); c.px(15, 4, "r"); c.px(12, 11, "E")
+  c.rect(2, 8, 2, 4, "z"); c.px(2, 7, "y"); c.px(3, 6, "x"); c.px(2, 6, "a")
+})
 bicon("b_harbor", (c) => {
   c.rect(0, 14, 18, 4, "i"); c.rect(7, 11, 11, 3, "i"); c.hline(0, 16, 18, "o"); c.hline(0, 17, 18, "O")       // water
   c.rect(9, 8, 9, 3, "B"); c.hline(9, 8, 9, "l"); c.hline(10, 10, 7, "E"); c.px(9, 10, "i"); c.px(17, 10, "i"); c.px(9, 9, "b") // moored boat

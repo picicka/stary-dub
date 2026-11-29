@@ -1,0 +1,53 @@
+# Nápady a náměty
+
+Zásobník nápadů, které zatím nejsou ve hře, a poznámek z měření vyváženosti. Co se rozhodne udělat, přesune se do `ROADMAP.md`; co je hotové, odsud zmizí.
+
+Měření: `scripts/balance.mjs` (počítač proti počítači). Čísla níže jsou z 96 partií na střední obtížnosti (3, 4 a 6 národů, čtyři typy map, povahy losované), 29. 11. 2026. Poměr výher povahy kolísá mezi běhy asi o ±0,3, takže jemné rozdíly chtějí 300 a víc partií.
+
+## Výzkum
+
+- **Obměna heurék mezi partiemi** (`civ6-inspirace.md`, kapitola 5). Úkoly jsou teď pevné, stejné v každé hře; při opakovaném hraní se z nich stane seznam k odškrtání. Později dva tři možné úkoly na technologii a losovat jeden při založení hry.
+- **Heuréka jako okamžik.** Teď přijde jen zpráva; zvážit krátkou animaci nebo zvuk a přehled všech úkolů na jednom místě (ne jen v bublinách).
+- **Úkoly heurék pro počítač.** Počítač je plní jen mimochodem; mohl by k nim cíleně směřovat (například postavit monument před Mystikou).
+- **Cena podle věku světa** (Civilizace VI). Technologie z věku, kam průměrný národ ještě nedošel, je o 20 % dražší, ze staršího o 20 % levnější. V kódu je jako vypnutý přepínač `TUNE.techEra`. Samotné to tempo skoro nezměnilo (3,3 → 3,5 tahu na technologii v tazích 90–120), ale jako pomoc opozdilcům může dávat smysl spolu s heurékami.
+- **Strmější ceny vyšších stupňů.** Zdražení 4. stupně o 20 % a 5.–7. o 37 % zpomalilo výzkum jen mírně (3,3 → 4,1 tahu na technologii) a při 160 tazích se pak nestíhá chrám. Příčinou zrychlování je růst vědy, ne ceny – proto se nejdřív zbrzdila věda ze staveb.
+- **Zbrzdění vědy ze staveb nestačí.** Knihovna +1 věda za 3 obyvatele (dřív za 2), univerzita za 4 (dřív za 3) a akademie +15 % (dřív 25 %) snížily vědu v tahu 150 jen o desetinu (87 → 78) a tempo v tazích 90–120 z 3,3 na 3,5 tahu na technologii. Polovinu vědy dává přímo počet obyvatel (1 věda za obyvatele). Další kroky: 1 věda za dva obyvatele, nebo strmější ceny 5.–7. stupně spolu s heurékami.
+- **Brzda rozlehlé říše** (`civ6-inspirace.md`, kapitoly 4 a 18: „rozlehlá říše je vždy lepší“). Po snížení vědy za obyvatele je to mírnější, ale víc měst je pořád skoro vždy lépe. Možnosti: výzkum dražší o pár procent za každé město (Civilizace V), nebo výhoda pro malou říši.
+- **Náhrada za prohraný závod o Sluneční chrám** (`civ6-inspirace.md`, kapitola 3): kdo chrám rozestavěl a nestihl, dostane polovinu vložené výroby zpět (jako zlato nebo výrobu do další stavby).
+- **Výzkum je po zavedení heurék skoro stejně rychlý.** Věda klesla o třetinu (v tahu 150 ze 78 na 52), ale sleva 40 % to vyrovnala: v tazích 90–120 trvá technologie 3,8 tahu místo 3,5. Skutečné zpomalení chce vyšší základní ceny 4.–7. stupně (o čtvrtinu až třetinu), jenže pak se při 160 tazích nestíhá Sluneční chrám; běžná délka hry by musela být kolem 200 tahů.
+- **Projekt města na vědu** (vedle Obchodování a Slavností).
+- **Tradice a délka hry.** Cena výzkumu se mění s délkou hry, cena tradic ne. V dlouhé hře se tak stihnou skoro všechny tradice; zvážit stejné škálování.
+
+## Válka a počítač
+
+- **Rané nájezdy.** Válečné povahy by od tahu zhruba 40 vyrážely na malá města bez hradeb se třemi jednotkami a beranidlem (teď čekají na čtyři až šest a odhad škody 1,3–1,7× obrany). K tomu mladá města s méně životy, například 120 + 10 za obyvatele místo pevných 200.
+- **Dosažitelné vítězství dobytím.** Stačila by polovina cizích sídelních měst místo nadpoloviční většiny (přepínač `TUNE.seatNeed` už existuje). Dobytím končí jen jednotky partií ze sta.
+- **Válku spouští chrám, ne povaha.** Z 1 713 plánů tažení bylo 1 527 reakcí na stavbu Slunečního chrámu a jen 186 z vlastní vůle; první válka má medián kolem tahu 106. Počítač by měl častěji začínat sám.
+- **Další páky ve válečné větvi tradic**, vyzkoušené a zatím nepoužité: sleva na vojsko 30 % místo 15 % (sama skoro nic), útok +25 % místo +10 % (nic), pohyb se slevou 30 % dohromady (přestřeluje: dobyvatel 1,35, obránce 0,65).
+- **Plošně levnější nebo silnější vojsko** (všechny vojenské jednotky o 15 % levnější, nebo o 15 % silnější): na poměr povah ani na počet dobytých měst to nemělo měřitelný vliv. Rozhoduje, jak rychle vojsko k městu dojde, ne kolik ho je.
+- **Výhoda jen pro počítač** (jednotka navíc na startu nebo levnější vojsko pro válečné povahy) – zamítnuto jako berlička; řeší se pravidly, která platí i pro hráče.
+- **Snížit poškození staveb při dobytí města.**
+- **Učenec** je nejčastěji vyhlazená povaha (14–22 %) a přitom patří k nejúspěšnějším; malé vojsko je jeho vědomé riziko, sledovat.
+
+## Jednotky a města
+
+- **Bílá zeď pro Morvany.** Původní nápad byla národní hradba (víc bodů hradeb a obrany); zatím mají Kamenný akvadukt, protože síla hradeb se v kódu počítá bez ohledu na národ.
+- **Národní jednotky sílí s věkem** (+20 % síly i ceny za každý věk po objevu) – vyvážení není změřené simulací; sledovat hlavně hoplíta a lovce v pozdní hře.
+- **Národní stavba na kresbě města.** Vlastní ikony už mají; na mapě se město s národní stavbou zatím nijak neliší. Zvážit malý prvek u města (maják u pobřeží, kupole bazaru).
+- **Šermíř a rytíř po úpravě** (šermíř 56, sekerník 52, rytíř síla 21): změřit, jestli se jednotky na železo a koně začaly stavět víc.
+- **Obrana měst v pozdní hře.** Síla města roste z 14 na 47, nejlepší pěchota z 8 na 20; v tahu 130 dá trebuchet městu se 400 životy 23 za ránu. Změkčení vzorce samo počet dobytých měst nezměnilo, takže to není hlavní brzda, ale pro hráče může být pozdní obléhání zdlouhavé.
+- **Ruční detaily dalších jednotek** v jemné grafice (lučištník, osadníci) po vzoru válečníka.
+- **Zvýraznit i hladovějící město**, nejen město na stropu obyvatel.
+
+## Hospodářství
+
+- **Silnější zlato.** Příjem je 4–8 zlata za tah až do tahu 110 proti výrobě 13–62 a nákup stojí 2,6 zlata za bod výroby, takže zlato tvoří jen pár procent hospodářství. Návrh: nákup za 2,0 a tržiště +3 zlato místo +2.
+- **Sluneční chrám.** Zdražení z 800 na 1 100 jen přesunulo výhry z chrámu do skóre (59 → 47 a 32 → 46), ne do dobytí. Samotná cena chrámu není řešení.
+
+## Tipy a rádce
+
+- **Rada u jednotek ve více městech.** Když chybí vojsko, dostanou radu na stejnou jednotku všechna nečinná města; přestane se opakovat, až ji jedno město začne stavět. Lepší by bylo poradit ji jen městu s nejvyšší výrobou.
+- **Vysvětlení k žárovce.** U pole rádce říká proč („Tip rádce: …“), u stavby, výzkumu a tradice ne. Krátké zdůvodnění v bublině by radám dodalo smysl (například „město je na stropu obyvatel“ nebo „na území máte koně“).
+
+## Ostatní
+

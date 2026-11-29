@@ -132,8 +132,9 @@ test('nové národy: vlastnosti', () => {
   const plainA = cityYields(s, a), plainB = cityYields(s, b)
   a.buildings.push('library', 'temple'); b.buildings.push('library', 'temple')
   const dA = cityYields(s, a), dB = cityYields(s, b)
-  assert.equal((dA.sci - plainA.sci) - (dB.sci - plainB.sci), 4)
-  assert.equal((dA.culture - plainA.culture) - (dB.culture - plainB.culture), 2)
+  // Vlastnost národa +4 vědy a +2 kultury, Skriptorium (národní knihovna) +1 a +1.
+  assert.equal((dA.sci - plainA.sci) - (dB.sci - plainB.sci), 5)
+  assert.equal((dA.culture - plainA.culture) - (dB.culture - plainB.culture), 3)
   // Chrámová stráž se doma brání lépe než v cizině.
   const guard = makeUnit(s, 0, 'templar', a.x, a.y)
   const home = unitStrength(s, guard, { defending: true })

@@ -1,5 +1,5 @@
 // Založení hry, průběh celého kola a ukládání.
-import { MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE, SCENARIOS, type Difficulty, type NationId, type ScenarioId, type TechId, DIFFICULTY } from './data.ts'
+import { BASE_TURNS, MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE, SCENARIOS, type Difficulty, type NationId, type ScenarioId, type TechId, DIFFICULTY } from './data.ts'
 import { aiTurn, autoUnits, barbTurn } from './ai.ts'
 import { generateScenario, ISLANDS_SEEDS, tierOf, VALLEY_SEEDS, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
@@ -9,7 +9,7 @@ import { tickStates } from './states.ts'
 import { barbId, type GameState, type Player } from './types.ts'
 
 export const SAVE_VERSION = 3
-export const MAX_TURNS = 160
+export const MAX_TURNS = BASE_TURNS
 const SAVE_KEY = 'hex4x-save-v' + SAVE_VERSION
 
 export const START_TECH: Record<NationId, TechId> = { aur: 'agriculture', khar: 'mining', thal: 'agriculture', sylv: 'archery', tark: 'husbandry', zahi: 'agriculture', morv: 'mining', lume: 'agriculture', barb: 'mining', free: 'mining' }

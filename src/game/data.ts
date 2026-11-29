@@ -112,8 +112,8 @@ export const BRANCHES: Record<BranchId, { name: string; desc: string }> = {
 export const BRANCH_IDS = Object.keys(BRANCHES) as BranchId[]
 /** Pořadí v tomto zápisu je pořadí ve větvi. */
 export const TRADITIONS: Record<TraditionId, { name: string; desc: string; branch: BranchId }> = {
-  militia: { name: 'Domobrana', desc: '+25 % k obraně všech měst.', branch: 'war' },
-  warrior: { name: 'Válečnický kodex', desc: '+10 % síly při útoku a nové vojenské jednotky začínají s 5 zkušenostmi.', branch: 'war' },
+  militia: { name: 'Domobrana', desc: 'Každé město hned dostane pěší posádku zdarma a nová města ji dostanou při založení. +15 % k obraně všech měst.', branch: 'war' },
+  warrior: { name: 'Válečnický kodex', desc: 'Pozemní vojsko má +1 pohyb a +10 % síly při útoku. Vojenské jednotky stojí o 15 % méně výroby a nové začínají s 5 zkušenostmi.', branch: 'war' },
   raiders: { name: 'Kořistníci', desc: 'Plenění přináší dvojnásobek zlata a plenící jednotce vyléčí 15 životů.', branch: 'war' },
   campaign: { name: 'Tažení', desc: 'Odpočívající jednotky se mimo vlastní území léčí o 10 životů za tah rychleji.', branch: 'war' },
   stores: { name: 'Společné sýpky', desc: '+1 jídlo v každém městě.', branch: 'land' },
@@ -129,6 +129,8 @@ export const TRADITIONS: Record<TraditionId, { name: string; desc: string; branc
   sea: { name: 'Námořní tradice', desc: 'Lodě i naloděné jednotky mají +1 pohyb.', branch: 'trade' },
   fishers: { name: 'Rybáři', desc: 'Loviště dávají +1 jídlo a přístav +1 zlato.', branch: 'trade' },
 }
+/** Válečná větev: sleva na vojenské jednotky s Válečnickým kodexem a bonus Domobrany k obraně měst. */
+export const WAR_TRADITION = { unitDiscount: 0.15, cityDefense: 0.15, attack: 0.1, move: 1 }
 export const TRADITION_IDS = Object.keys(TRADITIONS) as TraditionId[]
 /** Tradice jedné větve v pořadí, v jakém se přijímají. */
 export const branchOf = (b: BranchId): TraditionId[] => TRADITION_IDS.filter(t => TRADITIONS[t].branch === b)
@@ -153,6 +155,8 @@ export const TUNE = {
   /** O kolik polí je pro počítač sídelní město lákavější cíl než obyčejné. */
   seatFocus: 8,
   /** Životy města bez hradeb a oprava za tah. */
+  /** Cena výzkumu podle věku světa (po vzoru Civilizace VI): o tento díl dražší technologie z věku, kam průměrný národ ještě nedošel, a o stejný díl levnější ze staršího. 0 = vypnuto. */
+  techEra: 0,
   cityHp: 200,
   cityHeal: 10,
 }
@@ -211,10 +215,10 @@ export const UNITS: Record<UnitId, UnitDef> = {
   archer: { name: 'Lučištník', desc: 'Střílí na 2 pole, v boji zblízka slabý.', cost: 40, move: 2, str: 5, ranged: 8, range: 2, tech: 'archery', upgrade: ['crossbow'] },
   crossbow: { name: 'Kušník', desc: 'Těžký střelec: střílí na 2 pole a prorazí i zbroj.', cost: 68, move: 2, str: 8, ranged: 13, range: 2, tech: 'armory' },
   horseman: { name: 'Jezdec', desc: 'Rychlá jízda. Vyžaduje koně.', cost: 58, move: 4, str: 12, mounted: true, tech: 'riding', needs: 'horses', upgrade: ['knight'] },
-  swordsman: { name: 'Šermíř', desc: 'Těžká pěchota. Vyžaduje železo. +25 % proti kopiníkům.', cost: 62, move: 2, str: 15, tech: 'iron', needs: 'iron', upgrade: ['manatarms'], antiSpear: true },
+  swordsman: { name: 'Šermíř', desc: 'Těžká pěchota. Vyžaduje železo. +25 % proti kopiníkům.', cost: 56, move: 2, str: 15, tech: 'iron', needs: 'iron', upgrade: ['manatarms'], antiSpear: true },
   catapult: { name: 'Katapult', desc: 'Obléhací stroj: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 72, move: 2, str: 4, ranged: 9, range: 2, tech: 'math', siege: true, upgrade: ['trebuchet'] },
   chariot: { name: 'Válečný vůz', desc: 'Rychlý střelecký vůz. Nepotřebuje koně.', cost: 54, move: 4, str: 7, ranged: 9, range: 2, mounted: true, tech: 'riding', replaces: 'horseman', nation: 'aur' },
-  axeman: { name: 'Sekerník', desc: 'Silnější než šermíř a nepotřebuje železo. +25 % proti kopiníkům.', cost: 58, move: 2, str: 16, tech: 'iron', replaces: 'swordsman', nation: 'khar', upgrade: ['manatarms'], antiSpear: true },
+  axeman: { name: 'Sekerník', desc: 'Silnější než šermíř a nepotřebuje železo. +25 % proti kopiníkům.', cost: 52, move: 2, str: 16, tech: 'iron', replaces: 'swordsman', nation: 'khar', upgrade: ['manatarms'], antiSpear: true },
   hoplite: { name: 'Hoplít', desc: 'Odolná falanga, +50 % proti jízdě; spojení v šik či voj se brání o 25 % lépe.', cost: 42, move: 2, str: 13, tech: 'bronze', antiMounted: true, replaces: 'spearman', nation: 'thal' },
   raider: { name: 'Nájezdník', desc: 'Lehká stepní jízda: levnější a silnější než jezdec. Vyžaduje koně.', cost: 50, move: 4, str: 13, mounted: true, tech: 'riding', needs: 'horses', replaces: 'horseman', nation: 'tark', upgrade: ['knight'] },
   camel: { name: 'Velbloudí střelec', desc: 'Střelec v sedle: rychlejší než lučištník, zblízka slabý.', cost: 42, move: 3, str: 6, ranged: 8, range: 2, mounted: true, tech: 'archery', replaces: 'archer', nation: 'zahi', upgrade: ['crossbow'] },
@@ -223,7 +227,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
   hunter: { name: 'Lovec', desc: 'Rychlý lučištník s delším rozhledem.', cost: 40, move: 3, str: 6, ranged: 9, range: 2, tech: 'archery', replaces: 'archer', nation: 'sylv', sight: 3, upgrade: ['crossbow'] },
   ram: { name: 'Beranidlo', desc: 'Samo neútočí. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly a vaše jednotky hned u města +50 % obrany proti odvetě i střelbě z hradeb.', cost: 40, move: 2, str: 4, tech: 'bronze', siege: true, ram: true },
   manatarms: { name: 'Zbrojnoš', desc: 'Pěchota v plné zbroji, nejsilnější v boji zblízka. Vyžaduje železo. +25 % proti kopiníkům.', cost: 84, move: 2, str: 20, tech: 'steel', needs: 'iron', antiSpear: true },
-  knight: { name: 'Rytíř', desc: 'Těžká jízda: rychlá a silná. Vyžaduje koně.', cost: 88, move: 4, str: 18, mounted: true, tech: 'chivalry', needs: 'horses' },
+  knight: { name: 'Rytíř', desc: 'Těžká jízda: rychlá a silná. Vyžaduje koně.', cost: 88, move: 4, str: 21, mounted: true, tech: 'chivalry', needs: 'horses' },
   trebuchet: { name: 'Trebuchet', desc: 'Těžký obléhací stroj s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 98, move: 2, str: 5, ranged: 13, range: 3, tech: 'siegecraft', siege: true },
   galley: { name: 'Galéra', desc: 'Válečná loď pro boj zblízka. Pluje jen po pobřežních vodách, útočí na lodě a naloděné jednotky.', cost: 46, move: 4, str: 11, tech: 'sailing', naval: true, upgrade: ['trireme'] },
   trireme: { name: 'Triéra', desc: 'Těžká loď se střelci: střílí na 2 pole, i na břeh a na města. Smí na oceán.', cost: 76, move: 5, str: 12, ranged: 11, range: 2, tech: 'navigation', naval: true, ocean: true, sight: 3 },
@@ -238,12 +242,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   granary: { name: 'Sýpka', desc: '+2 jídlo.', cost: 48, tech: 'pottery', maint: 1 },
   workshop: { name: 'Dílna', desc: '+2 výroba.', cost: 60, tech: 'wheel', maint: 1 },
   market: { name: 'Tržiště', desc: '+2 zlato a +25 % zlata města.', cost: 82, tech: 'currency', maint: 0 },
-  library: { name: 'Knihovna', desc: '+2 věda a +1 věda za každé 2 obyvatele.', cost: 58, tech: 'writing', maint: 1 },
+  library: { name: 'Knihovna', desc: '+3 věda.', cost: 58, tech: 'writing', maint: 1 },
   walls: { name: 'Hradby', desc: 'Hradby se 100 body, které berou rány místo obránců, a +40 % obrana města, dokud stojí.', cost: 50, tech: 'masonry', maint: 0 },
   barracks: { name: 'Kasárna', desc: 'Nové jednotky jsou veteráni (+15 % síla).', cost: 65, tech: 'tactics', maint: 1 },
   temple: { name: 'Chrám', desc: '+3 kultura, +1 zlato.', cost: 70, tech: 'mysticism', maint: 0 },
   aqueduct: { name: 'Akvadukt', desc: 'Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
-  academy: { name: 'Akademie', desc: '+3 věda a +25 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
+  academy: { name: 'Akademie', desc: '+3 věda a +15 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
   court: { name: 'Soudní dvůr', desc: '+4 zlato.', cost: 105, tech: 'law', maint: 0 },
   harbor: { name: 'Přístav', desc: '+1 jídlo z každého obdělávaného vodního pole a +2 zlato. Jen v pobřežním městě.', cost: 54, tech: 'sailing', maint: 1 },
   bastion: { name: 'Bašty', desc: 'Dalších 100 bodů hradeb a +25 % obrana města. Vyžadují hradby.', cost: 150, tech: 'engineering', maint: 1 },
@@ -252,12 +256,94 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   armory: { name: 'Zbrojnice', desc: 'Nové bojové jednotky začínají s 10 zkušenostmi.', cost: 120, tech: 'armory', maint: 1 },
   shipyard: { name: 'Loděnice', desc: 'Lodě se tu stavějí o polovinu rychleji. Jen v pobřežním městě.', cost: 114, tech: 'shipbuilding', maint: 1 },
   guildhall: { name: 'Cechovní dům', desc: '+2 výroba a +1 výroba za každé 4 obyvatele.', cost: 172, tech: 'guilds', maint: 1 },
-  university: { name: 'Univerzita', desc: '+4 věda a +1 věda za každé 3 obyvatele.', cost: 198, tech: 'education', maint: 2 },
+  university: { name: 'Univerzita', desc: '+5 věda.', cost: 198, tech: 'education', maint: 2 },
   amphitheater: { name: 'Amfiteátr', desc: '+4 kultura.', cost: 210, tech: 'architecture', maint: 1 },
   observatory: { name: 'Observatoř', desc: '+3 věda; dalších +3, stojí-li město na pahorkatině nebo hned u hor.', cost: 218, tech: 'astronomy', maint: 1 },
   sewer: { name: 'Kanalizace', desc: 'Město smí růst přes 16 obyvatel. Vyžaduje akvadukt.', cost: 198, tech: 'engineering', maint: 1 },
   wonder: { name: 'Sluneční chrám', desc: 'Div světa. Kdo jej dostaví první a udrží jeho město 15 tahů, vyhrává misi.', cost: 800, tech: 'calendar', maint: 0 },
 }
+
+/** Věda města: tolik za obyvatele (zaokrouhleno nahoru), pevný přínos knihovny a univerzity a díl, o který vědu města zvedá akademie. */
+export const SCI = { perPop: 0.5, library: 3, university: 5, academy: 0.15 }
+
+/** Heuréka: splněný úkol zlevní technologii o tento díl; národ `nation` má díl vyšší. */
+export const EUREKA_SHARE = 0.4
+export const EUREKA_BONUS = { nation: 'lume' as NationId, share: 0.5 }
+/** Úkol každé technologie (pevný, stejný v každé hře). Vyhodnocuje se v pravidlech (`eurekaMet`). */
+export const EUREKA: Partial<Record<TechId, string>> = {
+  agriculture: 'Mějte na svém území obilí.',
+  husbandry: 'Mějte na svém území koně nebo zvěř.',
+  mining: 'Mějte na svém území tři pole pahorkatiny.',
+  archery: 'Zničte nepřátelskou jednotku.',
+  sailing: 'Založte město na pobřeží.',
+  pottery: 'Postavte farmu.',
+  wheel: 'Mějte dvě města.',
+  bronze: 'Vypalte barbarský tábor.',
+  masonry: 'Postavte důl.',
+  forestry: 'Mějte na svém území čtyři lesní pole.',
+  writing: 'Potkejte jiný národ.',
+  fishing: 'Mějte na svém území ryby.',
+  mysticism: 'Postavte monument.',
+  riding: 'Postavte ohradu.',
+  iron: 'Postavte dva doly.',
+  tactics: 'Mějte jednotku s povýšením.',
+  construction: 'Mějte město se šesti obyvateli.',
+  currency: 'Nastřádejte 100 zlata.',
+  navigation: 'Postavte přístav.',
+  philosophy: 'Přijměte tři tradice.',
+  commerce: 'Postavte tržiště.',
+  armory: 'Postavte kasárna.',
+  math: 'Mějte knihovnu ve dvou městech.',
+  irrigation: 'Mějte tři farmy.',
+  law: 'Mějte čtyři města.',
+  shipbuilding: 'Mějte dvě lodě.',
+  education: 'Postavte akademii.',
+  steel: 'Mějte důl na železe.',
+  engineering: 'Postavte akvadukt.',
+  guilds: 'Mějte tři trhové vsi.',
+  architecture: 'Mějte chrám ve dvou městech.',
+  astronomy: 'Postavte univerzitu.',
+  chivalry: 'Mějte dvě jízdní jednotky.',
+  siegecraft: 'Mějte dva obléhací stroje.',
+  banking: 'Nastřádejte 300 zlata.',
+  calendar: 'Postavte observatoř.',
+}
+/** Běžná délka hry; ceny výzkumu jsou nastavené na ni a s jinou délkou se úměrně mění. */
+export const BASE_TURNS = 160
+/** Volby délky hry v nové hře. */
+export const GAME_LENGTHS: [number, string, string][] = [
+  [100, 'Krátká', 'Rychlá partie: výzkum je o třetinu levnější.'],
+  [160, 'Běžná', 'Výchozí tempo.'],
+  [220, 'Dlouhá', 'Výzkum je o třetinu dražší, na každý věk je víc času.'],
+  [300, 'Epická', 'Výzkum je skoro dvakrát dražší; války a stavby mají v každém věku dost prostoru.'],
+]
+/**
+ * Národní stavba: obdoba běžné stavby, kterou národ staví místo ní. V seznamu staveb města je uložená pod jménem běžné stavby
+ * (`base`), takže vše, co se na ni ptá (úkoly, heuréky, počítač), funguje dál; národ jí jen dává jiné jméno a něco navíc.
+ */
+export interface NationBuildingDef { base: BuildingId; name: string; desc: string; food?: number; prod?: number; gold?: number; sci?: number; culture?: number; /** Zkušenosti navíc pro nové bojové jednotky. */ xp?: number; /** Sleva na jízdní jednotky stavěné v tomto městě. */ mountedDiscount?: number }
+export const NATION_BUILDING: Partial<Record<NationId, NationBuildingDef>> = {
+  aur: { base: 'granary', name: 'Říční sýpka', desc: '+3 jídlo a +1 kultura.', food: 1, culture: 1 },
+  khar: { base: 'workshop', name: 'Kovárna', desc: '+3 výroba a nové bojové jednotky začínají s 5 zkušenostmi navíc.', prod: 1, xp: 5 },
+  thal: { base: 'harbor', name: 'Maják', desc: '+1 jídlo z každého obdělávaného vodního pole, +4 zlato a +1 výroba. Jen v pobřežním městě.', gold: 2, prod: 1 },
+  sylv: { base: 'monument', name: 'Posvátný háj', desc: '+3 kultura a +1 jídlo.', culture: 1, food: 1 },
+  tark: { base: 'barracks', name: 'Chánova stáj', desc: 'Nové jednotky jsou veteráni (+15 % síla) a jízdní jednotky tu stojí o čtvrtinu méně.', mountedDiscount: 0.25 },
+  zahi: { base: 'market', name: 'Bazar', desc: '+4 zlato a +25 % zlata města.', gold: 2 },
+  morv: { base: 'aqueduct', name: 'Kamenný akvadukt', desc: 'Po růstu zůstane městu 40 % zásob jídla; +2 výroba.', prod: 2 },
+  lume: { base: 'library', name: 'Skriptorium', desc: '+4 věda a +1 kultura.', sci: 1, culture: 1 },
+}
+/** Národní stavba, je-li `id` právě ta, kterou národ nahrazuje. */
+export function nationBuilding(nation: NationId | undefined, id: BuildingId): NationBuildingDef | null {
+  const nb = nation ? NATION_BUILDING[nation] : undefined
+  return nb && nb.base === id ? nb : null
+}
+/** Jméno obrázku stavby (bez přípony): národní stavba má vlastní `b_n_<národ>`. */
+export const buildingIcon = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id) ? `b_n_${nation}` : `b_${id}`
+export const buildingName = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id)?.name ?? BUILDINGS[id].name
+export const buildingDesc = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id)?.desc ?? BUILDINGS[id].desc
+
+/** Národní jednotka nestárne: za každý věk, o který národ pokročil za věk jejího objevu, má o tento díl víc síly i ceny. */
+export const UNIQUE_SCALE = 0.2
 
 export interface TechDef { name: string; tier: number; row: number; cost: number; req: TechId[]; unlocks: string; /** Lze zkoumat opakovaně; každé další kolo je dražší. */ repeat?: boolean }
 const C = [0, 20, 45, 80, 125, 190, 280, 380, 500]
@@ -482,7 +568,7 @@ export const NATIONS: Record<NationId, NationDef> = {
   lume: {
     name: 'Lumenové', adjective: 'lumenský', leader: 'Iskra Vědoucí', title: 'Opatrovnice Tisíce svitků',
     color: 0xf06aa8, colorDark: 0xa83a70, css: '#f47fb6',
-    trait: 'Světlo poznání', traitDesc: 'Knihovny a chrámy dávají +2 vědu a +1 kulturu.',
+    trait: 'Světlo poznání', traitDesc: 'Knihovny a chrámy dávají +2 vědu a +1 kulturu. Heuréky jim zlevňují výzkum o 50 % místo 40 %.',
     unique: 'templar',
     lore: 'Učenci a mystici z klášterů na útesech. Věří, že říši neudrží meč, ale paměť – a tak zapisují všechno, i své nepřátele.',
     cities: ['Lumenar', 'Svitava', 'Auriel', 'Tichá Věž', 'Miralis', 'Noctua', 'Sedmihvězd', 'Elysar'], temper: 'builder', persona: 'scholar',

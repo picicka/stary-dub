@@ -1,5 +1,5 @@
 // Umělá inteligence soupeřů a barbarů.
-import { TUNE, BUILDINGS, DIFFICULTY, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
@@ -399,7 +399,10 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0)) { setU('worker'); return }
   // Další stavba podle povahy národa, kterou město může a smí postavit.
   const nextBuilding = (): BuildingId | null => {
-    for (const b of k.build) {
+    // Národní stavba je lepší než běžná obdoba za stejnou cenu: jakmile ji město umí, jde hned po základech (monument, sýpka).
+    const nb = NATION_BUILDING[p.nation]
+    const order = nb && c.buildings.length >= 2 && k.build.includes(nb.base) ? [nb.base, ...k.build.filter(b => b !== nb.base)] : k.build
+    for (const b of order) {
       if (!canBuildBuilding(s, c, b)) continue
       if ((b === 'walls' || b === 'bastion') && !war && threat === 0 && !k.wallsAlways) continue
       if (BUILDINGS[b].maint > 0 && playerIncome(s, p.id).gold < 0 && p.gold < 30) continue
@@ -1013,6 +1016,12 @@ function explore(s: GameState, p: Player, u: Unit): boolean {
 
 // ---------------------------------------------------------------- barbaři
 
+/** Je `o` pro barbara `u` příliš tvrdý oříšek? Zdravá bojová jednotka aspoň o třetinu silnější, na kterou nemůže střílet. */
+function tough(u: Unit, o: Unit): boolean {
+  const a = UNITS[u.type], d = UNITS[o.type]
+  return !d.civilian && !a.ranged && o.hp > 50 && d.str >= a.str * 1.35
+}
+
 export function barbTurn(s: GameState): void {
   const diff = DIFFICULTY[s.difficulty]
   updateVisibility(s, barbId(s))
@@ -1061,7 +1070,8 @@ export function barbTurn(s: GameState): void {
     const hx = u.home >= 0 ? u.home % s.W : u.x, hy = u.home >= 0 ? (u.home / s.W) | 0 : u.y
     const isGuard = u.home >= 0 && u.x === hx && u.y === hy
     // Barbaři jsou draví: napadnou i vyrovnaného soupeře, stráž tábora je jen o málo opatrnější.
-    if (tryAttack(s, u, isGuard ? 14 : 16)) continue
+    // Nájezdník jde i do nevýhodné výměny, pokud v ní nepadne; jen do beznadějné ne (pak hledá jinou kořist, viz níže).
+    if (tryAttack(s, u, isGuard ? 14 : 28)) continue
     if (isGuard) { u.fortified = true; continue }
     // Nájezdníci plení pole, na která vkročí.
     if (!pillageBlock(s, u) && rand(s) < 0.6) { pillage(s, u); continue }
@@ -1073,6 +1083,8 @@ export function barbTurn(s: GameState): void {
     if (s.turn > 6) {
       for (const o of s.units) {
         if (o.owner === barbId(s)) continue
+        // Na jednotku, se kterou si neporadí, se nelepí: zdravý a o hodně silnější soupeř není cíl.
+        if (tough(u, o)) continue
         const d = hexDist(u.x, u.y, o.x, o.y) - (isCivilian(o) ? 1 : 0)
         if (d <= reach && d < td) { td = d; tx = o.x; ty = o.y }
       }
@@ -1089,6 +1101,13 @@ export function barbTurn(s: GameState): void {
       else approach(s, u, tx, ty, ud.ranged ? ud.range! : 1)
       if (s.units.includes(u)) tryAttack(s, u, 3)
       continue
+    }
+    // Vedle silnějšího nepřítele nezůstane stát jako terč: ustoupí z jeho dosahu směrem k táboru.
+    const foeNear = (x: number, y: number) => neighbors(s, x, y).some(n => { const m = militaryAt(s, n[0], n[1]); return !!m && m.owner !== barbId(s) })
+    if (foeNear(u.x, u.y)) {
+      const away = neighbors(s, u.x, u.y).filter(n => TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1]) && !foeNear(n[0], n[1]))
+        .sort((p, q) => hexDist(p[0], p[1], hx, hy) - hexDist(q[0], q[1], hx, hy))[0]
+      if (away) { moveUnit(s, u, away[0], away[1]); continue }
     }
     // Bezcílné potulování kolem tábora.
     const opts = neighbors(s, u.x, u.y).filter(n => TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1]) && hexDist(n[0], n[1], hx, hy) <= 3)
@@ -1121,22 +1140,86 @@ function seaRaid(s: GameState): void {
   note(s, c.owner, `Piráti! U města ${c.name} se objevily nepřátelské lodě s nájezdníky.`, 'bad', first[0], first[1])
 }
 
-/** Tip pro hráče: co by ve městě stavěl rozvážný stavitel. Stav hry nemění. */
-export function recommendBuild(s: GameState, c: City): BuildItem | null {
+/** Stavby, kterým dává přednost město se zvoleným zaměřením (v tomto pořadí). */
+const FOCUS_BUILD: Record<string, BuildingId[]> = {
+  food: ['granary', 'harbor', 'aqueduct', 'sewer'],
+  prod: ['workshop', 'guildhall'],
+  gold: ['market', 'harbor', 'court', 'caravanserai', 'bank'],
+}
+
+/**
+ * Tip pro hráče: co ve městě stavět. Stav hry nemění.
+ * `peace` = co by postavil rozvážný stavitel, s ohledem na zaměření, které městu hráč zvolil;
+ * `war` = co by postavil národ, který se chystá válčit (vojsko, stroje, kasárna, hradby).
+ */
+export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'peace'): BuildItem | null {
   const p = s.players[c.owner]
-  const keep = { build: c.build, prod: c.prod, queue: c.queue, rng: s.rng, pers: p.personality }
-  p.personality = 'builder'; c.prod = 0; c.build = null
+  const keep = { build: c.build, prod: c.prod, queue: c.queue, rng: s.rng, pers: p.personality, siege: p.siege }
+  // Plán tažení, který si mohl nechat počítač hrající za hráče, do rady nepatří.
+  p.personality = mode === 'war' ? 'aggressive' : 'builder'; c.prod = 0; c.build = null; p.siege = null
   aiCityBuild(s, p, c)
-  const out = c.build as BuildItem | null
-  c.build = keep.build; c.prod = keep.prod; c.queue = keep.queue; s.rng = keep.rng; p.personality = keep.pers
+  let out = c.build as BuildItem | null
+  c.build = keep.build; c.prod = keep.prod; c.queue = keep.queue; s.rng = keep.rng; p.personality = keep.pers; p.siege = keep.siege
+  if (out?.kind === 'project') out = null
+  if (mode === 'war') {
+    // Válečná rada nemá radit osadníky ani dělníky: když na ně počítač zrovna myslí, nabídne se nejlepší jednotka do boje.
+    if (!out || (out.kind === 'unit' && UNITS[out.id].civilian)) { const m = bestMilitary(s, p, c, false); out = m ? { kind: 'unit', id: m } : out }
+    return out
+  }
+  // Počítač rozhoduje město po městě a hned staví; hráč vidí rady ve všech městech naráz. Proto se rada na jednotku
+  // neopakuje tam, kde ji už jiné město staví, a osadníky neradí městu, které by po nich zůstalo skoro prázdné.
+  if (out?.kind === 'unit') {
+    const d = UNITS[out.id]
+    const same = (it: BuildItem | null | undefined) => it?.kind === 'unit' && (d.civilian ? it.id === out!.id : !UNITS[it.id].civilian)
+    const elsewhere = citiesOf(s, p.id).some(o => o.id !== c.id && (same(o.build) || o.queue.some(same)))
+    const threat = threatNear(s, p.id, c.x, c.y, 3) > 0
+    if ((elsewhere && !threat) || (out.id === 'settler' && c.pop < 3)) out = calmBuilding(s, p, c) ?? out
+    if (out.kind === 'unit' && out.id === 'settler' && c.pop < 3) out = null
+  }
+  // Zaměření města: je-li rada obyčejná stavba (ne div, hradby ani akvadukt u stropu obyvatel), dostane přednost stavba, která zaměření slouží.
+  if (out?.kind === 'building' && c.focus && !['wonder', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
+    const f = FOCUS_BUILD[c.focus]?.find(b => canBuildBuilding(s, c, b))
+    if (f) out = { kind: 'building', id: f }
+  }
   return out
 }
 
-/** Tip pro hráče: kterou dostupnou technologii zkoumat. V míru podle stavitele, ve válce podle válečníka. */
-export function adviseTech(s: GameState, p: Player): TechId | null {
+/** Stavba, kterou by klidný stavitel zařadil jako další: nejdřív akvadukt či kanalizace u stropu obyvatel, pak podle jeho pořadí. */
+function calmBuilding(s: GameState, p: Player, c: City): BuildItem | null {
+  if (c.pop >= popCap(c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) return { kind: 'building', id: b }
+  const war = p.war.some(w => w !== barbId(s))
+  for (const b of PERSONAS.builder.build) {
+    if (!canBuildBuilding(s, c, b)) continue
+    if ((b === 'walls' || b === 'bastion') && !war) continue
+    return { kind: 'building', id: b }
+  }
+  return null
+}
+
+/** Tip pro hráče: kterou dostupnou technologii zkoumat. `peace`: nejdřív to, co potřebuje jeho země (suroviny bez vylepšení, město u stropu obyvatel), pak podle stavitele. `war`: podle válečníka. */
+export function adviseTech(s: GameState, p: Player, mode: 'peace' | 'war' = 'peace'): TechId | null {
   const avail = availableTechs(p)
   if (!avail.length) return null
-  let order = p.war.length ? PERSONAS.aggressive.research : PERSONAS.builder.research
+  // Rada pro válku: pořadí válečníka (zbraně, stroje, zbroj) bez ohledu na to, co potřebují města.
+  if (mode === 'war') return PERSONAS.aggressive.research.find(t => avail.includes(t)) ?? null
+  // Suroviny na vlastním území, které ještě neumí zpracovat: technologie, která jich odemkne nejvíc.
+  const want = new Map<TechId, number>()
+  for (const t of s.tiles) {
+    if (t.owner !== p.id || !t.res || t.imp) continue
+    const r = RESOURCES[t.res], imp = r.improvement
+    for (const tech of [r.tech, imp ? IMPROVEMENTS[imp].tech : undefined, t.res === 'fish' ? 'fishing' as TechId : undefined]) if (tech && !p.techs.includes(tech) && avail.includes(tech)) want.set(tech, (want.get(tech) ?? 0) + 1)
+  }
+  const top = [...want].sort((a, b) => b[1] - a[1] || TECHS[a[0]].cost - TECHS[b[0]].cost)[0]
+  if (top) return top[0]
+  // Město na stropu obyvatel potřebuje akvadukt (Stavitelství), později kanalizaci (Inženýrství).
+  const cities = citiesOf(s, p.id)
+  for (const [b, tech] of [['aqueduct', 'construction'], ['sewer', 'engineering']] as [BuildingId, TechId][]) {
+    if (p.techs.includes(tech) || !cities.some(c => c.pop >= popCap(c) && !c.buildings.includes(b) && (b === 'aqueduct' || c.buildings.includes('aqueduct')))) continue
+    const path = (x: TechId): TechId | null => avail.includes(x) ? x : TECHS[x].req.map(path).find(Boolean) ?? null
+    const step = path(tech)
+    if (step) return step
+  }
+  let order = PERSONAS.builder.research
   if (seafarer(s, p)) order = ['sailing', 'fishing', ...(p.techs.length >= 5 ? ['navigation' as TechId] : []), ...order]
   return order.find(t => avail.includes(t)) ?? avail[0]
 }

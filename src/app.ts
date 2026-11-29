@@ -90,10 +90,11 @@ export class App implements MapHost {
     this.hud = new Hud(this)
     scene.floater = (wx, wy, text, color) => this.hud.floater(wx, wy, text, color)
     window.addEventListener('keydown', e => this.onKey(e))
-    if (new URLSearchParams(location.search).get('log') === '1' || store.get<boolean>(LOG_ON_KEY)) {
-      this.setLog(true)
-      logRestore(store.get<LogEntry[]>(LOG_BUF_KEY) ?? [])
-    }
+    // Ladicí záznam běží v paměti vždy (hru neovlivňuje), aby ho balíček pro diagnostiku měl i od hráče, který o něm nevěděl.
+    // Volba v Diagnostice jen určuje, jestli se uchová i přes obnovení stránky.
+    logOn(true)
+    if (new URLSearchParams(location.search).get('log') === '1') store.set(LOG_ON_KEY, true)
+    if (store.get<boolean>(LOG_ON_KEY)) logRestore(store.get<LogEntry[]>(LOG_BUF_KEY) ?? [])
     window.addEventListener('pointerdown', () => unlockAudio(), { capture: true })
     this.hud.showTitle()
     const join = cleanCode(new URLSearchParams(location.search).get('hra') ?? '')
@@ -147,33 +148,56 @@ export class App implements MapHost {
   /** Uloží hru (v síťové hře ji ukládá jen hostitel). */
   private save(): void {
     if (!this.net || this.net.role === 'host') saveGame(this.state)
-    if (logging()) store.set(LOG_BUF_KEY, logEntries().slice(-LOG_KEEP))
+    if (this.logOn) store.set(LOG_BUF_KEY, logEntries().slice(-LOG_KEEP))
   }
 
   // ------------------------------------------------------------ ladicí záznam
 
-  get logOn(): boolean { return logging() }
+  /** Uchovává se záznam i přes obnovení stránky? (V paměti běží vždy.) */
+  get logOn(): boolean { return !!store.get<boolean>(LOG_ON_KEY) }
   get logSize(): number { return logEntries().length }
 
-  /** Zapne nebo vypne ladicí záznam; volba platí i po obnovení stránky. */
+  /** Zapne nebo vypne uchovávání záznamu v prohlížeči; samotný záznam v paměti běží dál. */
   setLog(on: boolean): void {
-    logOn(on)
-    if (on) store.set(LOG_ON_KEY, true)
-    else { store.del(LOG_ON_KEY); store.del(LOG_BUF_KEY); logClear() }
+    if (on) { store.set(LOG_ON_KEY, true); store.set(LOG_BUF_KEY, logEntries().slice(-LOG_KEEP)) }
+    else { store.del(LOG_ON_KEY); store.del(LOG_BUF_KEY) }
   }
 
   /** Stáhne záznam jako textový soubor – stránka nemá server, soubor vznikne přímo v prohlížeči. */
-  downloadLog(): void {
-    const blob = new Blob([logText(this.state)], { type: 'text/plain;charset=utf-8' })
+  downloadLog(): void { this.saveFile(`stary-trun-zaznam-tah${this.state.turn}.txt`, logText(this.state), 'text/plain;charset=utf-8') }
+
+  /**
+   * Stáhne balíček pro diagnostiku: uloženou hru, ladicí záznam (je-li zapnutý), sestavení a nastavení.
+   * Soubor umí načíst vývojový MCP server (nástroj load), takže se partie dá prozkoumat a dohrát přesně z místa, kde potíž nastala.
+   */
+  downloadDiag(): void {
+    const diag = {
+      kind: 'stary-trun-diag',
+      build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', version: typeof __VERSION__ === 'string' ? __VERSION__ : '',
+      when: new Date().toISOString(), turn: this.state.turn, me: this.me, net: this.net ? this.net.role : null,
+      settings: { fine: this.scene.fine, zoom: this.scene.zoom, dpr: window.devicePixelRatio, screen: [window.innerWidth, window.innerHeight], hints: this.hints, agent: navigator.userAgent },
+      log: logText(this.state),
+      save: JSON.parse(serialize(this.state)),
+    }
+    this.saveFile(`stary-trun-diagnostika-tah${this.state.turn}.json`, JSON.stringify(diag), 'application/json')
+  }
+
+  private saveFile(name: string, text: string, type: string): void {
+    const blob = new Blob([text], { type })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `stary-trun-zaznam-tah${this.state.turn}.txt`
+    a.download = name
     document.body.append(a); a.click(); a.remove()
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
 
   /** Uloží hru a překreslí rozhraní po příkazu bez animace. */
-  private commit(): void { this.save(); this.refresh() }
+  private commit(): void {
+    this.save()
+    // Značky u jednotek (hvězda čekajícího povýšení, hodnost, štít opevnění, šipka přezbrojení) se jinak překreslí až s další animací.
+    if (!this.busy && this.inGame) { this.scene.ensureUnitViews(); this.scene.syncUnits() }
+    this.refresh()
+  }
 
   // ------------------------------------------------------------ hra po síti
 
@@ -494,7 +518,11 @@ export class App implements MapHost {
     const pop = s.popups.find(o => o.pid === this.me)
     if (!pop) return
     s.popups = s.popups.filter(o => o.pid !== this.me)
-    this.hud.showPopup(pop.title, pop.text)
+    if (pop.wonder) {
+      // Stavitele chrámu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
+      this.greeted.add(`${this.me}:${pop.wonder.by}`)
+      this.hud.showWonderAlert(pop.wonder.by, !!pop.wonder.taken)
+    } else this.hud.showPopup(pop.title, pop.text)
   }
 
   private begin(s: GameState, then?: () => void): void {

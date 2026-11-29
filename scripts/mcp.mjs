@@ -166,9 +166,19 @@ const TOOLS = [
   { name: 'save', description: 'Uloží rozehranou partii do souboru (JSON).',
     inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
     run: a => { need(); writeFileSync(a.path, serialize(s)); return `Uloženo do ${a.path}.` } },
-  { name: 'load', description: 'Načte partii ze souboru uloženého nástrojem save.',
+  { name: 'load', description: 'Načte partii ze souboru uloženého nástrojem save, nebo z balíčku pro diagnostiku staženého ze hry (Menu → Diagnostika).',
     inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
-    run: a => { const g = deserialize(readFileSync(a.path, 'utf8')); if (!g) throw new Error('Soubor není platná uložená hra této verze.'); s = g; drainEvents(); return summary() } },
+    run: a => {
+      // Umí i balíček pro diagnostiku stažený ze hry (Menu → Diagnostika): partie je v něm pod klíčem save, záznam se uloží vedle.
+      let text = readFileSync(a.path, 'utf8'), head = ''
+      const raw = JSON.parse(text)
+      if (raw?.kind === 'stary-trun-diag') {
+        text = JSON.stringify(raw.save)
+        head = `Balíček pro diagnostiku: sestavení ${raw.build}, staženo ${raw.when}, tah ${raw.turn}, hráč ${raw.me}${raw.net ? `, síťová hra (${raw.net})` : ''}; zobrazení ${JSON.stringify(raw.settings)}.\n`
+        if (raw.log) { writeFileSync(a.path + '.log.txt', raw.log); head += `Ladicí záznam (${raw.log.split('\n').length} řádků) uložen do ${a.path}.log.txt.\n` } else head += 'Ladicí záznam v balíčku není (hráč ho neměl zapnutý).\n'
+      }
+      const g = deserialize(text); if (!g) throw new Error('Soubor není platná uložená hra této verze.'); s = g; drainEvents(); return head + summary()
+    } },
   { name: 'screenshot', description: 'Snímek rozehrané partie tak, jak ji vykreslí hra v prohlížeči. Potřebuje běžící vývojový server (npm run dev). Vrací obrázek PNG.',
     inputSchema: { type: 'object', properties: {
       url: { type: 'string', description: 'Adresa vývojového serveru (výchozí http://localhost:5173).' },
