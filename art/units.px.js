@@ -21,6 +21,28 @@ const UNITS = {
     .......FF.ff..b.....
     .......BB.BB..b.....
     .......BBB.BBBb.....`,
+  // Kupec: krosna vyšší než hlava, klobouk a hůl.
+  trader: `
+    ..B.B...............
+    ..YbY....llll.......
+    .bLLLb...NNNN.......
+    .bLlLb.bbbbbbbb.....
+    .bLLLb..Bffff..b....
+    .blllb..Bffkf..b....
+    .bLLLb..Bffff..b....
+    .bLlLb...Fff...b....
+    .bLLLBMNNNNNN..b....
+    .blllBFMNNNNNNfb....
+    .bLLLBFMNNNNN..b....
+    .bLlLBFMNyNNN..b....
+    .bbbbb.MNNNNN..b....
+    .b.....BBBBBB..b....
+    .......MMMNNN..b....
+    ........FF.ff..b....
+    ........FF.ff..b....
+    ........FF.ff..b....
+    ........BB.BB..b....
+    ........BBB.BBBb....`,
   worker: `
     ....................
     ...........tuuuut...
@@ -887,6 +909,25 @@ const quadUnit = (kin) => (type) => {
     case "manatarms": plate(); helm(); d.h(16, 19, 10, "W"); d.p(15, 10, "y"); break
     case "scout": d.h(7, 8, 8, "l"); d.p(8, 7, "L"); collar(); d.p(13, 12, "N"); break
     case "settler": cloth(); d.h(5, 10, 5, "L"); for (const y of [6, 7, 8]) d.h(4, 11, y, "l"); d.h(5, 10, 8, "b"); d.v(7, 5, 8, "B"); d.p(9, 6, "L"); d.p(5, 4, "N"); d.p(6, 4, "N"); d.p(6, 3, "M"); d.v(4, 2, 5, "b"); break
+    case "trader":
+      // popruhy přes břicho a pokrývka v barvě rodu pod nákladem
+      d.h(5, 11, 9, "N"); d.v(6, 10, 12, "B"); d.v(10, 10, 12, "B")
+      if (kin === "morv") {
+        // medvěd nese soudek medu: obruče a kapka medu přes okraj
+        for (const y of [4, 5, 6, 7, 8]) d.h(5, 11, y, y % 2 ? "l" : "b"); d.h(5, 11, 4, "t"); d.h(5, 11, 7, "t"); d.h(6, 10, 3, "y"); d.p(7, 2, "x"); d.p(8, 3, "x"); d.p(11, 5, "y"); d.p(11, 6, "Y")
+      } else if (kin === "tark") {
+        // vlk má sedlové brašny po bocích a mezi nimi žaludy
+        for (const y of [8, 9, 10, 11]) { d.h(4, 7, y, "l"); d.h(9, 12, y, "l") } d.h(4, 7, 8, "L"); d.h(9, 12, 8, "L"); d.h(4, 7, 12, "b"); d.h(9, 12, 12, "b"); d.p(5, 10, "y"); d.p(10, 10, "y")
+        d.h(6, 10, 7, "b"); d.p(7, 7, "Y"); d.p(9, 7, "y"); d.p(7, 6, "B"); d.p(9, 6, "B")
+      } else if (kin === "khar") {
+        // jezevec vleče tlumok: ranec v barvě rodu svázaný nahoře
+        for (const y of [5, 6, 7, 8]) d.h(5, 11, y, "N"); d.h(6, 10, 4, "N"); d.h(5, 11, 8, "M"); d.p(11, 6, "M"); d.p(11, 7, "M"); d.p(8, 3, "L"); d.p(7, 2, "L"); d.p(9, 2, "L"); d.p(6, 6, "w"); d.p(9, 5, "w")
+      } else {
+        // liška (a kdokoli další) nese krosnu: rám, pytel a nahoře žaludy
+        d.v(4, 5, 8, "l"); d.v(12, 5, 8, "b"); for (const y of [5, 6, 7, 8]) d.h(5, 11, y, "L"); d.h(4, 12, 5, "x"); d.h(4, 12, 8, "b"); d.h(6, 10, 7, "l"); d.p(8, 7, "N")
+        d.h(5, 11, 4, "Y"); d.p(6, 4, "y"); d.p(8, 4, "y"); d.p(10, 4, "y"); d.p(5, 3, "B"); d.p(7, 3, "B"); d.p(9, 3, "B"); d.p(11, 3, "B"); d.p(6, 3, "Y"); d.p(8, 3, "y"); d.p(10, 3, "Y"); d.p(6, 2, "B"); d.p(8, 2, "B"); d.p(10, 2, "B")
+      }
+      d.p(13, 12, "N"); break
     case "worker": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); d.line(10, 8, 15, 2, "b"); d.p(15, 2, "t"); d.p(16, 2, "t"); d.p(16, 1, "u"); collar(); break
     case "workerb": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); collar(); break
     case "horseman": cloth(); collar(); lance(); break
@@ -1008,6 +1049,7 @@ const uprightUnit = (kin) => (type, pose = 0) => {
   const hat = () => {
     switch (type) {
       case "settler": d.h(5, 15, 4, "y"); d.h(7, 13, 3, "x"); d.h(8, 12, 2, "y"); d.p(10, 1, "Y"); break                    // slamák
+      case "trader": d.h(5, 15, 4, "B"); d.h(7, 13, 3, "b"); d.h(8, 12, 2, "b"); d.h(7, 13, 4, "N"); break                    // klobouk se stuhou v barvě rodu
       case "worker": case "workerb": d.h(7, 13, 3, "b"); d.h(6, 14, 4, "l"); d.p(15, 4, "l"); break                           // čapka s kšiltem
       case "scout": d.h(6, 14, 4, "N"); d.p(14, 5, "M"); d.p(13, 3, "w"); d.p(13, 2, "w"); d.p(14, 1, "w"); break            // šátek s pírkem
       case "warrior": case "templar": case "axeman": d.h(7, 13, 3, "l"); d.h(6, 14, 4, "N"); d.p(14, 4, "M"); break          // kožená čapka s páskou
@@ -1031,6 +1073,26 @@ const uprightUnit = (kin) => (type, pose = 0) => {
     case "manatarms": plate(); if (owl) owlHelm(); d.v(X, 4, 11, "W"); d.p(X, 3, "w"); d.h(X - 1, X + 1, 12, "y"); break
     case "scout": scarf(); if (owl) { d.h(7, 9, 6, "t"); d.h(11, 13, 6, "t"); d.p(8, 6, "v"); d.p(12, 6, "v") } break
     case "settler": scarf(); if (owl) { for (const y of [9, 10, 11, 12]) d.h(1, 4, y, "l"); d.h(1, 4, 9, "L"); d.h(1, 4, 13, "b") } else { for (const y of [9, 10, 11, 12]) d.h(15, 18, y, "l"); d.h(15, 18, 9, "L"); d.h(15, 18, 13, "b"); d.p(16, 8, "b"); d.p(17, 8, "b") } if (owl) { d.v(X, 6, 15, "b"); d.p(X, 5, "y"); d.p(X, 4, "x") } break
+    case "trader":
+      scarf()
+      if (owl) {
+        // sova nese brašnu přes rameno: řemen šikmo přes hruď, brašna u boku, v ní žaludy
+        d.line(7, 9, 13, 13, "B"); for (const y of [12, 13, 14, 15]) d.h(15, 18, y, "l"); d.h(15, 18, 12, "b"); d.h(15, 18, 15, "B"); d.p(16, 13, "L"); d.p(16, 11, "Y"); d.p(17, 11, "y"); d.p(16, 10, "B"); d.p(17, 10, "B")
+      } else if (kin === "thal") {
+        // vydra nese síť s mušlemi a žaludy na holi přes rameno
+        d.line(13, 10, 18, 4, "b"); for (const y of [5, 6, 7, 8, 9]) d.h(15, 19, y, (y % 2) ? "t" : "u"); d.h(16, 18, 10, "t"); d.p(16, 6, "w"); d.p(18, 8, "w"); d.p(17, 8, "Y"); d.p(17, 7, "B"); d.p(16, 9, "x"); d.p(18, 6, "y"); d.p(18, 5, "B")
+      } else if (kin === "aur") {
+        // bobr nese nůši z proutí: pletený vzor, nahoře žaludy
+        for (const y of [5, 6, 7, 8, 9, 10, 11, 12, 13]) for (let x = 15; x <= 19; x++) d.p(x, y, (x + y) % 2 ? "l" : "b")
+        d.h(15, 19, 5, "L"); d.h(16, 18, 14, "B"); d.p(16, 4, "Y"); d.p(18, 4, "y"); d.p(17, 4, "Y"); d.p(16, 3, "B"); d.p(18, 3, "B"); d.p(14, 9, "B"); d.p(14, 10, "B")
+      } else {
+        // křeček nese krosnu vyšší než on sám: rám, pytel, nahoře žaludy
+        for (const y of [6, 7, 8, 9, 10, 11, 12, 13]) { d.h(15, 19, y, "L"); d.p(15, y, "l"); d.p(19, y, "b") } d.h(15, 19, 6, "x"); d.h(15, 19, 14, "b"); d.h(16, 18, 15, "B"); d.h(16, 18, 10, "l"); d.p(17, 11, "N")
+        // hromada žaludů: tmavá čepička nad zlatým tělem
+        d.h(15, 19, 5, "Y"); d.p(16, 5, "y"); d.p(18, 5, "y"); d.p(15, 4, "B"); d.p(17, 4, "B"); d.p(19, 4, "B"); d.p(16, 4, "y"); d.p(18, 4, "Y"); d.p(16, 3, "B"); d.p(18, 3, "B"); d.p(17, 3, "y"); d.p(17, 2, "B")
+        d.p(14, 9, "B"); d.p(14, 10, "B")
+      }
+      break
     case "worker": scarf(); d.v(X, 3, 15, "b"); d.h(X - 1, X + 1, 2, "t"); d.p(X, 1, "u"); break
     case "workerb": scarf(); break
     case "horseman": case "chariot": tabard(); d.line(14, 16, 19, 1, "b"); d.p(19, 0, "W"); d.p(18, 3, "N"); d.p(19, 3, "N"); d.p(19, 4, "M"); break

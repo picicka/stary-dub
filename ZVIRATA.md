@@ -1,24 +1,24 @@
 # Zvířecí svět – návrh
 
-Druhý svět hry Starý trůn: místo lidských národů spolu soupeří zvířecí říše. Tento soubor drží rozhodnutí a návrh; co se udělá, přesune se do `ROADMAP.md`.
+Druhý svět hry Starý trůn: místo lidských národů spolu soupeří zvířecí říše. Tento soubor drží rozhodnutí a návrh; co se udělá, přesune se do `ROADMAP.md`.
 
-## Co je rozhodnuto (30. 11. 2026)
+## Co je rozhodnuto (30. 11. 2026)
 
 - **Podoba:** volba světa při zakládání hry – Národy, nebo Zvířata. Jeden kód, jedna adresa. Světy se nemíchají: hra je celá lidská, nebo celá zvířecí.
-- **Pojetí:** zvířecí říše s kulturou (lišky s luky, jezevci v brnění, hrady a tržiště), ve stylu bajek.
-- **Rozsah:** převlek a vlastní pravidla; každý druh má hrát jinak.
-- **Druhy:** osm, z lesa a louky, každý naváže na jeden dnešní národ.
-- **Názvy:** stavby, technologie i jednotky se ve zvířecím světě přejmenují celé.
+- **Pojetí:** zvířecí říše s kulturou (lišky s luky, jezevci v brnění, hrady a tržiště), ve stylu bajek.
+- **Rozsah:** převlek a vlastní pravidla; každý druh má hrát jinak.
+- **Druhy:** osm, z lesa a louky, každý naváže na jeden dnešní národ.
+- **Názvy:** stavby, technologie i jednotky se ve zvířecím světě přejmenují celé.
 - **Grafika jednotek:** každý druh má mít vlastní kresbu všech jednotek (asi 170 postav); půjde to po částech.
 - **Postup:** nejdřív celý svět se společnou zvířecí sadou jednotek, potom vlastní jednotky druh po druhu.
 - **Příběh:** vlastní zvířecí pověst.
-- **Barbaři a městské státy:** krysí tlupy a svobodné nory drobných zvířat.
+- **Barbaři a městské státy:** krysí tlupy a svobodné nory drobných zvířat.
 
 ## Příběh
 
-Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se od nich naučila stavět a psát, se teď přou o Starý dub uprostřed hvozdu – kdo pod ním svolá Velký sněm, tomu se ostatní podřídí.
+Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se od nich naučila stavět a psát, se teď přou o Starý dub uprostřed hvozdu – kdo pod ním svolá Velký sněm, tomu se ostatní podřídí.
 
-| V lidském světě | Ve zvířecím světě |
+| V lidském světě | Ve zvířecím světě |
 |---|---|
 | Starý trůn | Starý dub |
 | Sluneční chrám (div) | Velký sněm |
@@ -31,45 +31,65 @@ Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se od 
 
 ## Druhy
 
-Každý druh zdědí vlastnost, jednotku a stavbu svého národa (přejmenované) a k tomu dostane jedno pravidlo, které mění způsob hry. Pravidla níže jsou návrh k odsouhlasení.
+Každý druh zdědí vlastnost, jednotku a stavbu svého národa (přejmenované) a k tomu dostane jedno pravidlo, které mění způsob hry. Pravidla níže jsou návrh k odsouhlasení.
 
 | Druh | Místo národa | Zděděná vlastnost | Pravidlo, kterým hraje jinak |
 |---|---|---|---|
-| **Bobři** | Aurané | Farmy +1 jídlo, rychlejší růst | **Hráze.** Dělníci stavějí na říčním poli hráz: zaplaví sousední pole (+2 jídlo, pohyb přes ně stojí víc). Města smějí zakládat jen u řeky nebo u vody. |
-| **Jezevci** | Kharové | Pahorkatina nezpomaluje, doly +1 výroba | **Chodby.** Města jen na pahorkatině nebo hned u ní. Mezi vlastními městy do šesti polí se jednotka přesune za jeden tah podzemím. |
-| **Vydry** | Thalassové | Moře, lodě, levnější nákup | **Voda je domov.** Pozemní jednotky plavou bez nalodění a na vodě se brání normálně. Města lze zakládat i na pobřežní vodě. |
-| **Lišky** | Sylvané | Les nezpomaluje, obrana v lese | **Záloha.** Liščí jednotka v lese není pro soupeře vidět, dokud s ní nesousedí; její první útok z lesa má +50 % síly. |
-| **Vlci** | Tarkové | Rychlá jízda, ohrady +1 jídlo | **Smečka.** Každá sousední vlastní bojová jednotka přidává +15 % síly (nejvýš +45 %). Města nerostou přes osm obyvatel, zato osadníci stojí polovinu. |
-| **Křečci** | Zahirové | Zlato z pouště, výhodnější obchod | **Zásoby.** Neutracené zlato nese každý tah 3 % (nejvýš 15 za tah) a nákup je o pětinu levnější; jejich pole nejdou vyplenit, ale jednotky jsou o desetinu slabší. |
-| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Každých dvacet tahů tři tahy spí: města nevyrábějí, ale všechno se doléčí a města se brání o polovinu lépe. |
-| **Sovy** | Lumenové | Věda z knihoven a chrámů, heuréky 50 % | **Křídla.** Soví jednotky přelétají řeky a pobřežní vodu bez zdržení a vidí o pole dál; zblízka jsou o desetinu slabší. |
+| **Bobři** | Aurané | Farmy +1 jídlo, rychlejší růst | **Hráze.** Dělníci stavějí na říčním poli hráz: zaplaví sousední pole (+2 jídlo, pohyb přes ně stojí víc). Města smějí zakládat jen u řeky nebo u vody. |
+| **Jezevci** | Kharové | Pahorkatina nezpomaluje, doly +1 výroba | **Chodby.** Města jen na pahorkatině nebo hned u ní. Mezi vlastními městy do šesti polí se jednotka přesune za jeden tah podzemím. |
+| **Vydry** | Thalassové | Moře, lodě, levnější nákup | **Voda je domov.** Pozemní jednotky plavou bez nalodění a na vodě se brání normálně. Města lze zakládat i na pobřežní vodě. |
+| **Lišky** | Sylvané | Les nezpomaluje, obrana v lese | **Záloha.** Liščí jednotka v lese není pro soupeře vidět, dokud s ní nesousedí; její první útok z lesa má +50 % síly. |
+| **Vlci** | Tarkové | Rychlá jízda, ohrady +1 jídlo | **Smečka.** Každá sousední vlastní bojová jednotka přidává +15 % síly (nejvýš +45 %). Města nerostou přes osm obyvatel, zato osadníci stojí polovinu. |
+| **Křečci** | Zahirové | Zlato z pouště, výhodnější obchod | **Zásoby.** Neutracené zlato nese každý tah 3 % (nejvýš 15 za tah) a nákup je o pětinu levnější; jejich pole nejdou vyplenit, ale jednotky jsou o desetinu slabší. |
+| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Každých dvacet tahů tři tahy spí: města nevyrábějí, ale všechno se doléčí a města se brání o polovinu lépe. |
+| **Sovy** | Lumenové | Věda z knihoven a chrámů, heuréky 50 % | **Křídla.** Soví jednotky přelétají řeky a pobřežní vodu bez zdržení a vidí o pole dál; zblízka jsou o desetinu slabší. |
 
 Co je potřeba hlídat:
 
-- Každé takové pravidlo musí umět hrát i počítač (hráze, chodby, města na vodě, zálohy). Bez toho by druh v rukou počítače hrál jako obyčejný národ.
+- Každé takové pravidlo musí umět hrát i počítač (hráze, chodby, města na vodě, zálohy). Bez toho by druh v rukou počítače hrál jako obyčejný národ.
 - Vyváženost zvířecího světa se bude měřit zvlášť (`scripts/balance.mjs` se světem jako nastavením).
-- Města na vodě (vydry) a neviditelné jednotky (lišky) zasahují do kreslení mapy a do mlhy; jsou nejpracnější.
+- Města na vodě (vydry) a neviditelné jednotky (lišky) zasahují do kreslení mapy a do mlhy; jsou nejpracnější.
 
 ## Přejmenování (ukázka)
 
-Úplná tabulka vznikne při práci; princip je, že každá položka má ve zvířecím světě vlastní jméno a popis, pravidla zůstanou stejná.
+Úplná tabulka vznikne při práci; princip je, že každá položka má ve zvířecím světě vlastní jméno a popis, pravidla zůstanou stejná.
 
 | Lidský svět | Zvířecí svět |
 |---|---|
 | Válečník, Kopiník, Šermíř, Zbrojnoš | Rváč, Bodlinář, Drápník, Pancéřník |
 | Lučištník, Kušník | Prakovník, Vrhač žaludů |
+| Kupec | Krosnář (bobři Nůšař, jezevci Tlumokář, vydry Mušlař, lišky Handlíř, vlci Soumar, křečci Hokynář, medvědi Medonoš, sovy Brašnář) |
 | Jezdec, Rytíř | Běžec, Kopiník na kozlu |
 | Osadníci, Dělníci, Zvěd | Stěhovaví, Hrabáči, Čenich |
 | Katapult, Trebuchet, Beranidlo | Vrhač šišek, Velký prak, Kláda |
 | Sýpka, Dílna, Tržiště, Knihovna | Zásobárna, Hrabárna, Trh pod lípou, Síň svitků |
-| Hradby, Bašty, Akvadukt | Palisáda, Trnitý val, Strouha |
-| Koně, Železo (suroviny) | Kozli (k sedlání), Křemen |
+| Hradby, Bašty, Akvadukt | Palisády, Trnitý val, Strouha |
+| Koně, Železo (suroviny) | Kozli (k sedlání), Křemen |
 | Chov zvířat, Jezdectví, Železo, Měna | Pastevectví, Sedlání, Kamenné ostří, Žaludová měna |
+
+### Tradice
+
+Slova „tradice“ a „kultura“ zůstávají (jsou to pojmy pravidel jako věda nebo výroba). Přejmenované jsou větve a všech šestnáct tradic; jména se nekryjí s vlastnostmi druhů, stavbami ani technologiemi.
+
+| Větev | Lidský svět | Zvířecí svět |
+|---|---|---|
+| Válka → **Dráp** | Domobrana, Válečnický kodex, Kořistníci, Tažení | Stráž prahu, Zákon tesáku, Právo kořisti, Lízání ran |
+| Země → **Hrouda** | Společné sýpky, Osadnický duch, Stavitelské bratrstvo, Řemeslné cechy | Plné komory, Početné vrhy, Pilné tlapky, Dílny pod kořeny |
+| Učenost → **Paměť** | Písařské školy, Slavnosti, Kronikáři, Hvězdáři | Škola znamení, Zpěvy za úplňku, Pachové značky, Počtáři hvězd |
+| Obchod a moře → **Stezka a proud** | Kupecké stezky, Trhovci, Námořní tradice, Rybáři | Žaludové stezky, Kramáři, Znalost proudů, Vršaři |
+
+### Pravidla názvosloví
+
+- **Žádné jméno dvakrát.** Jednotky, stavby, technologie, tradice, větve, povahy, vylepšení, věky a vlastnosti druhů se navzájem nekryjí (hlídá to test). Proto povaha Výbojný (dřív Rváč jako jednotka), stavba Vorárna (dřív Vorařství jako technologie) a technologie Válečný šik (dřív Smečková taktika vedle vlčí Smečky).
+- **Žádné lidské jméno pro jinou věc.** Zvířecí technologie se nesmí jmenovat jako jiná lidská: Stavitelství (lidsky mosty) je zvířecky Tesařství, bývalé zvířecí „Stavitelství“ je Zemní práce.
+- **Běžící text mluví zvířecky.** Nápověda, hlášky a encyklopedie se převádějí slovníkem ve `world.ts` (hradby → palisády, cesta → stezka, most → lávka, koně → kozli, železo → křemen, důl → lom, farma → záhon, pila → dřevárna, samotný chrám → sněm). Náhrada drží rod a číslo, kde to jde; proto jsou Palisády v množném čísle.
+- **Dělníci a osadníci** se v textu jmenují podle druhu hráče ve všech pádech (Hlodáči, Kutáči, Poutníci…), ostatní jednotky jen v prvním pádě.
+- **Věky:** Věk úsvitu, Věk bodců, Věk ostří, Věk sněmů, Věk krunýřů. Úkoly k heurékám mají vlastní zvířecí znění.
 
 ## Postup
 
-1. **První kolo – celý svět.** Volba světa v nové hře, osm druhů s portréty, znaky, městy, názvy a příběhem, krysy a svobodné nory, společná zvířecí sada jednotek, přejmenování všech staveb, technologií a jednotek. Vlastní pravidla druhů podle tabulky výše, včetně počítače. Testy a simulace.
-2. **Další kola – druh po druhu.** Vlastní kresba všech jednotek pro jeden až dva druhy v každém kole (hlavy, těla, zbraně podle druhu), v obou rozlišeních grafiky.
+1. **První kolo – celý svět.** Volba světa v nové hře, osm druhů s portréty, znaky, městy, názvy a příběhem, krysy a svobodné nory, společná zvířecí sada jednotek, přejmenování všech staveb, technologií a jednotek. Vlastní pravidla druhů podle tabulky výše, včetně počítače. Testy a simulace.
+2. **Další kola – druh po druhu.** Vlastní kresba všech jednotek pro jeden až dva druhy v každém kole (hlavy, těla, zbraně podle druhu), v obou rozlišeních grafiky.
 3. **Průběžně.** Vyvažování zvířecího světa, zvířecí podoba scénářů (Dubová tvrz místo Trůnního města), hudba.
 
 ## Jména jednotek podle druhu
@@ -89,7 +109,7 @@ Každý druh říká jednotkám po svém (`KIN_UNITS` v `src/game/world.ts`). H
 
 (V tabulce je u každého druhu jednotka, kterou opravdu staví – tedy i jeho národní jednotka místo běžné.)
 
-## Dobývání a plavidla podle druhu
+## Dobývání a plavidla podle druhu
 
 Pravidla jsou stejná jako u strojů a lodí; liší se jméno a kresba (`kinSiege`, `kinShip` v `art/units.px.js`).
 
@@ -106,7 +126,37 @@ Pravidla jsou stejná jako u strojů a lodí; liší se jméno a kresba (`kin
 
 Bobři, vydry a sovy nemají převozní plavidlo, protože plavou či létají sami.
 
-## Stav (30. 11. 2026)
+## Roční období
+
+Jen ve zvířecím světě. Rok má dvacet tahů: jaro 6, léto 6, podzim 5 a zima 3. Hra začíná na jaře, první zima přijde ve 20. tahu (v běžné hře na 160 tahů jich je osm) a padne přesně na zimní spánek medvědů. Rok je dlouhý vždy stejně, ať si hráč zvolí jakoukoli délku hry. Čísla jsou v `SEASON` v `src/game/rules.ts`, vypínač pro měření je `TUNE.seasons`.
+
+| Období | Co přináší |
+|---|---|
+| Jaro | Rozvodněné řeky: brod stojí o bod pohybu víc (mosty platí dál). |
+| Léto | Nic – čas tažení. |
+| Podzim | Sklizeň: každé pole dává +1 jídlo. |
+| Zima | Pole −1 jídlo. Řeky zamrznou: přejdou se bez zdržení a útok přes ně není těžší. Zamrzlé pobřeží nepustí ze souše do vody nikoho – nikdo se nenalodí, vydry a bobři neplavou, sovy nad vodu nelétají. Mimo vlastní území se jednotky neléčí. |
+
+Kdo je na vodě, když pobřeží zamrzne, smí dál plout a přistát; lodě plují dál.
+
+Jak rok prožívá každý druh (texty jsou v `kinSeasons` v `src/game/rules.ts`; čte je encyklopedie – karta rodu i tabulka v Pravidlech – a krátkou větu k právě běžícímu období dává `seasonKinText` na horní lištu a do zprávy o změně období). Zvláštní pravidlo má druh jen tam, kde je to tučně; ostatní řádky popisují, jak se ho týká pravidlo obecné.
+
+| Druh | Jaro | Léto | Podzim | Zima |
+|---|---|---|---|---|
+| Bobři | Zase plavou; brod je zdrží jako každého. | Plavou, hráze dávají plný užitek. | Sklizeň se sčítá s hrází (+2 a +1). | **Hráze drží vodu:** záhony u řeky o jídlo nepřijdou. Do vody ze souše nemohou. |
+| Jezevci | Chodby vedou pod řekami, velká voda je mezi sídly nezdrží. | Nic zvláštního. | Sklizeň jako u ostatních. | Zvláštní pravidlo nemají; chodbou se raněný vrátí mezi sídly za tah. |
+| Vydry | Zase plavou; brod je zdrží jako každého. | Po vodě, kam jiní potřebují vor. | Sklizeň; kdo je za vodou, ať se vrátí. | Do vody ze souše nemohou. |
+| Lišky | Stopy roztály, v lese jsou zase skryté. | Čas záloh. | Záloha platí dál. | **Stopy ve sněhu:** v lese jsou vidět i z dálky. Útok z lesa platí dál. |
+| Vlci | Zimní síla pomine. | Nic zvláštního. | Příprava zimního tažení. | **Zimní smečka:** +10 % síly. |
+| Křečci | Nic zvláštního. | Nic zvláštního. | Sklizeň plní spižírny. | **Zásoby:** záhony o jídlo nepřijdou. |
+| Medvědi | Probouzejí se doléčení. | Nic zvláštního. | Poslední tahy výroby před spánkem. | **Zimní spánek** (jako dřív). |
+| Sovy | **Rozvodněné řeky přeletí.** | Létají přes řeky i pobřežní vodu. | Sklizeň; kdo je za vodou, ať se vrátí. | Nad vodu ze souše nevzlétnou; řeky přelétají dál. |
+
+Hráč: období a zbývající tahy ukazuje horní lišta (dva tahy před zimou bliká), tah před zimou přijde varování a změnu období ohlásí zpráva. Počítač: v zimě a tah před ní stahuje raněné jednotky z cizího území dřív; zamrzlé řeky a pobřeží bere v úvahu sám přes hledání cesty a odhad boje.
+
+Vzhled: krajina se s obdobím přemaluje celá (`paintGround` v `src/view/ground.ts`) – jarní louky kvetou, na podzim zezlátnou a leží na nich listí, v zimě je sníh s modrými stíny a podél břehu led s krami. Zimní listnáče jsou kreslené ručně jako holé větve se sněhem (`tr_rb`, `tr_r2b`, `trh_rb`, `trh_r2b` v `art/features.px.js` a `art/hd.px.js`) a každý druh má vlastní zimní kresbu sídla ve všech třech velikostech (`wkcity_…` v `art/kin.px.js`: led místo vody, sníh na střechách, kupách a skalách, holé stromy). Ostatní (kvetoucí a podzimní listnáče, sněhové čepice jehličnanů, hor a staveb, led na řekách) vzniká za běhu z letní kresby (`src/view/seasonArt.ts`). Animace (`src/view/ambient.ts`): na podzim se z lesů snáší listí, houpe se, otáčí a chvíli zůstane ležet, poryv větru ho strhne celou hrst; na jaře se sypou okvětní plátky a létá víc motýlů; v zimě sněží, z větví se sesouvá sníh a led na řekách se třpytí. Mění se i minimapa.
+
+## Stav (30. 11. 2026)
 
 Hotovo:
 
@@ -143,6 +193,7 @@ Zbývá:
 
 - Vyvážit Bobry (uvolnit omezení nebo přidat odměnu) a Lišky/Sylvany v obou světech.
 - Počítač: neumí cíleně využívat chodby, hráze ani zimní spánek soupeře.
-- Texty, které rozhraní skládá napřímo (bez slovníku), nápověda a encyklopedie.
+- Texty, které rozhraní skládá napřímo (bez slovníku), a nápověda. Encyklopedie je zvířecí celá (záložka Rody s pravidlem, slovem pro sídlo a rokem každého rodu, jména jednotek u jiných rodů, období v Pravidlech a v Polích); její text ke kontrole vypíše `node scripts/pedia-dump.mjs beasts <rod>`.
 - Grafika: znaky druhů, vzhled krysích brlohů a sídel svobodných kmenů; potom vlastní jednotky druh po druhu.
 - Sídla vyder na vodě, zaplavování polí hrází.
+- Roční období: počítač neumí využít zimu k útoku přes zamrzlou řeku ani se vyhnout spícím medvědům; sídla krysáků a svobodných kmenů (lidská kresba) mají v zimě jen sněhové čepice; jehličnany, hory a stavby na polích mají zimní podobu přebarvenou, ne kreslenou.

@@ -5,11 +5,12 @@ import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar, isWinter, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
+import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
 
 /** Povaha, podle které se národ rozhoduje; lidskému hráči radí stavitel. */
@@ -27,6 +28,7 @@ export function aiTurn(s: GameState, pid: number): void {
     if (!s.units.includes(u)) continue
     if (u.type === 'settler') aiSettler(s, p, u, claimed)
     else if (u.type === 'worker') aiWorker(s, p, u, claimed)
+    else if (u.type === 'trader') aiTrader(s, p, u)
   }
   aiHuts(s, p)
   aiMilitary(s, p)
@@ -142,6 +144,8 @@ function aiDiplomacy(s: GameState, p: Player): void {
     if (want && q.human && brain === 0 && !qWonder && rand(s) < 0.5) want = false
     // Na lehké obtížnosti dostane hráč na začátku klid.
     if (q.human && s.difficulty === 'easy' && s.turn < 45 && !qWonder) want = false
+    // Obchodní cesty mezi oběma národy válku oddalují: přišlo by se o ně.
+    if (want && !qWonder && routesBetween(s, p.id, q.id) > 0 && rand(s) < 0.5) want = false
     // Dobré vztahy válku oddalují.
     if (want && q.human && p.attitude[q.id] >= 15 && !qWonder && rand(s) < 0.6) want = false
     // Kdo drží většinu sídel a blíží se vítězství dobytím, proti tomu se zvedne každý, kdo může.
@@ -261,6 +265,25 @@ function aiSettler(s: GameState, p: Player, u: Unit, claimed: Set<number>): void
   if (site[0] === u.x && site[1] === u.y) { foundCity(s, u); return }
   moveUnit(s, u, site[0], site[1])
   if (u.x === site[0] && u.y === site[1] && s.units.includes(u) && !canFoundCity(s, u)) foundCity(s, u)
+}
+
+/** Kupec: vybere nejvýnosnější město, ke kterému dojde, a založí do něj obchodní cestu. */
+function aiTrader(s: GameState, p: Player, u: Unit): void {
+  const pm = pathMap(s, u)
+  let best: City | null = null, spot: [number, number] | null = null, bv = -Infinity
+  for (const { city, gold } of tradeTargets(s, u)) {
+    const sp = tradeSpot(s, u, city, pm)
+    if (!sp) continue
+    // Výnos rozhoduje, dlouhá cesta ho o něco sráží.
+    const v = gold * 4 - pm.turns[idx(s, sp[0], sp[1])]
+    if (v > bv) { bv = v; best = city; spot = sp }
+  }
+  if (!best || !spot) return
+  if (spot[0] !== u.x || spot[1] !== u.y) moveUnit(s, u, spot[0], spot[1])
+  if (s.units.includes(u) && !tradeBlock(s, u, best)) {
+    log(s, p.id, 'obchod', `kupec zakládá cestu do města ${best.name}`)
+    establishRoute(s, u, best)
+  }
 }
 
 function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void {
@@ -400,6 +423,10 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   }
   const anyImpTech = p.techs.some(t => ['agriculture', 'mining', 'husbandry', 'forestry'].includes(t))
   if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0)) { setU('worker'); return }
+  // Kupec: v klidu, když zbývá místo pro obchodní cestu a je kam ji po souši vést.
+  if (!war && threat === 0 && mil >= cities.length && c.buildings.length >= 2 && canBuildUnit(s, c, 'trader')
+    && routeFree(s, p.id, cities.filter(o => o.id !== c.id && o.build?.kind === 'unit' && o.build.id === 'trader').length) >= 1
+    && (cityTradeTargets(s, p.id, c, true)[0]?.gold ?? 0) >= 3) { setU('trader'); return }
   // Další stavba podle povahy národa, kterou město může a smí postavit.
   const nextBuilding = (): BuildingId | null => {
     // Národní stavba je lepší než běžná obdoba za stejnou cenu: jakmile ji město umí, jde hned po základech (monument, sýpka).
@@ -806,12 +833,14 @@ function aiMilitary(s: GameState, p: Player): void {
   if (brain >= 1) for (const u of field) if (UNITS[u.type].ranged && s.units.includes(u) && u.hp >= 40) tryAttack(s, u)
   // Kdy se raněná jednotka stahuje: neopatrný počítač skoro nikdy, chytrý dřív.
   const flee = brain === 0 ? 20 : brain === 1 ? 40 : 50
+  const frost = brain >= 1 && !!seasonOf(s) && (isWinter(s) || seasonAt(s.turn + 1) === 'winter')
   for (const u of field) {
     if (!s.units.includes(u)) continue
     const ud = UNITS[u.type]
     const near = nearestCity(s, pid, u.x, u.y)
-    // Zraněné jednotky se stahují a léčí.
-    if (u.hp < flee && near) {
+    // Zraněné jednotky se stahují a léčí. V zimě (a tah před ní) se mimo vlastní území nikdo nevyléčí,
+    // takže se odtud raněná jednotka stahuje dřív.
+    if (u.hp < flee + (frost && s.tiles[idx(s, u.x, u.y)].owner !== pid ? 20 : 0) && near) {
       if (tryAttack(s, u, brain >= 2 ? -25 : -15)) continue
       const t = s.tiles[idx(s, u.x, u.y)]
       if (t.owner !== pid || threatNear(s, pid, u.x, u.y, 1) > 0) approach(s, u, near.x, near.y, 1)

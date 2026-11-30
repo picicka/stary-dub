@@ -1,10 +1,10 @@
 // Svět hry: lidské národy, nebo zvířecí říše (viz ZVIRATA.md).
 // Zvířecí svět je převlek nad stejnými pravidly: každý druh je jeden z národů pod jiným jménem a s jiným příběhem.
-// Jména a popisy jednotek, staveb, technologií a národů se při přepnutí světa vymění přímo v tabulkách z data.ts,
+// Jména a popisy jednotek, staveb, technologií, tradic a národů se při přepnutí světa vymění přímo v tabulkách z data.ts,
 // takže je zbytek hry čte beze změny; pravidla se podle jmen nikdy neřídí. Světy se nemíchají – v jednu chvíli platí jeden.
 import {
-  BUILDINGS, IMPROVEMENTS, NATIONS, NATION_BUILDING, RESOURCES, SCENARIOS, TECHS, UNITS, PERSONAS,
-  type BuildingId, type ImprovementId, type NationId, type PersonaId, type ResourceId, type ScenarioId, type TechId, type UnitId,
+  BRANCHES, BUILDINGS, ERAS, EUREKA, ROAD, IMPROVEMENTS, NATIONS, NATION_BUILDING, RESOURCES, SCENARIOS, TECHS, TRADITIONS, UNITS, PERSONAS,
+  type BranchId, type BuildingId, type ImprovementId, type NationId, type PersonaId, type ResourceId, type ScenarioId, type TechId, type TraditionId, type UnitId,
 } from './data.ts'
 
 export type World = 'folk' | 'beasts'
@@ -37,7 +37,7 @@ export const KIN: Partial<Record<NationId, Kin>> = {
   },
   thal: {
     name: 'Vydry', adjective: 'vydří', leader: 'Mokřena Hbitá', title: 'Kněžna peřejí', fur: 0x8c6a4a, furDark: 0x5a4030,
-    trait: 'Vládkyně vln', traitDesc: 'Začínají s Plavbou. Pobřežní vody dávají +1 zlato, vory mají +1 pohyb a rodí se zkušené. Nákup za žaludy je o 30 % levnější.',
+    trait: 'Vládkyně vln', traitDesc: 'Začínají s Vorařstvím. Pobřežní vody dávají +1 zlato, vory mají +1 pohyb a rodí se zkušené. Nákup za žaludy je o 30 % levnější.',
     way: 'Voda je domov', wayDesc: 'Jejich pozemní jednotky plavou bez voru: vstup do vody je nezdrží a na vodě se brání jako na souši.',
     lore: 'Hravé a bystré kupkyně z peřejí. Kde jiní vidí konec cesty, ony skočí do vody – a svá sídla stavějí tam, kde ostatní neumějí ani stát.',
     cities: ['Peřeje', 'Tůně', 'Oblázkov', 'Rybná', 'Zátoka', 'Vírnice', 'Leknín', 'Brod'],
@@ -53,7 +53,7 @@ export const KIN: Partial<Record<NationId, Kin>> = {
     name: 'Vlci', adjective: 'vlčí', leader: 'Šedohřbet Dlouhý krok', title: 'Vůdce Tisíce tlap', fur: 0x8f96aa, furDark: 0x4a5068,
     trait: 'Děti pláně', traitDesc: 'Rychlí útočníci mají +1 pohyb a ohrady dávají +1 jídlo.',
     way: 'Smečka', wayDesc: 'Každá sousední vlastní bojová jednotka přidává +15 % síly (nejvýš +45 %) a Kočovníci stojí polovinu. Sídla ale potřebují k růstu o čtvrtinu víc jídla.',
-    lore: 'Běžci z nekonečných plání. Jeden vlk je zvěd, tři jsou hlídka a devět je konec tvého stáda.',
+    lore: 'Běžci z nekonečných plání. Jeden vlk je stín, tři jsou hlídka a devět je konec tvého stáda.',
     cities: ['Tisíc Tlap', 'Vytí', 'Sněžná', 'Dlouhý Běh', 'Měsíčná', 'Kostrava', 'Vichrov', 'Stopa'],
   },
   zahi: {
@@ -87,6 +87,7 @@ export const KIN: Partial<Record<NationId, Kin>> = {
 type Names = [name: string, desc?: string]
 const UNIT_B: Partial<Record<UnitId, Names>> = {
   settler: ['Stěhovaví', 'Založí nové město.'],
+  trader: ['Krosnář', 'Dojde k jinému sídlu a založí obchodní stezku ze sídla, kde vznikl. Stezka pak každý tah vynáší žaludy.'],
   worker: ['Hrabáči', 'Vylepšují pole, stavějí stezky a opravují, co nepřítel vyplenil.'],
   scout: ['Čenich', 'Rychlý průzkumník, terén ho nezpomaluje.'],
   warrior: ['Rváč', 'Základní pěchota.'],
@@ -101,10 +102,10 @@ const UNIT_B: Partial<Record<UnitId, Names>> = {
   hoplite: ['Štítonoš', 'Odolná hradba štítů, +50 % proti rychlým útočníkům; spojení v šik či voj se brání o 25 % lépe.'],
   raider: ['Štvanec', 'Lehký útočník plání: levnější a silnější než běžný rychlý útočník. Vyžaduje kozly.'],
   camel: ['Lícní střelec', 'Střelec v běhu: rychlejší než běžný střelec, zblízka slabý.'],
-  ballista: ['Velká kuše', 'Dobývá na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.'],
+  ballista: ['Vrhač kůlů', 'Dobývá na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.'],
   templar: ['Strážce svitků', 'Stráž místo základní pěchoty: na vlastním území se brání o 25 % lépe.'],
   hunter: ['Stopař', 'Rychlý střelec s delším rozhledem.'],
-  ram: ['Kláda', 'Sama neútočí. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly a vaše jednotky hned u města +50 % obrany.'],
+  ram: ['Kláda', 'Do boje nejde. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly a vaše jednotky hned u města +50 % obrany.'],
   manatarms: ['Pancéřník', 'Pěchota v plném krunýři, nejsilnější v boji zblízka. Vyžaduje křemen. +25 % proti pěchotě s bodci.'],
   knight: ['Kopiník na kozlu', 'Těžký rychlý útočník. Vyžaduje kozly.'],
   trebuchet: ['Velký prak', 'Těžké dobývání na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.'],
@@ -117,50 +118,90 @@ const UNIT_B: Partial<Record<UnitId, Names>> = {
  */
 const KIN_UNITS: Partial<Record<NationId, Partial<Record<UnitId, string>>>> = {
   // Bobři: voda, zuby, klády a hráze.
-  aur: { settler: 'Hrázaři', worker: 'Hlodáči', scout: 'Potápěč', warrior: 'Pleskač', spearman: 'Kůlař', archer: 'Vrhač třísek', crossbow: 'Vrhač polen', horseman: 'Peřejník', chariot: 'Dřevovoz', swordsman: 'Zubáč', manatarms: 'Kůrník', knight: 'Hrázný', catapult: 'Kácič', trebuchet: 'Stromolam', ram: 'Podhryz', galley: 'Plť', trireme: 'Plovoucí hráz' },
+  aur: { settler: 'Hrázaři', worker: 'Hlodáči', trader: 'Nůšař', scout: 'Potápěč', warrior: 'Pleskač', spearman: 'Kůlař', archer: 'Vrhač třísek', crossbow: 'Vrhač polen', horseman: 'Peřejník', chariot: 'Dřevovoz', swordsman: 'Zubáč', manatarms: 'Kůrník', knight: 'Hrázný', catapult: 'Kácič', trebuchet: 'Stromolam', ram: 'Podhryz', galley: 'Plť', trireme: 'Plovoucí hráz' },
   // Jezevci: drápy, podzemí, umíněnost.
-  khar: { settler: 'Hloubiči', worker: 'Kutáči', scout: 'Slídil', warrior: 'Drápáč', spearman: 'Trnáč', archer: 'Vrhač hrud', crossbow: 'Vrhač kamení', horseman: 'Dusal', swordsman: 'Drápník', axeman: 'Sekáč', manatarms: 'Krunýřník', knight: 'Pruhatec', catapult: 'Podkopník', trebuchet: 'Podkopmistr', ram: 'Rozrývač', galley: 'Necky', trireme: 'Koryto' },
+  khar: { settler: 'Hloubiči', worker: 'Kutáči', trader: 'Tlumokář', scout: 'Slídil', warrior: 'Drápáč', spearman: 'Trnáč', archer: 'Vrhač hrud', crossbow: 'Vrhač kamení', horseman: 'Dusal', swordsman: 'Drápník', axeman: 'Sekáč', manatarms: 'Krunýřník', knight: 'Pruhatec', catapult: 'Podkopník', trebuchet: 'Podkopmistr', ram: 'Rozrývač', galley: 'Necky', trireme: 'Koryto' },
   // Vydry: peřeje, oblázky, mušle.
-  thal: { settler: 'Přeplavci', worker: 'Rákosníci', scout: 'Proudař', warrior: 'Oblázkář', spearman: 'Trojzubec', hoplite: 'Mušlonoš', archer: 'Vrhač mušlí', crossbow: 'Harpunář', horseman: 'Kluzák', swordsman: 'Ostrozub', manatarms: 'Lasturník', knight: 'Vírník', catapult: 'Škeblomet', trebuchet: 'Přílivový prak', ram: 'Splavník', galley: 'Vodní hlídka', trireme: 'Proudová stráž' },
+  thal: { settler: 'Přeplavci', worker: 'Rákosníci', trader: 'Mušlař', scout: 'Proudař', warrior: 'Oblázkář', spearman: 'Trojzubec', hoplite: 'Mušlonoš', archer: 'Vrhač mušlí', crossbow: 'Harpunář', horseman: 'Kluzák', swordsman: 'Ostrozub', manatarms: 'Lasturník', knight: 'Vírník', catapult: 'Škeblomet', trebuchet: 'Přílivový prak', ram: 'Splavník', galley: 'Vodní hlídka', trireme: 'Proudová stráž' },
   // Lišky: psovité šelmy – čenich jim patří; lest a les.
-  sylv: { settler: 'Poutníci', worker: 'Hrabáči', scout: 'Čenich', warrior: 'Rafan', spearman: 'Ostnáč', archer: 'Prakovník', hunter: 'Stopař', crossbow: 'Vrhač žaludů', horseman: 'Úskočník', swordsman: 'Drápník', manatarms: 'Pancéřník', knight: 'Rudochvost', catapult: 'Šiškomet', trebuchet: 'Žhavomet', ram: 'Podpalovač', galley: 'Kánoe', trireme: 'Válečná kánoe' },
+  sylv: { settler: 'Poutníci', worker: 'Hrabáči', trader: 'Handlíř', scout: 'Čenich', warrior: 'Rafan', spearman: 'Ostnáč', archer: 'Prakovník', hunter: 'Stopař', crossbow: 'Vrhač žaludů', horseman: 'Úskočník', swordsman: 'Drápník', manatarms: 'Pancéřník', knight: 'Rudochvost', catapult: 'Šiškomet', trebuchet: 'Žhavomet', ram: 'Podpalovač', galley: 'Kánoe', trireme: 'Válečná kánoe' },
   // Vlci: smečka, tesáky, pláň.
-  tark: { settler: 'Kočovníci', worker: 'Hrabáči', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', horseman: 'Štváč', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Hřivnáč', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
+  tark: { settler: 'Kočovníci', worker: 'Hrabáči', trader: 'Soumar', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', horseman: 'Štváč', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Hřivnáč', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
   // Křečci: líce, zrní, spižírny.
-  zahi: { settler: 'Spižírníci', worker: 'Zrnaři', scout: 'Čmuchal', warrior: 'Lícník', spearman: 'Osinář', archer: 'Zrnomet', camel: 'Lícní střelec', crossbow: 'Ořechomet', horseman: 'Kolař', swordsman: 'Hryzal', manatarms: 'Slupkáč', knight: 'Zlatolíc', catapult: 'Ořechový prak', trebuchet: 'Kaštanomet', ram: 'Válec', galley: 'Skořápka', trireme: 'Tykev' },
+  zahi: { settler: 'Spižírníci', worker: 'Zrnaři', trader: 'Hokynář', scout: 'Čmuchal', warrior: 'Lícník', spearman: 'Osinář', archer: 'Zrnomet', camel: 'Lícní střelec', crossbow: 'Ořechomet', horseman: 'Kolař', swordsman: 'Hryzal', manatarms: 'Slupkáč', knight: 'Zlatolíc', catapult: 'Ořechový prak', trebuchet: 'Kaštanomet', ram: 'Válec', galley: 'Skořápka', trireme: 'Tykev' },
   // Medvědi: tlapy, med, skály.
-  morv: { settler: 'Brtníci', worker: 'Kamenáři', scout: 'Větřil', warrior: 'Tlapáč', spearman: 'Kůlonoš', archer: 'Balvanář', crossbow: 'Skalomet', horseman: 'Dupák', swordsman: 'Drtič', manatarms: 'Skalák', knight: 'Hromotluk', catapult: 'Balvanomet', ballista: 'Sosnomet', trebuchet: 'Horotřas', ram: 'Bořič', galley: 'Kmen', trireme: 'Dvojkmen' },
+  morv: { settler: 'Brtníci', worker: 'Kamenáři', trader: 'Medonoš', scout: 'Větřil', warrior: 'Tlapáč', spearman: 'Kůlonoš', archer: 'Balvanář', crossbow: 'Skalomet', horseman: 'Dupák', swordsman: 'Drtič', manatarms: 'Skalák', knight: 'Hromotluk', catapult: 'Balvanomet', ballista: 'Sosnomet', trebuchet: 'Horotřas', ram: 'Bořič', galley: 'Kmen', trireme: 'Dvojkmen' },
   // Sovy: oči, křídla, noc.
-  lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', scout: 'Bystrozrak', warrior: 'Pařát', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
+  lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', trader: 'Brašnář', scout: 'Bystrozrak', warrior: 'Pařát', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
 }
 /** Jméno jednotky, jak jí říká daný druh (ve zvířecím světě; jinak platné jméno z tabulky). */
 export function kinUnitName(nation: NationId, id: UnitId): string { return (current === 'beasts' ? KIN_UNITS[nation]?.[id] ?? UNIT_B[id]?.[0] : undefined) ?? UNITS[id].name }
 
 const BUILDING_B: Partial<Record<BuildingId, Names>> = {
-  monument: ['Totem'], granary: ['Zásobárna'], workshop: ['Hrabárna'], market: ['Trh pod lípou'], library: ['Síň svitků'], walls: ['Palisáda'],
+  monument: ['Totem'], granary: ['Zásobárna'], workshop: ['Hrabárna'], market: ['Trh pod lípou'], library: ['Síň svitků'], walls: ['Palisády', 'Palisády se 100 body, které berou rány místo obránců, a +40 % obrana města, dokud stojí.'],
   barracks: ['Cvičiště'], temple: ['Svatyně'], aqueduct: ['Strouha'], academy: ['Sovinec'], court: ['Sněmovní pařez'], harbor: ['Přístaviště'],
-  bastion: ['Trnitý val'], bank: ['Žaludnice'], wonder: ['Velký sněm', 'Div hvozdu. Kdo jej svolá první a udrží jeho město 15 tahů, vyhrává.'],
-  caravanserai: ['Hospoda u stezky'], armory: ['Zbrojná nora'], shipyard: ['Vorařství'], guildhall: ['Cechovní doupě'], university: ['Vysoká síň'],
-  amphitheater: ['Zpěvná mýtina'], observatory: ['Hvězdná větev'], sewer: ['Odvodňovací stoka'],
+  bastion: ['Trnitý val', 'Dalších 100 bodů palisád a +25 % obrana města. Vyžaduje palisády.'], bank: ['Žaludnice'], wonder: ['Velký sněm', 'Div hvozdu. Kdo jej svolá první a udrží jeho město 15 tahů, vyhrává.'],
+  caravanserai: ['Hospoda u stezky', '+3 žaludy, je-li město spojené stezkou nebo přístavištěm s hlavním městem. Rod smí mít o jednu obchodní stezku víc.'], armory: ['Zbrojná nora'], shipyard: ['Vorárna', 'Plavidla se tu stavějí o polovinu rychleji. Jen v pobřežním městě.'], guildhall: ['Řemeslné doupě'], university: ['Vysoká síň'],
+  amphitheater: ['Zpěvná mýtina'], observatory: ['Hvězdná větev'], sewer: ['Odvodňovací stoka', 'Město smí růst přes 16 obyvatel. Vyžaduje strouhu.'],
 }
 const TECH_B: Partial<Record<TechId, [string, string]>> = {
   agriculture: ['Sběr semen', 'Záhony'], husbandry: ['Pastevectví', 'Ohrady (kozli, zvěř)'], mining: ['Hrabání', 'Lomy'], archery: ['Praky', 'Prakovník'],
   sailing: ['Vorařství', 'Vor, přístaviště, plavba'], pottery: ['Proutí a hlína', 'Zásobárna'], wheel: ['Trakař', 'Hrabárna, stezky'], bronze: ['Bodce', 'Bodlinář, kláda, mýcení lesa'],
-  masonry: ['Kůly', 'Palisáda'], forestry: ['Okus', 'Pily'], writing: ['Znamení', 'Síň svitků'], fishing: ['Vrše', 'Loviště'],
-  mysticism: ['Pověsti', 'Svatyně, slavnosti'], riding: ['Sedlání', 'Běžec'], iron: ['Kamenné ostří', 'Drápník'], tactics: ['Smečková taktika', 'Cvičiště, šik'],
-  construction: ['Tesařství', 'Strouha, lávky'], currency: ['Žaludová měna', 'Trh pod lípou, trhové vsi, směna'], navigation: ['Hvězdná plavba', 'Velký vor, plavba přes hlubinu, flotila'],
+  masonry: ['Kůly', 'Palisády'], forestry: ['Okus', 'Dřevárny'], writing: ['Znamení', 'Síň svitků'], fishing: ['Vrše', 'Loviště'],
+  mysticism: ['Pověsti', 'Svatyně, slavnosti'], riding: ['Sedlání', 'Běžec'], iron: ['Kamenné ostří', 'Drápník'], tactics: ['Válečný šik', 'Cvičiště, šik'],
+  construction: ['Tesařství', 'Strouha, lávky'], currency: ['Žaludová měna', 'Trh pod lípou, trhové vsi, směna, krosnář a obchodní stezky'], navigation: ['Hvězdná plavba', 'Velký vor, plavba přes hlubinu, flotila'],
   philosophy: ['Rozjímání', 'Sovinec'], commerce: ['Výměnný obchod', 'Hospoda u stezky, výnosnější vsi'], armory: ['Krunýře', 'Zbrojná nora, vrhač žaludů, voj'], math: ['Počty', 'Vrhač šišek'],
-  irrigation: ['Stružky', 'Záhony u řeky +1 jídlo'], law: ['Zvykové právo', 'Sněmovní pařez'], shipbuilding: ['Stavba vorů', 'Vorařství, loďstvo'], education: ['Učení mláďat', 'Vysoká síň'],
-  steel: ['Tvrzený krunýř', 'Pancéřník'], engineering: ['Stavitelství', 'Trnitý val, stoka'], guilds: ['Řemeslné tlupy', 'Cechovní doupě'], architecture: ['Klenby z kořenů', 'Zpěvná mýtina'],
+  irrigation: ['Stružky', 'Záhony u řeky +1 jídlo'], law: ['Zvykové právo', 'Sněmovní pařez'], shipbuilding: ['Stavba vorů', 'Vorárna, loďstvo'], education: ['Učení mláďat', 'Vysoká síň'],
+  steel: ['Tvrzený krunýř', 'Pancéřník'], engineering: ['Zemní práce', 'Trnitý val, stoka'], guilds: ['Řemeslné tlupy', 'Řemeslné doupě'], architecture: ['Klenby z kořenů', 'Zpěvná mýtina'],
   astronomy: ['Hvězdopravectví', 'Hvězdná větev'], chivalry: ['Čest hvozdu', 'Kopiník na kozlu'], siegecraft: ['Dobývání', 'Velký prak'], banking: ['Úvěr', 'Žaludnice'],
   calendar: ['Kalendář hvozdu', 'Div: Velký sněm'], empire: ['Správa hvozdu', '+1 žalud ve městech, opakovaně'],
 }
 const RESOURCE_B: Partial<Record<ResourceId, string>> = { horses: 'Kozli', iron: 'Křemen', gold: 'Jantar', wheat: 'Obilí', stone: 'Kámen', fish: 'Ryby', deer: 'Zvěř' }
-const IMPROVEMENT_B: Partial<Record<ImprovementId, [string, string]>> = { farm: ['Záhon', 'Založit záhon'], mine: ['Lom', 'Vyhrabat lom'], village: ['Trhová ves', 'Založit trhovou ves'] }
+const IMPROVEMENT_B: Partial<Record<ImprovementId, [string, string]>> = { farm: ['Záhon', 'Založit záhon'], mine: ['Lom', 'Vyhrabat lom'], village: ['Trhová ves', 'Založit trhovou ves'], lumber: ['Dřevárna', 'Postavit dřevárnu'] }
 const NATION_BUILDING_B: Partial<Record<NationId, Names>> = {
-  aur: ['Bobří hrad'], khar: ['Kutací sluj'], thal: ['Maják na kůlech'], sylv: ['Posvátný háj'], tark: ['Vůdcovo doupě'], zahi: ['Velká spižírna'], morv: ['Kamenná strouha'], lume: ['Skriptorium'],
+  aur: ['Bobří hrad'], khar: ['Kutací sluj'], thal: ['Maják na kůlech'], sylv: ['Posvátný háj'], tark: ['Vůdcovo doupě', 'Nové jednotky jsou veteráni (+15 % síla) a rychlí útočníci tu stojí o čtvrtinu méně.'], zahi: ['Velká spižírna'], morv: ['Kamenná strouha'], lume: ['Svitkovna'],
 }
-const PERSONA_B: Partial<Record<PersonaId, string>> = { aggressive: 'Rváč', builder: 'Stavitel', expansionist: 'Rozpínavý', scholar: 'Učenec', opportunist: 'Vypočítavý', defender: 'Obránce' }
+/**
+ * Tradice po zvířecku. Větve jsou čtyři věci, o které se rod opírá: dráp, hrouda, paměť a stezka s proudem.
+ * Jména se nekryjí s vlastnostmi druhů, stavbami ani technologiemi; popisy mluví zvířecími jmény staveb.
+ * Slova „tradice“ a „kultura“ zůstávají – jsou to pojmy pravidel jako věda nebo výroba.
+ */
+const BRANCH_B: Record<BranchId, Names> = {
+  war: ['Dráp', 'Obrana měst, útok a kořist.'],
+  land: ['Hrouda', 'Jídlo, výroba, práce na polích a nová města.'],
+  lore: ['Paměť', 'Věda, kultura a hranice.'],
+  trade: ['Stezka a proud', 'Žaludy, vsi, plavidla a rybolov.'],
+}
+const TRADITION_B: Record<TraditionId, [string, string]> = {
+  militia: ['Stráž prahu', 'Každé město hned dostane pěší posádku zdarma a nová města ji dostanou při založení. +15 % k obraně všech měst.'],
+  warrior: ['Zákon tesáku', 'Pozemní vojsko má +1 pohyb a +10 % síly při útoku. Vojenské jednotky stojí o 15 % méně výroby a nové začínají s 5 zkušenostmi.'],
+  raiders: ['Právo kořisti', 'Plenění přináší dvojnásobek žaludů a plenící jednotce vyléčí 15 životů.'],
+  campaign: ['Lízání ran', 'Odpočívající jednotky se mimo vlastní území léčí o 10 životů za tah rychleji.'],
+  stores: ['Plné komory', '+1 jídlo v každém městě.'],
+  settlers: ['Početné vrhy', 'Nově založená města začínají se 2 obyvateli.'],
+  builders: ['Pilné tlapky', 'Každá práce na poli je hotová o tah dřív.'],
+  craft: ['Dílny pod kořeny', '+1 výroba v každém městě.'],
+  scribes: ['Škola znamení', '+1 věda v každém městě, se síní svitků +2.'],
+  feasts: ['Zpěvy za úplňku', '+2 kultura v každém městě – další tradice i hranice přijdou dřív.'],
+  chroniclers: ['Pachové značky', 'Další pole stojí města o čtvrtinu kultury méně.'],
+  stargazers: ['Počtáři hvězd', '+1 věda v každém městě, s hvězdnou větví +3.'],
+  trade: ['Žaludové stezky', '+2 žaludy v každém městě.'],
+  merchants: ['Kramáři', 'Každá trhová ves dává +1 žalud.'],
+  sea: ['Znalost proudů', 'Plavidla i jednotky na vodě mají +1 pohyb.'],
+  fishers: ['Vršaři', 'Loviště dávají +1 jídlo a přístaviště +1 žalud.'],
+}
+/** Věky bez bronzu, železa a rytířů: jmenují se po tom, co zvířata v té době umějí. */
+const ERA_B = ['Věk úsvitu', 'Věk bodců', 'Věk ostří', 'Věk sněmů', 'Věk krunýřů']
+/** Úkoly k heurékám zvířecími jmény (pravidlo je stejné, viz EUREKA v data.ts). */
+const EUREKA_B: Partial<Record<TechId, string>> = {
+  husbandry: 'Mějte na svém území kozly nebo zvěř.', pottery: 'Založte záhon.', bronze: 'Vypalte krysí brloh.', masonry: 'Vyhrabejte lom.',
+  writing: 'Potkejte jiný rod.', mysticism: 'Postavte totem.', iron: 'Vyhrabejte dva lomy.', currency: 'Nastřádejte 100 žaludů.',
+  navigation: 'Postavte přístaviště.', commerce: 'Postavte trh pod lípou.', armory: 'Postavte cvičiště.', math: 'Mějte síň svitků ve dvou městech.',
+  irrigation: 'Mějte tři záhony.', shipbuilding: 'Mějte dvě plavidla.', education: 'Postavte sovinec.', steel: 'Mějte lom na křemeni.',
+  engineering: 'Postavte strouhu.', architecture: 'Mějte svatyni ve dvou městech.', astronomy: 'Postavte vysokou síň.', chivalry: 'Mějte dva rychlé útočníky.',
+  siegecraft: 'Mějte dva dobývací stroje.', banking: 'Nastřádejte 300 žaludů.', calendar: 'Postavte hvězdnou větev.',
+}
+const PERSONA_B: Partial<Record<PersonaId, string>> = { aggressive: 'Výbojný', builder: 'Stavitel', expansionist: 'Rozpínavý', scholar: 'Učenec', opportunist: 'Vypočítavý', defender: 'Obránce' }
 const SCENARIO_B: Partial<Record<ScenarioId, { name: string; desc: string; intro: string; over: string; ruinsWhere: string }>> = {
   valley: { name: 'Údolí Starého dubu', desc: 'Ručně navržená mapa: jeden kraj, úrodné kouty oddělené horami s průsmyky a opuštěná lidská ves uprostřed.', intro: 'přivádí svůj rod do jednoho z úrodných koutů údolí. Za horami se ale usazují další rody se stejným cílem.', over: 'Nad Údolím Starého dubu', ruinsWhere: 'uprostřed údolí' },
   throne: { name: 'Dubová tvrz', desc: 'Uprostřed údolí stojí pod Starým dubem opevněná tvrz se strážci, kteří nikomu neslouží. Kdo ji dobude a udrží 15 tahů, svolá Velký sněm.', intro: 'přichází do údolí, kterému dosud vládne tvrz pod Starým dubem. Její palisáda je vysoká a strážci nikoho nepustí – zatím.', over: 'Nad Dubovou tvrzí', ruinsWhere: 'uprostřed údolí' },
@@ -175,12 +216,33 @@ const TERMS: [RegExp, string][] = ([
   ['Sluneční kalendář', 'Kalendář hvozdu'], ['Starého trůnu', 'Starého dubu'], ['Starý trůn', 'Starý dub'], ['Staré říše', 'Starého hvozdu'], ['staré říše', 'starého hvozdu'], ['Stará říše', 'Starý hvozd'],
   ['Barbaři', 'Krysáci'], ['barbaři', 'krysáci'], ['barbarů', 'krysáků'], ['barbarům', 'krysákům'], ['barbary', 'krysáky'], ['barbarech', 'krysácích'],
   ['Barbarský tábor', 'Krysí brloh'], ['barbarský tábor', 'krysí brloh'], ['barbarského tábora', 'krysího brlohu'], ['barbarské tábory', 'krysí brlohy'], ['barbarských táborů', 'krysích brlohů'], ['barbarský', 'krysí'], ['barbarská', 'krysí'], ['barbarské', 'krysí'],
-  ['Piráti', 'Krysí piráti'], ['piráti', 'krysí piráti'],
+  ['zvěd a lodě', 'zvěd a plavidla'], ['Piráti', 'Krysí piráti'], ['piráti', 'krysí piráti'],
   ['Městský stát', 'Svobodný kmen'], ['městský stát', 'svobodný kmen'], ['městského státu', 'svobodného kmene'], ['městskému státu', 'svobodnému kmeni'], ['městským státem', 'svobodným kmenem'], ['městské státy', 'svobodné kmeny'], ['městských států', 'svobodných kmenů'], ['Městské státy', 'Svobodné kmeny'],
   ['ruiny Starého dubu', 'trosky lidské vsi'], ['Ruiny Starého dubu', 'Trosky lidské vsi'], ['ruiny', 'trosky'], ['Ruiny', 'Trosky'], ['ruin', 'trosek'],
   ['národy', 'rody'], ['Národy', 'Rody'], ['národů', 'rodů'], ['národům', 'rodům'], ['národech', 'rodech'], ['národem', 'rodem'], ['národu', 'rodu'], ['národa', 'rodu'], ['národ', 'rod'], ['Národ', 'Rod'],
+  ['monumenty a chrámy', 'totemy a svatyně'], ['monument, chrám', 'totem, svatyně'], ['Knihovny a chrámy', 'Síně svitků a svatyně'], ['knihovny, univerzity a akademie', 'síně svitků, vysoké síně a sovince'], ['knihovny a akademie', 'síně svitků a sovince'],
+  // Samotný „chrám“ je v textech vždy Sluneční chrám, tedy sněm.
+  ['s chrámem', 'se sněmem'], ['Chrám', 'Sněm'], ['chrámem', 'sněmem'], ['chrámu', 'sněmu'], ['chrám', 'sněm'], ['monument', 'totem'], ['tržiště', 'trh pod lípou'],
+  ['Hradby', 'Palisády'], ['hradby', 'palisády'], ['hradbami', 'palisádami'], ['hradeb', 'palisád'],
+  ['Koně a železo můžete', 'Kozly a křemen můžete'], ['Koně a železo je nutné', 'Kozly a křemen je nutné'], ['Koně', 'Kozli'], ['koně', 'kozli'],
+  ['Železo', 'Křemen'], ['železo', 'křemen'], ['železa', 'křemene'], ['železem', 'křemenem'],
+  ['Obléhací stroje', 'Dobývací stroje'], ['obléhací stroje', 'dobývací stroje'], ['obléhacích strojů', 'dobývacích strojů'], ['jízdní jednotky', 'rychlí útočníci'],
+  ['jízda', 'rychlí útočníci'], ['jízdu', 'rychlé útočníky'], ['jízdě', 'rychlým útočníkům'],
+  ['dolem', 'lomem'], ['důl', 'lom'], ['doly', 'lomy'], ['se hloubí', 'se hrabou'],
+  ['Farma', 'Záhon'], ['farma', 'záhon'], ['farmu', 'záhon'], ['farmy', 'záhony'], ['farmou', 'záhonem'], ['farmám', 'záhonům'],
+  ['pila', 'dřevárna'], ['pily', 'dřevárny'], ['pilou', 'dřevárnou'],
+  ['přístavem na přístav', 'přístavištěm na přístaviště'], ['Přístav', 'Přístaviště'], ['přístav', 'přístaviště'], ['přístavem', 'přístavištěm'],
+  ['akvaduktem', 'strouhou'], ['akvaduktu', 'strouhy'], ['akvadukt', 'strouhu'], ['kanalizací', 'stokou'], ['kanalizaci', 'stoku'], ['kanalizace', 'stoky'],
+  ['mostem, který', 'lávkou, kterou'], ['mostem', 'lávkou'], ['Most', 'Lávka'], ['most', 'lávka'],
+  ['z cesty', 'ze stezky'], ['z cest', 'ze stezek'], ['Cesta', 'Stezka'], ['cesta', 'stezka'], ['Cesty', 'Stezky'], ['cesty', 'stezky'], ['cestu', 'stezku'], ['cestě', 'stezce'], ['cestou', 'stezkou'], ['cest', 'stezek'],
+  // Technologie jmenované přímo v nápovědě.
+  ['se Stavitelstvím', 's Tesařstvím'], ['Stavitelství', 'Tesařství'], ['s Navigací', 's Hvězdnou plavbou'], ['Navigaci', 'Hvězdnou plavbu'], ['Navigace', 'Hvězdná plavba'],
+  ['Plavbou', 'Vorařstvím'], ['Plavb[auy]', 'Vorařství'], ['Loďařství', 'Stavba vorů'], ['se Zavlažováním', 'se Stružkami'], ['Zavlažování přidá', 'Stružky přidají'],
+  ['s Kupectvím', 's Výměnným obchodem'], ['objevu Kupectví', 'objevu Výměnného obchodu'], ['objevu Kola', 'objevu Trakaře'], ['objevu Bronzu', 'objevu Bodců'], ['Bronz', 'Bodce'], ['Matematika', 'Počty'],
+  ['kámen a zlato zvyšují', 'kámen a jantar zvyšují'], ['\\+1 zlato', '+1 žalud'],
   ['zlata', 'žaludů'], ['zlato', 'žaludy'], ['Zlato', 'Žaludy'], ['zlatem', 'žaludy'],
-] as [string, string][]).map(([a, b]) => [new RegExp(`(?<![\\p{L}])${a}(?![\\p{L}])`, 'gu'), b])
+// Mezera ve výrazu platí i pro pevnou mezeru, kterou má část textů přímo ve zdroji.
+] as [string, string][]).map(([a, b]) => [new RegExp(`(?<![\\p{L}])${a.replace(/ /g, '[ \u00a0]')}(?![\\p{L}])`, 'gu'), b])
 
 /**
  * Jak druh říká svému sídlu. Všechna slova jsou středního rodu jako „město“ a mají stejný tvar ve 2. pádě jednotného
@@ -196,6 +258,37 @@ export const CITY_WORD: Partial<Record<NationId, string[]>> = {
 }
 const CITY_FORMS = ['město', 'města', 'městu', 'městě', 'městem', 'měst', 'městům', 'městech', 'městy']
 let cityTerms: [RegExp, string][] = []
+// Lidská jména jednotek, jak je píše nápověda a hlášky (tabulka je při načtení modulu ještě lidská).
+const FOLK_UNITS = Object.fromEntries(Object.entries(UNITS).map(([id, u]) => [id, u.name])) as Record<UnitId, string>
+let unitTerms: [RegExp, string][] = []
+/** Pády množného jména tlupy (Hrabáči, Poutníci, Přeplavci, Stěhovaví): [1., 4., 2., 3., 6., 7.]. */
+function herd(n: string): string[] {
+  const cut = (k: number) => n.slice(0, -k)
+  if (n.endsWith('aví')) return [n, `${cut(1)}é`, `${cut(1)}ých`, `${cut(1)}ým`, `${cut(1)}ých`, `${cut(1)}ými`]
+  if (n.endsWith('íci')) return [n, `${cut(2)}ky`, `${cut(2)}ků`, `${cut(2)}kům`, n + 'ch', `${cut(2)}ky`]
+  return [n, `${cut(1)}e`, `${cut(1)}ů`, `${cut(1)}ům`, `${cut(1)}ích`, n]
+}
+/** Jména jednotek v běžícím textu: první pád podle tabulky, dělníci a osadníci ve všech pádech. */
+function buildUnitTerms(): void {
+  unitTerms = []
+  if (current !== 'beasts') return
+  const low = (x: string) => x[0].toLowerCase() + x.slice(1)
+  // Lidské jméno, které je součástí některého zvířecího (Kopiník na kozlu, Noční lovec), se nepřevádí – rozbilo by ho.
+  const names = [...Object.values(UNITS), ...Object.values(BUILDINGS), ...Object.values(TECHS)].map(x => x.name).concat(Object.values(KIN_UNITS).flatMap(k => Object.values(k ?? {})), Object.values(UNIT_B).map(n => n[0]))
+  const add = (from: string, to: string) => {
+    if (from === to) return
+    const re = new RegExp(`(?<![\\p{L}])${from}(?![\\p{L}])`, 'gu')
+    if (!names.some(n => n.search(re) >= 0)) unitTerms.push([re, to])
+  }
+  for (const [id, stem] of [['worker', 'ělní'], ['settler', 'sadní']] as [UnitId, string][]) {
+    const h = herd(UNITS[id].name), f = FOLK_UNITS[id][0]
+    for (const [first, w] of [[f, h], [low(f), h.map(low)]] as [string, string[]][]) {
+      add(`s ${first}${stem}ky`, `s ${w[5]}`)
+      for (const [end, k] of [['ci', 0], ['ky', 1], ['ků', 2], ['kům', 3], ['cích', 4]] as [string, number][]) add(`${first}${stem}${end}`, w[k])
+    }
+  }
+  for (const id of Object.keys(UNITS) as UnitId[]) { add(FOLK_UNITS[id], UNITS[id].name); add(low(FOLK_UNITS[id]), low(UNITS[id].name)) }
+}
 const viewSaved: (() => void)[] = []
 let viewer: NationId | null = null
 /** Čí slovo pro sídlo se má v textech používat (druh hráče, který se dívá). */
@@ -207,18 +300,26 @@ export function setViewer(nation: NationId | null): void {
   const own = current === 'beasts' && nation ? KIN_UNITS[nation] : undefined
   if (own) {
     const low = (x: string) => x[0].toLowerCase() + x.slice(1)
+    // Texty „co technologie odemyká“ se převádějí naráz a po celých slovech, od nejdelšího jména:
+    // „Velký vor“ se tak nezmění ve „Velký plť“ a „Vorárna“ zůstane vorárnou.
+    const map = new Map<string, string>()
     for (const [id, name] of Object.entries(own) as [UnitId, string][]) {
       const old = UNITS[id].name
       if (old === name) continue
       UNITS[id].name = name
       viewSaved.push(() => { UNITS[id].name = old })
+      map.set(old, name); map.set(low(old), low(name))
+    }
+    if (map.size) {
+      const re = new RegExp(`(?<![\\p{L}])(${[...map.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}])`, 'gu')
       for (const tid of Object.keys(TECHS) as TechId[]) {
         const u = TECHS[tid].unlocks
-        const nu = u.split(old).join(name).split(low(old)).join(low(name))
+        const nu = u.replace(re, m => map.get(m)!)
         if (nu !== u) { TECHS[tid].unlocks = nu; viewSaved.push(() => { TECHS[tid].unlocks = u }) }
       }
     }
   }
+  buildUnitTerms()
   const w = nation ? CITY_WORD[nation] : undefined
   cityTerms = []
   if (!w) return
@@ -237,6 +338,7 @@ export const currentWorld = (): World => current
 export function worldText(text: string): string {
   if (current !== 'beasts') return text
   for (const [re, to] of TERMS) text = text.replace(re, to)
+  for (const [re, to] of unitTerms) text = text.replace(re, to)
   for (const [re, to] of cityTerms) text = text.replace(re, to)
   return text
 }
@@ -267,6 +369,7 @@ export function applyWorld(world: World = 'folk'): void {
   setViewer(null)
   while (saved.length) saved.pop()!()
   current = world
+  buildUnitTerms()
   if (world !== 'beasts') return
   for (const [id, k] of Object.entries(KIN) as [NationId, Kin][]) {
     const n = NATIONS[id]
@@ -278,7 +381,13 @@ export function applyWorld(world: World = 'folk'): void {
   for (const [id, [name, unlocks]] of Object.entries(TECH_B) as [TechId, [string, string]][]) { swap(TECHS[id], 'name', name); swap(TECHS[id], 'unlocks', unlocks) }
   for (const [id, name] of Object.entries(RESOURCE_B) as [ResourceId, string][]) swap(RESOURCES[id], 'name', name)
   for (const [id, [name, verb]] of Object.entries(IMPROVEMENT_B) as [ImprovementId, [string, string]][]) { swap(IMPROVEMENTS[id], 'name', name); swap(IMPROVEMENTS[id], 'verb', verb) }
-  for (const [id, [name]] of Object.entries(NATION_BUILDING_B) as [NationId, Names][]) { const nb = NATION_BUILDING[id]; if (nb) { swap(nb, 'name', name); swap(nb, 'desc', worldText(nb.desc)) } }
+  for (const [id, [name, desc]] of Object.entries(NATION_BUILDING_B) as [NationId, Names][]) { const nb = NATION_BUILDING[id]; if (nb) { swap(nb, 'name', name); swap(nb, 'desc', desc ?? worldText(nb.desc)) } }
+  for (const [id, [name, desc]] of Object.entries(BRANCH_B) as [BranchId, [string, string]][]) { swap(BRANCHES[id], 'name', name); swap(BRANCHES[id], 'desc', desc) }
+  for (const [id, [name, desc]] of Object.entries(TRADITION_B) as [TraditionId, [string, string]][]) { swap(TRADITIONS[id], 'name', name); swap(TRADITIONS[id], 'desc', desc) }
+  ERA_B.forEach((name, i) => swap(ERAS[i], 'name', name))
+  for (const [id, text] of Object.entries(EUREKA_B) as [TechId, string][]) swap(EUREKA, id, text)
+  swap(ROAD, 'name', 'Stezka'); swap(ROAD, 'verb', 'Vyšlapat stezku')
+  buildUnitTerms()
   for (const [id, name] of Object.entries(PERSONA_B) as [PersonaId, string][]) swap(PERSONAS[id], 'name', name)
   for (const id of Object.keys(SCENARIOS) as ScenarioId[]) {
     const sc = SCENARIOS[id], b = SCENARIO_B[id]

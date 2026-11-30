@@ -48,7 +48,7 @@ export type UnitId =
   | 'settler' | 'worker' | 'scout' | 'warrior' | 'spearman' | 'archer' | 'horseman'
   | 'swordsman' | 'catapult' | 'chariot' | 'axeman' | 'hoplite' | 'hunter' | 'galley' | 'trireme'
   | 'manatarms' | 'knight' | 'trebuchet' | 'ram' | 'crossbow'
-  | 'raider' | 'camel' | 'ballista' | 'templar'
+  | 'raider' | 'camel' | 'ballista' | 'templar' | 'trader'
 /** Trvalý projekt města: nic se nepostaví, výroba se průběžně mění na něco jiného. */
 export type ProjectId = 'wealth' | 'culture'
 export interface ProjectDef { name: string; desc: string; icon: string; /** Jaký díl výroby města projekt promění. */ rate: number; gives: 'gold' | 'culture'; /** Technologie, která projekt odemyká. */ tech: TechId }
@@ -177,10 +177,30 @@ export const TUNE = {
   techEra: 0,
   cityHp: 200,
   cityHeal: 10,
+  /** Roční období ve zvířecím světě (viz SEASON v rules.ts). Vypnuté = jen zimní spánek medvědů jako dřív. */
+  seasons: true,
 }
 
 /** Cesta: v lese a pahorkatině se staví déle; řeku překlene až most, který umí národ se Stavitelstvím. */
 export const ROAD = { name: 'Cesta', verb: 'Postavit cestu', turns: 2, rough: 3, tech: 'wheel' as TechId, bridgeTech: 'construction' as TechId }
+
+/**
+ * Obchodní stezky. Kupec dojde k jinému městu a založí stezku z města, kde vznikl; ta pak vynáší zlato každý tah.
+ * Výnos = `base` + vzdálenost (1 za každých `distStep` polí trasy, nejvýš `distMax`) + suroviny, které má cílové město
+ * a výchozí ne (nejvýš `resMax`) + `foreign` za cizí město. Majitel cizího cílového města dostává `partner`.
+ */
+export const TRADE = {
+  tech: 'currency' as TechId,
+  base: 1, distStep: 5, distMax: 3, resMax: 3, foreign: 2, partner: 1,
+  /** Počet stezek národa: `slots` + jedna za každý karavanseraj. */
+  slots: 1, slotBuilding: 'caravanserai' as BuildingId,
+  /** Nejdelší trasa v polích. */
+  maxPath: 40,
+  /** Přepadení: kořist ve zlatě a na kolik tahů stezka přestane vynášet. */
+  loot: 20, downTurns: 8,
+  /** Křečci (Kupecké stezky): o kolik vynáší každá jejich stezka víc. */
+  hamster: 1,
+}
 
 export type PromoId = 'drill' | 'guard' | 'medic' | 'march'
 export const PROMOS: Record<PromoId, { name: string; desc: string }> = {
@@ -226,6 +246,7 @@ export interface UnitDef {
 
 export const UNITS: Record<UnitId, UnitDef> = {
   settler: { name: 'Osadníci', desc: 'Založí nové město.', cost: 62, move: 2, str: 0, civilian: true },
+  trader: { name: 'Kupec', desc: 'Dojde k jinému městu a založí obchodní stezku z města, kde vznikl. Stezka pak každý tah vynáší zlato.', cost: 40, move: 2, str: 0, civilian: true, tech: 'currency' },
   worker: { name: 'Dělníci', desc: 'Vylepšují pole, stavějí cesty a opravují, co nepřítel vyplenil.', cost: 36, move: 2, str: 0, civilian: true },
   scout: { name: 'Zvěd', desc: 'Rychlý průzkumník, terén ho nezpomaluje.', cost: 22, move: 3, str: 5, ignoreTerrain: true, sight: 3, upgrade: ['horseman'] },
   warrior: { name: 'Válečník', desc: 'Základní pěchota.', cost: 28, move: 2, str: 8, upgrade: ['swordsman', 'spearman'] },
@@ -270,7 +291,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   harbor: { name: 'Přístav', desc: '+1 jídlo z každého obdělávaného vodního pole a +2 zlato. Jen v pobřežním městě.', cost: 54, tech: 'sailing', maint: 1 },
   bastion: { name: 'Bašty', desc: 'Dalších 100 bodů hradeb a +25 % obrana města. Vyžadují hradby.', cost: 150, tech: 'engineering', maint: 1 },
   bank: { name: 'Banka', desc: '+3 zlato a +20 % zlata města.', cost: 194, tech: 'banking', maint: 0 },
-  caravanserai: { name: 'Karavanseraj', desc: '+3 zlato, je-li město spojené cestou nebo přístavem s hlavním městem.', cost: 105, tech: 'commerce', maint: 0 },
+  caravanserai: { name: 'Karavanseraj', desc: '+3 zlato, je-li město spojené cestou nebo přístavem s hlavním městem. Národ smí mít o jednu obchodní cestu víc.', cost: 105, tech: 'commerce', maint: 0 },
   armory: { name: 'Zbrojnice', desc: 'Nové bojové jednotky začínají s 10 zkušenostmi.', cost: 120, tech: 'armory', maint: 1 },
   shipyard: { name: 'Loděnice', desc: 'Lodě se tu stavějí o polovinu rychleji. Jen v pobřežním městě.', cost: 114, tech: 'shipbuilding', maint: 1 },
   guildhall: { name: 'Cechovní dům', desc: '+2 výroba a +1 výroba za každé 4 obyvatele.', cost: 172, tech: 'guilds', maint: 1 },
@@ -386,7 +407,7 @@ export const TECHS: Record<TechId, TechDef> = {
   iron: { name: 'Železo', tier: 3, row: 2, cost: C[3], req: ['bronze'], unlocks: 'Šermíř' },
   tactics: { name: 'Válečnictví', tier: 3, row: 3, cost: C[3], req: ['bronze', 'archery'], unlocks: 'Kasárna, šik' },
   construction: { name: 'Stavitelství', tier: 3, row: 4, cost: C[3], req: ['masonry', 'wheel'], unlocks: 'Akvadukt, mosty' },
-  currency: { name: 'Měna', tier: 3, row: 5, cost: C[3], req: ['writing'], unlocks: 'Tržiště, trhové vsi, obchodování' },
+  currency: { name: 'Měna', tier: 3, row: 5, cost: C[3], req: ['writing'], unlocks: 'Tržiště, trhové vsi, obchodování, kupec a obchodní cesty' },
   navigation: { name: 'Navigace', tier: 3, row: 6, cost: C[3], req: ['fishing'], unlocks: 'Triéra, plavba přes oceán, flotila' },
   philosophy: { name: 'Filosofie', tier: 4, row: 0, cost: C[4], req: ['mysticism', 'writing'], unlocks: 'Akademie' },
   commerce: { name: 'Kupectví', tier: 4, row: 1, cost: C[4], req: ['currency'], unlocks: 'Karavanseraj, výnosnější vsi' },

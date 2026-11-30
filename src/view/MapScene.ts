@@ -4,13 +4,14 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin } from '../game/rules.ts'
+import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, seasonOf, isWinter } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
 import { sfx } from '../audio.ts'
 
 import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
+import { moveWalkers, syncRoutes } from './routeArt.ts'
 import { currentWorld, kinUnitName } from '../game/world.ts'
 
 /** Druhy s drobnými výjevy a šance na výjev za jeden takt nečinné jednotky. */
@@ -21,6 +22,7 @@ import { cursorCss, type CursorKind } from './cursor.ts'
 
 import * as ambient from './ambient.ts'
 import { paintGrid, paintGround } from './ground.ts'
+import { seasonFlush, seasonKey, type SeasonId } from './seasonArt.ts'
 
 import * as textures from './textures.ts'
 import * as unitAnim from './unitAnim.ts'
@@ -297,6 +299,7 @@ export class MapScene extends Phaser.Scene {
   update(_t: number, dt: number): void {
     if (!this.host?.state) return
     this.ambient(dt)
+    if (this.ready) moveWalkers(this, dt)
     if (!this.calm && this.shimmer.length) {
       this.shimmer[0].tilePositionX += dt * 0.006; this.shimmer[0].tilePositionY += dt * 0.0022
       this.shimmer[1].tilePositionX -= dt * 0.0035; this.shimmer[1].tilePositionY += dt * 0.0014
@@ -413,6 +416,7 @@ export class MapScene extends Phaser.Scene {
     this.soft = Array.from({ length: n }, () => [])
     this.softSig = new Array(n).fill('')
     this.findDeep()
+    this.season = seasonOf(this.host.state)
     this.paintGround()
     this.placeClouds()
     this.selRing.setVisible(false)
@@ -450,15 +454,19 @@ export class MapScene extends Phaser.Scene {
     // Dvojnásobná hustota jen tam, kde se textura vejde do limitu grafické karty.
     const max = (this.renderer as { getMaxTextureSize?: () => number }).getMaxTextureSize?.() ?? 4096
     const S = this.fine && (st.W * TILE_W + 16) * 2 <= max && (st.H * ROW_H + 8) * 2 <= max ? 2 : 1
-    const sig = `${S}${this.fine ? 'f' : ''}:${st.W}x${st.H}:${st.tiles.map(t => t.t[0] + t.variant).join('')}`
+    const season = seasonOf(st)
+    const sig = `${S}${this.fine ? 'f' : ''}:${season ?? ''}:${st.W}x${st.H}:${st.tiles.map(t => t.t[0] + t.variant).join('')}`
     if (sig === this.groundSig && this.ground?.active) { this.syncGrid(); return }
+    // Změna ročního období na stejné mapě: stará krajina se do nové plynule rozplyne.
+    const fade = this.ground?.active && sig.replace(/:[a-z]*:/, '::') === this.groundSig.replace(/:[a-z]*:/, '::') && !this.calm
+    if (fade) this.fadeGround()
     this.groundSig = sig
     this.groundScale = S
     for (const o of [this.ground, this.surf, this.sea, this.lightLayer, this.depthLayer, ...this.shimmer]) o?.destroy()
     this.shimmer = []
     if (this.anims.exists('surf')) this.anims.remove('surf')
     for (const key of ['ground', 'sea', 'light', 'depth', 'surf0', 'surf1', 'surf2', 'surf3']) if (this.textures.exists(key)) this.textures.remove(key)
-    const art = paintGround(st, this.deep, S)
+    const art = paintGround(st, this.deep, S, season)
     const put = (key: string, img: ImageData, smooth = false) => {
       const tex = this.textures.createCanvas(key, img.width, img.height)!
       tex.getContext().putImageData(img, 0, 0)
@@ -486,6 +494,27 @@ export class MapScene extends Phaser.Scene {
     }
     this.syncGrid()
   }
+
+  /** Otisk dosavadní krajiny (souš i příboj), který nad nově namalovanou během chvíle vybledne. */
+  private fadeGround(): void {
+    const src = this.textures.get('ground').getSourceImage() as HTMLCanvasElement
+    const surf = this.textures.exists('surf0') ? this.textures.get('surf0').getSourceImage() as HTMLCanvasElement : null
+    const key = `groundOld${++this.fadeN}`
+    const tex = this.textures.createCanvas(key, src.width, src.height)!
+    const ctx = tex.getContext()
+    ctx.imageSmoothingEnabled = false
+    if (surf) ctx.drawImage(surf, 0, 0, src.width, src.height)
+    ctx.drawImage(src, 0, 0)
+    tex.refresh()
+    const img = this.add.image(0, 0, key).setOrigin(0, 0).setScale(1 / this.groundScale).setDepth(-18.5)
+    this.tweens.add({ targets: img, alpha: 0, duration: 1600, ease: 'Sine.easeInOut', onComplete: () => { img.destroy(); this.textures.remove(key) } })
+  }
+  private fadeN = 0
+
+  /** Roční období, ve kterém je mapa právě nakreslená (jen zvířecí svět). */
+  season: SeasonId | null = null
+  /** Textura, ze které se snímek kreslí: v jiném období než v létě má řada obrázků sezónní podobu (viz seasonArt.ts). */
+  private sk(frame: string): string { return seasonKey(this, A, this.season, frame) }
 
   /** Podoba vodního pole: vzdálený oceán je hlubina. */
   private waterLook(x: number, y: number): string {
@@ -517,12 +546,14 @@ export class MapScene extends Phaser.Scene {
     } else if (t.t === 'mountain') {
       const mv = 1 + ((t.variant + x * 7 + y * 13) % 2)
       const hd = this.fine && this.textures.get(A).has(`fh_mountain_${mv}`)
-      objs.push(this.add.image(px, py - 16, A, hd ? `fh_mountain_${mv}` : `f_mountain_${mv}`).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 3))
+      const mf = hd ? `fh_mountain_${mv}` : `f_mountain_${mv}`
+      objs.push(this.add.image(px, py - 16, this.sk(mf), mf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 3))
     }
     // Řeky vedou po hranách pole; kreslí se nad hranicemi národů.
     if (t.river) for (let dir = 0; dir < 6; dir++) if (t.river & (1 << dir)) {
       const hd = this.fine && this.textures.get(A).has(`riverh_${dir}`)
-      objs.push(this.add.image(px, py, A, hd ? `riverh_${dir}` : `river_${dir}`).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 2.5))
+      const rf = hd ? `riverh_${dir}` : `river_${dir}`
+      objs.push(this.add.image(px, py, this.sk(rf), rf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 2.5))
       const e = EDGE_ENDS[dir]
       this.riverEdges.push([px + e[0], py + e[1], px + e[2], py + e[3], d + 2.6])
     }
@@ -586,7 +617,7 @@ export class MapScene extends Phaser.Scene {
     const tall = (frame: string, dd = 3, fineFrame = '') => {
       const ff = fineFrame || `h2_${frame}`
       const hd = this.fine && this.textures.get(A).has(ff)
-      const img = this.add.image(px, py - 16, A, hd ? ff : frame).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + dd)
+      const img = this.add.image(px, py - 16, this.sk(hd ? ff : frame), hd ? ff : frame).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + dd)
       objs.push(img); return img
     }
     // Jemná podoba vylepšení má dvě varianty; pole si vybere vždy stejnou.
@@ -605,8 +636,10 @@ export class MapScene extends Phaser.Scene {
         objs.push(this.blob(px + 22, py + 25, 40 + size * 4, 22 + size * 2, 0x0a1024, 0.3, d + 0.35))
       }
       // Ve zvířecím světě staví každý druh po svém (hradiště, sklepení, hnízdo…).
-      const cb = cityBase(size, nation)
-      const cityImg = cb.startsWith('kcity_') ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
+      // V zimě má sídlo druhu vlastní zimní kresbu (`wkcity_…`: sníh, led, holé stromy).
+      const cb0 = cityBase(size, nation)
+      const cb = this.season === 'winter' && cb0.startsWith('kcity_') && this.textures.get(A).has(`w${cb0}_${nation}`) ? `w${cb0}` : cb0
+      const cityImg = /^w?kcity_/.test(cb) ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
       this.flags.set(i, { img: cityImg, frame: cityImg.frame.name, on: false })
     } else {
       // Vypleněné vylepšení je ztmavlé a kouří se z něj.
@@ -660,7 +693,9 @@ export class MapScene extends Phaser.Scene {
     const imgs: Phaser.GameObjects.Image[] = [], frames: string[] = []
     // Jemná grafika: pod lesem tmavší lesní půda a stín, který z něj padá na jihovýchod. Skvrny sousedních polí splynou.
     if (this.fine) {
-      objs.push(this.blob(px + 16, py + 20, 50, 38, 0x1d5230, 0.6, y * 10 + 0.2))
+      // Lesní půda: v zimě modrý stín na sněhu, na podzim spadané listí.
+      const [floor, fa] = this.season === 'winter' ? [0x7f95b8, 0.5] : this.season === 'autumn' ? [0x7a4f22, 0.55] : [0x1d5230, 0.6]
+      objs.push(this.blob(px + 16, py + 20, 50, 38, floor, fa, y * 10 + 0.2))
       objs.push(this.blob(px + 21, py + 24, 46, 32, 0x0a1024, 0.24, y * 10 + 0.25))
     }
     for (let k = 0; k < 12; k++) {
@@ -671,11 +706,12 @@ export class MapScene extends Phaser.Scene {
       const ang = outer ? (k - 1) * Math.PI / 3 + 0.5 : (k - 7) * Math.PI * 0.4 + 1.1, rad = k === 0 ? 0 : outer ? 11 : 5.5
       const tx = Math.round(px + 16 + Math.cos(ang) * rad + (hash01(x, y, 110 + k) - 0.5) * 6)
       const ty = Math.round(py + 21 + Math.sin(ang) * rad * 0.72 + (hash01(x, y, 120 + k) - 0.5) * 5)
-      const kind = KINDS[Math.floor(hash01(x, y, 130 + k) * KINDS.length)]
+      // V zimě stojí listnáče holé (`tr_rb`, `tr_r2b`), jehličnany dostanou sněhové čepice přebarvením.
+      const kind = KINDS[Math.floor(hash01(x, y, 130 + k) * KINDS.length)].replace(/^(tr_r2?)$/, this.season === 'winter' ? '$1b' : '$1')
       // V jemné grafice strom ve dvojnásobném rozlišení (bez vlastního stínu – ten dělá měkká skvrna pod lesem).
       const hd = this.fine && this.textures.get(A).has(kind.replace('tr_', 'trh_'))
       const frame = hd ? kind.replace('tr_', 'trh_') : kind
-      const img = this.add.image(tx, hd ? ty - 1 : ty, A, frame).setOrigin(0.5, 1).setScale(hd ? 0.5 : 1).setDepth(y * 10 + 3 + (ty - py) / 100)
+      const img = this.add.image(tx, hd ? ty - 1 : ty, this.sk(frame), frame).setOrigin(0.5, 1).setScale(hd ? 0.5 : 1).setDepth(y * 10 + 3 + (ty - py) / 100)
       imgs.push(img); frames.push(frame); objs.push(img)
     }
     this.swaying.set(i, { imgs, frames, camp: false, on: false })
@@ -687,7 +723,7 @@ export class MapScene extends Phaser.Scene {
   /** Obrázek z atlasu; v jemné grafice jeho jemná podoba zmenšená na polovinu, takže zabírá stejné místo. */
   pic(x: number, y: number, key: string, frame: string): Phaser.GameObjects.Image {
     const f = key === A ? this.hd(frame) : frame
-    return this.add.image(x, y, key, f).setScale(f.startsWith('h2_') ? 0.5 : 1)
+    return this.add.image(x, y, key === A ? this.sk(f) : key, f).setScale(f.startsWith('h2_') ? 0.5 : 1)
   }
 
   /** Jméno snímku suroviny či zvěře: v jemné grafice jeho podoba ve dvojnásobném rozlišení (`rh_…`, `anh_…`). */
@@ -727,6 +763,16 @@ export class MapScene extends Phaser.Scene {
     const s = this.host.state
     const me = s.players[this.host.me]
     this.wonderTile = this.findWonderTile()
+    // Nové roční období: krajina se přemaluje a pole dostanou sezónní obrázky.
+    const sn = seasonOf(s)
+    if (sn !== this.season) {
+      this.season = sn
+      this.paintGround()
+      for (let i = 0; i < this.tileStatic.length; i++) { this.tileStatic[i]?.forEach(o => o.destroy()); this.tileStatic[i] = null }
+      this.tileSig.fill('')
+      this.riverEdges = []
+      this.snowing.clear()
+    }
     for (let i = 0; i < s.tiles.length; i++) {
       const [x, y, px, py] = this.tilePos(i)
       if (!me.explored[i]) {
@@ -749,6 +795,7 @@ export class MapScene extends Phaser.Scene {
         this.dim[i]!.setVisible(true)
       }
     }
+    seasonFlush()
     this.syncBorders()
     this.syncUnits()
   }
@@ -821,7 +868,7 @@ export class MapScene extends Phaser.Scene {
     // Prapory nad městy se třepotají, každý ve svém rytmu.
     for (const [i, f] of this.flags) {
       const on = (tick + (i % 5)) % 6 < 3
-      if (on !== f.on) { f.on = on; f.img.setFrame(on ? f.frame.replace(/^((?:h2_)?k?city_(?:[a-z]+_)?\dh?)_/, '$1_f_') : f.frame) }
+      if (on !== f.on) { f.on = on; f.img.setFrame(on ? f.frame.replace(/^((?:h2_)?w?k?city_(?:[a-z]+_)?\dh?)_/, '$1_f_') : f.frame) }
     }
     // Obilí se vlní ve stejných poryvech jako lesy, jen o něco ochotněji.
     for (const [i, w] of this.wheat) {
@@ -1008,7 +1055,8 @@ export class MapScene extends Phaser.Scene {
     if (u.owner === this.host.me) return true
     if (!s.players[this.host.me].visible[idx(s, u.x, u.y)]) return false
     // Lišky v lese: soupeř je uvidí, až když s nimi některá jeho jednotka nebo město sousedí.
-    if (kin(s.players[u.owner], 'sylv') && s.tiles[idx(s, u.x, u.y)].forest) {
+    // V zimě je prozradí stopy ve sněhu.
+    if (kin(s.players[u.owner], 'sylv') && s.tiles[idx(s, u.x, u.y)].forest && !isWinter(s)) {
       const me = this.host.me
       return s.units.some(o => o.owner === me && hexDist(o.x, o.y, u.x, u.y) <= 1) || s.cities.some(c => c.owner === me && hexDist(c.x, c.y, u.x, u.y) <= 1)
     }
@@ -1105,6 +1153,7 @@ export class MapScene extends Phaser.Scene {
 
   syncUnits(): void {
     const s = this.host.state
+    syncRoutes(this)
     const alive = new Set<number>()
     for (const u of s.units) {
       alive.add(u.id)
@@ -1297,6 +1346,7 @@ export class MapScene extends Phaser.Scene {
       for (let n = 0; n < events.length; n++) {
         const ev = events[n]
         if (ev.e === 'sound') { sfx(ev.id); continue }
+        if (ev.e === 'season') continue
         // Prohození dvou jednotek: druhá vyrazí zároveň s první, jinak by na chvíli stály na sobě.
         const nx = events[n + 1]
         if (ev.e === 'move' && nx?.e === 'move' && ev.path.length === 2 && nx.path.length === 2 && ev.path[0][0] === nx.path[1][0] && ev.path[0][1] === nx.path[1][1] && ev.path[1][0] === nx.path[0][0] && ev.path[1][1] === nx.path[0][1]) {

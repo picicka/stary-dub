@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BUILDINGS, NATIONS, PLAYABLE, TECHS, TECH_IDS, UNITS, UNIT_IDS, BUILDING_IDS } from '../src/game/data.ts'
+import { ERAS, EUREKA, IMPROVEMENTS, NATION_BUILDING, PERSONAS, BRANCHES, BRANCH_IDS, BUILDINGS, NATIONS, PLAYABLE, TECHS, TECH_IDS, TRADITIONS, TRADITION_IDS, UNITS, UNIT_IDS, BUILDING_IDS } from '../src/game/data.ts'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
 import { KIN, applyWorld, currentWorld, kinWay, worldText } from '../src/game/world.ts'
 
@@ -60,6 +60,8 @@ test('zvířecí svět: každý druh říká jednotkám po svém a po odchodu hr
   assert.equal(TECHS.riding.unlocks, 'Střemhlav', 'i strom výzkumu mluví jmény druhu')
   setViewer('aur')
   assert.equal(UNITS.scout.name, 'Potápěč')
+  assert.equal(TECHS.navigation.unlocks.split(',')[0], 'Plovoucí hráz', 'delší jméno má přednost: žádný „Velký plť“')
+  assert.match(TECHS.shipbuilding.unlocks, /^Vorárna/, 'jméno jednotky se nepřepisuje uvnitř jiného slova')
   setViewer('tark')
   assert.equal(UNITS.scout.name, 'Čenich', 'čenich patří šelmám')
   assert.equal(kinUnitName('lume', 'scout'), 'Bystrozrak', 'jméno cizí jednotky podle jejího druhu')
@@ -69,4 +71,53 @@ test('zvířecí svět: každý druh říká jednotkám po svém a po odchodu hr
   assert.equal(UNITS.scout.name, generic)
   applyWorld('folk')
   assert.equal(UNITS.scout.name, 'Zvěd')
+})
+
+test('zvířecí svět: tradice a jejich větve mají vlastní jména, která se s ničím nekryjí, a popisy bez lidských staveb', () => {
+  const before = JSON.stringify([BRANCHES, TRADITIONS])
+  const folk = JSON.parse(before) as [typeof BRANCHES, typeof TRADITIONS]
+  applyWorld('beasts')
+  for (const b of BRANCH_IDS) assert.notEqual(BRANCHES[b].name, folk[0][b].name, `větev ${b}`)
+  for (const id of TRADITION_IDS) assert.notEqual(TRADITIONS[id].name, folk[1][id].name, `tradice ${id}`)
+  const taken = [...Object.values(BUILDINGS), ...Object.values(TECHS), ...Object.values(UNITS)].map(x => x.name)
+    .concat(Object.values(KIN).flatMap(k => [k!.trait, k!.way]), BRANCH_IDS.map(b => BRANCHES[b].name))
+  const names = TRADITION_IDS.map(id => TRADITIONS[id].name)
+  assert.equal(new Set(names).size, names.length)
+  for (const n of names) assert.ok(!taken.includes(n), `jméno ${n} už nese něco jiného`)
+  for (const id of TRADITION_IDS) assert.doesNotMatch(worldText(TRADITIONS[id].desc), /knihovn|observato|přístav(?!išt)|zlat|Lodě|Dělníci/, id)
+  applyWorld('folk')
+  assert.equal(JSON.stringify([BRANCHES, TRADITIONS]), before)
+})
+
+test('zvířecí svět: jména se navzájem nekryjí a převod výrazů žádné jméno nerozbije', async () => {
+  const { setViewer } = await import('../src/game/world.ts')
+  applyWorld('beasts')
+  const groups: Record<string, string[]> = {
+    jednotky: UNIT_IDS.map(id => UNITS[id].name), stavby: BUILDING_IDS.map(id => BUILDINGS[id].name).concat(Object.values(NATION_BUILDING).map(b => b!.name)),
+    technologie: TECH_IDS.map(id => TECHS[id].name), tradice: TRADITION_IDS.map(id => TRADITIONS[id].name), větve: BRANCH_IDS.map(b => BRANCHES[b].name),
+    povahy: Object.values(PERSONAS).map(x => x.name), vylepšení: Object.values(IMPROVEMENTS).map(x => x.name), věky: ERAS.map(e => e.name),
+    vlastnosti: PLAYABLE.flatMap(n => [KIN[n]!.trait, KIN[n]!.way]),
+  }
+  const seen = new Map<string, string>()
+  for (const [g, names] of Object.entries(groups)) for (const n of names) {
+    assert.ok(!seen.has(n) || seen.get(n) === g, `„${n}“ je zároveň ${seen.get(n)} a ${g}`)
+    seen.set(n, g)
+  }
+  for (const n of [...PLAYABLE, null]) {
+    setViewer(n)
+    for (const name of [...seen.keys(), ...UNIT_IDS.map(id => UNITS[id].name)]) assert.equal(worldText(name), name, `${n}: ${name}`)
+  }
+  // Věty z nápovědy a hlášek mluví zvířecími jmény a drží pád.
+  setViewer('aur')
+  assert.equal(worldText('Dělníci dokončili cestu. Vyberte dělníky, s dělníky to půjde.'), 'Hlodáči dokončili stezku. Vyberte hlodáče, s hlodáči to půjde.')
+  assert.equal(worldText('Koně potřebují ohradu a železo důl – teprve pak můžete stavět jízdu.'), 'Kozli potřebují ohradu a křemen lom – teprve pak můžete stavět rychlé útočníky.')
+  assert.equal(worldText('Kdo město dobude, získá chrám pro sebe. Hradby −5.'), 'Kdo hradiště dobude, získá sněm pro sebe. Palisády −5.')
+  assert.equal(worldText('Most přes řeku přijde až se Stavitelstvím.'), 'Lávka přes řeku přijde až s Tesařstvím.')
+  setViewer('sylv')
+  assert.equal(worldText('Osadníci dorazili. Vyberte osadníky.'), 'Poutníci dorazili. Vyberte poutníky.')
+  assert.doesNotMatch(Object.values(EUREKA).map(worldText).join(' '), /koně|farm|důl|doly|monument|přístav(?!išt)|tržišt|kasárn|knihovn|lodě|akademi|želez|akvadukt|chrám|univerzit|jízdní|observato|barbar|národ|zlat/)
+  setViewer(null)
+  applyWorld('folk')
+  assert.equal(ERAS[1].name, 'Bronzový věk')
+  assert.equal(worldText('Dělníci dokončili cestu.'), 'Dělníci dokončili cestu.')
 })

@@ -13,7 +13,7 @@ let n = 0
 const made = new Set()
 for (const f of readdirSync(join(out, 'sprites'))) {
   // Přechody, měkké okraje a drobnosti na polích používá jen mapa z atlasu; rozhraní je samostatně nepotřebuje.
-  if (!f.endsWith('.png') || f.startsWith('_') || /^(blend|soft|d|tr|trh|ih|fh|anh|rh|riverh|h2)_/.test(f) || /^u_.*_w\d\.png$/.test(f) || /^u_[a-z]+h(_w\d)?\.png$/.test(f) || /^city_\d(_f|h|h_f)\.png$/.test(f)) continue
+  if (!f.endsWith('.png') || f.startsWith('_') || /^(blend|soft|d|tr|trh|ih|fh|anh|rh|riverh|h2|wkcity)_/.test(f) || /^u_.*_w\d\.png$/.test(f) || /^u_[a-z]+h(_w\d)?\.png$/.test(f) || /^city_\d(_f|h|h_f)\.png$/.test(f)) continue
   cpSync(join(out, 'sprites', f), join(dst, 'ui', f)); made.add(f); n++
 }
 // Jemná grafika: každý obrázek rozhraní má ve složce ui2 podobu ve dvojnásobném rozlišení (viz fine.mjs).

@@ -152,6 +152,9 @@ export interface Unit {
   auto: boolean
   /** Domovský tábor barbarů (index pole) nebo -1. */
   home: number
+  /** Kupec: město, kde vznikl (odtud povede stezka), a město, ke kterému jde stezku založit. */
+  origin?: number
+  tradeTo?: number
 }
 
 export interface Player {
@@ -204,6 +207,12 @@ export interface Player {
 
 /** Obchod se surovinou: prodávající dostává `gpt` zlata za tah, kupující má k surovině přístup. */
 export interface Deal { seller: number; buyer: number; res: ResourceId; gpt: number; until: number }
+
+/**
+ * Obchodní stezka národa `owner` z jeho města `from` do města `to` (id měst). `path` = pole trasy od města k městu,
+ * `down` = do kterého tahu po přepadení nevynáší.
+ */
+export interface Route { owner: number; from: number; to: number; path: number[]; since: number; down?: number }
 
 /** Zpráva pro hráče `pid`. */
 export interface Note { pid: number; turn: number; text: string; kind: 'info' | 'good' | 'bad' | 'war'; x?: number; y?: number; /** Zpráva čeká na hráčovo rozhodnutí (ve výpisu má výstražný trojúhelník). */ act?: boolean }
@@ -266,6 +275,7 @@ export interface GameState {
   over: GameOver | null
   offers: PeaceOffer[]
   deals: Deal[]
+  routes: Route[]
   /** Kdo drží většinu cizích sídelních měst a od kterého tahu (odpočet vítězství dobytím). */
   conquest?: { by: number; since: number } | null
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
@@ -285,6 +295,8 @@ export type GameEvent =
   | { e: 'capture'; city: number; x: number; y: number; by: number }
   | { e: 'spawn'; unit: number; x: number; y: number }
   | { e: 'sound'; id: string }
+  /** Zvířecí svět: začalo nové roční období (mapa se přemaluje). */
+  | { e: 'season'; season: 'spring' | 'summer' | 'autumn' | 'winter' }
 
 /** Id barbarů: vždy poslední hráč v seznamu, za všemi národy. */
 export const barbId = (s: { players: unknown[] }): number => s.players.length - 1

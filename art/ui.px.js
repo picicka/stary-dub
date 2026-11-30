@@ -33,6 +33,18 @@ const ICONS = {
     .yyyyyyyY.
     .YyyyyyYY.
     ...YYYY...`,
+  // měna zvířecího světa: žalud s čepičkou
+  ic_acorn: `
+    .....B....
+    ....BB....
+    ..BbBbBB..
+    .BbBbBbBE.
+    .EBbBbBEE.
+    ..lLlllb..
+    .lLllllbb.
+    .lLlllbbB.
+    ..lllbbB..
+    ....bB....`,
   ic_sci: `
     ...wwww...
     ....WW....
@@ -99,6 +111,51 @@ const ICONS = {
     ..rrrRR...
     ...rRR....
     ....R.....`,
+  // roční období zvířecího světa: výhonek, slunce, list, vločka
+  ic_spring: `
+    ..........
+    .gh....r..
+    .Ggh..rxr.
+    ..Ggh..r..
+    ...Gg.hh..
+    ....GhgG..
+    ....GgG...
+    ....G.....
+    ...bGb....
+    ..bbbbb...`,
+  ic_summer: `
+    ....y.....
+    .y..y..y..
+    ..y....y..
+    ...xxxx...
+    yy.xxxyx.y
+    ...xxyyx.y
+    ...xyyy...
+    ..y....y..
+    .y..y..y..
+    ....y.....`,
+  ic_autumn: `
+    ..........
+    ....a..a..
+    ...arayr..
+    .a.arrra..
+    .raryrraa.
+    ..arrrra..
+    ...arra...
+    ....ba....
+    ...b......
+    ..b.......`,
+  ic_winter: `
+    ....w.....
+    .w.www.w..
+    ..w.w.w...
+    .w.wIw.w..
+    wwwIwIwww.
+    .w.wIw.w..
+    ..w.w.w...
+    .w.www.w..
+    ....w.....
+    ..........`,
   ic_turn: `
     .YyyyyyyY.
     ..WwwwwW..

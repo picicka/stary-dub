@@ -3,7 +3,7 @@ import { BASE_TURNS, THRONE_NAME, MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE,
 import { aiTurn, autoUnits, barbTurn } from './ai.ts'
 import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
-import { eraOf, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
+import { eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN } from './data.ts'
 import { tickStates } from './states.ts'
 import { applyWorld, type World } from './world.ts'
@@ -105,7 +105,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     version: SAVE_VERSION, seed, scenario, rng: seed * 31 + 7, turn: 1, cur: 0, maxTurns: opts.maxTurns ?? SCENARIOS[scenario].turns ?? MAX_TURNS, difficulty, W: sc.W, H: sc.H, tiles: sc.tiles,
     players, cities: [], units: [], nextId: 1, notes: [],
     mission: { ruinsBy: -1, campsDestroyed: 0, questRuins: false, wonderBy: -1 },
-    over: null, offers: [], deals: [], eraFirst: [0], popups: [], tutorial: [],
+    over: null, offers: [], deals: [], routes: [], eraFirst: [0], popups: [], tutorial: [],
   }
   if (opts.world === 'beasts') s.world = 'beasts'
   // Jména národů a měst se berou ze světa, ve kterém hra vzniká.
@@ -168,6 +168,7 @@ export function aiRound(s: GameState): void {
     endPlayerTurn(s, barbId(s))
   }
   s.turn += 1
+  seasonNote(s)
   // Hráči, kteří se vrátili, hrají od nového kola zase sami.
   for (const p of s.players) {
     if (!p.back) continue
@@ -359,6 +360,7 @@ export function deserialize(json: string): GameState | null {
     for (const n of s.notes) n.pid ??= 0
     for (const o of s.offers) o.to ??= 0
     s.deals ??= []
+    s.routes ??= []
     s.scenario ??= 'valley'
     for (const p of s.players) updateVisibility(s, p.id)
     return s

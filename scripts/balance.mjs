@@ -1,6 +1,8 @@
 // Hromadná simulace: počítač proti počítači v mnoha partiích napříč mapami, počty národů a povahami.
 // Ukáže, jak si vedou národy, povahy a startovní místa, čím hry končí a jak se soupeři chovají.
 //   node scripts/balance.mjs [her na kombinaci=3] [--jobs N] [--out soubor.json] [--only valley|islands|random] [--quick]
+//                            [--world beasts] [--no-seasons]   (zvířecí svět; bez ročních období pro srovnání)
+//                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON a KIN_RULES v rules.ts)
 import { fork } from 'node:child_process'
 import { cpus } from 'node:os'
 import { writeFileSync } from 'node:fs'
@@ -15,13 +17,16 @@ const WORKER = args.includes('--worker')
 async function runGame(spec) {
   const { createGame, aiRound } = await import('../src/game/state.ts')
   const R = await import('../src/game/rules.ts')
-  const { NATIONS, PERSONA_IDS, PLAYABLE } = await import('../src/game/data.ts')
+  const { NATIONS, PERSONA_IDS, PLAYABLE, TUNE } = await import('../src/game/data.ts')
+  TUNE.seasons = spec.seasons !== false
+  // Ladicí přepisy pravidel: --set winter=5,spring=5,wolfWinter=0.25 (klíče ze SEASON a KIN_RULES).
+  for (const [k, v] of Object.entries(spec.set ?? {})) { if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else throw new Error('neznámý klíč ' + k) }
   const t0 = Date.now()
   const rnd = (() => { let x = spec.id * 2654435761 >>> 0; return () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
   const first = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)]
   const random = spec.scenario === 'random'
   const s = createGame(first, spec.difficulty, spec.scenario, random ? 1 + Math.floor(rnd() * 999983) : undefined, Math.floor(rnd() * 8), [], {
-    nations: spec.nations, maxTurns: spec.maxTurns, map: { barbarians: spec.barbarians, ...(random ? { landform: spec.landform, size: 0 } : {}) },
+    nations: spec.nations, maxTurns: spec.maxTurns, ...(spec.world === 'beasts' ? { world: 'beasts' } : {}), map: { barbarians: spec.barbarians, ...(random ? { landform: spec.landform, size: 0 } : {}) },
   })
   // Na pevných mapách ať se partie liší aspoň průběhem.
   s.rng = (s.rng ^ Math.floor(rnd() * 0x7fffffff)) | 0
@@ -86,6 +91,7 @@ if (WORKER) {
 } else {
   // ---------------------------------------------------------------- zadání a rozdělení práce
   globalThis.__data = await import('../src/game/data.ts')
+  if (flag('world', 'folk') === 'beasts') (await import('../src/game/world.ts')).applyWorld('beasts')
   const per = Number(args.find(a => /^\d+$/.test(a)) ?? 3)
   const only = flag('only', '')
   const quick = args.includes('--quick')
@@ -94,10 +100,11 @@ if (WORKER) {
     { scenario: 'random', landform: 'continent' }, { scenario: 'random', landform: 'continents' }, { scenario: 'random', landform: 'islands' },
   ].filter(m => !only || m.scenario === only)
   const counts = quick ? [3, 5] : [2, 3, 4, 6, 8]
+  const set = Object.fromEntries(flag('set', '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split('='); return [k, Number(v)] }))
   const specs = []
   let id = 1
   for (const persona of ['nation', 'random']) for (const m of maps) for (const n of counts) for (let k = 0; k < per; k++) {
-    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 160)), barbarians: 2 })
+    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 160)), barbarians: 2, world: flag('world', 'folk'), seasons: !args.includes('--no-seasons'), set })
   }
   const jobs = Math.min(specs.length, Number(flag('jobs', Math.max(1, cpus().length - 3))))
   console.error(`${specs.length} partií, ${jobs} procesů…`)

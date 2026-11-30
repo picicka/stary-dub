@@ -240,6 +240,34 @@ const hPine = (w, h, wind) => (c) => {
 for (const [name, w, h, art] of [["r", 18, 20, hLeafy], ["r2", 14, 16, hLeafy], ["p", 14, 24, hPine], ["p2", 10, 18, hPine]]) for (const wind of [0, 1])
   sprite(`trh_${name}${wind ? "_w" : ""}`, { w: w + 2, h, outline: "k" }, art(w, h, wind))
 
+// zimní listnáč: kmen, větve, které se dvakrát až třikrát větví, a na každé z nich shora sníh; ve větru se konce ohnou
+const hBare = (w, h, wind) => (c) => {
+  const cx = Math.round(w / 2) + 1, base = h + 1
+  const sway = (y) => (wind ? Math.round(Math.max(0, base - 7 - y) / h * 2.6) : 0)
+  c.rect(cx - 1, base - 7, 3, 7, "B"); c.vline(cx - 1, base - 7, 7, "b"); c.px(cx - 2, base - 1, "B"); c.px(cx + 2, base - 1, "E")
+  const snow = []
+  const br = (x, y, ang, len, d, id) => {
+    const x2 = x + Math.cos(ang) * len, y2 = y - Math.sin(ang) * len
+    const X1 = Math.round(x) + sway(y), X2 = Math.round(x2) + sway(y2)
+    c.line(X1, Math.round(y), X2, Math.round(y2), d === 0 ? "B" : "E", d === 0 ? 2 : 1)
+    // sníh leží na horní straně šikmých větví a na jejich koncích
+    if (d >= 1) snow.push([Math.round((X1 + X2) / 2), Math.round((y + y2) / 2) - 1, "W"])
+    if (d >= 2) snow.push([X2, Math.round(y2) - 1, "w"], [X2 + (Math.cos(ang) < 0 ? 1 : -1), Math.round(y2) - 1, "w"])
+    if (d >= 3 || len < 2.2) return
+    const spread = 0.5 + hash2(id, w, 3) * 0.22
+    br(x2, y2, ang + spread, len * 0.74, d + 1, id * 3 + 1)
+    br(x2, y2, ang - spread * 0.95, len * 0.72, d + 1, id * 3 + 2)
+    if (d === 0) br(x2, y2, ang + (hash2(id, h, 4) - 0.5) * 0.3, len * 0.8, d + 1, id * 3 + 3)
+  }
+  br(cx, base - 7, Math.PI / 2, h * 0.2, 0, 1)
+  br(cx, base - 8, Math.PI * 0.8, h * 0.3, 1, 40)
+  br(cx, base - 9, Math.PI * 0.22, h * 0.3, 1, 50)
+  for (const [x, y, k] of snow) c.px(x, y, k)
+  c.px(cx - 1, base - 8, "w")
+}
+for (const [name, w, h] of [["rb", 18, 20], ["r2b", 14, 16]]) for (const wind of [0, 1])
+  sprite(`trh_${name}${wind ? "_w" : ""}`, { w: w + 4, h: h + 2 }, hBare(w, h, wind))
+
 // ---- hory: stejná stavba štítu jako u původních, jen na dvojnásobné mřížce – hrany, sníh a vrstvy skály vyjdou jemnější
 tallH("fh_mountain_1", [], (c) => {
   peak(c, 42, 30, 28, 58, 80, 12)

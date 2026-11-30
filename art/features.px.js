@@ -54,6 +54,30 @@ tree("_tree_p2", `
   gGGHJ
   ..B..
   ..b..`)
+// Zimní listnáče: holé větve se sněhem. Bez obrysu – tenké větve by se v něm slily.
+tree("_tree_rb", `
+  .w..w..w.
+  .B..E..B.
+  w.B.E.B.w
+  B.wBEBw.B
+  .B..E..B.
+  ..B.E.B..
+  ...BEB...
+  ....E....
+  ....B....
+  ....b....`)
+tree("_tree_r2b", `
+  w..w..w
+  B..E..B
+  .B.E.B.
+  w.BEB.w
+  .B.E.B.
+  ..BEB..
+  ...B...
+  ...b...`)
+for (const [name, w, hgt] of [["rb", 9, 10], ["r2b", 7, 8]]) for (const wind of ["", "_w"])
+  sprite(`tr_${name}${wind}`, { w: w + 5, h: hgt + 3 }, ellipse((w + 5) >> 1, hgt + 1, (w >> 1) + 1, 1, SHADOW), stamp(`_tree_${name}${wind}`, 2, 1))
+
 const shadowBlob = (x, y, rx, ry = 2) => ellipse(x, y, rx, ry, SHADOW)
 
 // Samostatné stromy: les se ve hře skládá strom po stromu (každé pole jinak), ne z hotového obrázku pole.

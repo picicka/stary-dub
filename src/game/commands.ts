@@ -11,6 +11,7 @@ import {
   swapBlock, swapUnits, retryStuck,
 } from './rules.ts'
 import { giftGold, giftUnit, stateAttacked } from './states.ts'
+import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
 import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
 import { barbId, type BuildItem, type CityFocus, type GameState, type JobId } from './types.ts'
 
@@ -24,6 +25,8 @@ export type Command =
   /** Útok; `war` = útočník tím vědomě vyhlašuje válku. */
   | { t: 'attack'; unit: number; x: number; y: number; war?: boolean }
   | { t: 'found'; unit: number }
+  /** Kupec založí obchodní cestu do města `city`; stojí-li dál, nejdřív k němu dojde. */
+  | { t: 'trade'; unit: number; city: number }
   | { t: 'work'; unit: number; job: JobId }
   /** Spojení se sousední stejnou jednotkou v šik či voj a jejich rozdělení. */
   | { t: 'merge'; unit: number; into: number }
@@ -50,6 +53,8 @@ export type Command =
   | { t: 'border'; city: number; mode?: 'auto' | 'manual'; tile?: number }
   /** Koupě za zlato: bez položky to, co město právě staví, s položkou kteroukoli z nabídky. */
   | { t: 'buy'; city: number; item?: BuildItem }
+  /** Zrušení vlastní obchodní cesty mezi městy `from` a `to`. */
+  | { t: 'unroute'; from: number; to: number }
   | { t: 'tradition'; id: TraditionId }
   | { t: 'research'; tech: TechId; append?: boolean }
   | { t: 'war'; vs: number }
@@ -159,6 +164,22 @@ function run(s: GameState, pid: number, c: Command): Result {
         const city = foundCity(s, u)
         return city ? { ok: true, city: city.id } : no()
       }
+      case 'trade': {
+        const to = cityById(s, c.city)
+        if (u.type !== 'trader') return no()
+        // Co jde zjistit hned (válka, obsazené cesty, stejné město), řekne se hned; jinak kupec k městu dojde.
+        const err = routeBlock(s, pid, traderHome(s, u), to)
+        if (err || !to) return no(err ?? undefined)
+        stopUnit(u); u.auto = false
+        if (!tradeBlock(s, u, to)) return establishRoute(s, u, to) ? OK : no()
+        const spot = tradeSpot(s, u, to)
+        if (!spot) return no('K tomuto městu se kupec nedostane.')
+        u.tradeTo = to.id
+        moveUnit(s, u, spot[0], spot[1])
+        retryStuck(s, pid)
+        followAll(s, pid)
+        return OK
+      }
       case 'work':
         return canWork(s, u, c.job) && startWork(s, u, c.job) ? OK : no()
       case 'merge': {
@@ -259,6 +280,7 @@ function run(s: GameState, pid: number, c: Command): Result {
 
   switch (c.t) {
     case 'stateGift': { const err = giftGold(s, pid, cityById(s, c.state)); return err ? no(err) : OK }
+    case 'unroute': return cancelRoute(s, pid, c.from, c.to) ? OK : no()
     case 'tradition': return adoptTradition(s, me, c.id) ? OK : no()
     case 'research': return planResearch(me, c.tech, !!c.append) ? OK : no()
     case 'tip': { const k = tipKey(pid, c.id); if (!s.tutorial.includes(k)) s.tutorial.push(k); return OK }

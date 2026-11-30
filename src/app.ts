@@ -12,6 +12,7 @@ import {
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS } from './game/states.ts'
 import { applyWorld } from './game/world.ts'
+import { routeBlock, traderHome } from './game/trade.ts'
 import { logClear, logEntries, logging, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
@@ -712,6 +713,13 @@ export class App implements MapHost {
   }
 
   /** Vlastní jednotka na poli (x, y), se kterou si vybraná jednotka `u` může prohodit místo. */
+  /** Kupec a cizí město, do kterého může vést obchodní cestu (vlastní města se vybírají v panelu jednotky). */
+  private tradeCity(u: Unit, x: number, y: number): boolean {
+    if (u.type !== 'trader') return false
+    const s = this.state, c = cityAt(s, x, y)
+    return !!c && c.owner !== this.me && !!this.player.explored[idx(s, x, y)] && !routeBlock(s, this.me, traderHome(s, u), c)
+  }
+
   private swapMate(u: Unit, x: number, y: number): Unit | undefined {
     return unitsAt(this.state, x, y).find(o => o.owner === this.me && !swapBlock(this.state, u, o))
   }
@@ -731,6 +739,7 @@ export class App implements MapHost {
     const here = u.x === x && u.y === y
     if (here) return own ? 'select' : ''
     if (u.type === 'settler' && this.sites.has(i)) return 'found'
+    if (this.tradeCity(u, x, y)) return 'work'
     if (this.jobs.has(i)) return 'work'
     // Sousední vlastní jednotka stejného druhu: pravým tlačítkem si s ní vybraná jednotka prohodí místo.
     if (this.swapMate(u, x, y)) return 'swap'
@@ -812,6 +821,8 @@ export class App implements MapHost {
         })
         return
       }
+      // Kupec: klik na cizí město = dojít k němu a založit obchodní cestu.
+      if (this.tradeCity(u, x, y) && !right && !shift) { this.orderTrade(u, cityAt(s, x, y)!.id); return }
       // Osadníci: klik na doporučené místo = dojít tam a založit město.
       if (u.type === 'settler' && this.sites.has(i) && !right && !shift && !(u.x === x && u.y === y)) {
         sfx('build')
@@ -1022,6 +1033,7 @@ export class App implements MapHost {
       void this.run(() => { this.cmd({ t: 'escort', unit, ward: ward.id }) }).then(() => { this.hud.toast(`${UNITS[u.type].name} doprovází jednotku ${UNITS[ward.type].name}: půjde všude s ní.`); this.autoAdvance() })
       return
     }
+    if (a.startsWith('trade:')) { this.orderTrade(u, Number(a.slice(6))); return }
     if (a === 'roadto') { this.roadMode = !this.roadMode; sfx('click'); if (this.roadMode) this.hud.toast('Klikněte na pole, kam má cesta vést (pravé tlačítko ruší).'); this.refresh(); return }
     if (a.startsWith('promo:')) {
       if (this.cmd({ t: 'promo', unit, id: a.slice(6) as PromoId }).ok) { sfx('quest'); this.commit() }
@@ -1060,6 +1072,22 @@ export class App implements MapHost {
     if (!r.ok) { sfx('error'); if (r.text) this.hud.toast(r.text); return }
     sfx('build')
     this.commit()
+  }
+
+  /** Kupec vyrazí založit obchodní cestu do města (nebo ji založí hned, stojí-li u něj). */
+  orderTrade(u: Unit, city: number): void {
+    void this.run(() => {
+      const r = this.cmd({ t: 'trade', unit: u.id, city })
+      if (r.ok) sfx('build')
+      else { sfx('error'); if (r.text) this.hud.toast(r.text) }
+    }).then(() => { const v = this.unit; if (!v || v.goto || v.moves <= 0) this.autoAdvance() })
+  }
+
+  routeCancel(from: number, to: number): void {
+    const s = this.state, a = cityById(s, from), b = cityById(s, to)
+    this.hud.confirm('Zrušit obchodní cestu?', `Cesta ${a?.name ?? '?'} – ${b?.name ?? '?'} přestane vynášet a místo se uvolní pro jinou. Novou cestu musí založit nový kupec.`, 'Zrušit cestu', () => {
+      if (this.cmd({ t: 'unroute', from, to }).ok) { sfx('click'); this.commit() }
+    })
   }
 
   queueRemove(c: City, i: number): void { if (this.cmd({ t: 'unqueue', city: c.id, i }).ok) { sfx('click'); this.commit() } }

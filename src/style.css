@@ -406,6 +406,12 @@ input.seed.url { width: min(520px, 60vw); font-size: 18px; }
 .pf { display: flex; flex-direction: column; gap: 1px; font-size: 18px; }
 .pf i { color: var(--muted); font-style: normal; }
 .pf i::after { content: ':'; }
+.pyear { display: flex; flex-direction: column; gap: 1px; margin: 3px 0; padding: 3px 6px; background: #0b1024; border-left: 3px solid var(--line); }
+.pyear span { display: block; }
+.pyear span img { vertical-align: -3px; margin-right: 4px; }
+.pyear span b { margin-right: 2px; }
+.pyear .spring b { color: #9fdc8a; } .pyear .summer b { color: #f2d36b; } .pyear .autumn b { color: #e59a55; } .pyear .winter b { color: #a9d4f2; }
+.ptab.pyears td { vertical-align: top; font-size: 17px; } .ptab.pyears th img { vertical-align: -3px; margin-right: 4px; }
 a.pl { color: var(--sci); cursor: pointer; text-decoration: underline dotted; }
 a.pl:hover { color: #fff; }
 table.ptab { margin-bottom: 6px; }
@@ -583,3 +589,84 @@ body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2),
 .trait.way { border-color: var(--gold); }
 .trait.way b { color: var(--gold); }
 .trait.way i { font-style: normal; font-size: 14px; color: #1a1006; background: var(--gold); padding: 0 5px; margin-right: 6px; }
+
+/* Zvířecí svět: roční období v horní liště */
+#topbar .stat.season.winter { color: #cfe4ff; }
+#topbar .stat.season.autumn { color: #f3b46a; }
+#topbar .stat.season.spring { color: #a8e07a; }
+#topbar .stat.season.summer { color: #ffe08a; }
+#topbar .stat.season.soon { outline: 2px solid #cfe4ff; outline-offset: 2px; animation: pillpulse 1.6s ease-in-out infinite; }
+
+/* Volba světa v nové hře: u lidí hoplít, u zvířat sova, která vyvrhuje vývržek (stejný výjev jako na mapě). */
+.opt.world .seg button { display: inline-flex; align-items: center; gap: 8px; padding: 2px 18px 2px 8px; }
+.wic { position: relative; display: block; width: 44px; height: 44px; flex: none; }
+.wic img { position: absolute; left: 0; top: 0; width: 44px; height: 44px; image-rendering: pixelated; }
+.wic.fine img { left: 1px; top: 1px; width: 42px; height: 42px; }
+.wic span { position: absolute; inset: 0; display: block; }
+.seg button:not(.on) .wic { filter: saturate(.75) brightness(.9); }
+.wic.owl .t1, .wic.owl .t2 { opacity: 0; }
+.wic.owl .t0 { animation: owl-t0 6s step-end infinite; }
+.wic.owl .t1 { animation: owl-t1 6s step-end infinite; }
+.wic.owl .t2 { animation: owl-t2 6s step-end infinite; }
+.wic.owl span { animation: owl-gulp 6s linear infinite; }
+/* vývržek s myším ocáskem */
+.wic .pel { position: absolute; left: 20px; top: 20px; width: 4px; height: 4px; background: #3d3540; opacity: 0; animation: owl-pel 6s linear infinite; }
+.wic .pel::after { content: ''; position: absolute; left: -2px; top: 0; width: 2px; height: 2px; background: #c9a0a0; }
+@keyframes owl-t0 { 0% { opacity: 1; } 3.3% { opacity: 0; } 16.3%, 100% { opacity: 1; } }
+@keyframes owl-t1 { 0% { opacity: 0; } 3.3% { opacity: 1; } 7% { opacity: 0; } 13.7% { opacity: 1; } 16.3%, 100% { opacity: 0; } }
+@keyframes owl-t2 { 0% { opacity: 0; } 7% { opacity: 1; } 13.7%, 100% { opacity: 0; } }
+@keyframes owl-gulp { 0%, 16.7%, 20.3%, 24%, 27.7%, 100% { transform: none; } 18.5%, 22.2%, 25.8% { transform: translateY(-4px); } }
+@keyframes owl-pel {
+  0%, 25% { opacity: 0; transform: none; }
+  25.1% { opacity: 1; transform: none; }
+  27% { transform: translate(2px, -2px); }
+  29% { transform: translate(4px, 2px); }
+  31.5% { opacity: 1; transform: translate(6px, 10px); }
+  33.7%, 100% { opacity: 0; transform: translate(8px, 20px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wic.owl .t0, .wic.owl .t1, .wic.owl .t2, .wic.owl span { animation: none; }
+  .wic .pel { animation: none; opacity: 1; transform: translate(6px, 10px); }
+}
+
+/* Nová hra: vlevo mřížka map (3 × 2), vpravo sloupec s možnostmi; na úzké obrazovce pod sebou. */
+.setupgrid { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 12px; width: min(1800px, calc(100vw - 24px)); align-items: stretch; }
+.setupgrid .scens.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin: 0 !important; }
+.setupgrid .scens.many .scen { width: auto; justify-content: flex-start; }
+.setupgrid .scens.many .scen canvas { width: min(100%, 34vh); height: auto; aspect-ratio: 120 / 78; }
+.setupgrid .scens.many .scen .lore { font-size: 16px; }
+.setupgrid .scen .fit { font-size: 16px; }
+#menu.setup:has(.setupgrid) { padding-bottom: 12px; justify-content: safe center; }
+#menu.setup:has(.setupgrid) .lead { margin-bottom: 8px; }
+/* Nízká obrazovka: menší náhledy a popis mapy nejvýš na tři řádky, aby se šest map vešlo bez posouvání. */
+@media (max-height: 940px) { .setupgrid .scens.many .scen canvas { width: min(100%, 28vh); } }
+@media (max-height: 820px) and (min-width: 1241px) {
+  .setupgrid .scens.many .scen canvas { width: min(100%, 22vh); }
+  .setupgrid .scens.many .scen .lore { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .optinfo { display: none; }
+  .opts { gap: 7px; }
+}
+.setupgrid .scen > div { width: 100%; display: flex; flex-direction: column; flex: 1; }
+.setupgrid .scen .fit { margin-top: auto; padding-top: 6px; }
+.opts { display: flex; flex-direction: column; gap: 8px; padding: 4px 6px; }
+.opt { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; }
+.opt > span { text-align: right; }
+.opt .seg { width: 100%; padding-left: 2px; }
+.opt .seg button { flex: 1; padding: 4px 4px; font-size: 20px; white-space: nowrap; }
+.opt .seg button small { display: block; font-family: var(--font); font-size: 15px; line-height: 1; opacity: .8; }
+.opt.tight .seg button { font-size: 17px; }
+.opt.world .seg button { justify-content: center; padding: 2px 10px 2px 4px; font-size: 22px; }
+.opt input.seed { justify-self: start; width: 130px; }
+.optinfo { color: var(--muted); font-size: 17px; line-height: 1.15; margin: -2px 0 6px 120px; min-height: 20px; }
+.optbtns { display: flex; gap: 10px; justify-content: flex-end; margin-top: auto; padding-top: 8px; }
+@media (max-width: 1240px) {
+  .setupgrid { grid-template-columns: minmax(0, 1fr); width: min(760px, calc(100vw - 24px)); }
+  .setupgrid .scens.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setupgrid .scens.many .scen canvas { width: 100%; }
+}
+@media (max-width: 620px) {
+  .setupgrid .scens.many { grid-template-columns: minmax(0, 1fr); }
+  .opt { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .opt > span { text-align: left; }
+  .optinfo { margin-left: 0; }
+}

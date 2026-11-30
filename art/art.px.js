@@ -128,4 +128,4 @@ include("portraits.px.js")
 include("title.px.js")
 include("demo.px.js")
 
-sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "kcity_*", "h2_kcity_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })
+sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "kcity_*", "wkcity_*", "h2_kcity_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })

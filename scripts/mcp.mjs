@@ -13,6 +13,7 @@ import { NATIONS, UNITS, BUILDINGS, TERRAIN, TECHS } from '../src/game/data.ts'
 import {
   availableBuilds, availableTechs, cityById, cityYields, citiesOf, drainEvents, idx, inMap, itemCost, itemName, militaryPower, playerIncome,
   previewAttack, reachable, score, tileYield, tilesWithin, unitById, unitsAt, unitsOf,
+  seasonOf, seasonLeft, SEASON_NAMES,
 } from '../src/game/rules.ts'
 
 // Na standardní výstup smí jen protokol; cokoli, co by hra vypsala, jde na chybový výstup.
@@ -47,7 +48,7 @@ function summary() {
   const rivals = s.players.filter(q => q.id !== ME && q.id !== s.players.length - 1).map(q =>
     `${NATIONS[q.nation].name} (hráč ${q.id}${q.alive ? '' : ', vyhlazen'}${p.met.includes(q.id) ? '' : ', nepotkaný'}): měst ${citiesOf(s, q.id).length}, skóre ${score(s, q.id)}, vojsko ${militaryPower(s, q.id)}${p.war.includes(q.id) ? ', VÁLKA' : ''}`)
   return [
-    `Tah ${s.turn}/${s.maxTurns} · ${NATIONS[p.nation].name} · mapa ${s.W}×${s.H} (${s.scenario}), obtížnost ${s.difficulty}${s.over ? ` · KONEC HRY: ${s.over.title}` : ''}`,
+    `Tah ${s.turn}/${s.maxTurns} · ${NATIONS[p.nation].name} · mapa ${s.W}×${s.H} (${s.scenario}), obtížnost ${s.difficulty}${seasonOf(s) ? ` · ${SEASON_NAMES[seasonOf(s)]} (ještě ${seasonLeft(s).left} t., pak ${SEASON_NAMES[seasonLeft(s).next]})` : ''}${s.over ? ` · KONEC HRY: ${s.over.title}` : ''}`,
     `Zlato ${p.gold} (${inc.gold >= 0 ? '+' : ''}${inc.gold}/tah) · věda +${inc.sci} · kultura ${p.culture} · výzkum: ${p.research ? `${TECHS[p.research].name} (${p.research})` : 'nic'} · technologií ${p.techs.length} · skóre ${score(s, ME)} · vojsko ${militaryPower(s, ME)}`,
     `Města (${cities.length}):`, ...cities.map(c => '  ' + cityLine(c)),
     `Jednotky (${units.length}):`, ...units.map(u => '  ' + unitLine(u)),
@@ -114,7 +115,7 @@ const TOOLS = [
     run: a => { s = createGame(a.nation ?? 'aur', a.difficulty ?? 'normal', a.scenario ?? 'valley', a.seed, 0, [], { nations: a.nations }); drainEvents(); return summary() } },
   { name: 'state', description: 'Přehled partie z pohledu hráče 0: zdroje, města, jednotky, soupeři a co čeká na rozhodnutí.',
     inputSchema: { type: 'object', properties: {} }, run: () => { need(); return summary() } },
-  { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"monument"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',
+  { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"monument"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"trade","unit":7,"city":12} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',
     inputSchema: { type: 'object', properties: { cmd: { type: 'object', description: 'Příkaz hry; pole t určuje druh.' } }, required: ['cmd'] },
     run: a => { need(); const before = s.notes.length; const r = exec(s, ME, a.cmd); return `${r.ok ? 'OK' : 'ODMÍTNUTO'}${r.text ? `: ${r.text}` : ''}\n${aftermath(before)}`.trim() } },
   { name: 'end_turn', description: 'Ukončí tah hráče 0 a nechá odehrát soupeře; s count víckrát za sebou. S auto: true za hráče 0 předtím pokaždé zahraje počítač (rychlý posun partie dopředu).',

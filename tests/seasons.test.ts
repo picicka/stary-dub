@@ -1,0 +1,185 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { TUNE } from '../src/game/data.ts'
+import { hexDist, neighborXY } from '../src/game/hex.ts'
+import { aiRound, createGame } from '../src/game/state.ts'
+import {
+  SEASON, bearsAsleep, drainEvents, endPlayerTurn, foundCity, unitsOf, idx, inMap, isWater, makeUnit, moveCost, moveUnit, neighbors, pathMap, previewAttack,
+  seasonAt, seasonLeft, seasonOf, tileYield, unitStrength, yearOf, kinSeasons, seasonKinText,
+} from '../src/game/rules.ts'
+import { PLAYABLE, type NationId } from '../src/game/data.ts'
+import { applyWorld } from '../src/game/world.ts'
+import type { GameState } from '../src/game/types.ts'
+
+const beasts = (nation: NationId) => {
+  const s = createGame(nation, 'normal', 'valley', 7, 0, [], { nations: 3, world: 'beasts' })
+  return { s, p: s.players[0] }
+}
+const TURN = { spring: 5, summer: 10, autumn: 16, winter: 21 }
+/** Dvojice sousedních volných polí souše, mezi kterými teče (nebo neteče) řeka, daleko od všeho. */
+const pair = (s: GameState, river: boolean): [number, number] => {
+  for (let i = 0; i < s.tiles.length; i++) {
+    const x = i % s.W, y = (i / s.W) | 0, t = s.tiles[i]
+    if (!['grass', 'plains'].includes(t.t) || t.forest || t.road || s.units.some(u => hexDist(u.x, u.y, x, y) <= 2) || s.cities.some(c => hexDist(c.x, c.y, x, y) <= 3)) continue
+    for (let d = 0; d < 6; d++) {
+      const [nx, ny] = neighborXY(x, y, d)
+      if (!inMap(s, nx, ny)) continue
+      const o = s.tiles[idx(s, nx, ny)]
+      if (!['grass', 'plains'].includes(o.t) || o.forest || o.road || s.units.some(u => u.x === nx && u.y === ny)) continue
+      if (!!((t.river ?? 0) & (1 << d)) === river) return [i, idx(s, nx, ny)]
+    }
+  }
+  throw new Error('žádná vhodná dvojice polí')
+}
+
+test('roční období: rok má dvacet tahů, hra začíná na jaře a první zima přijde ve 20. tahu', () => {
+  const L = { spring: 'j', summer: 'l', autumn: 'p', winter: 'z' }
+  const seq = Array.from({ length: 40 }, (_, k) => L[seasonAt(k + 1)]).join('')
+  assert.equal(seq, 'jjjjjjjj' + 'llllll' + 'ppppp' + 'zzz' + 'jjjjjj' + 'llllll' + 'ppppp' + 'z')
+  const { s } = beasts('tark')
+  s.turn = 18
+  assert.deepEqual(seasonLeft(s), { left: 2, next: 'winter' })
+  s.turn = 20
+  assert.deepEqual(seasonLeft(s), { left: 3, next: 'spring' })
+  assert.equal(yearOf(s), 2)
+  applyWorld('folk')
+})
+
+test('roční období platí jen ve zvířecím světě a dají se vypnout', () => {
+  const f = createGame('tark', 'normal', 'valley', 7)
+  f.turn = TURN.winter
+  assert.equal(seasonOf(f), null)
+  const { s } = beasts('tark')
+  s.turn = TURN.winter
+  assert.equal(seasonOf(s), 'winter')
+  TUNE.seasons = false
+  try { assert.equal(seasonOf(s), null); assert.ok(bearsAsleep(s), 'medvědi spí i bez období') } finally { TUNE.seasons = true }
+  applyWorld('folk')
+})
+
+test('pole: na podzim sklizeň, v zimě méně jídla; křečci a bobří hráze o jídlo nepřijdou', () => {
+  const field = (nation: NationId, river: boolean) => {
+    const { s } = beasts(nation)
+    const [i] = pair(s, river)
+    s.tiles[i].imp = 'farm'; s.tiles[i].owner = 0
+    if (!river) s.tiles[i].river = 0
+    const at = (turn: number) => { s.turn = turn; return tileYield(s, i, 0).food }
+    return { summer: at(TURN.summer), autumn: at(TURN.autumn), winter: at(TURN.winter), spring: at(TURN.spring) }
+  }
+  const wolf = field('tark', false)
+  assert.equal(wolf.autumn, wolf.summer + SEASON.harvest)
+  assert.equal(wolf.winter, wolf.summer - SEASON.winterFarm)
+  assert.equal(wolf.spring, wolf.summer)
+  const hamster = field('zahi', false)
+  assert.equal(hamster.winter, hamster.summer, 'křečci mají zásoby')
+  assert.equal(hamster.autumn, hamster.summer + SEASON.harvest)
+  const dam = field('aur', true)
+  assert.equal(dam.winter, dam.summer, 'hráz drží vodu')
+  const dry = field('aur', false)
+  assert.equal(dry.winter, dry.summer - SEASON.winterFarm, 'bobří pole bez řeky mrzne jako každé jiné')
+  applyWorld('folk')
+})
+
+test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržení a útok přes ně není těžší', () => {
+  const { s } = beasts('tark')
+  const [a, b] = pair(s, true)
+  const u = makeUnit(s, 0, 'warrior', a % s.W, (a / s.W) | 0)
+  const plain = (() => { const [c, d] = pair(s, false); return moveCost(s, u, c, d) })()
+  s.turn = TURN.summer
+  assert.equal(moveCost(s, u, a, b), plain + 1)
+  s.turn = TURN.spring
+  assert.equal(moveCost(s, u, a, b), plain + 1 + SEASON.flood)
+  s.turn = TURN.winter
+  assert.equal(moveCost(s, u, a, b), plain)
+  // Útok přes řeku.
+  const foe = makeUnit(s, 1, 'warrior', b % s.W, (b / s.W) | 0)
+  s.players[0].war.push(1); s.players[1].war.push(0)
+  s.turn = TURN.summer
+  assert.equal(previewAttack(s, u, foe.x, foe.y)!.river, true)
+  s.turn = TURN.winter
+  assert.equal(previewAttack(s, u, foe.x, foe.y)!.river, false)
+  applyWorld('folk')
+})
+
+test('zamrzlé pobřeží: v zimě se nikdo nenalodí, vydry neplavou a sovy nad vodu nelétají; z vody se přistát dá', () => {
+  for (const nation of ['thal', 'lume', 'tark'] as NationId[]) {
+    const { s, p } = beasts(nation)
+    if (!p.techs.includes('sailing')) p.techs.push('sailing')
+    let shore = -1, sea = -1
+    for (let i = 0; i < s.tiles.length && shore < 0; i++) {
+      const x = i % s.W, y = (i / s.W) | 0
+      if (isWater(s.tiles[i]) || !['grass', 'plains', 'desert'].includes(s.tiles[i].t) || s.tiles[i].forest || s.units.some(o => hexDist(o.x, o.y, x, y) <= 1) || s.cities.some(c => c.x === x && c.y === y)) continue
+      const w = neighbors(s, x, y).find(n => s.tiles[idx(s, n[0], n[1])].t === 'coast' && !s.units.some(o => o.x === n[0] && o.y === n[1]))
+      if (w) { shore = i; sea = idx(s, w[0], w[1]) }
+    }
+    const u = makeUnit(s, 0, 'warrior', shore % s.W, (shore / s.W) | 0)
+    s.turn = TURN.summer
+    assert.notEqual(pathMap(s, u, 99).dist[sea], Infinity, `${nation}: v létě do vody smí`)
+    s.turn = TURN.winter
+    assert.equal(pathMap(s, u, 99).dist[sea], Infinity, `${nation}: v zimě je pobřeží zamrzlé`)
+    assert.equal(moveUnit(s, u, sea % s.W, (sea / s.W) | 0), false)
+    // Kdo už na vodě je, smí přistát.
+    u.x = sea % s.W; u.y = (sea / s.W) | 0
+    assert.notEqual(pathMap(s, u, 99).dist[shore], Infinity, `${nation}: z vody na břeh to jde i v zimě`)
+    drainEvents()
+  }
+  applyWorld('folk')
+})
+
+test('zima: mimo vlastní území se jednotky neléčí, doma ano', () => {
+  const { s } = beasts('tark')
+  const [a, b] = pair(s, false)
+  const out = makeUnit(s, 0, 'warrior', a % s.W, (a / s.W) | 0)
+  const home = makeUnit(s, 0, 'warrior', b % s.W, (b / s.W) | 0)
+  s.tiles[a].owner = -1; s.tiles[b].owner = 0
+  out.hp = 50; home.hp = 50
+  s.turn = TURN.winter
+  endPlayerTurn(s, 0)
+  assert.equal(out.hp, 50)
+  assert.ok(home.hp > 50)
+  s.turn = TURN.summer
+  endPlayerTurn(s, 0)
+  assert.ok(out.hp > 50, 'v létě se léčí i venku')
+  applyWorld('folk')
+})
+
+test('vlci: zimní smečka je silnější', () => {
+  const { s } = beasts('tark')
+  const [a] = pair(s, false)
+  const w = makeUnit(s, 0, 'warrior', a % s.W, (a / s.W) | 0)
+  s.turn = TURN.summer
+  const summer = unitStrength(s, w)
+  s.turn = TURN.winter
+  assert.ok(Math.abs(unitStrength(s, w) / summer - (1 + SEASON.wolfWinter)) < 0.01)
+  applyWorld('folk')
+})
+
+test('roční období: hráč se o změně dozví a počítač odehraje dva roky bez chyby', () => {
+  const s = createGame('morv', 'normal', 'valley', 11, 0, [], { nations: 4, world: 'beasts' })
+  const seen: string[] = []
+  foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
+  while (!s.over && s.turn <= 45) {
+    endPlayerTurn(s, 0)
+    aiRound(s)
+    for (const ev of drainEvents()) if (ev.e === 'season') seen.push(`${s.turn}:${ev.season}`)
+  }
+  assert.deepEqual(seen, ['9:summer', '15:autumn', '20:winter', '23:spring', '29:summer', '35:autumn', '40:winter', '43:spring'])
+  const notes = s.notes.filter(n => n.pid === 0).map(n => n.text)
+  assert.ok(notes.some(t => /^Blíží se zima/.test(t) && /Medvědi/.test(t)))
+  assert.ok(notes.some(t => /^Přišla zima/.test(t)))
+  assert.ok(notes.some(t => /^Přišel podzim/.test(t)))
+  applyWorld('folk')
+})
+
+test('každý rod má popsané všechna čtyři období a zimní text na liště', () => {
+  for (const n of PLAYABLE) {
+    const year = kinSeasons(n)
+    assert.ok(year, n)
+    for (const sn of ['spring', 'summer', 'autumn', 'winter'] as const) assert.ok(year[sn].length > 10, `${n}: ${sn}`)
+    const { p } = beasts(n)
+    assert.ok(seasonKinText(p, 'winter'), `${n}: zima na liště`)
+    applyWorld('folk')
+    assert.equal(seasonKinText(p, 'winter'), '', 'v lidském světě nic')
+  }
+  assert.equal(kinSeasons('barb'), null)
+})

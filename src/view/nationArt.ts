@@ -14,7 +14,7 @@ const DARK = [160, 0, 160] as const
 const FUR = [0, 255, 255] as const
 const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
-const RECOLORED = /^(u|city|kcity|h2_kcity)_/
+const RECOLORED = /^(u|city|kcity|h2_kcity|wkcity|h2_wkcity)_/
 const PAD = 2
 const SHEET_W = 1024
 const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
@@ -88,6 +88,14 @@ export function setFineIcons(on: boolean): void { fineIcons = on }
 const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
 /** Ikona jednotky (i `boat`, `workerb`) v barvách národa. */
 export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(unitBase(type, nation)), nation)
+/** Jsou ikony rozhraní v jemné podobě (dvojnásobné rozlišení)? */
+export const fineIconsOn = (): boolean => fineIcons
+/**
+ * Ikona přesně daného snímku jednotky bez ohledu na zvolený svět (volba světa v nové hře ukazuje člověka i zvíře
+ * vedle sebe). `suffix` je fáze pohybu (`_t1`, `_w1`…); jemná podoba ji má až za `h` (`u_<typ>h_t1`).
+ */
+export const frameIconUrl = (base: string, nation: NationId, suffix = ''): string =>
+  nationIconUrl(fineIcons && atlas?.frames.has(`${base}h${suffix}`) ? `${base}h${suffix}` : `${base}${suffix}`, nation)
 /** Základní snímek jednotky: ve zvířecím světě její zvířecí podoba (`u_b<typ>`), pokud ji má. */
 export const unitBase = (type: string, nation = ''): string => {
   if (currentWorld() !== 'beasts' || !atlas) return `u_${type}`
@@ -116,7 +124,7 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
     const name = `${frame}_${nation}`
     if (tex.has(name)) continue
     // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní národy by textura zbytečně narostla přes limit karty.
-    const kc = /^(?:h2_)?kcity_([a-z]+)_/.exec(frame)
+    const kc = /^(?:h2_)?w?kcity_([a-z]+)_/.exec(frame)
     if (kc && kc[1] !== nation) continue
     // Jen snímky světa, který se právě hraje: lidské jednotky v lidském, zvířecí ve zvířecím (při změně světa se doplní zbytek).
     const ku = KIN_UNIT.exec(frame)
