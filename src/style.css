@@ -580,3 +580,6 @@ body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2),
 .scens.many .scen .lore { font-size: 17px; line-height: 1.15; }
 .scens.many .scen h3 { font-size: 20px !important; }
 .seg button.off { color: #5d6485; background: #141a33; border-color: #2a3252; cursor: not-allowed; }
+.trait.way { border-color: var(--gold); }
+.trait.way b { color: var(--gold); }
+.trait.way i { font-style: normal; font-size: 14px; color: #1a1006; background: var(--gold); padding: 0 5px; margin-right: 6px; }

@@ -7,7 +7,7 @@ import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, saleBlock
 import { UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
-import { NB, UI, esc, ic, signed, tip, turnsWord } from './hud.ts'
+import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
 export function showDiplo(h: Hud, msg = ''): void {
   const s = h.s
@@ -18,7 +18,7 @@ export function showDiplo(h: Hud, msg = ''): void {
   const cards = h.rivals.map(p => {
     const n = NATIONS[p.nation]
     if (!h.me.met.includes(p.id)) return `<div class="rival unknown" style="--c:#667"${tip('Neznámý národ|Tento národ jste zatím nepotkali. Pošlete zvědy za hory.')}><div class="top"><div class="p q">?</div><div class="who"><h3>Neznámý národ</h3><small>zatím jste se nepotkali</small></div></div></div>`
-    if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"><div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>národ byl vyhlazen</small></div></div></div>`
+    if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"><div class="top"><img class="p" src="${portraitUrl(p.nation)}" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>národ byl vyhlazen</small></div></div></div>`
     const war = atWar(s, my, p.id)
     const theirs = militaryPower(s, p.id)
     // Síla vojska proti vašemu: šipky místo věty.
@@ -51,7 +51,7 @@ export function showDiplo(h: Hud, msg = ''): void {
       ? `<button class="ibtn" data-a="peace" data-v="${p.id}" ${asked ? 'disabled' : ''}${tip(asked ? 'Nabídka míru čeká na odpověď' : 'Nabídnout mír')}>${ic('peace', 's')}${asked ? 'Čeká…' : 'Mír'}</button>`
       : `<button class="ibtn danger" data-a="war" data-v="${p.id}"${tip('Vyhlásit válku')}>${ic('war', 's')}Válka</button>`
     return `<div class="rival ${war ? 'atwar' : ''}" style="--c:${n.css}">
-      <div class="top"><img class="p" src="${UI}p_${p.nation}.png" alt=""${tip(`${n.name} – ${n.leader}|${who}`)}><div class="who"><h3>${n.name}</h3><small>${esc(n.leader)}</small></div>
+      <div class="top"><img class="p" src="${portraitUrl(p.nation)}" alt=""${tip(`${n.name} – ${n.leader}|${who}`)}><div class="who"><h3>${n.name}</h3><small>${esc(n.leader)}</small></div>
         <div class="st ${war ? 'war' : 'peace'}"${tip(war ? 'Jste ve válce' : 'Máte mír')}>${ic(war ? 'war' : 'peace')}</div></div>
       <div class="chips">${stats}${deals}</div>
       ${war ? '' : `<div class="acts">${trade}${gift}</div>`}
@@ -106,7 +106,7 @@ export function showContact(h: Hud, pid: number): void {
   sfx('quest')
   h.open('contact', `První setkání: ${n.name}`, `
     <div class="contact" style="--c:${n.css}">
-      <img class="p" src="${UI}p_${p.nation}.png" alt="">
+      <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>
         <h3>${esc(n.leader)}</h3><small>${esc(n.title)}</small>
         <p class="quote">${esc(quote)}</p>
@@ -138,7 +138,7 @@ export function showWonderAlert(h: Hud, by: number, taken: boolean): void {
   sfx('war')
   h.open('wonderalert', `${ic('warn')}${taken ? 'Sluneční chrám změnil pána' : 'Sluneční chrám stojí'}`, `
     <div class="contact wonderalert" style="--c:${n.css}">
-      <img class="p" src="${UI}p_${p.nation}.png" alt="">
+      <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>
         <h3>${esc(`${n.name} ${taken ? 'dobyli' : 'dostavěli'} Sluneční chrám`)}</h3><small>${esc(`${n.leader}, ${n.title}`)}</small>
         <p class="quote">${esc(taken ? `Město ${c.name} padlo a\u00a0chrám s\u00a0ním. Odpočet běží znovu od začátku.` : `Předběhli vás. Chrám stojí ve městě ${c.name}${seen ? '' : ', které jste ještě neviděli'}.`)}</p>

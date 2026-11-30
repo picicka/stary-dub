@@ -676,9 +676,565 @@ const unitPair = (name, g) => {
   for (const [x, y, k] of HD_DETAIL[type] ?? []) if (rows[y]?.[x] && rows[y][x] !== ".") rows[y][x] = k
   sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, rows.map((r) => r.join("")).join("\n"))
 }
+// Zvířecí svět: jednotky každého druhu vznikají z lidských kreseb, ale každý druh je jiné zvíře. Kůže se změní v srst
+// (zástupné barvy $ a !, které hra přebarví podle druhu), hlava dostane uši, čenich a znaky druhu, za postavou je jeho ocas.
+// Sovy mají místo ocasu křídla a zobák. Stroje a lodě tvář nemají, zůstávají společné.
+// Snímky: `u_b<druh><typ>` (+ `h`, chůze `_w1`/`_w2`; u sov mávnutí křídel), plavání `_s` u bobrů a vyder,
+// a `u_b<typ>` = obecné zvíře pro krysáky a svobodné kmeny.
+const KIN_ART = {
+  aur: { ears: "small", tail: "paddle", teeth: true },                    // bobr: plochý tmavý ocas, hlodáky
+  khar: { ears: "small", tail: "stub", mask: true },                      // jezevec: bílá hlava s tmavým pruhem přes oko
+  thal: { ears: "small", tail: "long", throat: true },                    // vydra: dlouhý ocas po zemi, světlé hrdlo
+  sylv: { ears: "point", tail: "brush", muzzle: "w" },                    // liška: huňatý ocas s bílou špičkou
+  tark: { ears: "point", tail: "wolf", snout: 2 },                        // vlk: delší čenich, svěšený ocas
+  zahi: { ears: "round", tail: "none", cheeks: true },                    // křeček: kulatá ouška, bílé líce
+  morv: { ears: "round", tail: "none", bulk: true, muzzle: "L" },         // medvěd: široká ramena, světlá tlama
+  lume: { ears: "tuft", tail: "none", owl: true },                        // sova: zobák, velké oko, křídla
+  any: { ears: "point", tail: "stub" },                                   // obecné zvíře (krysáci, svobodné kmeny)
+}
+// Tělo zvířete bez ocasu a křídel (ty se přidávají až po odvození kroků, aby je chůze nebrala za nohy).
+const beastBody = (g, kin) => {
+  const o = KIN_ART[kin]
+  const rows = g.trim().split("\n").map((r) => r.trim().padEnd(20, ".").split(""))
+  for (const r of rows) for (let x = 0; x < 20; x++) r[x] = r[x] === "f" ? "$" : r[x] === "F" ? "!" : r[x]
+  const fur = (c) => c === "$" || c === "!"
+  let ey = -1, ex = -1
+  for (let y = 0; y < 12 && ey < 0; y++) for (let x = 1; x < 20; x++) if (rows[y][x] === "k" && fur(rows[y][x - 1])) { ey = y; ex = x; break }
+  if (ey < 0) return rows.some((r) => r.some(fur)) ? { rows, ey: -1 } : null
+  let hl = ex, hr = ex
+  while (hl > 0 && (fur(rows[ey][hl - 1]) || rows[ey][hl - 1] === "k")) hl--
+  while (hr < 19 && fur(rows[ey][hr + 1])) hr++
+  const set = (x, y, c, onlyEmpty = false) => { if (x >= 0 && x < 20 && y >= 0 && y < 20 && (!onlyEmpty || rows[y][x] === ".")) rows[y][x] = c }
+  const top = Math.max(1, ey - 2)
+  // uši
+  if (o.ears === "point") for (const x of [hl, hr]) { set(x, top, "$"); set(x, top - 1, "!") }
+  if (o.ears === "round") { set(hl - 1, top, "$", true); set(hl, top, "$"); set(hr, top, "$"); set(hr + 1, top, "!", true) }
+  if (o.ears === "small") { set(hl, top, "!"); set(hr, top, "!") }
+  if (o.ears === "tuft") { set(hl, top, "$"); set(hl - 1, top - 1, "!", true); set(hr, top, "$"); set(hr + 1, top - 1, "!", true) }
+  // tvář
+  if (o.owl) {
+    // velké oko v závoji a zobák
+    set(ex - 1, ey, "y"); set(ex, ey, "k"); set(ex - 1, ey - 1, "w"); set(ex, ey - 1, "w")
+    set(hr, ey + 1, "a"); set(hr + 1, ey + 1, "a", true)
+  } else {
+    if (o.mask) { for (let x = hl; x <= hr; x++) { if (rows[ey - 1]?.[x] && fur(rows[ey - 1][x])) rows[ey - 1][x] = "w"; if (fur(rows[ey][x])) rows[ey][x] = "2"; if (rows[ey + 1] && fur(rows[ey + 1][x])) rows[ey + 1][x] = "w" } set(ex, ey, "y") }
+    set(hr, ey + 1, o.muzzle ?? "w")
+    const sn = o.snout ?? 1
+    for (let k = 1; k < sn; k++) set(hr + k, ey + 1, "$", true)
+    set(hr + sn, ey + 1, "k", true)
+    if (o.cheeks) { set(hl, ey + 1, "w"); set(hr - 1, ey + 1, "w") }
+    if (o.teeth) set(hr, ey + 2, "w")
+    if (o.throat && rows[ey + 2]) for (let x = hl; x <= hr; x++) if (fur(rows[ey + 2][x])) rows[ey + 2][x] = "L"
+  }
+  // medvěd: širší ramena a boky
+  if (o.bulk) for (let y = ey + 3; y <= ey + 7 && y < 19; y++) {
+    let L = 0, R = 19
+    while (L < 20 && rows[y][L] === ".") L++
+    while (R >= 0 && rows[y][R] === ".") R--
+    if (L < 20 && "NMB".includes(rows[y][L])) set(L - 1, y, "!", true)
+    if (R >= 0 && "NMB".includes(rows[y][R])) set(R + 1, y, "$", true)
+  }
+  // sova: pařáty místo bot
+  if (o.owl) { let b = 19; while (b > 10 && rows[b].every((c) => c === ".")) b--; for (let x = 0; x < 20; x++) if (rows[b][x] !== ".") rows[b][x] = "y" }
+  return { rows, ey, hl, hr }
+}
+// Ocas podle druhu, u sov křídlo; `wing` = 0 složené, 1 nahoře, 2 dole.
+const beastTail = (rowsIn, kin, ey, hl, wing = 0) => {
+  const o = KIN_ART[kin]
+  const rows = rowsIn.map((r) => r.slice())
+  if (ey < 0) return rows
+  const set = (x, y, c) => { if (x >= 0 && x < 20 && y >= 0 && y < 20 && rows[y][x] === ".") rows[y][x] = c }
+  // záda ve výši boků
+  let hy = Math.min(17, ey + 8), L = 0
+  for (const y of [ey + 8, ey + 7, ey + 9]) { let l = 0; while (l < 20 && rows[y]?.[l] === ".") l++; if (l > 1 && l < 13 && "NMBbLl$!".includes(rows[y][l])) { hy = y; L = l; break } }
+  if (o.owl) {
+    const sx = Math.max(2, hl - 1), sy = ey + 3
+    if (wing === 0) for (let k = 0; k < 6; k++) { set(sx - 1, sy + k, k % 2 ? "!" : "$"); if (k > 0 && k < 5) set(sx - 2, sy + k, "!") }
+    if (wing === 1) for (let k = 0; k < 6; k++) for (let w = 0; w <= Math.min(2, 5 - k); w++) set(sx - 1 - k, sy - k + w, (k + w) % 2 ? "!" : "$")
+    if (wing === 2) for (let k = 0; k < 6; k++) for (let w = 0; w <= Math.min(2, 5 - k); w++) set(sx - 1 - k, sy + 2 + Math.floor(k * 0.7) - w, (k + w) % 2 ? "!" : "$")
+    return rows
+  }
+  if (!L) return rows
+  if (o.tail === "stub") { set(L - 1, hy, "$"); set(L - 2, hy - 1, "!") }
+  if (o.tail === "brush") { set(L - 1, hy, "$"); set(L - 2, hy - 1, "$"); set(L - 2, hy, "$"); set(L - 3, hy - 2, "$"); set(L - 3, hy - 1, "!"); set(L - 4, hy - 3, "w"); set(L - 4, hy - 2, "w") }
+  if (o.tail === "wolf") { set(L - 1, hy, "$"); set(L - 2, hy + 1, "$"); set(L - 2, hy, "!"); set(L - 3, hy + 2, "!") }
+  if (o.tail === "long") { set(L - 1, hy + 1, "$"); set(L - 2, hy + 2, "$"); set(L - 3, hy + 3, "!"); set(L - 4, hy + 3, "!"); set(L - 5, hy + 2, "!") }
+  if (o.tail === "paddle") { for (const [dx, dy] of [[-1, 1], [-2, 2], [-3, 2], [-2, 3], [-3, 3], [-4, 3]]) set(L + dx, hy + dy, (dx + dy) % 2 ? "B" : "E") }
+  return rows
+}
+// Plavající zvíře: nad hladinou hlava a ramena, kolem vlnky.
+const beastSwim = (rows, ey) => {
+  const out = Array.from({ length: 20 }, () => Array(20).fill("."))
+  const cut = ey + 4, shift = 14 - cut
+  for (let y = 0; y <= cut; y++) if (y + shift >= 0 && y + shift < 20) out[y + shift] = rows[y].slice()
+  let L = 0, R = 19
+  while (L < 20 && out[14][L] === ".") L++
+  while (R >= 0 && out[14][R] === ".") R--
+  if (L > R) { L = 6; R = 13 }
+  for (let x = Math.max(0, L - 3); x <= Math.min(19, R + 3); x++) { out[15][x] = (x + 1) % 3 ? "I" : "v"; if (x % 2 && (x < L || x > R)) out[14][x] = out[14][x] === "." ? "v" : out[14][x] }
+  for (let x = Math.max(1, L - 1); x <= Math.min(18, R + 1); x += 2) out[16][x] = "i"
+  return out
+}
+const joinRows = (rows) => rows.map((r) => r.join("")).join("\n")
 for (const [type, g] of Object.entries(UNITS)) {
   unitPair("u_" + type, g) // zástupné barvy N/M; národní barvy dosadí hra za běhu
   if (WALK_ROWS[type]) { for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) unitPair(`u_${type}_${k}`, w); continue }
   const walk = NO_LEGS.includes(type) ? null : walkFrames(g)
   if (walk) walk.forEach((w, i) => unitPair(`u_${type}_w${i + 1}`, w))
+}
+// ---------------------------------------------------------------- ručně kreslená zvířata (všech osm druhů)
+// Tělo zvířete je nakreslené jednou a každá jednotka na něj obléká svou výstroj.
+//  – Čtyřnožci (vlci, lišky, medvědi, jezevci) běhají po čtyřech a zbraně nesou na hřbetě nebo v zubech.
+//  – Vzpřímení (sovy, křečci, bobři, vydry) drží zbraň po straně a každý typ jednotky má jinou pokrývku hlavy,
+//    aby se poznal i ve vodě, kde z bobra a vydry kouká jen hlava. Sovy mají dva snímky letu s roztaženými křídly.
+// Těla jednoho držení sdílejí rozvržení (hlava, hřbet, nohy na stejných místech), takže výstroj sedí na všech.
+const kGrid = (rows) => Array.from({ length: 20 }, (_, y) => (rows[y] ?? "").padEnd(20, ".").split(""))
+const kPen = (g) => ({
+  p: (x, y, c) => { if (x >= 0 && x < 20 && y >= 0 && y < 20) g[y][x] = c },
+  h(x0, x1, y, c) { for (let x = x0; x <= x1; x++) this.p(x, y, c) },
+  v(x, y0, y1, c) { for (let y = y0; y <= y1; y++) this.p(x, y, c) },
+  line(x0, y0, x1, y1, c) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (let i = 0; i <= n; i++) this.p(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), c) },
+})
+// Čtyřnožci: hlava vpravo (oko na x 16), hřbet od x 3 do 16, nohy na x 4, 6, 12 a 14. `dy` = o kolik je tělo výš či níž než vlčí.
+const QUAD = {
+  tark: { dy: 0, rows: [
+    "", "", "", "", "",
+    "..............!..!..",
+    ".............$$$$$..",
+    ".!...........$$$k$$$",
+    ".!!..........$$$$$wk",
+    "..!$$$$$$$$$$$$$$ww.",
+    "...$$$$$$$$$$$$$$...",
+    "...$$$$$$$$$$$$$!...",
+    "...!$$$$$$$$$$$!....",
+    "...!!$!!!!!!$$!!....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....!.!.....!.!.....",
+  ] },
+  // liška: štíhlá, bílá tlama a břicho, huňatý ocas s bílou špičkou, tmavé nohy
+  sylv: { dy: 0, rows: [
+    "", "", "", "", "",
+    "..............!..!..",
+    "ww...........$$$$$..",
+    "ww$..........$$$k$w.",
+    ".$$$.........$$$$wwk",
+    "..$$$$$$$$$$$$$$ww..",
+    "...$$$$$$$$$$$$w....",
+    "...$$$$$$$$$$$$!....",
+    "...!$$$$$$$$$$$!....",
+    "...!!$wwwwww$$!!....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+  ] },
+  // medvěd: mohutný, kulaté uši, světlá tlama, bez ocasu
+  morv: { dy: -2, rows: [
+    "", "", "",
+    "............!!..!!..",
+    "............$$$$$$$.",
+    "............$$$$k$$$",
+    "............$$$$$$Lk",
+    "..$$$$$$$$$$$$$$$LL.",
+    ".$$$$$$$$$$$$$$$$$..",
+    ".$$$$$$$$$$$$$$$$!..",
+    ".$$$$$$$$$$$$$$$!...",
+    ".!$$$$$$$$$$$$$$!...",
+    ".!$$$$$$$$$$$$$!....",
+    "..!!$!!!!!!!$$!!....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....$.!.....$.!.....",
+    "....!.!.....!.!.....",
+  ] },
+  // jezevec: nízký a dlouhý, bílá hlava s tmavým pruhem přes oko, tmavé břicho a nohy
+  khar: { dy: 1, rows: [
+    "", "", "", "", "", "",
+    "..............!..!..",
+    ".............wwwww..",
+    ".............222y2ww",
+    ".............wwwwwwk",
+    "..!$$$$$$$$$$$$$ww..",
+    "..$$$$$$$$$$$$$$$...",
+    "..$$$$$$$$$$$$$$!...",
+    "..!$$$$$$$$$$$$!....",
+    "..!!2!22222!22!!....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+    "....2.2.....2.2.....",
+  ] },
+}
+const quadUnit = (kin) => (type) => {
+  const q = QUAD[kin], g = kGrid(q.rows), pen = kPen(g), dy = q.dy
+  const d = { p: (x, y, c) => pen.p(x, y + dy, c), h: (a, b, y, c) => pen.h(a, b, y + dy, c), v: (x, a, b, c) => pen.v(x, a + dy, b + dy, c), line: (a, b, c2, e, c) => pen.line(a, b + dy, c2, e + dy, c) }
+  const cloth = () => { d.h(6, 10, 9, "N"); d.h(6, 10, 10, "N"); d.h(6, 9, 11, "N"); d.p(10, 11, "M"); d.h(6, 10, 12, "M") }
+  const collar = (c = "N") => { d.v(12, 9, 11, c); d.p(12, 12, c === "N" ? "M" : "t") }
+  const plate = () => { d.h(4, 12, 9, "W"); for (const y of [10, 11]) d.h(4, 12, y, "u"); d.h(4, 12, 12, "t"); d.p(6, 10, "W"); d.p(10, 10, "W"); d.h(7, 9, 11, "N") }
+  const helm = () => { d.h(13, 16, 6, "W"); d.h(13, 14, 7, "u"); d.p(13, 8, "t"); d.p(15, 4, "N"); d.p(15, 5, "N"); d.p(14, 5, "M") }
+  const lance = () => { d.line(3, 3, 19, 8, "b"); d.p(19, 8, "W"); d.p(18, 8, "W"); d.p(4, 2, "N"); d.p(5, 2, "N"); d.p(5, 3, "M"); d.p(6, 3, "N") }
+  switch (type) {
+    case "warrior": case "axeman": cloth(); collar(); d.p(17, 9, "w"); d.p(18, 9, "w"); if (type === "axeman") { d.line(8, 8, 11, 3, "b"); d.p(11, 2, "u"); d.p(12, 2, "W"); d.p(12, 3, "u") } break
+    case "spearman": cloth(); collar("u"); for (const x of [5, 7, 9, 11]) { d.p(x, 8, "W"); d.p(x, 7, "w") } d.p(13, 5, "W"); break
+    case "archer": case "hunter": cloth(); d.line(5, 8, 7, 3, "b"); d.line(7, 3, 10, 3, "b"); d.line(10, 3, 12, 8, "b"); d.h(6, 11, 8, "w"); d.v(4, 5, 8, "l"); d.p(4, 4, "w"); d.p(3, 5, "w"); if (type === "hunter") { d.p(15, 4, "N"); d.p(16, 3, "N") } break
+    case "crossbow": cloth(); d.h(4, 12, 7, "b"); d.v(11, 4, 8, "B"); d.p(10, 4, "B"); d.p(12, 4, "B"); d.h(5, 10, 6, "w"); d.p(13, 7, "W"); break
+    case "swordsman": cloth(); collar("u"); helm(); d.h(16, 19, 10, "W"); d.p(15, 10, "y"); d.p(19, 10, "w"); break
+    case "manatarms": plate(); helm(); d.h(16, 19, 10, "W"); d.p(15, 10, "y"); break
+    case "scout": d.h(7, 8, 8, "l"); d.p(8, 7, "L"); collar(); d.p(13, 12, "N"); break
+    case "settler": cloth(); d.h(5, 10, 5, "L"); for (const y of [6, 7, 8]) d.h(4, 11, y, "l"); d.h(5, 10, 8, "b"); d.v(7, 5, 8, "B"); d.p(9, 6, "L"); d.p(5, 4, "N"); d.p(6, 4, "N"); d.p(6, 3, "M"); d.v(4, 2, 5, "b"); break
+    case "worker": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); d.line(10, 8, 15, 2, "b"); d.p(15, 2, "t"); d.p(16, 2, "t"); d.p(16, 1, "u"); collar(); break
+    case "workerb": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); collar(); break
+    case "horseman": cloth(); collar(); lance(); break
+    case "raider": cloth(); collar(); lance(); d.p(5, 10, "w"); d.p(11, 10, "w"); d.p(14, 6, "N"); break
+    case "knight": plate(); helm(); lance(); break
+    default: return null
+  }
+  return joinRows(g)
+}
+// Vzpřímení: hlava v řádcích 3–8 mezi x 6 a 14 (oči v řádku 6), trup 9–15, nohy 16–18, zbraň na x 17.
+const UPRIGHT = {
+  lume: [
+    "", "", "",
+    ".......!.....!......",
+    ".......$$$$$$$......",
+    "......$$$$$$$$$.....",
+    "......$wyk$wyk$.....",
+    "......$ww$a$ww$.....",
+    "......$$$$a$$$$.....",
+    ".....!$$wwwww$$!....",
+    ".....!$wwwwwww$!....",
+    ".....!$w$w$w$w$!....",
+    ".....!$wwwwwww$!....",
+    ".....!!$wwwww$!!....",
+    "......!$$www$$!.....",
+    ".......!$$$$$!......",
+    "........!...!.......",
+    "........y...y.......",
+    ".......yyy.yyy......",
+  ],
+  // křeček: kulatý, bílé líce a břicho, kulatá ouška
+  zahi: [
+    "", "", "",
+    "......$$.....$$.....",
+    ".......$$$$$$$......",
+    "......$$$$$$$$$.....",
+    "......$$k$$$k$$.....",
+    ".....ww$$$k$$$ww....",
+    ".....www$www$www....",
+    "......$$wwwww$$.....",
+    ".....$$wwwwwww$$....",
+    ".....$$wwwwwww$$....",
+    ".....$$wwwwwww$$....",
+    ".....!$$wwwww$$!....",
+    "......!$$$$$$$!.....",
+    ".......!$$$$$!......",
+    "........!...!.......",
+    "........$...$.......",
+    ".......$$$.$$$......",
+  ],
+  // bobr: hnědý, velké hlodáky, světlé břicho, plochý šupinatý ocas
+  aur: [
+    "", "", "",
+    "......!.......!.....",
+    ".......$$$$$$$......",
+    "......$$$$$$$$$.....",
+    "......$$k$$$k$$.....",
+    "......$$$LkL$$$.....",
+    "......$$$LwL$$$.....",
+    "......$$$$w$$$$.....",
+    ".....$$$LLLLL$$$....",
+    ".....$$LLLLLLL$$....",
+    ".....$$LLLLLLL$$....",
+    ".....!$$LLLLL$$!....",
+    "..BE..!$$$$$$$!.....",
+    ".BEBE..!$$$$$!......",
+    ".EBEBE..!...!.......",
+    "..BEBB..$...$.......",
+    ".......$$$.$$$......",
+  ],
+  // vydra: štíhlá s dlouhým krkem, světlé hrdlo a břicho, vousky, dlouhý ocas
+  thal: [
+    "", "", "", "",
+    ".......!$$$$$!......",
+    "......$$$$$$$$$.....",
+    "......$$k$$$k$$.....",
+    ".....w$$LLkLL$$w....",
+    "......$$LLLLL$$.....",
+    ".......$LLLLL$......",
+    "......$$LLLLL$$.....",
+    "......$$LLLLL$$.....",
+    "......$$LLLLL$$.....",
+    "......!$$LLL$$!.....",
+    "......!$$$$$$$!.....",
+    "..!!...!$$$$$!......",
+    ".!$$$!!.!...!.......",
+    "....!$$.$...$.......",
+    ".......$$$.$$$......",
+  ],
+}
+// pose: 0 stojí, 1 křídla nahoře, 2 křídla dole (jen sova; v letu jsou pařáty skrčené),
+// 3 hlava otočená do strany, 4 hlava otočená dozadu (sova otáčí jen hlavou, tělo i výstroj zůstávají)
+const uprightUnit = (kin) => (type, pose = 0) => {
+  const g = kGrid(UPRIGHT[kin]), d = kPen(g), owl = kin === "lume"
+  if (owl && pose === 3) {
+    // z profilu: jedno oko u kraje, zobák vyčnívá ven, zbytek hlavy je peří
+    d.h(6, 14, 6, "$"); d.h(6, 14, 7, "$"); d.h(6, 14, 8, "$")
+    d.p(11, 6, "w"); d.p(12, 6, "y"); d.p(13, 6, "k"); d.p(12, 7, "w"); d.p(13, 7, "w"); d.p(15, 7, "a"); d.p(15, 8, "a"); d.p(14, 7, "a")
+    d.p(7, 6, "!"); d.p(8, 7, "!"); d.p(7, 8, "!")
+  }
+  if (owl && pose === 4) {
+    // zezadu: žádná tvář, jen kropenaté peří
+    for (const y of [5, 6, 7, 8]) d.h(6, 14, y, "$")
+    for (const [x, y] of [[8, 5], [12, 5], [7, 6], [10, 6], [13, 6], [9, 7], [11, 7], [8, 8], [12, 8]]) d.p(x, y, "!")
+  }
+  if ((pose === 1 || pose === 2) && owl) {
+    for (const y of [16, 17, 18]) for (let x = 0; x < 20; x++) g[y][x] = "."
+    d.p(8, 16, "y"); d.p(12, 16, "y")
+    for (const y of [9, 10, 11, 12, 13]) { d.p(5, y, "."); d.p(15, y, ".") }
+    for (let k = 0; k < 6; k++) for (let w = 0; w < (k < 4 ? 3 : 2); w++) {
+      const y = pose === 1 ? 9 - k + w : 10 + Math.floor(k * 0.6) + w
+      d.p(5 - k, y, (k + w) % 2 ? "!" : "$"); d.p(15 + k, y, (k + w) % 2 ? "$" : "!")
+    }
+  }
+  const tabard = () => { for (const y of [10, 11, 12]) d.h(8, 12, y, "N"); d.h(9, 11, 13, "M"); d.p(10, 11, "w") }
+  const scarf = () => { d.h(7, 13, 9, "N"); d.p(13, 10, "M") }
+  const plate = () => { for (const y of [9, 10, 11, 12]) d.h(7, 13, y, "u"); d.h(7, 13, 9, "W"); d.h(8, 12, 13, "t"); d.p(10, 11, "N") }
+  // Pokrývka hlavy podle typu jednotky: pozná se podle ní i plavec, ze kterého kouká jen hlava.
+  const hat = () => {
+    switch (type) {
+      case "settler": d.h(5, 15, 4, "y"); d.h(7, 13, 3, "x"); d.h(8, 12, 2, "y"); d.p(10, 1, "Y"); break                    // slamák
+      case "worker": case "workerb": d.h(7, 13, 3, "b"); d.h(6, 14, 4, "l"); d.p(15, 4, "l"); break                           // čapka s kšiltem
+      case "scout": d.h(6, 14, 4, "N"); d.p(14, 5, "M"); d.p(13, 3, "w"); d.p(13, 2, "w"); d.p(14, 1, "w"); break            // šátek s pírkem
+      case "warrior": case "templar": case "axeman": d.h(7, 13, 3, "l"); d.h(6, 14, 4, "N"); d.p(14, 4, "M"); break          // kožená čapka s páskou
+      case "spearman": case "hoplite": d.h(6, 14, 4, "u"); d.h(8, 12, 3, "W"); d.p(10, 2, "W"); d.p(10, 1, "w"); break        // špičatá přilba
+      case "archer": case "hunter": case "camel": d.h(7, 13, 3, "N"); d.h(6, 14, 4, "N"); d.p(6, 5, "M"); d.p(14, 5, "M"); d.p(10, 2, "N"); break   // kapuce
+      case "crossbow": d.h(5, 15, 4, "t"); d.h(7, 13, 3, "u"); d.h(8, 12, 2, "W"); break                                      // klobouková přilba se širokou krempou
+      case "swordsman": d.h(6, 14, 4, "u"); d.h(7, 13, 3, "W"); d.v(10, 1, 2, "N"); d.p(11, 1, "M"); break                    // přilba s hřebenem
+      case "manatarms": d.h(7, 13, 3, "W"); d.h(6, 14, 4, "u"); d.h(6, 14, 5, "u"); d.p(10, 2, "N"); d.p(10, 1, "N"); break   // hrncová přilba
+      case "horseman": case "chariot": d.h(7, 13, 4, "l"); d.h(8, 12, 3, "L"); d.p(12, 2, "N"); d.p(13, 1, "N"); d.p(14, 0, "M"); break   // čapka s chocholem
+      case "knight": d.h(7, 13, 3, "W"); d.h(6, 14, 4, "u"); d.h(6, 14, 5, "u"); d.p(10, 2, "N"); d.p(11, 1, "N"); d.p(12, 0, "N"); d.p(12, 1, "M"); break   // hrncová přilba s velkým chocholem
+    }
+  }
+  const owlHelm = () => { d.h(7, 13, 3, "u"); d.h(7, 13, 4, "W"); d.p(10, 2, "N"); d.p(10, 1, "N") }
+  const X = 17
+  switch (type) {
+    case "templar": case "warrior": tabard(); d.v(X, 4, 15, "b"); d.p(X, 3, "y"); d.p(X - 1, 3, "x"); d.p(X + 1, 3, "y"); d.p(X, 2, "x"); break
+    case "spearman": case "hoplite": tabard(); d.v(X, 2, 16, "b"); d.p(X, 1, "W"); d.p(X, 0, "w"); if (type === "hoplite") { for (const y of [10, 11, 12, 13]) d.h(2, 5, y, "N"); d.h(3, 4, 9, "N"); d.h(3, 4, 14, "M"); d.p(4, 12, "W") } break
+    case "archer": case "hunter": case "camel": scarf(); d.line(16, 5, 18, 8, "b"); d.v(18, 8, 10, "b"); d.line(18, 10, 16, 13, "b"); d.v(16, 6, 12, "w"); break
+    case "crossbow": scarf(); d.h(14, 19, 10, "b"); d.v(18, 8, 12, "B"); d.p(19, 10, "W"); break
+    case "swordsman": tabard(); if (owl) owlHelm(); d.v(X, 4, 11, "W"); d.p(X, 3, "w"); d.h(X - 1, X + 1, 12, "y"); d.p(X, 13, "b"); break
+    case "manatarms": plate(); if (owl) owlHelm(); d.v(X, 4, 11, "W"); d.p(X, 3, "w"); d.h(X - 1, X + 1, 12, "y"); break
+    case "scout": scarf(); if (owl) { d.h(7, 9, 6, "t"); d.h(11, 13, 6, "t"); d.p(8, 6, "v"); d.p(12, 6, "v") } break
+    case "settler": scarf(); if (owl) { for (const y of [9, 10, 11, 12]) d.h(1, 4, y, "l"); d.h(1, 4, 9, "L"); d.h(1, 4, 13, "b") } else { for (const y of [9, 10, 11, 12]) d.h(15, 18, y, "l"); d.h(15, 18, 9, "L"); d.h(15, 18, 13, "b"); d.p(16, 8, "b"); d.p(17, 8, "b") } if (owl) { d.v(X, 6, 15, "b"); d.p(X, 5, "y"); d.p(X, 4, "x") } break
+    case "worker": scarf(); d.v(X, 3, 15, "b"); d.h(X - 1, X + 1, 2, "t"); d.p(X, 1, "u"); break
+    case "workerb": scarf(); break
+    case "horseman": case "chariot": tabard(); d.line(14, 16, 19, 1, "b"); d.p(19, 0, "W"); d.p(18, 3, "N"); d.p(19, 3, "N"); d.p(19, 4, "M"); break
+    case "knight": plate(); if (owl) owlHelm(); d.line(14, 16, 19, 1, "b"); d.p(19, 0, "W"); d.p(18, 3, "N"); d.p(19, 3, "N"); break
+    default: return null
+  }
+  if (!owl) hat()
+  return joinRows(g)
+}
+/** Kresba jednotky druhu (nebo null, když ji druh nestaví). */
+const KIN_HAND = { tark: quadUnit("tark"), sylv: quadUnit("sylv"), morv: quadUnit("morv"), khar: quadUnit("khar"), lume: uprightUnit("lume"), zahi: uprightUnit("zahi"), aur: uprightUnit("aur"), thal: uprightUnit("thal") }
+for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.keys(UNITS)) {
+  const g = draw(type)
+  if (!g) continue
+  const name = `u_b${kin}${type}`
+  unitPair(name, g)
+  if (kin === "lume") { unitPair(`${name}_w1`, draw(type, 1)); unitPair(`${name}_w2`, draw(type, 2)); unitPair(`${name}_t1`, draw(type, 3)); unitPair(`${name}_t2`, draw(type, 4)) }
+  else { const walk = walkFrames(g); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w)) }
+  // Bobři a vydry ve vodě plavou: z vody kouká hlava s pokrývkou podle typu jednotky.
+  if (kin === "aur" || kin === "thal") unitPair(`${name}_s`, joinRows(beastSwim(g.split("\n").map((r) => r.split("")), 6)))
+}
+const HANDMADE = (kin, type) => !!KIN_HAND[kin]?.(type)
+
+// ---------------------------------------------------------------- dobývání a plavidla po zvířecku
+// Místo strojů dobývají zvířata sama, každý druh po svém (pravidla jsou stejná jako u strojů):
+//  medvěd vrhá balvany a je sám beranidlem, sovy shazují kameny z výšky, jezevci podkopávají hradby, bobři kácejí kmeny,
+//  lišky vrhají ohnivé šišky, vlci nesou kládu, křečci střílejí ořechy z praku a valí válec, vydry vrhají mušle.
+// `size` 1 = menší (vrhač), 2 = větší (velký prak).
+const kinSiege = (kin, type) => {
+  const size = type === "trebuchet" ? 2 : 1
+  if (QUAD[kin]) {
+    const q = QUAD[kin], g = kGrid(q.rows), pen = kPen(g), dy = q.dy
+    const d = { p: (x, y, c) => pen.p(x, y + dy, c), h: (a2, b, y, c) => pen.h(a2, b, y + dy, c), v: (x, a2, b, c) => pen.v(x, a2 + dy, b + dy, c), line: (a2, b, c2, e, c) => pen.line(a2, b + dy, c2, e + dy, c) }
+    const rock = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) d.p(cx + x, cy + y, x + y > 0 ? "t" : "u"); d.p(cx - 1, cy - r + 1, "W") }
+    const fire = (cx, cy, r) => { for (let y = -r; y <= 0; y++) for (let x = -r - y; x <= r + y; x++) d.p(cx + x, cy + y, y < -r + 1 ? "y" : Math.abs(x) < 1 ? "x" : "a"); d.h(cx - r, cx + r, cy + 1, "r"); d.h(cx - 1, cx + 1, cy + 2, "B") }
+    const log = () => { d.h(2, 17, 8, "L"); d.h(2, 17, 9, "l"); d.h(2, 17, 10, "b"); d.p(18, 8, "W"); d.p(18, 9, "u"); d.p(18, 10, "t"); d.p(19, 9, "W"); d.p(2, 9, "B"); d.p(1, 9, "L"); for (const x of [6, 12]) { d.v(x, 8, 10, "N"); d.p(x, 10, "M") } }
+    if (type === "ram") {
+      if (kin === "morv") { d.h(13, 18, 4 - dy - 2, "W"); for (const y of [5, 6]) d.h(13, 15, y - dy - 2, "u"); d.h(4, 11, 9, "W"); d.h(4, 11, 10, "u"); d.h(4, 11, 11, "t"); d.p(19, 6 - dy - 2, "W") }                 // bořič: okovaná hlava a plec
+      else if (kin === "khar") { d.h(13, 16, 6, "W"); d.h(13, 14, 7, "u"); d.p(18, 10, "W"); d.p(19, 11, "w"); d.p(18, 12, "W"); d.h(2, 5, 13, "b"); d.h(1, 4, 14, "B"); d.p(3, 12, "l") }                 // rozrývač: přilba, drápy, hlína
+      else if (kin === "sylv") { d.h(6, 10, 9, "N"); d.h(6, 10, 10, "M"); d.line(17, 10, 19, 6, "b"); fire(19, 5, 1) }                                                                                   // podpalovač: louč v tlamě
+      else log()                                                                                                                                                                                       // vlci: kláda s okovanou špicí
+      return joinRows(g)
+    }
+    d.h(6, 10, 9, "N"); d.h(6, 10, 10, "N"); d.h(6, 10, 11, "M")
+    if (kin === "morv") { rock(8, 5 - dy - 2 + 1, size + 1); if (size === 2) rock(3, 3, 1) }                         // balvan na hřbetě
+    else if (kin === "sylv") { fire(8, 7, size + 1); d.h(5, 11, 8, "b") }                                             // ohnivá šiška v koši
+    else if (kin === "khar") { for (let y = 0; y < 3 + size; y++) d.h(15 + y, 19, 13 - y + 1, y % 2 ? "b" : "B"); d.line(9, 8, 12, 3 - size, "b"); d.p(12, 2 - size, "t"); d.p(13, 2 - size, "u"); d.p(11, 2 - size, "u") }   // podkop: krumpáč a hromada hlíny
+    else { d.line(4, 8, 9, 3 - size, "w"); d.line(12, 8, 9, 3 - size, "w"); d.h(4, 12, 8, "b"); d.p(9, 2 - size, "W"); d.p(9, 3 - size, "u"); if (size === 2) { d.p(8, 1, "W"); d.p(10, 1, "u") } }                       // vlci: kostěný prak
+    return joinRows(g)
+  }
+  const owl = kin === "lume"
+  const draw = (pose) => {
+    const g = kGrid(UPRIGHT[kin]), d = kPen(g)
+    const rock = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) d.p(cx + x, cy + y, x + y > 0 ? "t" : "u"); d.p(cx - 1, cy - r + 1, "W") }
+    d.h(7, 13, 9, "N"); d.p(13, 10, "M")
+    if (owl) {
+      // sova nese náklad v pařátech a letí (stojící snímek nemá)
+      for (const y of [16, 17, 18]) for (let x = 0; x < 20; x++) g[y][x] = "."
+      for (const y of [9, 10, 11, 12, 13]) { d.p(5, y, "."); d.p(15, y, ".") }
+      for (let k = 0; k < 6; k++) for (let w = 0; w < (k < 4 ? 3 : 2); w++) { const y = pose === 2 ? 10 + Math.floor(k * 0.6) + w : 9 - k + w; d.p(5 - k, y, (k + w) % 2 ? "!" : "$"); d.p(15 + k, y, (k + w) % 2 ? "$" : "!") }
+      d.p(8, 16, "y"); d.p(12, 16, "y")
+      if (type === "ram") { d.h(8, 12, 7, "W"); d.p(10, 8, "W"); d.p(10, 9, "u"); d.h(7, 13, 3, "u") }                 // klovač: okovaný zobák a přilba
+      else rock(10, 17 + (size === 2 ? 0 : 0), size)                                                                 // kámen v pařátech
+      return joinRows(g)
+    }
+    if (type === "ram") {
+      if (kin === "zahi") { for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y <= 10) d.p(16 + x, 15 + y, (x + y) % 2 ? "l" : "b"); d.p(16, 15, "B"); d.p(15, 13, "L") }      // válec
+      else { d.h(13, 19, 11, "L"); d.h(13, 19, 12, "l"); d.h(13, 19, 13, "b"); d.p(19, 12, "W"); d.p(13, 12, "B") }                                                                                    // kláda v náručí
+      return joinRows(g)
+    }
+    if (kin === "aur") { d.line(14, 16, 19, 3 - size * 2 + 2, "b"); d.line(15, 16, 19, 4 - size * 2 + 2, "l"); for (const [x, y] of [[19, 2], [18, 1], [17, 3]]) if (size === 2) d.p(x, y, "G"); d.p(13, 16, "L"); d.p(14, 17, "L") }   // kácič: podhryzaný kmen se kácí
+    else if (kin === "thal") { d.v(17, 3 - size, 15, "b"); d.p(16, 2 - size, "b"); d.p(18, 2 - size, "b"); d.p(17, 1 - size + 1, "w"); for (let k = 0; k < 2 + size; k++) { d.p(14 + k, 17, "w"); d.p(14 + k, 18, "W") } }         // škeblomet: prak a hromádka mušlí
+    else { d.v(17, 6 - size, 15, "b"); d.line(17, 6 - size, 15, 3 - size, "b"); d.line(17, 6 - size, 19, 3 - size, "b"); d.h(15, 19, 3 - size, "r"); d.p(17, 4 - size, "l"); d.p(17, 3 - size, "L"); if (size === 2) d.p(17, 0, "L") }   // křeček: prak s ořechem
+    return joinRows(g)
+  }
+  return owl ? [draw(1), draw(2)] : draw(0)
+}
+// Plavidla: `size` 0 = převozní (bez plachty, s rancem), 1 = menší válečné, 2 = velké se dvěma plachtami.
+const kinShip = (kin, size) => {
+  const g = kGrid([]), d = kPen(g)
+  const water = () => { for (let x = 1; x < 18; x++) g[17][x] = x % 3 ? "v" : "w"; for (let x = 2; x < 17; x++) g[18][x] = x % 2 ? "I" : "v" }
+  const head = (x, y) => { d.p(x, y, "!"); d.p(x + 2, y, "!"); d.h(x, x + 2, y + 1, "$"); d.p(x, y + 2, "$"); d.p(x + 1, y + 2, "k"); d.p(x + 2, y + 2, "$"); d.h(x - 1, x + 3, y + 3, "N") }
+  const sail = (x, top) => { d.v(x, top, 12, "b"); for (let k = 0; k < 4; k++) d.h(x + 1, x + 2 + Math.min(k, 2), top + k, k === 3 ? "M" : "N") }
+  water()
+  if (kin === "lume") {
+    // letka: sovy letí nad vodou, pod nimi stíny
+    const birds = size === 2 ? [[2, 4], [11, 2], [7, 9]] : size === 1 ? [[3, 4], [11, 7]] : [[6, 5]]
+    return [1, 2].map((pose) => { const gg = kGrid([]), dd = kPen(gg); for (let x = 1; x < 18; x++) gg[17][x] = x % 3 ? "v" : "w"; for (let x = 2; x < 17; x++) gg[18][x] = x % 2 ? "I" : "v"
+      for (const [x, y] of birds) { dd.h(x + 2, x + 4, y, "$"); dd.p(x + 2, y + 1, "y"); dd.p(x + 3, y + 1, "a"); dd.p(x + 4, y + 1, "y"); dd.h(x + 2, x + 4, y + 2, "w"); dd.h(x + 2, x + 4, y + 3, "$"); dd.p(x + 3, y + 3, "N")
+        const up = pose === 1; dd.p(x + 1, y + (up ? 1 : 2), "!"); dd.p(x, y + (up ? 0 : 3), "$"); dd.p(x + 5, y + (up ? 1 : 2), "$"); dd.p(x + 6, y + (up ? 0 : 3), "!"); dd.h(x + 2, x + 4, 16, "i") }
+      return joinRows(gg) })
+  }
+  if (kin === "thal") {
+    // vodní hlídka: plavci s přilbami a harpunami
+    const sw = size === 2 ? [2, 8, 14] : size === 1 ? [4, 12] : [8]
+    for (const [k, x] of sw.entries()) { const y = 11 + (k % 2); d.h(x, x + 3, y, k % 2 ? "u" : "N"); d.p(x + 1, y - 1, k % 2 ? "W" : "M"); d.h(x, x + 3, y + 1, "$"); d.p(x + 2, y + 1, "k"); d.h(x, x + 2, y + 2, "$"); d.p(x + 3, y + 2, "L"); d.v(x + 4, y - 5, y + 2, "b"); d.p(x + 4, y - 6, "W"); for (let i = -1; i <= 5; i++) d.p(x + i, y + 3, i % 2 ? "v" : "I") }
+    return joinRows(g)
+  }
+  // trup podle druhu
+  const hull = { zahi: () => { d.h(2, 16, 13, "L"); d.h(3, 15, 14, "l"); d.h(4, 14, 15, "b"); d.h(6, 12, 16, "B"); d.p(2, 12, "l"); d.p(16, 12, "l"); for (const x of [6, 10, 13]) d.p(x, 14, "b") },                                   // ořechová skořápka
+    morv: () => { d.h(1, 17, 13, "L"); d.h(1, 17, 14, "l"); d.h(1, 17, 15, "b"); d.h(2, 16, 16, "B"); d.p(1, 14, "L"); d.p(17, 14, "B"); for (const x of [5, 9, 13]) { d.p(x, 14, "b"); d.p(x + 1, 15, "B") } },                       // vydlabaný kmen
+    sylv: () => { d.p(1, 11, "l"); d.p(17, 11, "l"); d.p(1, 12, "l"); d.p(17, 12, "l"); d.h(1, 17, 13, "L"); d.h(2, 16, 14, "N"); d.h(3, 15, 15, "b"); d.p(16, 14, "M") },                                                              // kánoe z kůry
+    tark: () => { d.h(1, 17, 13, "s"); d.h(2, 16, 14, "S"); d.h(3, 15, 15, "S"); for (const x of [4, 7, 10, 13]) { d.p(x, 14, "b"); d.p(x, 15, "b") } d.h(1, 17, 12, "b") },                                                             // kožený člun
+    khar: () => { d.v(1, 11, 15, "b"); d.v(17, 11, 15, "b"); d.h(1, 17, 13, "l"); d.h(1, 17, 14, "L"); d.h(1, 17, 15, "b"); d.h(2, 16, 16, "B"); d.p(9, 14, "t"); d.p(5, 14, "t"); d.p(13, 14, "t") },                                 // necky
+    aur: () => { for (let y = 12; y <= 16; y++) for (let x = 1 + (16 - y > 3 ? 2 : 0); x <= 17 - (16 - y > 3 ? 2 : 0); x++) d.p(x, y, (x + y * 2) % 3 === 0 ? "B" : (x + y) % 2 ? "l" : "b"); d.h(3, 15, 12, "L") },                    // plovoucí hráz z větví
+  }[kin]
+  hull()
+  if (size === 0) { head(3, 9); for (const y of [10, 11, 12]) d.h(10, 14, y, "l"); d.h(11, 13, 9, "L"); d.h(10, 14, 12, "b") }
+  if (size === 1) { sail(10, 4); head(3, 9); head(13, 9) }
+  if (size === 2) { sail(6, 2); sail(13, 3); head(1, 9); head(8, 9); head(15, 9) }
+  return joinRows(g)
+}
+const KINS = ["aur", "khar", "thal", "sylv", "tark", "zahi", "morv", "lume"]
+for (const kin of KINS) {
+  for (const type of ["catapult", "trebuchet", "ram", ...(kin === "morv" ? ["ballista"] : [])]) {
+    const s = kinSiege(kin, type === "ballista" ? "trebuchet" : type), name = `u_b${kin}${type}`
+    if (Array.isArray(s)) { unitPair(name, s[0]); unitPair(`${name}_w1`, s[0]); unitPair(`${name}_w2`, s[1]) } else unitPair(name, s)
+  }
+  for (const [type, size] of [["boat", 0], ["galley", 1], ["trireme", 2]]) {
+    if (type === "boat" && ["aur", "thal", "lume"].includes(kin)) continue   // plavci a letci převoz nepotřebují
+    const s = kinShip(kin, size), name = `u_b${kin}${type}`
+    if (Array.isArray(s)) { unitPair(name, s[0]); unitPair(`${name}_w1`, s[0]); unitPair(`${name}_w2`, s[1]) } else unitPair(name, s)
+  }
+}
+
+// Vory se zvířecí posádkou místo lodí (srst posádky přebarví hra podle druhu).
+const RAFTS = {
+  galley: [
+    "", "", "", "",
+    "..........bNN.......",
+    "..........bNNN......",
+    "..........bNNNN.....",
+    "..........bMMMM.....",
+    "..........b.........",
+    "...!.!....b...!.!...",
+    "...$$$....b...$$$...",
+    "...$k$....b...$k$w..",
+    "..N$$$N...b..N$$$N..",
+    ".lLLLLLLLLLLLLLLLLl.",
+    ".bLbLbLbLbLbLbLbLbb.",
+    ".BbBbBbBbBbBbBbBbBB.",
+    "...l....l....l......",
+    ".vwvvwvvwvvwvvwvwv..",
+    "..IvIIvIvIIvIvIIv...",
+  ],
+  trireme: [
+    "",
+    ".......bNN...bNN....",
+    ".......bNNN..bNNN...",
+    ".......bNNNN.bNNNN..",
+    ".......bMMMM.bMMMM..",
+    ".......b.....b......",
+    ".......b.....b....W.",
+    ".!.!...b.!.!.b...b..",
+    ".$$$...b.$$$.b..b...",
+    ".$k$...b.$k$.b.b!.!.",
+    "N$$$N..bN$$$Nbb.$$$.",
+    "lLLLLLLLLLLLLLLL$k$l",
+    "bLbLbLbLbLbLbLbN$$$N",
+    "BbBbBbBbBbBbBbBbBbBB",
+    "bLbLbLbLbLbLbLbLbLbb",
+    "BBBBBBBBBBBBBBBBBBBB",
+    "..l....l....l....l..",
+    "vwvvwvvwvvwvvwvvwvwv",
+    ".IvIIvIvIIvIvIIvIvI.",
+  ],
+  boat: [
+    "", "", "", "",
+    ".........bN.........",
+    ".........bNN........",
+    ".........bNNN.......",
+    ".........bMMM.......",
+    ".........b..........",
+    "...!.!...b..........",
+    "...$$$...b..LLL.....",
+    "...$k$w..b.LlllL....",
+    "..N$$$N..b.lbbbl....",
+    ".lLLLLLLLLLLLLLLLl..",
+    ".bLbLbLbLbLbLbLbbb..",
+    "..BbBbBbBbBbBbBBB...",
+    "....l.....l.........",
+    ".vwvvwvvwvvwvvwvv...",
+    "..IvIIvIvIIvIvII....",
+  ],
+}
+for (const [type, rows] of Object.entries(RAFTS)) unitPair("u_b" + type, joinRows(kGrid(rows)))
+
+
+for (const kin of Object.keys(KIN_ART)) for (const [type, g] of Object.entries(UNITS)) {
+  if (NO_LEGS.includes(type)) continue
+  if (HANDMADE(kin, type)) continue
+  const b = beastBody(g, kin)
+  if (!b) continue
+  const name = "u_b" + (kin === "any" ? "" : kin) + type
+  const full = (rows, wing = 0) => joinRows(beastTail(rows, kin, b.ey, b.hl, wing))
+  unitPair(name, full(b.rows))
+  if (KIN_ART[kin].owl) {
+    // sova mává křídly: nahoře, dole
+    unitPair(`${name}_w1`, full(b.rows, 1)); unitPair(`${name}_w2`, full(b.rows, 2))
+  } else if (WALK_ROWS[type]) {
+    for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) { const bw = beastBody(w, kin); if (bw) unitPair(`${name}_${k}`, joinRows(beastTail(bw.rows, kin, bw.ey, bw.hl))) }
+  } else {
+    const walk = walkFrames(joinRows(b.rows))
+    if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, joinRows(beastTail(w.split("\n").map((r) => r.split("")), kin, b.ey, b.hl))))
+  }
+  if ((kin === "aur" || kin === "thal") && b.ey >= 0) unitPair(`${name}_s`, joinRows(beastSwim(beastTail(b.rows, kin, b.ey, b.hl), b.ey)))
 }

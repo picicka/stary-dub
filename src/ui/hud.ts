@@ -8,6 +8,7 @@ import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
 import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
+import { applyWorld, currentWorld, KIN, kinUnitName, kinWay, setViewer, worldText, WORLDS, type World } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
 import { hexCenter } from '../game/hex.ts'
@@ -47,9 +48,12 @@ export function typo(s: string): string {
     .replace(/(\d)[ \t]+(?=[%\p{L}])/gu, `$1${NB}`)
     .replace(/ - /g, ' – ')
 }
-export const esc = (s: string) => typo(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+// Texty procházejí slovníkem světa: ve zvířecím světě se výrazy jako „Sluneční chrám“ či „barbaři“ vymění za zvířecí.
+export const esc = (s: string) => typo(worldText(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /** Atribut s bublinovou nápovědou. Tvar „Nadpis|text“, řádky odděluje \n. */
-export const tip = (s: string) => ` data-tip="${typo(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`
+export const tip = (s: string) => ` data-tip="${typo(worldText(s)).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`
+/** Portrét vůdce: ve zvířecím světě zvířecí podoba (`p_b_<národ>`). */
+export const portraitUrl = (nation: string): string => `${UI}p_${currentWorld() === 'beasts' && KIN[nation as NationId]?.leader ? 'b_' : ''}${nation}.png`
 export const ic = (n: string, cls = '') => `<img class="ic ${cls}" src="${UI}ic_${n}.png" alt="">`
 /** Body pohybu mohou být po cestách půlené. */
 const mv = (n: number) => String(Math.round(n * 2) / 2).replace('.', ',')
@@ -110,6 +114,7 @@ export class Hud {
   /** Národů ve hře celkem (lidé + soupeři vedení počítačem). */
   private pickNations = 3
   private pickTurns = 160
+  private pickWorld: World = 'folk'
   /** Síťová hra: hráči, kteří se ještě nepotkali, táhnou zároveň. */
   private pickSimul = true
   private pickLand: Landform = 'continent'
@@ -320,7 +325,7 @@ export class Hud {
         const n = this.pickNations
         void app.hostGame({
           difficulty: this.pickDiff, scenario: this.pickScenario, max: n,
-          opts: { nations: n, maxTurns: this.pickTurns, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
+          opts: { nations: n, maxTurns: this.pickTurns, world: this.pickWorld, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
           seed: random && this.pickSeed ? Number(this.pickSeed) : undefined,
           info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'národy' : 'národů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy do setkání' : 'tahy po řadě'}`,
         })
@@ -339,6 +344,7 @@ export class Hud {
       case 'm-humans': this.pickHumans = Number(arg); sfx('click'); this.showSetup(); break
       case 'm-nations': this.pickNations = Number(arg); this.pickHumans = Math.min(this.pickHumans, this.pickNations); if (SCENARIOS[this.pickScenario].nations && SCENARIOS[this.pickScenario].nations !== this.pickNations) this.pickScenario = 'valley'; sfx('click'); this.showSetup(); break
       case 'm-turns': this.pickTurns = Number(arg); sfx('click'); this.showSetup(); break
+      case 'm-world': this.pickWorld = arg as World; applyWorld(this.pickWorld); this.previewCache.clear(); sfx('select'); this.showSetup(); break
       case 'm-simul': this.pickSimul = arg === '1'; sfx('click'); this.showSetup(); break
       case 'm-land': this.pickLand = arg as Landform; sfx('click'); this.showSetup(); break
       case 'm-size': this.pickSize = Number(arg) as -1 | 0 | 1; sfx('click'); this.showSetup(); break
@@ -358,7 +364,7 @@ export class Hud {
         this.picks = []
         const random = this.pickScenario === 'random'
         app.newGame(nations, this.pickDiff, this.pickScenario, {
-          nations: this.pickNations, maxTurns: this.pickTurns,
+          nations: this.pickNations, maxTurns: this.pickTurns, world: this.pickWorld,
           map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) },
         }, random && this.pickSeed ? Number(this.pickSeed) : undefined)
         break
@@ -474,14 +480,15 @@ export class Hud {
       const bot = l.bots.includes(id)
       const taken = bot || (by >= 0 && by !== l.you)
       return `<button class="ntile panel small ${id === mine ? 'sel' : ''} ${taken ? 'taken' : ''}" style="--c:${n.css}" data-a="n-pick" data-v="${id}" ${taken ? `disabled${tip(bot ? 'Tento národ vede počítač.' : `Tento národ si vybral hráč ${l.members[by].name}.`)}` : ''}>
-        <img class="p" src="${UI}p_${id}.png" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
+        <img class="p" src="${portraitUrl(id)}" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
     }).join('')
     const n = NATIONS[mine], u = UNITS[n.unique]
     const detail = `<div class="ndetail panel" style="--c:${n.css}">
-        <img class="p" src="${UI}p_${mine}.png" alt="">
+        <img class="p" src="${portraitUrl(mine)}" alt="">
         <div class="who"><h3><img class="e" src="${UI}em_${mine}.png" alt="">${n.name}</h3><div class="leader">${esc(`${n.leader}, ${n.title.toLowerCase()}`)}</div><div class="lore">${esc(n.lore)}</div></div>
         <div class="traits"><div class="trait"><b>${esc(n.trait)}</b>${esc(n.traitDesc)}</div>
           <div class="trait"><img src="${unitIconUrl(n.unique, mine)}" alt=""><b>${esc(u.name)}</b>${esc(u.desc)}${u.replaces ? ` (místo: ${UNITS[u.replaces].name})` : ''}</div>
+          ${kinWay(mine) ? `<div class="trait way"><b>${esc(kinWay(mine)!.name)}</b>${esc(kinWay(mine)!.desc)}</div>` : ''}
           ${NATION_BUILDING[mine] ? `<div class="trait"><img src="${UI}b_n_${mine}.png" alt=""><b>${esc(NATION_BUILDING[mine]!.name)}</b>${esc(NATION_BUILDING[mine]!.desc)} (místo: ${BUILDINGS[NATION_BUILDING[mine]!.base].name})</div>` : ''}</div>
       </div>`
     const scroll = this.menu.scrollTop
@@ -500,6 +507,8 @@ export class Hud {
   }
 
   private showSetup(): void {
+    // Výběr hry ukazuje národy a názvy zvoleného světa.
+    applyWorld(this.pickWorld)
     this.menu.className = 'setup'
     if (this.netMode) this.pickHumans = 1
     const multi = this.pickHumans > 1
@@ -515,15 +524,16 @@ export class Hud {
       const n = NATIONS[id]
       const taken = this.picks.indexOf(id)
       return `<button class="ntile panel ${id === this.pickNation ? 'sel' : ''} ${taken >= 0 ? 'taken' : ''}" style="--c:${n.css}" data-a="m-nation" data-v="${id}" ${taken >= 0 ? `disabled${tip(`Tento národ si vybral ${taken + 1}. hráč.`)}` : ''}>
-        <img class="p" src="${UI}p_${id}.png" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
+        <img class="p" src="${portraitUrl(id)}" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
     }).join('')
     const id = this.pickNation, n = NATIONS[id], u = UNITS[n.unique]
     const detail = `<div class="ndetail panel" style="--c:${n.css}">
-        <img class="p" src="${UI}p_${id}.png" alt="">
+        <img class="p" src="${portraitUrl(id)}" alt="">
         <div class="who"><h3><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</h3><div class="leader">${esc(`${n.leader}, ${n.title.toLowerCase()}`)}</div><div class="lore">${esc(n.lore)}</div>
           <div class="starts">${ic('sci', 's')}Začíná se znalostí: ${TECHS[START_TECH[id]].name}${id === 'thal' ? ', Plavba' : ''}</div></div>
         <div class="traits"><div class="trait"><b>${esc(n.trait)}</b>${esc(n.traitDesc)}</div>
           <div class="trait"><img src="${unitIconUrl(n.unique, id)}" alt=""><b>${esc(u.name)}</b>${esc(u.desc)}${u.replaces ? ` (místo: ${UNITS[u.replaces].name})` : ''}</div>
+          ${kinWay(id) ? `<div class="trait way"><b>${esc(kinWay(id)!.name)}</b>${esc(kinWay(id)!.desc)}</div>` : ''}
           ${NATION_BUILDING[id] ? `<div class="trait"><img src="${UI}b_n_${id}.png" alt=""><b>${esc(NATION_BUILDING[id]!.name)}</b>${esc(NATION_BUILDING[id]!.desc)} (místo: ${BUILDINGS[NATION_BUILDING[id]!.base].name})</div>` : ''}</div>
       </div>`
     const players = this.pickNations
@@ -547,6 +557,8 @@ export class Hud {
     this.menu.innerHTML = this.setupStep === 0 ? `
       <h2>${this.netMode ? 'Nová hra po síti' : 'Nová hra'}</h2>
       <div class="lead">${esc('Stará říše padla a její trůn osiřel. Kolik národů se o něj utká a kde?')}</div>
+      <div class="setuprow"><span>Svět:</span>${seg('m-world', this.pickWorld, (Object.keys(WORLDS) as World[]).map(w => [w, WORLDS[w].name]))}</div>
+      <div class="setupinfo">${esc(WORLDS[this.pickWorld].desc)}</div>
       <div class="setuprow"><span>Národů ve hře:</span>${seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]), v => (sd.nations && v !== sd.nations ? `Scénář ${sd.name} je jen pro ${sd.nations} národy. Pro jiný počet zvolte jiný scénář.` : undefined))}
         ${this.netMode ? '' : `<span>Z${NB}toho lidí:</span>${seg('m-humans', this.pickHumans, Array.from({ length: players }, (_, k) => [k + 1, String(k + 1)]))}`}</div>
       <div class="setupinfo">${esc(humansInfo)}</div>
@@ -624,6 +636,8 @@ export class Hud {
   // ------------------------------------------------------------ vykreslení
 
   render(): void {
+    // Slovo pro sídlo podle druhu hráče, který se dívá (zvířecí svět).
+    setViewer(this.app.inGame ? this.me.nation : null)
     if (!this.app.inGame) return
     if (this.tipFor && !this.tipFor.isConnected) this.showTip(null)
     this.renderTop()
@@ -1269,7 +1283,7 @@ export class Hud {
       for (const u of unitsAt(s, x, y)) {
         const d = UNITS[u.type]
         const own = u.owner === 0 ? '' : ` <span style="color:${NATIONS[s.players[u.owner].nation].css}">(${NATIONS[s.players[u.owner].nation].name})</span>`
-        html += `<br>${d.name}${own} ${ic('hp', 's')}${u.hp}${d.str ? ` ${ic('str', 's')}${Math.round(unitStrength(s, u, { defending: true }) * 10) / 10}` : ''}${u.fortified ? (u.fortWait ? ' · opevňuje se' : ' · opevněn') : ''}`
+        html += `<br>${esc(kinUnitName(s.players[u.owner].nation, u.type))}${own} ${ic('hp', 's')}${u.hp}${d.str ? ` ${ic('str', 's')}${Math.round(unitStrength(s, u, { defending: true }) * 10) / 10}` : ''}${u.fortified ? (u.fortWait ? ' · opevňuje se' : ' · opevněn') : ''}`
       }
       const sel = this.app.unit
       if (sel) {
@@ -1398,7 +1412,7 @@ export class Hud {
   showHandover(pid: number, cb: () => void): void {
     const p = this.s.players[pid], n = NATIONS[p.nation]
     this.seatCb = cb
-    this.open('handover', `Na tahu: ${esc(n.name)}`, `<div style="display:flex;gap:16px;align-items:center"><img src="${UI}p_${p.nation}.png" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
+    this.open('handover', `Na tahu: ${esc(n.name)}`, `<div style="display:flex;gap:16px;align-items:center"><img src="${portraitUrl(p.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
       <div><p style="font-size:21px">${esc(`${n.leader}, ${n.title.toLowerCase()}.`)}</p><p>${esc(`Tah ${Math.min(this.s.turn, this.s.maxTurns)} z ${this.s.maxTurns}. Předejte počítač hráči, který vede národ ${n.name}. Ostatní se teď nedívají.`)}</p></div></div>`,
     `<button class="btn big" data-a="seat">Jsem tu, hrajeme</button>`, '640px')
   }
@@ -1432,7 +1446,7 @@ export class Hud {
     const n = NATIONS[this.me.nation]
     const rivals = this.rivals
     this.open('brief', `Mise: ${esc(SCENARIOS[this.s.scenario].name)}`, `
-      <div style="display:flex;gap:16px"><img src="${UI}p_${this.me.nation}.png" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
+      <div style="display:flex;gap:16px"><img src="${portraitUrl(this.me.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
       <div><p>${esc(`Stará říše se rozpadla a její trůn osiřel. ${n.leader}, ${n.title.toLowerCase()}, ${SCENARIOS[this.s.scenario].intro}`)}</p>
       <p>${esc(`Vaši soupeři: ${rivals.map(r => `${NATIONS[r.nation].name} (${r.human ? `${NATIONS[r.nation].leader}, vede jiný hráč` : describeAI(r)})`).join(', ').replace(/, ([^,]*)$/, ' a $1')}. V divočině mezi vámi táboří barbaři.`)}</p></div></div>
       ${this.goalsHtml()}
@@ -1600,7 +1614,7 @@ export class Hud {
     const count = (q: typeof p) => q.techs.filter(x => !TECHS[x].repeat).length
     const marks = known.slice().sort((a, b) => count(a) - count(b)).map((q, k) => {
       const n = NATIONS[q.nation], mine = q.id === this.my
-      return `<i class="${mine ? 'me' : ''}" style="left:${barX(count(q))}px;--c:${n.css};top:${mine ? 0 : 4 + (k % 2) * 4}px"${tip(`${n.name}${mine ? ' (vy)' : ''}|${count(q)} technologií, ${ERAS[q.era].name.toLowerCase()}.`)}><img src="${UI}p_${q.nation}.png" alt=""></i>`
+      return `<i class="${mine ? 'me' : ''}" style="left:${barX(count(q))}px;--c:${n.css};top:${mine ? 0 : 4 + (k % 2) * 4}px"${tip(`${n.name}${mine ? ' (vy)' : ''}|${count(q)} technologií, ${ERAS[q.era].name.toLowerCase()}.`)}><img src="${portraitUrl(q.nation)}" alt=""></i>`
     }).join('')
     const bar = `<div class="techbar" style="width:${w}px"${tip(`Postup výzkumu|Kde ve stromu stojíte vy a národy, které znáte.${unknown ? ` Neznámých národů: ${unknown}.` : ''}`)}>${Array.from({ length: tiers }, (_, k) => `<span style="left:${k * (W + GX)}px;width:${W}px"></span>`).join('')}${marks}</div>`
     this.open('tech', `${ic('sci')}Strom technologií`, `<p style="color:var(--muted)">${esc(`Klik: zkoumat či naplánovat cestu · Shift + klik: zařadit za plán · heuréka: úkol v bublině, −${share} % · věda ${inc.sci} za tah.${p.techQueue.length ? ` Ve frontě: ${p.techQueue.map(q => TECHS[q].name).join(' → ')}.` : ''}`)}${p.progress && !p.research ? esc(` Nastřádáno ${p.progress} bodů.`) : ''}</p>
@@ -1664,13 +1678,13 @@ export class Hud {
       // Zastaralou nabídku příkaz jen odklidí.
       if (!foe.alive || !atWar(this.s, o.from, o.vs!) || atWar(this.s, my, o.from) || atWar(this.s, my, o.vs!)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
       sfx('quest')
-      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${UI}p_${p.nation}.png" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s národem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s národem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
+      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s národem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s národem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přidat se do války</button>`, '640px')
       return
     }
     if (!atWar(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
     sfx('quest')
-    this.open('offer', `${n.name} nabízejí mír`, `<div style="display:flex;gap:14px"><img src="${UI}p_${p.nation}.png" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><p>${esc(`„Dost krve bylo prolito,“ vzkazuje ${n.leader}. „Složme zbraně a každý ať si ponechá, co drží.“`)}</p></div>`,
+    this.open('offer', `${n.name} nabízejí mír`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><p>${esc(`„Dost krve bylo prolito,“ vzkazuje ${n.leader}. „Složme zbraně a každý ať si ponechá, co drží.“`)}</p></div>`,
       `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přijmout mír</button>`, '600px')
   }
 

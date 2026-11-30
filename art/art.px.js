@@ -26,9 +26,11 @@ pal({
   "1": "#5a5a66", "2": "#2c2c36",
   // nation placeholders (always swapped)
   N: "#ff00ff", M: "#a000a0",
+  // srst zvířecích jednotek (vždy se přebarvuje podle druhu)
+  "$": "#00ffff", "!": "#00a0a0",
 })
 ramps("kJHGngmh", "kQPjpq", "kZSsz", "kKeA", "kEBblL", "kUTtuWw", "kOoiI", "kCcv", "kRra", "kYyx",
-  "kFf", "kDd", "kXV", "k21", "kMN")
+  "kFf", "kDd", "kXV", "k21", "kMN", "k!$")
 
 // Jednotky a města se kreslí JEN JEDNOU se zástupnými barvami N/M; barvy národů dosazuje až hra
 // (src/view/nationArt.ts podle NATIONS v src/game/data.ts). Tahle tabulka slouží jen náhledům v demo.px.js.
@@ -66,7 +68,7 @@ const tall = (name, shadow, ...items) => {
 // 2. světlo a stín: bod na horním nebo levém okraji materiálu zesvětlí o stupeň, na dolním nebo pravém ztmavne
 //    (světlo zleva shora jako všude jinde), takže plochy dostanou objem, který se do 20 bodů nevešel;
 // 3. obrys přidá až sprite a je poloviční.
-const HD_RAMPS = ["kJHGngmh", "kQPjpq", "kZSsz", "kKeA", "kEBblL", "kUTtuWw", "kOoiI", "kCcv", "kRra", "kYyx", "kFf", "kDd", "kXV", "k21", "kMN"]
+const HD_RAMPS = ["kJHGngmh", "kQPjpq", "kZSsz", "kKeA", "kEBblL", "kUTtuWw", "kOoiI", "kCcv", "kRra", "kYyx", "kFf", "kDd", "kXV", "k21", "kMN", "k!$"]
 const hdLighter = (k) => { for (const r of HD_RAMPS) { const i = r.indexOf(k); if (i > 0 && i < r.length - 1) return r[i + 1] } return k }
 const hdDarker = (k) => { for (const r of HD_RAMPS) { const i = r.indexOf(k); if (i > 1) return r[i - 1] } return k }
 const hdSame = (a, b) => a === b || HD_RAMPS.some((r) => r.indexOf(a) > 0 && r.indexOf(b) > 0)
@@ -116,6 +118,7 @@ include("terrain.px.js")
 include("blend.px.js")
 include("features.px.js")
 include("cities.px.js")
+include("kin.px.js")
 include("hd.px.js")
 include("overlays.px.js")
 include("units.px.js")
@@ -125,4 +128,4 @@ include("portraits.px.js")
 include("title.px.js")
 include("demo.px.js")
 
-sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })
+sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "kcity_*", "h2_kcity_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })

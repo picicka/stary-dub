@@ -7,6 +7,7 @@ import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
 import { log } from './log.ts'
 import { discoverStates, questBuilding, questCamp, questTech, stateAttacked, stateBonus, stateCaptured, stateHostile } from './states.ts'
+import { currentWorld } from './world.ts'
 import { barbId, type BuildItem, type City, type GameEvent, type GameState, type JobId, type Note, type Player, type Tile, type Unit } from './types.ts'
 
 // ---------------------------------------------------------------- události
@@ -98,6 +99,8 @@ export function canEnterTile(s: GameState, u: Unit, t: Tile): boolean {
     const p = s.players[u.owner]
     if (!p.human && !u.sea) return false
     if (u.owner === barbId(s)) return t.t === 'coast'
+    // Vydry a bobři plavou a sovy létají: na pobřežní vodu smějí i bez Plavby.
+    if (t.t === 'coast' && (kin(p, 'thal') || kin(p, 'lume') || kin(p, 'aur'))) return true
     return hasTech(p, t.t === 'coast' ? 'sailing' : 'navigation')
   }
   return !d.naval && TERRAIN[t.t].passable
@@ -188,7 +191,7 @@ export function tileYield(s: GameState, i: number, pid: number): Yields {
     const im = IMPROVEMENTS[t.imp]
     food += im.food; prod += im.prod; gold += im.gold
     // Zavlažování pomáhá jen farmám u řeky; pile řeka plaví dřevo; ves vynáší víc ve městě spojeném s hlavním.
-    if (t.imp === 'farm') { if (nation === 'aur') food += 1; if (hasTech(p, 'irrigation') && t.river) food += 1 }
+    if (t.imp === 'farm') { if (nation === 'aur') food += 1; if (hasTech(p, 'irrigation') && t.river) food += 1; if (t.river && kin(p, 'aur')) food += KIN_RULES.damFood }
     if (t.imp === 'lumber' && t.river) prod += 1
     if (t.imp === 'village' && hasTech(p, LINK_TECH) && cityById(s, t.city)?.linked) gold += 1
     if (t.imp === 'village' && p.traditions.includes('merchants')) gold += 1
@@ -398,7 +401,9 @@ export function growBorders(s: GameState, c: City): void {
 
 export function growthNeed(s: GameState, c: City): number {
   const base = Math.floor(11 + 6 * (c.pop - 1) + Math.pow(c.pop - 1, 1.5))
-  return s.players[c.owner].nation === 'aur' ? Math.round(base * 0.85) : base
+  const need = s.players[c.owner].nation === 'aur' ? Math.round(base * 0.85) : base
+  // Vlčí ležení rostou pomaleji: smečka se drží pohromadě a města zůstávají menší.
+  return kin(s.players[c.owner], 'tark') ? Math.round(need * KIN_RULES.wolfGrowth) : need
 }
 
 export function freeUnits(s: GameState, pid: number): number { return 3 + citiesOf(s, pid).length * 2 }
@@ -467,7 +472,8 @@ export function updateVisibility(s: GameState, pid: number): void {
   const see = (x: number, y: number, r: number) => {
     for (const [tx, ty] of tilesWithin(s, x, y, r)) { const i = idx(s, tx, ty); p.visible[i] = 1; p.explored[i] = 1 }
   }
-  for (const u of s.units) if (u.owner === pid) see(u.x, u.y, UNITS[u.type].sight ?? 2)
+  const owl = kin(s.players[pid], 'lume') ? KIN_RULES.owlSight : 0
+  for (const u of s.units) if (u.owner === pid) see(u.x, u.y, (UNITS[u.type].sight ?? 2) + owl)
   for (const c of s.cities) if (c.owner === pid) see(c.x, c.y, c.radius + 1)
   // Setkání s jinými národy.
   if (pid !== barbId(s)) {
@@ -511,7 +517,8 @@ export function moveCost(s: GameState, u: Unit, from: number, to: number): numbe
   const d = UNITS[u.type]
   const t = s.tiles[to]
   if (isWater(t)) return 1
-  const ford = riverBetween(s, from, to) ? 1 : 0
+  // Sovy řeku přeletí.
+  const ford = riverBetween(s, from, to) && !kin(s.players[u.owner], 'lume') ? 1 : 0
   // Po cestě půl bodu; přes řeku jen po mostě, jinak se brodí jako bez cesty.
   if (hasRoad(s, from) && hasRoad(s, to) && (!ford || bridged(s, from, to))) return 0.5
   if (d.ignoreTerrain) return 1 + ford
@@ -547,7 +554,23 @@ function blockLevel(s: GameState, u: Unit, x: number, y: number, occ: Map<number
 
 /** Nalodění a vylodění spotřebuje zbytek pohybu. */
 function stepEndsTurn(s: GameState, u: Unit, from: number, to: number): boolean {
-  return !isNaval(u) && isWater(s.tiles[from]) !== isWater(s.tiles[to])
+  // Vydry a bobři plavou a sovy létají: vstup do vody ani výstup z ní je nezdrží.
+  if (tunnelStep(s, u, from, to)) return true
+  return !isNaval(u) && isWater(s.tiles[from]) !== isWater(s.tiles[to]) && !crossesWater(s, u)
+}
+
+/** Jezevčí chodba: krok z vlastního města rovnou do jiného vlastního města do šesti polí. Stojí celý zbytek pohybu. */
+function tunnelStep(s: GameState, u: Unit, from: number, to: number): boolean {
+  if (!kin(s.players[u.owner], 'khar') || isNaval(u)) return false
+  const a = s.tiles[from], b = s.tiles[to]
+  if (a.city < 0 || b.city < 0 || from === to) return false
+  const d = hexDist(from % s.W, (from / s.W) | 0, to % s.W, (to / s.W) | 0)
+  return d > 1 && d <= KIN_RULES.tunnel && cityById(s, a.city)?.owner === u.owner && cityById(s, b.city)?.owner === u.owner
+}
+/** Města, kam z daného pole vede jezevčí chodba (čísla polí). */
+function tunnelsFrom(s: GameState, u: Unit, from: number): number[] {
+  if (!kin(s.players[u.owner], 'khar') || s.tiles[from].city < 0) return []
+  return citiesOf(s, u.owner).map(c => idx(s, c.x, c.y)).filter(to => tunnelStep(s, u, from, to))
 }
 
 function occupancy(s: GameState): Map<number, Unit[]> {
@@ -587,6 +610,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
   const afloat = embarkSpeed(pl)
   const refill = (i: number): number => (!naval && isWater(s.tiles[i]) ? afloat : onLand)
   const m0 = budget ?? u.moves
+  const burrower = kin(pl, 'khar') && !naval
   // Přihrádky po půlbodech pohybu (cesty stojí 0,5): klíč roste s tahem a uvnitř tahu s utraceným pohybem.
   const K = Math.round(Math.max(onLand, afloat, m0) * 2) + 1
   const key = (t: number, l: number): number => t * K + (K - 1 - Math.round(l * 2))
@@ -603,10 +627,12 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
       // Pohyb došel: s omezením na letošní tah se dál nejde, jinak začíná další tah.
       if (l <= 0) { if (budget !== undefined) continue; t++; l = refill(i) }
       const x = i % s.W, y = (i / s.W) | 0
-      for (let dir = 0; dir < 6; dir++) {
-        const [nx, ny] = neighborXY(x, y, dir)
-        if (!inMap(s, nx, ny)) continue
-        const ni = idx(s, nx, ny)
+      // Sousedé pole; jezevcům k nim přibývají města spojená chodbou.
+      const steps: number[] = []
+      for (let dir = 0; dir < 6; dir++) { const [nx, ny] = neighborXY(x, y, dir); if (inMap(s, nx, ny)) steps.push(idx(s, nx, ny)) }
+      if (burrower) for (const to of tunnelsFrom(s, u, i)) steps.push(to)
+      for (const ni of steps) {
+        const nx = ni % s.W, ny = (ni / s.W) | 0
         let lvl: number
         if (fogFor && !fogFor.explored[ni]) lvl = 0
         else if (fogFor && !fogFor.visible[ni]) lvl = canEnterTile(s, u, s.tiles[ni]) && !s.cities.some(ct => ct.x === nx && ct.y === ny && ct.owner !== u.owner) ? 0 : 2
@@ -929,6 +955,42 @@ export function unitStats(p: Player | undefined, type: UnitId): { str: number; r
   return { str: Math.round(d.str * k * 10) / 10, ranged: Math.round((d.ranged ?? 0) * k * 10) / 10 }
 }
 
+// ---------------------------------------------------------------- zvířecí svět: čím druhy hrají jinak (viz ZVIRATA.md)
+
+/** Je hráč ve zvířecím světě druhem, který odpovídá danému národu? (Bobři = aur, jezevci = khar, vydry = thal, lišky = sylv, vlci = tark, křečci = zahi, medvědi = morv, sovy = lume.) */
+export function kin(p: Player | undefined, nation: NationId): boolean { return !!p && p.nation === nation && currentWorld() === 'beasts' }
+/** Čísla zvířecích pravidel na jednom místě, ať se dají ladit. */
+export const KIN_RULES = {
+  /** Bobři: záhon u řeky je hráz a dává tolik jídla navíc. */
+  damFood: 2,
+  /** Jezevci: jak daleko od sebe smějí být města spojená chodbou. */
+  tunnel: 6,
+  /** Lišky: bonus k útoku vedenému z lesa. */
+  ambush: 0.3,
+  /** Vlci: bonus za každou sousední vlastní bojovou jednotku a jeho strop; o kolik víc jídla potřebují města k růstu; sleva na Stěhovavé. */
+  pack: 0.15, packMax: 0.45, wolfGrowth: 1.25, wolfSettler: 0.5,
+  /** Křečci: úrok z pokladny a jeho strop, sleva na nákup, oslabení jednotek. */
+  interest: 0.03, interestMax: 15, hoardBuy: 0.8, hoardWeak: 0.9,
+  /** Medvědi: cena a síla jednotek; zimní spánek – jak často, jak dlouho a o kolik líp se pak brání města. */
+  bearCost: 1.5, bearStr: 1.4, sleepEvery: 20, sleepTurns: 3, sleepDefense: 1.5,
+  /** Sovy: oslabení v boji zblízka a rozhled navíc. */
+  owlMelee: 0.9, owlSight: 1,
+}
+/** Spí právě medvědi zimním spánkem? (Od 20. tahu vždy první tři tahy každé dvacítky.) */
+export function bearsAsleep(s: GameState): boolean { return s.turn >= KIN_RULES.sleepEvery && s.turn % KIN_RULES.sleepEvery < KIN_RULES.sleepTurns }
+/** Plave či létá jednotka přes vodu bez nalodění? (Vydry a bobři plavou, sovy létají.) */
+function crossesWater(s: GameState, u: Unit): boolean { const p = s.players[u.owner]; return kin(p, 'thal') || kin(p, 'lume') || kin(p, 'aur') }
+/** Smí druh na tomto poli založit město? Bobři jen u řeky či vody, jezevci jen na pahorkatině nebo hned u ní. Vrací důvod, proč ne. */
+export function kinSiteBlock(s: GameState, pid: number, x: number, y: number): string | null {
+  const p = s.players[pid]
+  // První sídlo smí stát kdekoli: start si druh nevybírá.
+  if (!s.cities.some(c => c.founder === pid)) return null
+  const near = (f: (t: Tile) => boolean) => f(s.tiles[idx(s, x, y)]) || neighbors(s, x, y).some(n => f(s.tiles[idx(s, n[0], n[1])]))
+  if (kin(p, 'aur') && !s.tiles[idx(s, x, y)].river && !neighbors(s, x, y).some(n => isWater(s.tiles[idx(s, n[0], n[1])]))) return 'Bobři zakládají sídla jen u řeky nebo u vody.'
+  if (kin(p, 'khar') && !near(t => t.t === 'hills' || t.t === 'mountain')) return 'Jezevci zakládají sídla jen na pahorkatině nebo hned u ní.'
+  return null
+}
+
 /** O jaký díl heuréka národu zlevňuje technologii. */
 export function eurekaShare(p: Player): number { return p.nation === EUREKA_BONUS.nation ? EUREKA_BONUS.share : EUREKA_SHARE }
 
@@ -1202,6 +1264,7 @@ export function cityStrength(s: GameState, c: City): number {
   }
   if (s.players[c.owner].traditions.includes('militia')) v *= 1 + WAR_TRADITION.cityDefense
   if (s.players[c.owner].nation === 'morv') v *= 1.25
+  if (kin(s.players[c.owner], 'morv') && bearsAsleep(s)) v *= KIN_RULES.sleepDefense
   const g = militaryAt(s, c.x, c.y)
   if (g && g.owner === c.owner) v += UNITS[g.type].str * 0.3
   return v
@@ -1219,7 +1282,7 @@ export function foundBlock(s: GameState, pid: number, x: number, y: number): str
   if (t.owner !== -1 && t.owner !== pid) return 'Toto území patří jinému národu.'
   if (t.special) return 'Zde město stát nemůže.'
   for (const c of s.cities) if (hexDist(c.x, c.y, x, y) < CITY_GAP) return `Příliš blízko jiného města (nejméně ${CITY_GAP - 1} pole mezi městy).`
-  return null
+  return kinSiteBlock(s, pid, x, y)
 }
 
 export function foundCity(s: GameState, u: Unit): City | null {
@@ -1271,6 +1334,8 @@ export function itemCost(it: BuildItem, p?: Player, c?: City): number {
     const d = UNITS[it.id]
     let k = uniqueScale(p, it.id)
     if (p?.traditions.includes('warrior') && !d.civilian) k *= 1 - WAR_TRADITION.unitDiscount
+    if (kin(p, 'morv') && !d.civilian) k *= KIN_RULES.bearCost
+    if (kin(p, 'tark') && it.id === 'settler') k *= KIN_RULES.wolfSettler
     const nb = p && c ? NATION_BUILDING[p.nation] : undefined
     if (nb?.mountedDiscount && d.mounted && c!.buildings.includes(nb.base)) k *= 1 - nb.mountedDiscount
     return Math.round(d.cost * k)
@@ -1410,7 +1475,7 @@ function nextQueued(s: GameState, c: City): BuildItem | null {
 export function buyCost(s: GameState, c: City): number {
   if (!c.build || c.build.kind === 'project') return 0
   const left = Math.max(0, itemCost(c.build, s.players[c.owner], c) - c.prod)
-  const m = s.players[c.owner].nation === 'thal' ? 0.7 : 1
+  const m = (s.players[c.owner].nation === 'thal' ? 0.7 : 1) * (kin(s.players[c.owner], 'zahi') ? KIN_RULES.hoardBuy : 1)
   return Math.ceil(left * 2.6 * m)
 }
 
@@ -1582,7 +1647,8 @@ function processCity(s: GameState, c: City): void {
   } else if (c.build) {
     // Loděnice staví lodě o polovinu rychleji.
     const ship = c.build.kind === 'unit' && UNITS[c.build.id].naval && c.buildings.includes('shipyard')
-    c.prod += ship ? Math.round(y.prod * 1.5) : y.prod
+    // Medvědi v zimním spánku nevyrábějí.
+    if (!(kin(p, 'morv') && bearsAsleep(s))) c.prod += ship ? Math.round(y.prod * 1.5) : y.prod
     if (c.prod >= itemCost(c.build, p, c)) completeBuild(s, c)
   } else {
     // Bez zadání se výroba mění na zlato.
@@ -1799,6 +1865,7 @@ export function pillageBlock(s: GameState, u: Unit): string | null {
   const t = s.tiles[idx(s, u.x, u.y)]
   if (cityAt(s, u.x, u.y)) return 'Ve městě se neplení.'
   if (t.owner < 0 || t.owner === u.owner || !atWar(s, u.owner, t.owner)) return 'Plenit lze jen na území národa, se kterým válčíte.'
+  if (kin(s.players[t.owner], 'zahi')) return 'Křeččí pole vyplenit nejdou: zásoby mají pod zemí.'
   if (!impWorks(t) && !(t.road && !t.roadRuin)) return 'Není tu co plenit.'
   if (u.moves <= 0) return 'Jednotka už v tomto tahu nemá pohyb.'
   return null
@@ -1919,8 +1986,10 @@ export const COUNTER = 0.25
 
 export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): number {
   const d = UNITS[u.type]
-  if (isEmbarked(s, u)) return (s.players[u.owner].nation === 'thal' ? 8 : 4) * hurt(u)
-  let base = (ctx.ranged && d.ranged ? d.ranged : d.str) * uniqueScale(s.players[u.owner], u.type)
+  const owner = s.players[u.owner]
+  // Na vodě se pozemní jednotka skoro neubrání – kromě vyder, které jsou tam doma.
+  if (isEmbarked(s, u) && !kin(owner, 'thal')) return (owner.nation === 'thal' ? 8 : 4) * hurt(u)
+  let base = (ctx.ranged && d.ranged ? d.ranged : d.str) * uniqueScale(owner, u.type)
   let m = 1
   if (u.vet) m += 0.15
   // Šik a voj: víc síly na jednom poli.
@@ -1951,6 +2020,18 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
   if (!ctx.vsCity && ctx.ranged && d.siege && !ctx.defending) m *= SIEGE_VS_UNIT
   if (ctx.vsCity && d.mounted && !ctx.ranged) m *= 0.75
   if (ctx.vsCity && ctx.ram && !ctx.ranged) m *= RAM_BONUS
+  // Zvířecí svět: čím druhy bojují jinak.
+  if (currentWorld() === 'beasts') {
+    if (kin(owner, 'sylv') && !ctx.defending && t.forest) m += KIN_RULES.ambush
+    if (kin(owner, 'tark')) {
+      let mates = 0
+      for (const [nx, ny] of neighbors(s, u.x, u.y)) { const o = militaryAt(s, nx, ny); if (o && o.owner === u.owner) mates++ }
+      m += Math.min(KIN_RULES.packMax, mates * KIN_RULES.pack)
+    }
+    if (kin(owner, 'zahi')) m *= KIN_RULES.hoardWeak
+    if (kin(owner, 'morv')) m *= KIN_RULES.bearStr
+    if (kin(owner, 'lume') && !ctx.ranged) m *= KIN_RULES.owlMelee
+  }
   if (base <= 0) base = 1
   return base * m * formation * hurt(u)
 }
@@ -2641,6 +2722,12 @@ export function enemySeen(s: GameState, u: Unit, r: number): boolean {
 export function endPlayerTurn(s: GameState, pid: number): void {
   const p = s.players[pid]
   if (!p.alive) return
+  // Medvědi: zimní spánek všechno doléčí; hráč se o usnutí i probuzení dozví.
+  if (kin(p, 'morv')) {
+    const k = s.turn % KIN_RULES.sleepEvery
+    if (s.turn >= KIN_RULES.sleepEvery - 1 && k === KIN_RULES.sleepEvery - 1) note(s, pid, 'Blíží se zima: příští tři tahy budou medvědi spát. Města nebudou vyrábět, ale vše se doléčí a města se budou bránit lépe.', 'info')
+    if (bearsAsleep(s)) { for (const u of unitsOf(s, pid)) u.hp = 100; if (k === KIN_RULES.sleepTurns - 1) note(s, pid, 'Medvědi se probouzejí ze zimního spánku.', 'good') }
+  }
   for (const u of unitsOf(s, pid)) {
     const rested = u.moves >= maxMoves(s, u) && !u.attacked
     if (rested && u.hp < 100) {
@@ -2678,6 +2765,8 @@ export function endPlayerTurn(s: GameState, pid: number): void {
   } else if (traditionReady(p)) noteAct(s, pid, 'Nastřádali jste dost kultury na novou tradici.', undefined, undefined, 1, 'good')
   const inc = playerIncome(s, pid)
   p.gold += inc.gold
+  // Křečci hromadí: neutracené žaludy nesou úrok.
+  if (kin(p, 'zahi') && p.gold > 0) p.gold += Math.min(KIN_RULES.interestMax, Math.floor(p.gold * KIN_RULES.interest))
   let sci = inc.sci
   if (p.gold < 0) {
     // Prázdná pokladna brzdí vědu.

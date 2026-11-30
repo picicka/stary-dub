@@ -119,31 +119,142 @@ export function trail(sc: MapScene, x: number, y: number, water: boolean, back: 
  * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
  * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
  */
-export function stride(sc: MapScene, v: UnitView, dur: number, gait: 'walk' | 'ride' | 'sail'): void {
+export type Gait = 'walk' | 'ride' | 'sail' | 'fly' | 'swim' | 'bound' | 'trot' | 'scurry' | 'lumber' | 'waddle'
+export function stride(sc: MapScene, v: UnitView, dur: number, gait: Gait): void {
   if (sc.calm) return
   const extra = v.extra ?? []
-  // Snímky kroku (zvednutá levá a pravá noha) mají jen jednotky s nohama; ostatní se jen pohupují.
+  // Snímky kroku (zvednutá levá a pravá noha, u sov křídla nahoře a dole) mají jen některé jednotky; ostatní se jen pohupují.
   const base = v.key, cut = base.lastIndexOf('_')
   const step = (i: number) => `${base.slice(0, cut)}_w${i}${base.slice(cut)}`
   // Běžec má tři snímky (nohy pod tělem, rozkrok, pod tělem, opačný rozkrok), cválající kůň jen jeden navíc.
   const has = (i: number) => sc.textures.get(A).has(step(i))
-  const steps = gait === 'sail' || !has(1) ? null : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
-  // Pěší udělá na pole dva kroky, kůň jeden cval.
-  const beats = gait === 'ride' ? 2 : 4
+  const noSteps = gait === 'sail' || gait === 'swim' || !has(1)
+  const steps = noSteps ? null : gait === 'fly' ? [step(1), has(2) ? step(2) : base, step(1), has(2) ? step(2) : base] : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
+  // Pěší udělá na pole dva kroky, kůň jeden cval; křeček cupitá, vlk udělá jeden dlouhý skok, sova mávne dvakrát.
+  const beats = gait === 'ride' || gait === 'bound' ? 2 : gait === 'scurry' ? 8 : gait === 'lumber' ? 2 : 4
+  const dir = v.spr.flipX ? -1 : 1
   let shown = base
+  // Výška nad zemí a náklon podle způsobu pohybu. Stín zůstává na zemi.
+  const pose = (q: number): [number, number] => {
+    const w = Math.PI * 2
+    switch (gait) {
+      case 'fly': return [-9 - Math.sin(q * w * 2) * 1.5, Math.sin(q * w) * 4 * dir]                      // sova: vysoko nad zemí, lehké houpání
+      case 'swim': return [2 + Math.sin(q * w) * 0.8, Math.sin(q * w) * 5 * dir]                         // plavec: ponořený, vlní se
+      case 'bound': return [-Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 6, (0.5 - q) * 24 * dir]  // vlk: dlouhý skok, tělo se přetočí z odrazu do dopadu
+      case 'trot': return [-Math.abs(Math.sin(q * w)) * 3, Math.sin(q * w * 2) * 5 * dir]                // liška: lehké skoky
+      case 'scurry': return [-Math.abs(Math.sin(q * w * 2)) * 1, Math.sin(q * w * 4) * 3]                // křeček: rychlé drobné krůčky
+      case 'lumber': return [-Math.abs(Math.sin(q * Math.PI)) * 1, Math.sin(q * w) * 9]                  // medvěd: těžké kolébání
+      case 'waddle': return [-Math.abs(Math.sin(q * w)) * 1.2, Math.sin(q * w) * 7]                      // jezevec, bobr a vydra na souši: batolení
+      case 'ride': return [-Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 2.6, Math.sin(q * w) * -5 * dir]
+      case 'sail': return [Math.sin(q * w) * 0.6, Math.sin(q * w) * 3]
+      default: return [-Math.abs(Math.sin(q * w)) * 1.6, 0]
+    }
+  }
   sc.tweens.addCounter({
     from: 0, to: 1, duration: dur,
     onUpdate: tw => {
       const p = tw.getValue() ?? 0
-      const hop = (q: number) => gait === 'walk' ? -Math.abs(Math.sin(q * Math.PI * 2)) * 1.6 : gait === 'ride' ? -Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 2.6 : Math.sin(q * Math.PI * 2) * 0.6
-      v.spr.y = hop(p)
-      v.spr.setAngle(gait === 'ride' ? Math.sin(p * Math.PI * 2) * -5 * (v.spr.flipX ? -1 : 1) : gait === 'sail' ? Math.sin(p * Math.PI * 2) * 3 : 0)
-      extra.forEach((im, k) => { im.y = -3 + hop((p + 0.3 + k * 0.2) % 1) })
+      const [y, a] = pose(p)
+      v.spr.y = y
+      v.spr.setAngle(a)
+      extra.forEach((im, k) => { im.y = -3 + pose((p + 0.3 + k * 0.2) % 1)[0] })
       if (steps) {
         const fr = steps[Math.min(beats - 1, Math.floor(p * beats)) % 4]
         if (fr !== shown) { shown = fr; v.spr.setFrame(fr); extra.forEach((im, k) => im.setFrame(steps[(Math.floor(p * beats) + 2 * (k + 1)) % 4])) }
       }
     },
-    onComplete: () => { v.spr.y = 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if (steps && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
+    // Sova zůstává ve vzduchu mezi poli jedné cesty; na zem ji vrátí až umístění jednotky po dojezdu.
+    onComplete: () => { v.spr.y = gait === 'fly' ? -9 : 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if (steps && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
   })
+}
+
+/**
+ * Drobné výjevy ze zvířecí říše: čas od času si zvíře, které zrovna nic nedělá, uleví po svém.
+ * Vlk zvedne nohu, sova otočí hlavu a vyvrhne vývržek, liška zamyškuje, medvěd zívne, jezevec hrabe,
+ * křeček si cpe líce, bobr pleskne ocasem a vydra žongluje s oblázkem. Jen pro oko, hru to neovlivňuje.
+ */
+export function gag(sc: MapScene, v: UnitView, kin: string): void {
+  if (sc.calm || v.gagging || !v.spr.active) return
+  v.gagging = true
+  const dir = v.spr.flipX ? -1 : 1
+  const sx0 = v.spr.scaleX, sy0 = v.spr.scaleY
+  const depth = v.c.depth + 0.5
+  const done = () => { if (v.spr.active) { v.spr.setAngle(0); v.spr.y = v.lift ?? 0; v.spr.setScale(sx0, sy0); v.spr.setFrame(v.key) } v.gagging = false }
+  /** Jedna částice: malý čtvereček, který doletí o (dx, dy), případně obloukem, a zmizí. */
+  const bit = (x: number, y: number, color: number, dx: number, dy: number, ms: number, delay = 0, arc = 0, size = 1) => {
+    const r = sc.add.rectangle(v.c.x + x, v.c.y + y, size, size, color, 1).setDepth(depth).setVisible(false)
+    sc.tweens.add({ targets: r, x: r.x + dx, duration: ms, delay, ease: 'Linear', onStart: () => r.setVisible(true), onComplete: () => r.destroy() })
+    if (arc) sc.tweens.add({ targets: r, y: r.y - arc, duration: ms / 2, delay, ease: 'Quad.easeOut', yoyo: false, onComplete: () => { if (r.active) sc.tweens.add({ targets: r, y: r.y + arc + dy, duration: ms / 2, ease: 'Quad.easeIn' }) } })
+    else sc.tweens.add({ targets: r, y: r.y + dy, duration: ms, delay, ease: 'Quad.easeIn' })
+    sc.tweens.add({ targets: r, alpha: 0, duration: ms * 0.3, delay: delay + ms * 0.7 })
+  }
+  const cut = v.key.lastIndexOf('_'), step = (i: number) => `${v.key.slice(0, cut)}_w${i}${v.key.slice(cut)}`
+  const has = (f: string) => sc.textures.get(A).has(f)
+  switch (kin) {
+    case 'tark': {
+      // vlk zvedne zadní nohu a označí si území
+      if (has(step(1))) v.spr.setFrame(step(1))
+      sc.tweens.add({ targets: v.spr, angle: 9 * dir, duration: 220, ease: 'Quad.easeOut' })
+      for (let k = 0; k < 9; k++) bit(-6 * dir, 3, 0xf2d24a, -(5 + Math.random() * 3) * dir, 6, 380, 300 + k * 110, 3)
+      sc.time.delayedCall(1600, () => { if (v.spr.active) sc.tweens.add({ targets: v.spr, angle: 0, duration: 180, onComplete: done }); else done() })
+      break
+    }
+    case 'lume': {
+      // sova otočí hlavu dozadu a zpět, zadáví se a vyvrhne vývržek s myším ocáskem
+      // Otáčí jen hlavou: z profilu, dozadu, z profilu a zpět (snímky `_t1` a `_t2`); tělo i výstroj stojí.
+      const turn = (i: number) => `${v.key.slice(0, cut)}_t${i}${v.key.slice(cut)}`
+      const show = (f: string) => () => { if (v.spr.active && has(f)) v.spr.setFrame(f) }
+      sc.time.delayedCall(200, show(turn(1))); sc.time.delayedCall(420, show(turn(2))); sc.time.delayedCall(820, show(turn(1))); sc.time.delayedCall(980, show(v.key))
+      sc.time.delayedCall(1000, () => { if (v.spr.active) sc.tweens.add({ targets: v.spr, y: (v.lift ?? 0) - 2, duration: 110, yoyo: true, repeat: 2 }) })
+      bit(3 * dir, -4, 0x6f6a72, 4 * dir, 12, 520, 1500, 2, 2)
+      bit(2 * dir, -4, 0xc9a0a0, 4 * dir, 12, 520, 1540, 2)
+      sc.time.delayedCall(2200, done)
+      break
+    }
+    case 'sylv': {
+      // liška myškuje: přikrčí se, vyskočí vysokým obloukem a dopadne čenichem do trávy
+      sc.tweens.add({ targets: v.spr, y: 1, scaleY: sy0 * 0.9, duration: 260, ease: 'Quad.easeOut', onComplete: () => {
+        if (!v.spr.active) { done(); return }
+        v.spr.setScale(sx0, sy0)
+        sc.tweens.add({ targets: v.spr, y: -9, duration: 260, ease: 'Quad.easeOut', yoyo: true })
+        sc.tweens.add({ targets: v.spr, angle: { from: -25 * dir, to: 30 * dir }, duration: 520, ease: 'Sine.easeInOut', onComplete: () => {
+          for (let k = 0; k < 5; k++) bit(7 * dir, 8, 0x8ed65a, (Math.random() * 6 - 1) * dir, -1, 360, k * 30, 3)
+          sc.time.delayedCall(420, done)
+        } })
+      } })
+      break
+    }
+    case 'morv': {
+      // medvěd se protáhne a zívne
+      sc.tweens.add({ targets: v.spr, scaleY: sy0 * 1.08, scaleX: sx0 * 0.96, angle: -4 * dir, duration: 700, ease: 'Sine.easeInOut', yoyo: true, hold: 500, onComplete: done })
+      sc.time.delayedCall(500, () => sc.floater?.(v.c.x + 8 * dir, v.c.y - 12, 'z', '#cdd6e6'))
+      sc.time.delayedCall(950, () => sc.floater?.(v.c.x + 11 * dir, v.c.y - 16, 'z', '#8a90a2'))
+      break
+    }
+    case 'khar': {
+      // jezevec hrabe: hlína lítá dozadu
+      sc.tweens.add({ targets: v.spr, angle: { from: -5, to: 5 }, duration: 90, yoyo: true, repeat: 7, onComplete: done })
+      for (let k = 0; k < 12; k++) bit(-2 * dir, 7, k % 2 ? 0x8c5a36 : 0x5f3a26, -(6 + Math.random() * 7) * dir, 2, 420, k * 110, 4 + Math.random() * 3)
+      break
+    }
+    case 'zahi': {
+      // křeček si cpe zrní do lící, až se nafouknou
+      for (let k = 0; k < 4; k++) bit(9 * dir, 4, 0xf2c230, -7 * dir, -8, 260, k * 260, 2)
+      sc.tweens.add({ targets: v.spr, scaleX: sx0 * 1.22, duration: 260, yoyo: true, repeat: 3, ease: 'Sine.easeInOut', onComplete: done })
+      break
+    }
+    case 'aur': {
+      // bobr pleskne ocasem o zem
+      sc.tweens.add({ targets: v.spr, angle: -14 * dir, duration: 110, yoyo: true, repeat: 2, repeatDelay: 220, ease: 'Quad.easeIn', onComplete: done })
+      for (const d of [150, 480, 810]) for (let k = 0; k < 4; k++) bit(-8 * dir, 9, 0xe8e6d8, (k - 1.5) * 3, -2, 260, d, 2)
+      break
+    }
+    case 'thal': {
+      // vydra si pohazuje oblázkem
+      for (let k = 0; k < 3; k++) bit(6 * dir, -1, 0xcdd6e6, 1 * dir, 0, 520, k * 560, 11, 2)
+      sc.tweens.add({ targets: v.spr, y: -1, duration: 280, yoyo: true, repeat: 2, repeatDelay: 280, onComplete: () => sc.time.delayedCall(200, done) })
+      break
+    }
+    default: v.gagging = false
+  }
 }

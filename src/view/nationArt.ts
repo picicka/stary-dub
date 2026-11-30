@@ -5,12 +5,16 @@
 // Národy i snímky se berou z dat a z atlasu, nic se tu nevypisuje ručně.
 import Phaser from 'phaser'
 import { NATIONS, type NationId } from '../game/data.ts'
+import { currentWorld, kinFur } from '../game/world.ts'
 
 /** Zástupné barvy z palety grafiky (art/art.px.js, klíče N a M). */
 const LIGHT = [255, 0, 255] as const
 const DARK = [160, 0, 160] as const
+/** Zástupné barvy srsti zvířecích jednotek (klíče $ a !): přebarvují se podle druhu. */
+const FUR = [0, 255, 255] as const
+const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
-const RECOLORED = /^(u|city)_/
+const RECOLORED = /^(u|city|kcity|h2_kcity)_/
 const PAD = 2
 const SHEET_W = 1024
 const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
@@ -51,14 +55,17 @@ export function nationPixels(frame: string, nation: NationId): { w: number; h: n
   const f = atlas?.frames.get(frame), def = NATIONS[nation]
   if (!atlas || !f || !def) return null
   const light = rgb(def.color), dark = rgb(def.colorDark)
+  const fur = kinFur(nation), furL = fur ? rgb(fur[0]) : light, furD = fur ? rgb(fur[1]) : dark
   const out = new Uint8ClampedArray(f.w * f.h * 4), src = atlas.rgba
   for (let y = 0; y < f.h; y++) {
     const s = ((f.y + y) * atlas.w + f.x) * 4
     out.set(src.subarray(s, s + f.w * 4), y * f.w * 4)
   }
   for (let i = 0; i < out.length; i += 4) {
-    if (out[i + 3] !== 255 || out[i + 1] !== 0) continue
-    const to = out[i] === LIGHT[0] && out[i + 2] === LIGHT[2] ? light : out[i] === DARK[0] && out[i + 2] === DARK[2] ? dark : null
+    if (out[i + 3] !== 255) continue
+    const r = out[i], g = out[i + 1], b = out[i + 2]
+    const to = g === 0 ? (r === LIGHT[0] && b === LIGHT[2] ? light : r === DARK[0] && b === DARK[2] ? dark : null)
+      : r === 0 ? (g === FUR[1] && b === FUR[2] ? furL : g === FUR_DARK[1] && b === FUR_DARK[2] ? furD : null) : null
     if (to) { out[i] = to[0]; out[i + 1] = to[1]; out[i + 2] = to[2] }
   }
   return { w: f.w, h: f.h, data: out }
@@ -80,9 +87,22 @@ let fineIcons = false
 export function setFineIcons(on: boolean): void { fineIcons = on }
 const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
 /** Ikona jednotky (i `boat`, `workerb`) v barvách národa. */
-export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(`u_${type}`), nation)
+export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(unitBase(type, nation)), nation)
+/** Základní snímek jednotky: ve zvířecím světě její zvířecí podoba (`u_b<typ>`), pokud ji má. */
+export const unitBase = (type: string, nation = ''): string => {
+  if (currentWorld() !== 'beasts' || !atlas) return `u_${type}`
+  // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, lodě).
+  return atlas.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : atlas.frames.has(`u_b${type}`) ? `u_b${type}` : `u_${type}`
+}
+/** Druhy s vlastní kresbou jednotek (snímky `u_b<druh>…`). */
+const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume)/
 /** Obrázek města velikosti 1–3 v barvách národa. */
-export const cityIconUrl = (size: number, nation: NationId): string => nationIconUrl(fineFrame(`city_${size}`), nation)
+export const cityIconUrl = (size: number, nation: NationId): string => {
+  const k = cityBase(size, nation)
+  return nationIconUrl(k.startsWith('kcity_') ? (fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k) : fineFrame(k), nation)
+}
+/** Základní snímek sídla: ve zvířecím světě vlastní podoba druhu (`kcity_<národ>_<n>`), pokud ji má. */
+export const cityBase = (size: number, nation: string): string => (currentWorld() === 'beasts' && atlas?.frames.has(`kcity_${nation}_${size}`) ? `kcity_${nation}_${size}` : `city_${size}`)
 
 /** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny národy (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {
@@ -90,10 +110,22 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   const tex = textures.get(key)
   const nations = Object.keys(NATIONS) as NationId[]
   const todo: { name: string; frame: string; nation: NationId; r: Rect }[] = []
+  const beasts = currentWorld() === 'beasts'
   let x = PAD, y = PAD, rowH = 0
   for (const nation of nations) for (const [frame, f] of atlas.frames) {
     const name = `${frame}_${nation}`
     if (tex.has(name)) continue
+    // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní národy by textura zbytečně narostla přes limit karty.
+    const kc = /^(?:h2_)?kcity_([a-z]+)_/.exec(frame)
+    if (kc && kc[1] !== nation) continue
+    // Jen snímky světa, který se právě hraje: lidské jednotky v lidském, zvířecí ve zvířecím (při změně světa se doplní zbytek).
+    const ku = KIN_UNIT.exec(frame)
+    // Jednotky druhu jen v jeho barvách; obecné zvíře jen pro ty, kdo vlastní podobu nemají (krysáci, svobodné kmeny).
+    if (ku && ku[1] !== nation) continue
+    const beastUnit = !!ku || (frame.startsWith('u_b') && atlas.frames.has(`u_${frame.slice(3)}`))
+    if (beastUnit && !ku && atlas.frames.has(`u_b${nation}${frame.slice(3)}`)) continue
+    const hasTwin = frame.startsWith('u_') && !beastUnit && atlas.frames.has(`u_b${frame.slice(2)}`)
+    if (beasts ? hasTwin : beastUnit || !!kc) continue
     if (x + f.w + PAD > SHEET_W) { x = PAD; y += rowH + PAD; rowH = 0 }
     todo.push({ name, frame, nation, r: { x, y, w: f.w, h: f.h } })
     x += f.w + PAD; rowH = Math.max(rowH, f.h)
@@ -101,6 +133,7 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   if (!todo.length) return
   const canvas = document.createElement('canvas')
   canvas.width = SHEET_W; canvas.height = y + rowH + PAD
+  if (canvas.height > 4096) console.warn(`nationArt: list národních snímků je vysoký ${canvas.height} px, na některých kartách se nemusí vejít`)
   const ctx = canvas.getContext('2d')!
   for (const t of todo) {
     const px = nationPixels(t.frame, t.nation)!

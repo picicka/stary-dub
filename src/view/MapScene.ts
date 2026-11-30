@@ -4,13 +4,18 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget } from '../game/rules.ts'
+import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
 import { sfx } from '../audio.ts'
 
-import { addNationFrames } from './nationArt.ts'
+import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
+import { currentWorld, kinUnitName } from '../game/world.ts'
+
+/** Druhy s drobnými výjevy a šance na výjev za jeden takt nečinné jednotky. */
+const KIN_GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume']
+const GAG_CHANCE = 0.002
 
 import { cursorCss, type CursorKind } from './cursor.ts'
 
@@ -31,7 +36,7 @@ export interface MapHost {
   onCameraMove(): void
 }
 
-export interface UnitView { foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
 
 export class MapScene extends Phaser.Scene {
@@ -383,6 +388,8 @@ export class MapScene extends Phaser.Scene {
 
   /** Zahodí vše a připraví scénu na novou hru. */
   reset(): void {
+    // Svět se mohl změnit (lidé ↔ zvířata): doplní se přebarvené snímky, které ještě chybějí.
+    addNationFrames(this.textures, A)
     if (!this.ready) return
     for (const a of this.tileStatic) a?.forEach(o => o.destroy())
     for (const a of this.tileDyn) a?.forEach(o => o.destroy())
@@ -597,7 +604,9 @@ export class MapScene extends Phaser.Scene {
         objs.push(this.blob(px + 16, py + 22, 46 + size * 4, 30 + size * 2, 0xb99a64, 0.75, d + 0.3))
         objs.push(this.blob(px + 22, py + 25, 40 + size * 4, 22 + size * 2, 0x0a1024, 0.3, d + 0.35))
       }
-      const cityImg = tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
+      // Ve zvířecím světě staví každý druh po svém (hradiště, sklepení, hnízdo…).
+      const cb = cityBase(size, nation)
+      const cityImg = cb.startsWith('kcity_') ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
       this.flags.set(i, { img: cityImg, frame: cityImg.frame.name, on: false })
     } else {
       // Vypleněné vylepšení je ztmavlé a kouří se z něj.
@@ -812,7 +821,7 @@ export class MapScene extends Phaser.Scene {
     // Prapory nad městy se třepotají, každý ve svém rytmu.
     for (const [i, f] of this.flags) {
       const on = (tick + (i % 5)) % 6 < 3
-      if (on !== f.on) { f.on = on; f.img.setFrame(on ? f.frame.replace(/^(city_\dh?)_/, '$1_f_') : f.frame) }
+      if (on !== f.on) { f.on = on; f.img.setFrame(on ? f.frame.replace(/^((?:h2_)?k?city_(?:[a-z]+_)?\dh?)_/, '$1_f_') : f.frame) }
     }
     // Obilí se vlní ve stejných poryvech jako lesy, jen o něco ochotněji.
     for (const [i, w] of this.wheat) {
@@ -886,8 +895,15 @@ export class MapScene extends Phaser.Scene {
     }
     // Vybraná jednotka přešlapuje pořád, ostatní se jednou za čas zhoupnou; lodě se kolébají na vlnách.
     if (!this.playing) for (const [id, v] of this.units) {
-      if (v.work) continue
-      if (v.afloat) {
+      if (v.work || v.gagging) continue
+      // Čas od času si zvíře, které zrovna nic nedělá, uleví po svém (asi jednou za minutu).
+      if (v.kin && id !== this.selId && v.c.visible && Math.random() < GAG_CHANCE && view.contains(v.c.x, v.c.y)) { unitAnim.gag(this, v, v.kin); continue }
+      if (v.lift) {
+        // Sova nad vodou visí ve vzduchu a mává křídly.
+        const cut = v.key.lastIndexOf('_'), fr = `${v.key.slice(0, cut)}_w${tick % 2 ? 1 : 2}${v.key.slice(cut)}`
+        v.spr.y = v.lift + (tick % 4 < 2 ? 0 : -1)
+        if (this.textures.get(A).has(fr)) v.spr.setFrame(fr)
+      } else if (v.afloat) {
         const ph = (tick + id * 5) * 0.4
         v.spr.y = Math.sin(ph) > 0.3 ? -1 : 0
         v.spr.setAngle(Math.sin(ph - 0.8) * 2.5)
@@ -932,7 +948,7 @@ export class MapScene extends Phaser.Scene {
    * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
    * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
    */
-  stride(v: UnitView, dur: number, gait: 'walk' | 'ride' | 'sail'): void { unitAnim.stride(this, v, dur, gait) }
+  stride(v: UnitView, dur: number, gait: unitAnim.Gait): void { unitAnim.stride(this, v, dur, gait) }
 
   // ------------------------------------------------------------ jednotky
 
@@ -949,13 +965,25 @@ export class MapScene extends Phaser.Scene {
   private frameOf(u: Unit): string {
     const s = this.host.state
     // Při práci drží dělník nářadí zvlášť (animuje se), proto tělo bez něj.
-    return this.unitFrame(isEmbarked(s, u) ? 'boat' : u.type === 'worker' && u.work ? 'workerb' : u.type, s.players[u.owner].nation)
+    const p = s.players[u.owner]
+    if (isEmbarked(s, u)) {
+      // Bobři a vydry ve vodě plavou (z vody kouká hlava), sovy letí nad ní; ostatní sedí na voru.
+      if (kin(p, 'aur') || kin(p, 'thal')) { const sw = this.unitFrame(`${u.type}_s`, p.nation); if (this.textures.get(A).has(sw)) return sw }
+      if (kin(p, 'lume')) return this.unitFrame(u.type, p.nation)
+      return this.unitFrame('boat', p.nation)
+    }
+    return this.unitFrame(u.type === 'worker' && u.work ? 'workerb' : u.type, p.nation)
   }
 
   /** Snímek jednotky v barvách národa; v jemné grafice jeho podoba ve dvojnásobném rozlišení (`u_<typ>h_<národ>`). */
   private unitFrame(kind: string, nation: string): string {
-    const hd = `u_${kind}h_${nation}`
-    return this.fine && this.textures.get(A).has(hd) ? hd : `u_${kind}_${nation}`
+    // Ve zvířecím světě má jednotka zvířecí podobu (`u_b<typ>`), pokud je nakreslená.
+    // Přípona za typem (`_s` = plavání) patří až za značku jemné podoby: `u_b<druh><typ>h_s_<národ>`.
+    const cut = kind.indexOf('_'), type = cut < 0 ? kind : kind.slice(0, cut), tail = cut < 0 ? '' : kind.slice(cut)
+    const base = unitBase(type, nation)
+    if (tail) { const hdT = `${base}h${tail}_${nation}`; return this.fine && this.textures.get(A).has(hdT) ? hdT : `${base}${tail}_${nation}` }
+    const hd = `${base}h_${nation}`
+    return this.fine && this.textures.get(A).has(hd) ? hd : `${base}_${nation}`
   }
 
   /** Jemné snímky jednotek jsou dvojnásobné a kreslí se zmenšené na polovinu. */
@@ -977,7 +1005,14 @@ export class MapScene extends Phaser.Scene {
 
   private unitVisible(u: Unit): boolean {
     const s = this.host.state
-    return u.owner === this.host.me || !!s.players[this.host.me].visible[idx(s, u.x, u.y)]
+    if (u.owner === this.host.me) return true
+    if (!s.players[this.host.me].visible[idx(s, u.x, u.y)]) return false
+    // Lišky v lese: soupeř je uvidí, až když s nimi některá jeho jednotka nebo město sousedí.
+    if (kin(s.players[u.owner], 'sylv') && s.tiles[idx(s, u.x, u.y)].forest) {
+      const me = this.host.me
+      return s.units.some(o => o.owner === me && hexDist(o.x, o.y, u.x, u.y) <= 1) || s.cities.some(c => c.owner === me && hexDist(c.x, c.y, u.x, u.y) <= 1)
+    }
+    return true
   }
 
   private makeUnitView(u: Unit): UnitView {
@@ -1007,6 +1042,12 @@ export class MapScene extends Phaser.Scene {
       v.bar.width = Math.max(1, Math.round(14 * u.hp / 100))
       v.bar.fillColor = u.hp > 60 ? 0x5fd35f : u.hp > 30 ? 0xf2c230 : 0xe0453d
     }
+    // Sova nad vodou zůstává ve vzduchu; jinde po doletu dosedne.
+    v.lift = kin(s.players[u.owner], 'lume') && isEmbarked(s, u) ? -7 : 0
+    // Drobné výjevy mají jen živá zvířata na souši: ne stroje, vory ani plavci.
+    const pn = s.players[u.owner].nation
+    v.kin = currentWorld() === 'beasts' && KIN_GAGS.includes(pn) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege ? pn : undefined
+    v.spr.y = v.lift
     const spent = u.owner === this.host.me && u.moves <= 0
     v.spr.setTint(spent ? 0xa9adbd : 0xffffff)
     // Šik a voj: za jednotkou stojí další postavy.
@@ -1288,14 +1329,21 @@ export class MapScene extends Phaser.Scene {
             const water = !TERRAIN[s.tiles[idx(s, hx, hy)].t].land
             // Pozemní jednotka se při vstupu na vodu nalodí a na břehu zase vylodí už během cesty.
             if (u && !isNaval(u)) {
-              const frame = this.unitFrame(water ? 'boat' : u.type, s.players[u.owner].nation)
+              const own = s.players[u.owner]
+              const swims = kin(own, 'aur') || kin(own, 'thal')
+              let frame = this.unitFrame(water ? (kin(own, 'lume') ? u.type : swims ? `${u.type}_s` : 'boat') : u.type, own.nation)
+              if (!this.textures.get(A).has(frame)) frame = this.unitFrame(water ? 'boat' : u.type, own.nation)
               if (v.key !== frame) { const sc = this.unitScale(frame); v.spr.setFrame(frame).setScale(sc); v.key = frame; v.extra?.forEach(im => im.setFrame(frame).setScale(sc)) }
             }
             // Rozjezd a dojezd jsou pomalejší, uprostřed cesty jde jednotka plynule bez zastavování na každém poli.
             const first = k === 1, end = k === last
             const dur = (first && end ? 190 : first || end ? 160 : 115) * sp
             const mounted = !!u && !!UNITS[u.type].mounted
-            this.stride(v, dur, water ? 'sail' : mounted ? 'ride' : 'walk')
+            // Zvířata se hýbou po svém: sovy letí, bobři a vydry ve vodě plavou, vlci a lišky skáčou, medvědi se kolébají…
+            const pl = u ? s.players[u.owner] : undefined
+            const style = kin(pl, 'lume') ? 'fly' : water && (kin(pl, 'aur') || kin(pl, 'thal')) ? 'swim' : water || mounted ? null
+              : kin(pl, 'tark') ? 'bound' : kin(pl, 'sylv') ? 'trot' : kin(pl, 'zahi') ? 'scurry' : kin(pl, 'morv') ? 'lumber' : kin(pl, 'khar') || kin(pl, 'aur') || kin(pl, 'thal') ? 'waddle' : null
+            this.stride(v, dur, style ?? (water ? 'sail' : mounted ? 'ride' : 'walk'))
             if (!fast || k % 2) this.trail(v.c.x, v.c.y, water, back)
             await this.tween({ targets: v.c, x: cx, y: cy - 2, duration: dur, ease: first && end ? 'Sine.easeInOut' : first ? 'Sine.easeIn' : end ? 'Sine.easeOut' : 'Linear' })
           }
@@ -1428,5 +1476,6 @@ export class MapScene extends Phaser.Scene {
   }
 
   hostile(u: Unit): boolean { return atWar(this.host.state, this.host.me, u.owner) }
-  unitName(u: Unit): string { return UNITS[u.type].name }
+  /** Jméno jednotky tak, jak jí říká druh, kterému patří (ve zvířecím světě). */
+  unitName(u: Unit): string { return kinUnitName(this.host.state.players[u.owner].nation, u.type) }
 }

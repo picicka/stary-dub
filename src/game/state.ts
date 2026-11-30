@@ -6,6 +6,7 @@ import { rand, type RngHolder } from './rng.ts'
 import { eraOf, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN } from './data.ts'
 import { tickStates } from './states.ts'
+import { applyWorld, type World } from './world.ts'
 import { barbId, type GameState, type Player } from './types.ts'
 
 export const SAVE_VERSION = 3
@@ -42,6 +43,8 @@ export interface GameOptions {
   map?: Omit<MapOptions, 'players'>
   /** Délka hry v tazích. */
   maxTurns?: number
+  /** Svět hry: lidské národy (výchozí), nebo zvířecí říše. */
+  world?: World
   /** Souběžné tahy hráčů, kteří se ještě nepotkali (síťová hra). */
   simul?: boolean
   /** Národy soupeřů vedených počítačem vybrané předem; zbylá místa se dolosují. */
@@ -104,6 +107,9 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     mission: { ruinsBy: -1, campsDestroyed: 0, questRuins: false, wonderBy: -1 },
     over: null, offers: [], deals: [], eraFirst: [0], popups: [], tutorial: [],
   }
+  if (opts.world === 'beasts') s.world = 'beasts'
+  // Jména národů a měst se berou ze světa, ve kterém hra vzniká.
+  applyWorld(s.world)
   const freeNear = (x: number, y: number): [number, number] => {
     for (const n of neighbors(s, x, y)) if (TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length) return n
     return [x, y]
@@ -326,6 +332,8 @@ export function deserialize(json: string): GameState | null {
   try {
     const s = JSON.parse(json) as GameState
     if (!s || s.version !== SAVE_VERSION || !Array.isArray(s.tiles) || s.tiles.length !== s.W * s.H) return null
+    // Zvířecí pravidla i jména se řídí světem načtené hry.
+    applyWorld(s.world)
     // Doplnění polí, která starší uložené hry neznají.
     // Starší uložené hry vedly úkoly společně: připíšou se tomu, kdo je splnil (jinak prvnímu hráči).
     if (s.mission.questCamps !== undefined || s.mission.questCities !== undefined) {

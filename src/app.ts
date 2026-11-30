@@ -11,6 +11,7 @@ import {
  swapBlock } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS } from './game/states.ts'
+import { applyWorld } from './game/world.ts'
 import { logClear, logEntries, logging, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
@@ -527,6 +528,8 @@ export class App implements MapHost {
 
   private begin(s: GameState, then?: () => void): void {
     this.state = s
+    // Jména a texty podle světa hry (lidské národy, nebo zvířecí říše).
+    applyWorld(s.world)
     // Setkání z dřívějška (načtená hra) se znovu neohlašují.
     this.greeted.clear()
     for (const p of s.players) for (const m of p.met) this.greeted.add(`${p.id}:${m}`)

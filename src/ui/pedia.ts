@@ -6,7 +6,7 @@ import {
   type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS } from '../game/data.ts'
 import { REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS } from '../game/rules.ts'
 import { unitIconUrl } from '../view/nationArt.ts'
-import { esc, ic, tip, UI } from './hud.ts'
+import { esc, ic, tip, UI, portraitUrl } from './hud.ts'
 
 export type PediaTab = 'units' | 'buildings' | 'techs' | 'nations' | 'land' | 'rules' | 'keys'
 export const PEDIA_TABS: [PediaTab, string][] = [
@@ -141,7 +141,7 @@ function nationsTab(): string {
   const cards = PLAYABLE.map(id => {
     const n = NATIONS[id]
     const p = PERSONAS[n.persona]
-    return entry('nations', id, `<img class="pi big" src="${UI}p_${id}.png" style="border-color:${n.css}" alt="">`, n.name, `<span class="ps">${esc(`${n.leader}, ${n.title}`)}</span>`, esc(n.lore), [
+    return entry('nations', id, `<img class="pi big" src="${portraitUrl(id)}" style="border-color:${n.css}" alt="">`, n.name, `<span class="ps">${esc(`${n.leader}, ${n.title}`)}</span>`, esc(n.lore), [
       fact(n.trait, esc(n.traitDesc)),
       fact('Národní jednotka', `${unitLink(n.unique)} místo jednotky ${unitLink(UNITS[n.unique].replaces!)}; nestárne – s každým věkem sílí`),
       ...(NATION_BUILDING[id] ? [fact('Národní stavba', `${link('buildings', `n_${id}`, NATION_BUILDING[id]!.name)} místo stavby ${buildingLink(NATION_BUILDING[id]!.base)}: ${esc(NATION_BUILDING[id]!.desc)}`)] : []),

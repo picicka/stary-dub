@@ -83,3 +83,6 @@ for (let i = 0; i < 6; i++) sprite("h2_soft_" + i, { w: 64, h: 64 }, (c) => {
 
 // Úvodní obrazovka v jemné podobě: stejný převod nad celou scénou (pixelová kresba bez oblohy a moře, ty jsou hladké).
 hd2("title_fg", null, 320, 180)
+
+// Zvířecí sídla v jemné grafice: převod z kreseb v kin.px.js.
+for (const kin of Object.keys(KCITY)) for (let i = 1; i <= 3; i++) for (const f of ["", "_f"]) hd2(`kcity_${kin}_${i}${f}`, null, 32, 48)

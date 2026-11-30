@@ -8,7 +8,7 @@ import {
   declareWar, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards } from './rules.ts'
+  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
 
@@ -181,6 +181,8 @@ export function siteScore(s: GameState, pid: number, x: number, y: number): numb
   if (!TERRAIN[t.t].passable || t.special) return -1
   if (t.owner !== -1 && t.owner !== pid) return -1
   for (const c of s.cities) if (hexDist(c.x, c.y, x, y) < CITY_GAP) return -1
+  // Bobři a jezevci smějí stavět jen někde (u vody, v kopcích).
+  if (kinSiteBlock(s, pid, x, y)) return -1
   const p = s.players[pid]
   let v = 0
   const own = citiesOf(s, pid)
