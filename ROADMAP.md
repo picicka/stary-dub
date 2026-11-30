@@ -71,6 +71,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 ## 4. Obsah
 
 - [x] **Městské státy.** Barbarský tábor, který přežije do svého tahu dozrání (60.–84. tah) a neleží blízko města ani na něčím území, se usadí; za hru vzniknou nejvýš čtyři. Stát má jedno z pěti zaměření (výroba, zlato, jídlo, věda, kultura), zadává úkoly a za body vztahu dává přátelům +2 a jedinému spojenci +4. Jde dobýt jako běžné město.
+- [x] **Městské státy: posádka a podrobení.** Jednotky tábora se při usazení stanou posádkou města; po dobytí hráč volí mezi připojením, podrobením (stát odvádí +6, dokud u něj stojí pánova jednotka) a osvobozením cizích poddaných. Ve zvířecím světě krysí jednotky krysáků a veverčí svobodné kmeny. Podrobnosti a zamítnuté varianty v `NAPADY.md`.
 - [ ] **Městské státy – co zbývá.** Úkol „propojit se cestou“ (chce cesty přes cizí území), zapojení spojeneckého státu do války (zatím záměrně ne), vlastní heslo v encyklopedii.
 - [ ] **Obléhací věž** jako pozdější obdoba beranidla.
 - [ ] **Další využití zlata a vědy na konci hry.** Města mají projekty Obchodování (Měna) a Slavnosti (Mystika); chybí projekt na vědu a odbyt pro nahromaděné zlato.

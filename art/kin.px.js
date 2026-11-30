@@ -157,6 +157,66 @@ const KCITY = {
     for (const [x, y] of n === 1 ? [[9, 36]] : [[8, 34], [22, 37]]) { c.vline(x, y - 3, 3, "T"); c.px(x, y, "y"); c.px(x, y + 1, "a") }
     banner(c, n >= 3 ? 21 : 20, n >= 3 ? 10 : 43 - h - 6, 7, wave)
   },
+  // Svobodné kmeny – veverčí osada: starý dubový pařez s dvířky a okénky, kulatá hnízda z větví na pahýlech, hromada žaludů,
+  // žebřík a lávka; u největšího vysoký suchý kmen se strážním hnízdem pod stříškou.
+  free: (n, wave, win) => (c) => {
+    const stump = (x, yb, w, h) => {
+      c.rect(x, yb - h, w, h, "b"); c.rect(x, yb - h, 2, h, "l"); c.rect(x + w - 3, yb - h, 3, h, "B")
+      for (let k = 4; k < w - 4; k += 3) { c.vline(x + k, yb - h + 3, h - 6, "B"); c.px(x + k, yb - h + 4 + (k % 4), "b") }
+      // kořeny do stran
+      c.poly([x - 3, yb, x, yb - 5, x + 1, yb], "l"); c.poly([x + w - 1, yb - 5, x + w + 3, yb, x + w - 1, yb], "B"); c.px(x + (w >> 1) - 2, yb, "B")
+      // seříznutý vrch s letokruhy (v zimě sněhová čepice)
+      c.ellipse(x + w / 2, yb - h, w / 2, 2, win ? "w" : "L"); if (win) c.hline(x + (w >> 1), yb - h + 1, (w >> 1) - 1, "W"); else { c.hline(x + 3, yb - h, w - 6, "l"); c.px(x + (w >> 1), yb - h, "b") }
+    }
+    const door = (x, y) => { c.circ(x, y, 2, "L"); c.rect(x - 1, y - 1, 3, 4, "N"); c.vline(x + 1, y - 1, 4, "M"); c.px(x, y + 1, "y") }
+    const win2 = (x, y) => { c.rect(x - 1, y - 1, 3, 3, "E"); c.px(x, y, "y"); c.px(x, y - 1, "x"); c.hline(x - 1, y + 2, 3, "L") }
+    // kulaté hnízdo z větví na pahýlu
+    const drey = (x, y, r, from) => {
+      if (from) c.line(from[0], from[1], x, y + r - 1, "b")
+      c.circ(x, y, r, "l"); c.clip((px, py) => px > x || py > y + 1, () => c.circ(x, y, r, "b")); c.px(x - r + 1, y - 1, "L"); c.px(x - 1, y - r + 1, "L")
+      c.px(x - r, y + 1, "b"); c.px(x + r, y - r + 1, "l"); c.px(x + r + 1, y, "B")
+      c.px(x, y, "E"); c.px(x, y + 1, "E"); c.px(x - 1, y + 1, "E")
+      if (win) { c.hline(x - r + 1, y - r, r * 2 - 1, "w"); c.hline(x - r + 2, y - r - 1, r * 2 - 3, "w"); c.px(x + r - 1, y - r + 1, "W") }
+      else { c.px(x - r - 1, y - r + 1, "g"); c.px(x - r, y - r, "G"); c.px(x + r, y - r, "g") }
+    }
+    // žalud: tmavá čepička, zlaté tělo se světlým leskem; hromada = dva dole, jeden nahoře
+    const acorn = (x, y) => { c.hline(x, y - 2, 2, "B"); c.px(x, y - 1, "x"); c.px(x + 1, y - 1, "y"); c.px(x, y, "y"); c.px(x + 1, y, "Y") }
+    const heap = (x, yb, k) => { acorn(x, yb); if (k > 1) { acorn(x + 3, yb); acorn(x + 1, yb - 3) } if (win) c.hline(x + (k > 1 ? 1 : 0), yb - (k > 1 ? 6 : 3), 2, "w") }
+    const ladder = (x, yt, yb) => { c.vline(x, yt, yb - yt + 1, "L"); c.vline(x + 2, yt, yb - yt + 1, "l"); for (let y = yt + 1; y < yb; y += 2) c.px(x + 1, y, "L") }
+    const sprig = (x, y) => { if (win) { c.px(x, y, "w"); return } c.ellipse(x, y, 2, 1, "G"); c.px(x - 1, y - 1, "g"); c.px(x, y - 1, "m") }
+    if (n === 1) {
+      stump(9, 43, 12, 13)
+      door(15, 40); win2(12, 34); win2(18, 35)
+      c.line(20, 33, 25, 28, "b"); drey(25, 25, 3); sprig(22, 29)
+      heap(1, 43, 2)
+      banner(c, 14, 19, 9, wave)
+    } else if (n === 2) {
+      stump(9, 43, 14, 17)
+      // menší pařez vlevo s vlastními dvířky a lávka k velkému
+      stump(1, 44, 6, 7); c.rect(3, 41, 2, 3, "E")
+      c.hline(6, 35, 4, "L"); c.hline(6, 36, 4, "b"); c.px(7, 34, "l")
+      door(16, 40); win2(13, 31); win2(19, 32); win2(16, 35)
+      c.line(22, 30, 26, 25, "b"); drey(26, 22, 3); sprig(24, 27)
+      c.line(9, 29, 5, 25, "b"); drey(4, 22, 3); sprig(7, 27)
+      ladder(23, 37, 43); heap(25, 44, 1)
+      banner(c, 15, 15, 9, wave)
+    } else {
+      // vysoký suchý kmen za pařezem: nahoře strážní hnízdo se stříškou v barvě kmene
+      c.rect(14, 12, 4, 16, "b"); c.vline(14, 12, 16, "l"); c.vline(17, 12, 16, "B"); c.px(15, 17, "B"); c.px(16, 22, "B")
+      stump(8, 43, 16, 17)
+      stump(0, 44, 6, 8); c.rect(2, 40, 2, 4, "E")
+      c.hline(5, 34, 4, "L"); c.hline(5, 35, 4, "b"); c.px(6, 33, "l"); c.px(8, 33, "l")
+      door(16, 40); win2(12, 31); win2(20, 31); win2(16, 34); c.px(11, 37, "y"); c.px(21, 38, "y")
+      c.line(17, 20, 24, 16, "b"); drey(25, 13, 3); sprig(22, 18)
+      c.line(14, 22, 7, 19, "b"); drey(5, 16, 3); sprig(9, 21)
+      // strážní hnízdo: plošina, zábradlí, stříška
+      c.rect(11, 10, 10, 2, "l"); c.hline(11, 11, 10, "b"); c.px(11, 9, "L"); c.px(20, 9, "L"); c.px(14, 9, "L"); c.px(17, 9, "L"); c.rect(14, 6, 4, 4, "E"); c.px(15, 8, "y")
+      c.poly([10, 6, 15.5, 1, 21, 6], "N"); c.poly([15.5, 1, 21, 6, 16, 6], "M")
+      if (win) kSnowRoof(c, 10, 6, 15, 1, 21, 6)
+      ladder(26, 35, 43); heap(7, 45, 1); heap(22, 45, 1)
+      banner(c, 24, 2, 8, wave)
+    }
+  },
 }
 for (const [kin, art] of Object.entries(KCITY)) for (let i = 1; i <= 3; i++) for (const wave of [0, 1]) for (const win of [0, 1]) {
   const pre = win ? "wkcity" : "kcity"

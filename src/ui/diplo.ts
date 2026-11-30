@@ -5,7 +5,7 @@ import { sfx } from '../audio.ts'
 import { NATIONS, PERSONAS, type PersonaId, RESOURCES } from '../game/data.ts'
 import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, saleBlock, salePrice } from '../game/diplo.ts'
 import { UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
-import { ALLY, FRIEND, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel } from '../game/states.ts'
+import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
@@ -70,9 +70,10 @@ export function stateCards(h: Hud): string {
     const st = c.state, q = st.quest[h.my], lv = stateLevel(s, c, h.my), rel = st.rel[h.my] ?? 0, foe = stateHostile(s, c, h.my)
     // Body vztahu: tři do přátelství, šest do spojenectví.
     const pips = Array.from({ length: ALLY }, (_, k) => `<i class="${k < rel ? 'on' : ''}${k === FRIEND - 1 ? ' mark' : ''}"></i>`).join('')
-    return `<div class="statecard ${foe ? 'foe' : lv === 2 ? 'ally' : lv === 1 ? 'friend' : ''}" data-a="state-open" data-v="${c.id}"${tip(`${c.name} – ${STATE_KINDS[st.kind].name} městský stát|${h.stateStanding(c)}${q ? `\nÚkol: ${questText(q)} Odměna: vztah +${QUEST_POINTS[q.k]}.` : ''}\nKliknutím otevřete podrobnosti.`)}>
-      <div class="top">${ic(STATE_KINDS[st.kind].icon)}<b>${esc(c.name)}</b><span class="lv">${foe ? ic('war', 's') : lv === 2 ? '★' : lv === 1 ? '♥' : ''}</span><span class="pips">${pips}</span></div>
-      ${q ? `<div class="quest">${ic(QUEST_ICON[q.k] ?? 'flag', 's')}<span>${esc(questText(q))}</span><b>+${QUEST_POINTS[q.k]}</b></div>` : `<div class="quest none">${esc(foe ? 'bez úkolů' : 'úkol příští kolo')}</div>`}
+    const lord = stateLord(c)
+    return `<div class="statecard ${lv === LORD_LEVEL ? 'lord' : lord >= 0 ? 'vassal' : foe ? 'foe' : lv === 2 ? 'ally' : lv === 1 ? 'friend' : ''}" data-a="state-open" data-v="${c.id}"${tip(`${c.name} – ${STATE_KINDS[st.kind].name} městský stát|${h.stateStanding(c)}${q ? `\nÚkol: ${questText(q)} Odměna: vztah +${QUEST_POINTS[q.k]}.` : ''}\nKliknutím otevřete podrobnosti.`)}>
+      <div class="top">${ic(STATE_KINDS[st.kind].icon)}<b>${esc(c.name)}</b><span class="lv">${lv === LORD_LEVEL ? '♛' : lord >= 0 ? '⛓' : foe ? ic('war', 's') : lv === 2 ? '★' : lv === 1 ? '♥' : ''}</span><span class="pips">${pips}</span></div>
+      ${q ? `<div class="quest">${ic(QUEST_ICON[q.k] ?? 'flag', 's')}<span>${esc(questText(q))}</span><b>+${QUEST_POINTS[q.k]}</b></div>` : `<div class="quest none">${esc(lv === LORD_LEVEL ? 'odvádí vám dávky' : lord >= 0 ? 'podrobený' : foe ? 'bez úkolů' : 'úkol příští kolo')}</div>`}
     </div>`
   }).join('')}</div>`
 }

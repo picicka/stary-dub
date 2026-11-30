@@ -16,7 +16,8 @@ const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
 const RECOLORED = /^(u|city|kcity|h2_kcity|wkcity|h2_wkcity)_/
 const PAD = 2
-const SHEET_W = 1024
+// Šířka listu národních snímků: při 1024 px vycházel list zvířecího světa přes 4096 px na výšku (limit slabších karet), při 2048 px má zhruba 2300.
+const SHEET_W = 2048
 const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
 interface Rect { x: number; y: number; w: number; h: number }
@@ -102,8 +103,8 @@ export const unitBase = (type: string, nation = ''): string => {
   // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, lodě).
   return atlas.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : atlas.frames.has(`u_b${type}`) ? `u_b${type}` : `u_${type}`
 }
-/** Druhy s vlastní kresbou jednotek (snímky `u_b<druh>…`). */
-const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume)/
+/** Druhy s vlastní kresbou jednotek (snímky `u_b<druh>…`), včetně krysáků (`barb`) a veverek svobodných kmenů (`free`). */
+const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume|barb|free)/
 /** Obrázek města velikosti 1–3 v barvách národa. */
 export const cityIconUrl = (size: number, nation: NationId): string => {
   const k = cityBase(size, nation)

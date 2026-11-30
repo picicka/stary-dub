@@ -602,7 +602,7 @@ export class MapScene extends Phaser.Scene {
       roads = 64
       for (let dir = 0; dir < 6; dir++) { const [nx, ny] = neighborXY(x, y, dir); if (inMap(s, nx, ny) && hasRoad(s, idx(s, nx, ny)) && (t.road || s.tiles[idx(s, nx, ny)].road)) roads |= 1 << dir }
     }
-    const sig = `${roads}|${t.roadRuin ? 'x' : ''}|${t.forest ? 1 : 0}|${t.imp ?? ''}${t.ruin ? 'x' : ''}|${t.special ?? ''}|${res}|${city ? `${size}:${city.owner}` : ''}|${wonder ? 1 : 0}`
+    const sig = `${roads}|${t.roadRuin ? 'x' : ''}|${t.forest ? 1 : 0}|${t.imp ?? ''}${t.ruin ? 'x' : ''}|${t.special ?? ''}|${res}|${city ? `${size}:${city.owner}:${city.state?.guard?.join(',') ?? ''}` : ''}|${wonder ? 1 : 0}`
     if (sig === this.tileSig[i]) return
     this.tileSig[i] = sig
     for (const o of this.tileDyn[i]) o.destroy()
@@ -641,6 +641,12 @@ export class MapScene extends Phaser.Scene {
       const cb = this.season === 'winter' && cb0.startsWith('kcity_') && this.textures.get(A).has(`w${cb0}_${nation}`) ? `w${cb0}` : cb0
       const cityImg = /^w?kcity_/.test(cb) ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
       this.flags.set(i, { img: cityImg, frame: cityImg.frame.name, on: false })
+      // Posádka městského státu: bývalí nájezdníci z tábora stojí na stráži před městem (nejvýš dva, nejsilnější vlevo).
+      ;(city.state?.guard ?? []).slice(0, 2).forEach((type, k) => {
+        const frame = this.unitFrame(type, 'free')
+        if (!this.textures.get(A).has(frame)) return
+        objs.push(this.pic(px + (k ? 28 : 4), py + (k ? 23 : 22), A, frame).setScale(this.unitScale(frame) * 0.8).setFlipX(!k).setDepth(d + 4.6))
+      })
     } else {
       // Vypleněné vylepšení je ztmavlé a kouří se z něj.
       const ruined = (img: Phaser.GameObjects.Image) => { if (t.ruin) img.setTint(0x6a5a55) }
@@ -1477,6 +1483,19 @@ export class MapScene extends Phaser.Scene {
             }
           }
           v.c.destroy()
+        } else if (ev.e === 'settle') {
+          // Barbar z tábora odchází za hradby nového městského státu: dojde k městu a zmizí v něm (nepadá).
+          const v = this.units.get(ev.unit)
+          if (!v) continue
+          this.units.delete(ev.unit)
+          v.work?.stop()
+          if (v.c.visible) {
+            v.bar.setVisible(false); v.barBg.setVisible(false)
+            v.rank?.setVisible(false); v.promo?.setVisible(false); v.up?.setVisible(false); v.fort?.setVisible(false)
+            const [cx, cy] = hexCenter(ev.to[0], ev.to[1])
+            // Všichni z tábora jdou naráz, na doběhnutí se nečeká.
+            this.tweens.add({ targets: v.c, x: cx, y: cy, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => v.c.destroy() })
+          } else v.c.destroy()
         } else if (ev.e === 'found') {
           if (!this.seen(ev.x, ev.y)) continue
           const [cx, cy] = hexCenter(ev.x, ev.y)

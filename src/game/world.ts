@@ -79,7 +79,8 @@ export const KIN: Partial<Record<NationId, Kin>> = {
   },
   barb: { name: 'Krysáci', adjective: 'krysí', leader: '', title: '', fur: 0x5a5a66, furDark: 0x2c2c36, trait: '', traitDesc: '', way: '', wayDesc: '', lore: '', cities: [] },
   free: {
-    name: 'Svobodný kmen', adjective: 'svobodný', leader: '', title: '', fur: 0xb3bac9, furDark: 0x8a90a2, trait: '', traitDesc: '', way: '', wayDesc: '', lore: '',
+    // Veverky: rezavá srst, ať jsou k poznání vedle šedých krysáků.
+    name: 'Svobodný kmen', adjective: 'svobodný', leader: '', title: '', fur: 0xd9772e, furDark: 0x9c4a1c, trait: '', traitDesc: '', way: '', wayDesc: '', lore: '',
     cities: ['Myší Důl', 'Ježkov', 'Oříškov', 'Hraboší', 'Plší Dutina', 'Rejskov', 'Sýkorčí', 'Veverčí Hnízdo'],
   },
 }
@@ -217,6 +218,7 @@ const TERMS: [RegExp, string][] = ([
   ['Barbaři', 'Krysáci'], ['barbaři', 'krysáci'], ['barbarů', 'krysáků'], ['barbarům', 'krysákům'], ['barbary', 'krysáky'], ['barbarech', 'krysácích'],
   ['Barbarský tábor', 'Krysí brloh'], ['barbarský tábor', 'krysí brloh'], ['barbarského tábora', 'krysího brlohu'], ['barbarské tábory', 'krysí brlohy'], ['barbarských táborů', 'krysích brlohů'], ['barbarský', 'krysí'], ['barbarská', 'krysí'], ['barbarské', 'krysí'],
   ['zvěd a lodě', 'zvěd a plavidla'], ['Piráti', 'Krysí piráti'], ['piráti', 'krysí piráti'],
+  ['Podrobený stát', 'Podrobený kmen'], ['podrobený stát', 'podrobený kmen'], ['podrobeného státu', 'podrobeného kmene'], ['podrobenému státu', 'podrobenému kmeni'],
   ['Městský stát', 'Svobodný kmen'], ['městský stát', 'svobodný kmen'], ['městského státu', 'svobodného kmene'], ['městskému státu', 'svobodnému kmeni'], ['městským státem', 'svobodným kmenem'], ['městské státy', 'svobodné kmeny'], ['městských států', 'svobodných kmenů'], ['Městské státy', 'Svobodné kmeny'],
   ['ruiny Starého dubu', 'trosky lidské vsi'], ['Ruiny Starého dubu', 'Trosky lidské vsi'], ['ruiny', 'trosky'], ['Ruiny', 'Trosky'], ['ruin', 'trosek'],
   ['národy', 'rody'], ['Národy', 'Rody'], ['národů', 'rodů'], ['národům', 'rodům'], ['národech', 'rodech'], ['národem', 'rodem'], ['národu', 'rodu'], ['národa', 'rodu'], ['národ', 'rod'], ['Národ', 'Rod'],

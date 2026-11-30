@@ -10,7 +10,7 @@ import {
   type PathMap,
  swapBlock } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
-import { giftUnitTarget, isState, QUEST_POINTS } from './game/states.ts'
+import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { applyWorld } from './game/world.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
 import { logClear, logEntries, logging, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
@@ -969,6 +969,17 @@ export class App implements MapHost {
       const u = this.unit
       if (!u || u.moves <= 0) { const n = this.idleUnits()[0]; if (n) this.select(n, true) }
       this.hud.checkOffers()
+    })
+  }
+
+  /** Rozhodnutí o právě dobytém městském státu. */
+  stateFate(city: number, fate: StateFate): void {
+    if (this.busy || !this.myTurn) return
+    this.hud.closeModal()
+    void this.run(() => {
+      const r = this.cmd({ t: 'stateFate', city, fate })
+      if (!r.ok) { sfx('error'); if (r.text) this.hud.toast(r.text) }
+      else sfx(fate === 'annex' ? 'build' : 'quest')
     })
   }
 

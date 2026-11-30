@@ -5,10 +5,10 @@ import { exec } from '../src/game/commands.ts'
 import { hexDist } from '../src/game/hex.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
 import {
-  cityTargets, cityYields, drainEvents, foundCity, grantTech, idx, killUnit, makeUnit, moveUnit, previewAttack, tilesWithin, unitsOf, updateVisibility, availableTechs, pathMap,
+  attack, cityStrength, cityTargets, cityYields, drainEvents, endPlayerTurn, foundCity, grantTech, idx, killUnit, makeUnit, moveUnit, previewAttack, tilesWithin, unitsOf, updateVisibility, availableTechs, pathMap,
 } from '../src/game/rules.ts'
 import {
-  ALLY, FRIEND, STATE_BONUS, STATE_MAX, campOutlook, campRipe, giftGold, settleCamps, stateBonus, stateCities, stateHostile, stateLevel, tickStates, type StateCity,
+  ALLY, FOE_TURNS, FRIEND, GUARD_SHARE, LORD_LEVEL, REVOLT_TURNS, STATE_BONUS, STATE_MAX, fateOptions, campOutlook, campRipe, giftGold, settleCamps, stateBonus, stateCities, stateHostile, stateLevel, tickStates, type StateCity,
 } from '../src/game/states.ts'
 
 /** Hra s městem hráče 0, bez cizích jednotek a táborů; `camp(d)` položí tábor `d` polí od města. */
@@ -45,6 +45,7 @@ test('městský stát: tábor dozraje ve svém tahu, ne dřív a ne blízko měs
   assert.equal(st.owner, barbId(s))
   assert.ok(st.buildings.includes('walls'))
   assert.ok(!s.units.includes(guard), 'barbaři z tábora se usadili')
+  assert.deepEqual(st.state.guard, ['warrior'], 'stráž tábora je teď posádka města')
   assert.equal(s.tiles[near].special, 'camp')
   assert.equal(c.owner, 0)
 })
@@ -145,18 +146,130 @@ test('městský stát: útok chce potvrzení, vynuluje vztah a hradby pak stří
   assert.ok(!stateHostile(s, st, 1))
 })
 
-test('městský stát: po dobytí je to obyčejné město a ostatní státy to dobyvateli zazlí', () => {
-  const { s, state } = world()
-  const st = state(6), other = state(6, true)
+test('městský stát: jednotky tábora se stanou posádkou a zesílí obranu města', () => {
+  const { s, camp } = world()
+  const i = camp(6), x = i % s.W, y = (i / s.W) | 0
+  const guard = makeUnit(s, barbId(s), 'spearman', x, y); guard.home = i
+  const raider = makeUnit(s, barbId(s), 'archer', x + 1, y); raider.home = i
+  const stray = makeUnit(s, barbId(s), 'warrior', x + 2, y)
+  s.turn = campRipe(i)
+  settleCamps(s)
+  const st = stateCities(s)[0]
+  assert.deepEqual(st.state.guard, ['spearman', 'archer'], 'stráž i nájezdník tábora, nejsilnější první')
+  assert.ok(!s.units.includes(guard) && !s.units.includes(raider), 'z mapy odešli za hradby')
+  assert.ok(s.units.includes(stray), 'cizí barbar bez tábora zůstává')
+  assert.ok(drainEvents().filter(e => e.e === 'settle').length === 2)
+  const withGuard = cityStrength(s, st)
+  st.state.guard = []
+  assert.ok(Math.abs(withGuard - cityStrength(s, st) - (11 + 8) * GUARD_SHARE) < 1e-9, 'každý přidá díl své síly (lučištník střeleckou)')
+  // Tábor bez jediné jednotky dostane aspoň domobranu.
+  const j = camp(6, true)
+  s.turn = Math.max(s.turn, campRipe(j))
+  settleCamps(s)
+  assert.deepEqual(stateCities(s).find(o => idx(s, o.x, o.y) === j)!.state.guard, ['warrior'])
+})
+
+/** Hráč 0 právě dobyl stát `st`; vedle stojí druhý stát, který ho má rád. */
+function fallen() {
+  const w = world(), { s } = w
+  const st = w.state(6), other = w.state(6, true)
   assert.ok(other && other !== st)
   other.state.met.push(0); other.state.rel[0] = 4
   const u = makeUnit(s, 0, 'swordsman', st.x + 1, st.y)
   st.hp = 1; st.wallDmg = 100
-  assert.ok(exec(s, 0, { t: 'attack', unit: u.id, x: st.x, y: st.y, war: true }).ok)
+  return { ...w, st, other, u, kind: st.state.kind, take: () => assert.ok(exec(s, 0, { t: 'attack', unit: u.id, x: st.x, y: st.y, war: true }).ok) }
+}
+
+test('městský stát: po dobytí hráč volí; bez rozhodnutí se město na konci tahu připojí a ostatní státy to zazlí', () => {
+  const { s, st, other, take } = fallen()
+  take()
+  assert.equal(st.owner, 0)
+  assert.equal(st.fallen?.by, 0, 'čeká se na rozhodnutí')
+  assert.deepEqual(fateOptions(s, st), ['annex', 'vassal'], 'osvobodit jde jen cizí poddané')
+  assert.equal(other.state.rel[0], 4, 'dokud není rozhodnuto, nikdo nic nezazlívá')
+  assert.ok(!exec(s, 1, { t: 'stateFate', city: st.id, fate: 'vassal' }).ok, 'rozhoduje jen dobyvatel')
+  assert.ok(!exec(s, 0, { t: 'stateFate', city: st.id, fate: 'free' }).ok)
+  endPlayerTurn(s, 0)
+  assert.equal(st.fallen, undefined)
   assert.equal(st.owner, 0)
   assert.equal(stateCities(s).length, 1)
   assert.equal(other.state.rel[0], 2)
   assert.equal(s.tiles[idx(s, st.x, st.y)].owner, 0)
+})
+
+test('městský stát: podrobený odvádí pánovi trojnásobek, slouží jen jemu a bez posádky se vzbouří', () => {
+  const { s, c, st, other, u, kind, take } = fallen()
+  take()
+  assert.ok(exec(s, 0, { t: 'stateFate', city: st.id, fate: 'vassal' }).ok)
+  assert.equal(st.owner, barbId(s), 'město si vládne samo')
+  assert.equal(st.state?.lord, 0)
+  assert.equal(st.state?.kind, kind)
+  assert.equal(s.tiles[idx(s, st.x, st.y)].owner, barbId(s))
+  assert.ok(hexDist(u.x, u.y, st.x, st.y) === 1, 'dobyvatel z města ustoupil')
+  assert.equal(other.state.rel[0], 3, 'ostatní státy to zazlí méně než připojení')
+  assert.equal(stateLevel(s, st, 0), LORD_LEVEL)
+  assert.equal(stateBonus(s, 0)[kind], STATE_BONUS * LORD_LEVEL + (other.state.kind === kind ? STATE_BONUS : 0))
+  // Druhý hráč z něj nemá nic, ani kdyby měl body.
+  st.state!.rel[1] = ALLY + 3
+  tickStates(s)
+  assert.equal(stateLevel(s, st, 1), 0)
+  assert.equal(st.state!.ally, -1)
+  assert.equal(st.state!.quest[0], null, 'podrobený stát úkoly nezadává')
+  assert.ok(!cityTargets(s, st).includes(u), 'po pánovi nestřílí')
+  assert.equal(c.owner, 0)
+  // Posádka odejde: po REVOLT_TURNS tazích vzpoura.
+  killUnit(s, u)
+  for (let k = 1; k < REVOLT_TURNS; k++) { tickStates(s); assert.equal(st.state!.lord, 0, `tah ${k}`) }
+  assert.ok(s.notes.some(n => n.pid === 0 && /za 1 tah se vzbouří/.test(n.text)))
+  // Návrat jednotky odpočet vynuluje.
+  const back = makeUnit(s, 0, 'warrior', st.x + 2, st.y)
+  tickStates(s)
+  assert.equal(st.state!.alone, 0)
+  killUnit(s, back)
+  for (let k = 0; k < REVOLT_TURNS; k++) tickStates(s)
+  assert.equal(st.state!.lord, -1)
+  assert.equal(stateLevel(s, st, 0), 0)
+  assert.ok(stateHostile(s, st, 0), `po vzpouře s bývalým pánem ${FOE_TURNS} tahů nejedná`)
+  assert.equal(stateBonus(s, 0)[kind], other.state.kind === kind ? STATE_BONUS : 0)
+})
+
+test('městský stát: pán, který na poddané zaútočí, o ně přijde; cizí poddané lze osvobodit a získat spojence', () => {
+  const { s, st, other, u, take } = fallen()
+  st.state.lord = 1; st.state.met.push(1)
+  s.players[1].human = true
+  makeUnit(s, 1, 'settler', 1, 1) // ať druhý národ žije
+  other.state.rel[0] = 1
+  take()
+  assert.deepEqual(fateOptions(s, st), ['annex', 'vassal', 'free'])
+  assert.ok(exec(s, 0, { t: 'stateFate', city: st.id, fate: 'free' }).ok)
+  assert.equal(st.owner, barbId(s))
+  assert.equal(st.state?.lord, -1)
+  assert.equal(st.state?.ally, 0, 'osvoboditel je spojenec')
+  assert.equal(stateLevel(s, st, 0), 2)
+  assert.equal(other.state.rel[0], 2, 'ostatní státy osvobození ocení')
+  assert.ok(s.notes.some(n => n.pid === 1 && /osvobodili váš podrobený stát/.test(n.text)))
+  // Vlastní poddaný stát: útok znamená konec poslušnosti.
+  st.state!.lord = 0; st.state!.ally = -1
+  u.attacked = false; u.moves = 2
+  assert.ok(previewAttack(s, u, st.x, st.y)!.needWar >= 0, 'útok na poddané chce potvrzení')
+  assert.ok(exec(s, 0, { t: 'attack', unit: u.id, x: st.x, y: st.y, war: true }).ok)
+  assert.equal(st.state?.lord, -1)
+  assert.ok(stateHostile(s, st, 0))
+})
+
+test('městský stát: počítač padlý stát rovnou připojí, cizí poddané nebojovná povaha osvobodí', () => {
+  for (const [persona, lord, want] of [['aggressive', -1, 'annex'], ['builder', -1, 'annex'], ['builder', 0, 'free'], ['aggressive', 0, 'annex']] as const) {
+    const { s, state } = world()
+    const st = state(6)
+    s.players[1].personality = persona
+    if (lord >= 0) st.state.lord = lord
+    const u = makeUnit(s, 1, 'swordsman', st.x + 1, st.y)
+    st.hp = 1; st.wallDmg = 100
+    st.state.foe[1] = s.turn + 5
+    assert.ok(attack(s, u, st.x, st.y), persona)
+    assert.equal(st.fallen, undefined, 'počítač rozhodne hned')
+    assert.equal(want === 'annex' ? st.owner : st.state?.ally, 1, `${persona}, pán ${lord}`)
+  }
 })
 
 test('městský stát: barbaři do něj nevstoupí a celé kolo s ním proběhne bez chyby', () => {

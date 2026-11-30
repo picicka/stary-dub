@@ -21,8 +21,8 @@ import { CHAT_MAX, cleanCode } from '../net/session.ts'
 
 import { tipKey } from '../game/commands.ts'
 
-import { ALLY, bonusText, campOutlook, FOE_TURNS, FRIEND, giftUnitTarget, isState, QUEST_POINTS, questText, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, type StateCity } from '../game/states.ts'
-import { barbId, type BuildItem, type CityFocus, type Note, type Unit } from '../game/types.ts'
+import { ALLY, bonusText, campOutlook, FATES, fateOptions, FOE_TURNS, FRIEND, giftUnitTarget, guardText, isState, KEEP_RANGE, LORD_LEVEL, QUEST_POINTS, questText, REVOLT_TURNS, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, stateLord, type StateCity, type StateFate } from '../game/states.ts'
+import { barbId, type BuildItem, type City, type CityFocus, type Note, type Unit } from '../game/types.ts'
 import { isMusicOn, isMuted, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx } from '../audio.ts'
 import type { App } from '../app.ts'
 
@@ -310,12 +310,14 @@ export class Hud {
       }
       case 'citylabel': {
         const c = this.s.cities.find(o => o.id === Number(arg))
-        if (c && c.owner === this.my && !app.busy) { sfx('select'); app.openCity(c) }
+        if (c?.fallen?.by === this.my && !app.busy) { sfx('click'); this.showFate(c) }
+        else if (c && c.owner === this.my && !app.busy) { sfx('select'); app.openCity(c) }
         else if (isState(c)) { sfx('click'); this.showState(c) }
         break
       }
       case 'state-open': { const c = this.s.cities.find(o => o.id === Number(arg)); if (isState(c)) { this.showState(c); app.scene.centerOn(c.x, c.y) } break }
       case 'state-gift': app.stateGift(Number(arg)); break
+      case 'state-fate': { const [id, fate] = String(arg).split(':'); app.stateFate(Number(id), fate as StateFate); break }
       case 'state-camp': { const i = Number(arg); this.closeModal(); app.scene.centerOn(i % this.s.W, (i / this.s.W) | 0); app.scene.ping(i % this.s.W, (i / this.s.W) | 0); break }
       case 'war': this.confirm('Vyhlásit válku?', `Opravdu chcete vyhlásit válku národu ${NATIONS[this.s.players[Number(arg)].nation].name}?`, 'Vyhlásit válku', () => { app.declare(Number(arg)); this.showDiplo() }); break
       case 'peace': { const msg = app.proposePeace(Number(arg)); this.showDiplo(msg) ; break }
@@ -1231,7 +1233,8 @@ export class Hud {
       seen.add(c.id)
       let el = this.cityLabels.get(c.id)
       if (!el) { el = h('div', { class: 'citylabel', 'data-a': 'citylabel', 'data-v': String(c.id) }); this.labels.append(el); this.cityLabels.set(c.id, el) }
-      const n = NATIONS[c.state || (c.throne && c.owner === barbId(s)) ? 'free' : s.players[c.owner].nation]
+      // Podrobený stát nese barvu svého pána.
+      const n = NATIONS[stateLord(c) >= 0 ? s.players[stateLord(c)].nation : c.state || (c.throne && c.owner === barbId(s)) ? 'free' : s.players[c.owner].nation]
       el.style.setProperty('--c', n.css)
       const vis = this.me.visible[idx(s, c.x, c.y)]
       let extra = ''
@@ -1240,10 +1243,15 @@ export class Hud {
         else if (c.build) { const y = cityYields(s, c); const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod))); extra = `<em>${esc(itemName(c.build, this.me.nation))} · ${t} t.${c.queue.length ? ` → ${esc(itemName(c.queue[0], this.me.nation))}${c.queue.length > 1 ? '…' : ''}` : ''}</em>`; el.dataset.tip = typo(`${c.name}|Staví: ${itemName(c.build, this.me.nation)}, hotovo za ${t} ${turnsWord(t)}.${c.queue.length ? `\nVe frontě potom: ${c.queue.map(q => itemName(q, this.me.nation)).join(', ')}.` : '\nFronta je prázdná.'}\nKliknutím otevřete město.`) }
         else { extra = `<em style="color:var(--gold)">nečinné!</em>`; el.dataset.tip = typo(`${c.name}|Město nic nestaví, výroba se mění na zlato.\nKliknutím otevřete město a vyberete stavbu.`) }
       }
+      if (c.fallen?.by === this.my) {
+        extra = `<em style="color:var(--gold)">co s ním?</em>`
+        el.dataset.tip = typo(`${c.name}|Právě dobytý městský stát. Kliknutím rozhodnete: připojit, nebo podrobit.\nBez rozhodnutí se na konci tahu připojí.`)
+      }
       if (isState(c)) {
         // Městský stát: zaměření, body vztahu a stupeň; kliknutím se otevře jeho okno.
         const st = c.state, lv = stateLevel(s, c, this.my), foe = stateHostile(s, c, this.my)
-        extra = `<em>${ic(STATE_KINDS[st.kind].icon, 's')}${foe ? '<span style="color:var(--bad);padding:0">nepřátelský</span>' : `${st.rel[this.my] ?? 0}${lv === 2 ? ' · spojenec' : lv === 1 ? ' · přítel' : ''}`}</em>`
+        const lord = stateLord(c)
+        extra = `<em>${ic(STATE_KINDS[st.kind].icon, 's')}${lord === this.my ? '<span style="color:var(--gold);padding:0">poddaný</span>' : lord >= 0 ? 'podrobený' : foe ? '<span style="color:var(--bad);padding:0">nepřátelský</span>' : `${st.rel[this.my] ?? 0}${lv === 2 ? ' · spojenec' : lv === 1 ? ' · přítel' : ''}`}</em>`
         el.dataset.tip = typo(`Městský stát ${c.name} (${STATE_KINDS[st.kind].name})|${this.stateStanding(c)}\nKliknutím otevřete podrobnosti a úkol.`)
       }
       // Město na stropu obyvatel: výrazná značka, dokud se potřebná stavba aspoň nestaví.
@@ -1563,6 +1571,12 @@ export class Hud {
   /** Jednou větou, jak na tom hráč u městského státu je. */
   stateStanding(c: StateCity): string {
     const s = this.s, st = c.state, rel = st.rel[this.my] ?? 0, lv = stateLevel(s, c, this.my)
+    const lord = stateLord(c)
+    if (lord === this.my) {
+      const left = REVOLT_TURNS - (st.alone ?? 0)
+      return `Podrobený stát: odvádí vám ${bonusText(st.kind, LORD_LEVEL)}.${st.alone ? ` U města nestojí vaše bojová jednotka – za ${left} ${turnsWord(left)} se vzbouří.` : ''}`
+    }
+    if (lord >= 0) return `Podrobený stát: slouží jen svému pánovi (${this.me.met.includes(lord) ? NATIONS[s.players[lord].nation].name : 'neznámý národ'}). Kdo ho dobude, může ho osvobodit.`
     if (stateHostile(s, c, this.my)) return `Jste v nepřátelství; uklidní se ${Math.max(1, (st.foe[this.my] ?? 0) - s.turn)} ${turnsWord(Math.max(1, (st.foe[this.my] ?? 0) - s.turn))} po posledním útoku.`
     const ally = st.ally >= 0 && st.ally !== this.my ? ` Spojencem je ${this.me.met.includes(st.ally) ? NATIONS[s.players[st.ally].nation].name : 'neznámý národ'} (${st.rel[st.ally]} bodů).` : ''
     if (lv === 2) return `Vztah ${rel} – jste spojenec: ${bonusText(st.kind, 2)}.`
@@ -1586,19 +1600,20 @@ export class Hud {
   /** Okno městského státu: vztah, výhody, úkol a pořadí národů. */
   showState(c: StateCity): void {
     const s = this.s, st = c.state, k = STATE_KINDS[st.kind]
-    const foe = stateHostile(s, c, this.my)
+    const foe = stateHostile(s, c, this.my), lord = stateLord(c)
     const q = foe ? null : st.quest[this.my]
-    let quest = `<p class="sub">${esc(foe ? 'Dokud trvá nepřátelství, stát vám úkoly nezadává.' : 'Nový úkol přijde na začátku příštího kola.')}</p>`
+    let quest = `<p class="sub">${esc(lord >= 0 ? 'Podrobený stát úkoly nezadává.' : foe ? 'Dokud trvá nepřátelství, stát vám úkoly nezadává.' : 'Nový úkol přijde na začátku příštího kola.')}</p>`
     if (q) {
       const can = q.k !== 'gold' || this.me.gold >= q.n
       quest = `<div class="goal">${ic('flag')}<div>${esc(questText(q))} ${esc(`Odměna: vztah +${QUEST_POINTS[q.k]}.`)}${q.k === 'camp' ? ` <button class="btn small" data-a="state-camp" data-v="${q.tile}">Ukázat tábor</button>` : ''}${q.k === 'gold' ? ` <button class="btn small" data-a="state-gift" data-v="${c.id}" ${can ? '' : 'disabled'}${tip(can ? `Poslat ${q.n} zlata` : `Nemáte ${q.n} zlata`)}>${ic('gold', 's')}Poslat dar</button>` : ''}${q.k === 'unit' ? `<br><span class="sub">${esc('Vyberte bojovou jednotku, která stojí hned u města, a zvolte „Darovat státu“.')}</span>` : ''}</div></div>`
     }
     const rows = s.players.filter(p => p.id !== barbId(s) && p.alive && st.met.includes(p.id) && (p.id === this.my || this.me.met.includes(p.id)))
       .sort((a, b) => (st.rel[b.id] ?? 0) - (st.rel[a.id] ?? 0) || a.id - b.id)
-      .map(p => { const lv = stateLevel(s, c, p.id); return `<div class="goal"><img class="ic" src="${UI}em_${p.nation}.png" alt=""><div><span style="color:${NATIONS[p.nation].css}">${esc(p.id === this.my ? 'Vy' : NATIONS[p.nation].name)}</span> – ${esc(stateHostile(s, c, p.id) ? 'v nepřátelství' : `vztah ${st.rel[p.id] ?? 0}${lv === 2 ? ', spojenec' : lv === 1 ? ', přítel' : ''}`)}</div></div>` }).join('')
+      .map(p => { const lv = stateLevel(s, c, p.id); return `<div class="goal"><img class="ic" src="${UI}em_${p.nation}.png" alt=""><div><span style="color:${NATIONS[p.nation].css}">${esc(p.id === this.my ? 'Vy' : NATIONS[p.nation].name)}</span> – ${esc(lv === LORD_LEVEL ? 'pán' : stateHostile(s, c, p.id) ? 'v nepřátelství' : `vztah ${st.rel[p.id] ?? 0}${lv === 2 ? ', spojenec' : lv === 1 ? ', přítel' : ''}`)}</div></div>` }).join('')
     this.open('state', `${ic(k.icon)}${esc(`${c.name} – ${k.name} městský stát`)}`, `
       <p>${esc(this.stateStanding(c))}</p>
-      <p class="sub">${esc(`Přítel (${FRIEND} body): ${bonusText(st.kind, 1)}. Spojenec (aspoň ${ALLY} bodů a nejvíc ze všech, vždy jen jeden): ${bonusText(st.kind, 2)}. Body získáte plněním úkolů. Útokem o ně přijdete a stát se bude ${FOE_TURNS} tahů bránit; dobytí vám zazlí i ostatní městské státy.`)}</p>
+      <p class="sub">${esc(`Přítel (${FRIEND} body): ${bonusText(st.kind, 1)}. Spojenec (aspoň ${ALLY} bodů a nejvíc ze všech, vždy jen jeden): ${bonusText(st.kind, 2)}. Body získáte plněním úkolů. Útokem o ně přijdete a stát se bude ${FOE_TURNS} tahů bránit. Kdo stát dobude, vybere si: připojit ho jako obyčejné město, nebo ho podrobit – pak odvádí ${bonusText(st.kind, LORD_LEVEL)}, dokud u něj stojí pánova bojová jednotka.`)}</p>
+      <div class="goal">${ic('str')}<div>${esc(`Posádka: ${guardText(st.guard) || 'žádná'}. Jsou to bývalí nájezdníci z barbarského tábora, ze kterého městský stát vznikl; každý přidává městu díl své síly.`)}</div></div>
       <h4>Úkol</h4>${quest}
       <h4>Kdo jak stojí</h4>${rows}`, undefined, '560px')
   }
@@ -1719,7 +1734,39 @@ export class Hud {
   stateCards(): string { return diplo.stateCards(this) }
 
   /** První setkání s národem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
-  checkContacts(): void { diplo.checkContacts(this) }
+  checkContacts(): void { this.checkFate(); diplo.checkContacts(this) }
+
+  /** Města, u kterých už okno s volbou osudu jednou vyskočilo (znovu ho otevře klik na jmenovku města). */
+  private fateAsked = new Set<number>()
+  /** Právě dobytý městský stát, o kterém hráč ještě nerozhodl: otevře okno s volbou. */
+  checkFate(): void {
+    if (this.modalOpen || this.s.over || !this.app.inGame || !this.app.myTurn || this.app.busy) return
+    const c = this.s.cities.find(o => o.fallen?.by === this.my && !this.fateAsked.has(o.id))
+    if (c) { this.fateAsked.add(c.id); this.showFate(c) }
+  }
+
+  /** Okno po dobytí městského státu: připojit, podrobit, nebo (cizí poddané) osvobodit. */
+  showFate(c: City): void {
+    const f = c.fallen
+    if (!f) return
+    const s = this.s, st = f.state, k = STATE_KINDS[st.kind], lord = st.lord ?? -1
+    const gain: Record<StateFate, string> = {
+      annex: `Město s ${c.pop} obyvateli a hradbami`,
+      vassal: `${bonusText(st.kind, LORD_LEVEL)}, bez starostí o město`,
+      free: `Spojenec: ${bonusText(st.kind, 2)}`,
+    }
+    const cards = fateOptions(s, c).map(o => `<div class="fate">
+        <h4>${esc(FATES[o].name)}</h4>
+        <b>${esc(gain[o])}</b>
+        <p class="sub">${esc(FATES[o].desc)}</p>
+        <button class="btn" data-a="state-fate" data-v="${c.id}:${o}">${esc(FATES[o].name)}</button>
+      </div>`).join('')
+    this.open('fate', `${ic(k.icon)}${esc(`${c.name} padl – co s ním?`)}`, `
+      <p>${esc(`Dobyli jste ${k.name} městský stát.${lord >= 0 && lord !== this.my ? ` Byl podrobený (${NATIONS[s.players[lord].nation].name}).` : ''} Jeho posádka (${guardText(st.guard) || 'domobrana'}) složila zbraně; když město necháte samostatné, bude ho hájit dál.`)}</p>
+      <div class="fates">${cards}</div>
+      <p class="sub">${esc(`Bez rozhodnutí se město na konci tahu připojí. Okno znovu otevřete kliknutím na jmenovku města. Podrobený stát hlídejte bojovou jednotkou do ${KEEP_RANGE} polí od města.`)}</p>`,
+      `<button class="btn" data-a="close">Rozhodnu později</button>`, '720px')
+  }
 
   /**
    * Okno prvního setkání: kdo to je, jak si stojí a co s tím. Nabízí jen kroky, které hra už umí (dar, okno

@@ -1017,6 +1017,49 @@ const UPRIGHT = {
     "....!$$.$...$.......",
     ".......$$$.$$$......",
   ],
+  // krysa (krysáci): velké holé uši do stran, rudé oči, špičatý čenich s hlodáky, hubené tělo a dlouhý holý ocas
+  barb: [
+    "", "",
+    "....$$$.......$$$...",
+    "....$f$.......$f$...",
+    "....$f$$$$$$$$$f$...",
+    ".....$$$$$$$$$$$....",
+    "......$r$$$$$r$.....",
+    ".......$$$$$$$......",
+    "......W.$$f$$.W.....",
+    ".......$$$w$$$......",
+    ".......$uuuuu$......",
+    "......$$uuuuu$$.....",
+    "..f...$$uuuuu$$.....",
+    ".f....!$uuuuu$!.....",
+    ".f....!$$$$$$$!.....",
+    ".F...f.!$$$$$!......",
+    "..fFf...!...!.......",
+    "........f...f.......",
+    ".......fff.fff......",
+  ],
+  // veverka (svobodné kmeny): ouška se štětičkami, bílé líce a bříško, huňatý ocas zvednutý za zády nad hlavu
+  free: [
+    "",
+    "..$$$...............",
+    ".$$$$$.!.....!......",
+    "$$$$$$.$.....$......",
+    "$$$!$$.$$$$$$$......",
+    "$$$$!$$$$$$$$$$.....",
+    ".$$$!$$$k$$$k$$.....",
+    "$$$$!$ww$$k$$ww.....",
+    ".$$$!$.w$$w$$w......",
+    ".$$$$!.$$www$$......",
+    "..$$$!$$wwwww$$.....",
+    ".$$$$!$wwwwwww$.....",
+    "..$$$!$wwwwwww$.....",
+    "..$$$$!$wwwww$!.....",
+    "...$$$$!$$$$$!......",
+    "....$$$!$$$$$!......",
+    "........!...!.......",
+    "........$...$.......",
+    ".......$$$.$$$......",
+  ],
 }
 // pose: 0 stojí, 1 křídla nahoře, 2 křídla dole (jen sova; v letu jsou pařáty skrčené),
 // 3 hlava otočená do strany, 4 hlava otočená dozadu (sova otáčí jen hlavou, tělo i výstroj zůstávají)
@@ -1103,7 +1146,7 @@ const uprightUnit = (kin) => (type, pose = 0) => {
   return joinRows(g)
 }
 /** Kresba jednotky druhu (nebo null, když ji druh nestaví). */
-const KIN_HAND = { tark: quadUnit("tark"), sylv: quadUnit("sylv"), morv: quadUnit("morv"), khar: quadUnit("khar"), lume: uprightUnit("lume"), zahi: uprightUnit("zahi"), aur: uprightUnit("aur"), thal: uprightUnit("thal") }
+const KIN_HAND = { tark: quadUnit("tark"), sylv: quadUnit("sylv"), morv: quadUnit("morv"), khar: quadUnit("khar"), lume: uprightUnit("lume"), zahi: uprightUnit("zahi"), aur: uprightUnit("aur"), thal: uprightUnit("thal"), barb: uprightUnit("barb"), free: uprightUnit("free") }
 for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.keys(UNITS)) {
   const g = draw(type)
   if (!g) continue

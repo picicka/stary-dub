@@ -25,7 +25,7 @@ Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se o
 | Ruiny Starého trůnu | Opuštěná lidská ves |
 | Barbaři, piráti | Krysí tlupy, krysí vory |
 | Barbarský tábor | Krysí doupě |
-| Městský stát | Svobodná nora (myši, ježci, veverky) |
+| Městský stát | Svobodný kmen veverek: osada v dubovém pařezu, na stráži veverky |
 | Kmenová vesnice | Poustevna starého zvířete |
 | Trůnní město (scénář) | Dubová tvrz se strážci |
 

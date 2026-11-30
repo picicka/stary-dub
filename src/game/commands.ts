@@ -10,7 +10,7 @@ import {
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
   swapBlock, swapUnits, retryStuck,
 } from './rules.ts'
-import { giftGold, giftUnit, stateAttacked } from './states.ts'
+import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
 import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
 import { barbId, type BuildItem, type CityFocus, type GameState, type JobId } from './types.ts'
@@ -66,6 +66,8 @@ export type Command =
   | { t: 'tip'; id: string }
   /** Městský stát (`state` = id jeho města): dar ve zlatě podle úkolu a předání bojové jednotky, která stojí u města. */
   | { t: 'stateGift'; state: number }
+  /** Rozhodnutí o právě dobytém městském státu: připojit, podrobit, osvobodit. */
+  | { t: 'stateFate'; city: number; fate: StateFate }
   | { t: 'stateUnit'; unit: number; state: number }
   | { t: 'endTurn' }
   /** Návrat k ukončenému tahu (souběžné tahy, dokud ostatní táhnou). */
@@ -280,6 +282,7 @@ function run(s: GameState, pid: number, c: Command): Result {
 
   switch (c.t) {
     case 'stateGift': { const err = giftGold(s, pid, cityById(s, c.state)); return err ? no(err) : OK }
+    case 'stateFate': { const city = cityById(s, c.city); if (city?.fallen?.by !== pid) return no('O tomhle městě nerozhodujete.'); const err = resolveFate(s, city, c.fate); return err ? no(err) : OK }
     case 'unroute': return cancelRoute(s, pid, c.from, c.to) ? OK : no()
     case 'tradition': return adoptTradition(s, me, c.id) ? OK : no()
     case 'research': return planResearch(me, c.tech, !!c.append) ? OK : no()

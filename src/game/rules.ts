@@ -6,7 +6,7 @@ import {
 import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
 import { log } from './log.ts'
-import { discoverStates, questBuilding, questCamp, questTech, stateAttacked, stateBonus, stateCaptured, stateHostile } from './states.ts'
+import { discoverStates, guardStrength, questBuilding, questCamp, questTech, settleFates, stateAttacked, stateBonus, stateCaptured, stateFallen, stateHostile } from './states.ts'
 import { currentWorld } from './world.ts'
 import { establishRoute, pruneRoutes, raidRoute, routeFree, routeIncome, routeSlots, routeToRaid, routesBetween, tradeBlock } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameEvent, type GameState, type JobId, type Note, type Player, type Tile, type Unit } from './types.ts'
@@ -1433,6 +1433,8 @@ export function cityStrength(s: GameState, c: City): number {
   if (kin(s.players[c.owner], 'morv') && bearsAsleep(s)) v *= KIN_RULES.sleepDefense
   const g = militaryAt(s, c.x, c.y)
   if (g && g.owner === c.owner) v += UNITS[g.type].str * 0.3
+  // Městský stát hájí posádka z bývalého tábora.
+  v += guardStrength(c)
   return v
 }
 
@@ -2485,6 +2487,8 @@ function noteOnce(s: GameState, pid: number, text: string, kind: Note['kind'], x
 function captureCity(s: GameState, c: City, by: Unit): void {
   const old = c.owner
   log(s, by.owner, 'město', () => `dobyto ${c.name} (${lname(s, old)}), obyvatel ${c.pop}${c.capital ? ', hlavní město' : ''}; dobyla jednotka ${UNITS[by.type].name}`)
+  // Město, o jehož osudu předchozí dobyvatel ještě nerozhodl, se mu nejdřív připíše.
+  settleFates(s, c.fallen?.by ?? -1, c)
   const oldP = s.players[old], newP = s.players[by.owner]
   // Posádka i civilisté ve městě padnou.
   for (const o of unitsAt(s, c.x, c.y)) if (o.owner === old) killUnit(s, o)
@@ -2536,6 +2540,8 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   pruneRoutes(s)
   updateVisibility(s, by.owner); updateVisibility(s, old)
   checkElimination(s, old)
+  // Padlý městský stát: počítač rozhodne hned, člověk dostane na výběr.
+  stateFallen(s, c)
   checkVictory(s)
 }
 
@@ -2900,6 +2906,7 @@ export function enemySeen(s: GameState, u: Unit, r: number): boolean {
 export function endPlayerTurn(s: GameState, pid: number): void {
   const p = s.players[pid]
   if (!p.alive) return
+  settleFates(s, pid)
   // Tah před zimou varování: kdo je daleko od domova, ať se stáhne.
   if (p.human && seasonOf(s) && seasonAt(s.turn + 1) === 'winter' && seasonAt(s.turn) !== 'winter') {
     note(s, pid, `Blíží se zima: příští ${SEASON.winter}\u00a0tahy zamrznou řeky i\u00a0pobřeží, pole dají méně jídla a\u00a0mimo vlastní území se nikdo nevyléčí.${kin(p, 'morv') ? ' Medvědi ji prospí: sídla nebudou vyrábět, ale vše se doléčí a\u00a0sídla se budou bránit lépe.' : ''}`, 'info')

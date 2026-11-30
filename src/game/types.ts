@@ -58,6 +58,12 @@ export interface CityState {
   met: number[]
   /** Spojenec (id hráče) nebo -1. */
   ally: number
+  /** Posádka: jednotky tábora, které se při usazení staly obranou města (druhy jednotek, nejsilnější první). */
+  guard?: UnitId[]
+  /** Pán podrobeného státu (id hráče); bez hodnoty nebo -1 je stát svobodný. */
+  lord?: number
+  /** Kolik tahů po sobě u podrobeného státu nestála pánova posádka. */
+  alone?: number
 }
 
 export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: BuildingId } | { kind: 'project'; id: ProjectId }
@@ -106,6 +112,8 @@ export interface City {
   linked?: boolean
   /** Městský stát: město patří „barbarskému“ hráči, ale chová se podle vlastních pravidel (viz states.ts). */
   state?: CityState
+  /** Právě dobytý městský stát, o jehož osudu dobyvatel `by` ještě nerozhodl (připojit, podrobit, osvobodit). */
+  fallen?: { state: CityState; by: number }
   /** Město už v tomto tahu vystřelilo z hradeb (na cíl, který vybral hráč). */
   fired?: boolean
 }
@@ -290,6 +298,8 @@ export type GameEvent =
   | { e: 'move'; unit: number; owner: number; path: [number, number][] }
   | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí obléhací stroj (letí kámen, ne šípy). */ siege?: boolean }
   | { e: 'die'; unit: number; x: number; y: number }
+  /** Barbar z tábora odchází za hradby nově vzniklého městského státu (stává se posádkou). */
+  | { e: 'settle'; unit: number; x: number; y: number; to: [number, number] }
   | { e: 'cityShot'; from: [number, number]; to: [number, number]; dmg: number }
   | { e: 'found'; city: number; x: number; y: number }
   | { e: 'capture'; city: number; x: number; y: number; by: number }

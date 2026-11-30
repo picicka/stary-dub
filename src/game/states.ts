@@ -1,13 +1,14 @@
 // Městské státy: samostatná města, která vzniknou z barbarských táborů. Nerozpínají se a sama neútočí;
 // hráčům zadávají úkoly a za dobrý vztah je odměňují. Město státu patří „barbarskému“ hráči (nový hráč
 // by rozbil pole vztahů a uložené hry), ale všechna pravidla se řídí záznamem `city.state`.
-import { BUILDINGS, NATIONS, PERSONAS, TECHS, type BuildingId, type PersonaId, type TechId } from './data.ts'
+import { BUILDINGS, NATIONS, PERSONAS, TECHS, TERRAIN, UNITS, type BuildingId, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { pick } from './rng.ts'
 import { log } from './log.ts'
 import {
-  availableTechs, besieged, canBuildBuilding, citiesOf, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, killUnit, note, noteAll, updateVisibility,
+  assignWorkers, availableTechs, besieged, canBuildBuilding, citiesOf, cityAt, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, isNaval, isWater, killUnit, note, noteAll, tilesWithin, unitsAt, updateVisibility,
 } from './rules.ts'
+import { pruneRoutes } from './trade.ts'
 import { barbId, type City, type CityState, type GameState, type Player, type StateKind, type StateQuest, type Unit } from './types.ts'
 
 /** Od kterého tahu se první tábory mění v městské státy; každý tábor má svůj tah dozrání (viz campRipe). */
@@ -23,6 +24,16 @@ export const ALLY = 6
 export const STATE_BONUS = 2
 /** Tolik tahů po posledním útoku trvá nepřátelství státu. */
 export const FOE_TURNS = 10
+/** Posádka: každá jednotka tábora přidá městu tento díl své síly, stejně jako vojsko stojící ve městě. Nejvýš GUARD_MAX jednotek. */
+export const GUARD_SHARE = 0.3
+export const GUARD_MAX = 4
+/** Podrobený stát odvádí pánovi trojnásobek toho, co příteli. */
+export const LORD_LEVEL = 3
+/** Pánova posádka: bojová jednotka nejdál tolik polí od města. Bez ní se stát po REVOLT_TURNS tazích vzbouří. */
+export const KEEP_RANGE = 2
+export const REVOLT_TURNS = 5
+/** Kolik bodů vztahu má osvoboditel navíc nad hranici spojenectví. */
+export const FREE_POINTS = 2
 /** Body vztahu za splněný úkol. */
 export const QUEST_POINTS: Record<StateQuest['k'], number> = { camp: 2, gold: 1, unit: 2, tech: 1, building: 1 }
 
@@ -41,6 +52,19 @@ export function stateCities(s: GameState): StateCity[] { return s.cities.filter(
 
 /** Co stát dává na daném stupni vztahu (1 = přítel, 2 = spojenec), např. „+4 zlata za tah“. */
 export function bonusText(kind: StateKind, level: number): string { return `+${STATE_BONUS * level} ${STATE_KINDS[kind].gives}` }
+
+/** Síla, kterou městu přidává posádka z bývalého tábora. */
+export function guardStrength(c: City): number {
+  return (c.state?.guard ?? []).reduce((n, t) => n + Math.max(UNITS[t].str, UNITS[t].ranged ?? 0) * GUARD_SHARE, 0)
+}
+/** Posádka slovy: „2× Válečník, Lučištník“. */
+export function guardText(guard: UnitId[] | undefined): string {
+  const n = new Map<UnitId, number>()
+  for (const t of guard ?? []) n.set(t, (n.get(t) ?? 0) + 1)
+  return [...n].map(([t, k]) => (k > 1 ? `${k}× ` : '') + UNITS[t].name).join(', ')
+}
+/** Pán podrobeného státu, nebo -1. */
+export function stateLord(c: City | null | undefined): number { return c?.state?.lord ?? -1 }
 
 // ---------------------------------------------------------------- vznik z tábora
 
@@ -63,8 +87,16 @@ export function campOutlook(s: GameState, i: number): number | null {
 
 function foundState(s: GameState, i: number): StateCity {
   const x = i % s.W, y = (i / s.W) | 0, barb = barbId(s)
-  // Barbaři z tábora se usadí: stráž i nájezdníci mizí z mapy.
-  for (const u of [...s.units]) if (u.owner === barb && (u.home === i || (u.x === x && u.y === y))) killUnit(s, u)
+  // Barbaři z tábora se usadí: stráž i nájezdníci odcházejí z mapy za hradby a stávají se posádkou města.
+  const guard: UnitId[] = []
+  for (const u of [...s.units]) if (u.owner === barb && (u.home === i || (u.x === x && u.y === y))) {
+    if (!isCivilian(u) && !isNaval(u)) guard.push(u.type)
+    s.units.splice(s.units.indexOf(u), 1)
+    emit({ e: 'settle', unit: u.id, x: u.x, y: u.y, to: [x, y] })
+  }
+  if (!guard.length) guard.push('warrior')
+  guard.sort((a, b) => UNITS[b].str - UNITS[a].str)
+  guard.length = Math.min(guard.length, GUARD_MAX)
   const t = s.tiles[i]
   t.special = null; t.forest = false; t.imp = null
   const names = NATIONS.free.cities, taken = new Set(s.cities.map(c => c.name))
@@ -73,7 +105,7 @@ function foundState(s: GameState, i: number): StateCity {
   const used = stateCities(s).map(c => c.state.kind)
   const fresh = KINDS.filter(k => !used.includes(k))
   const n = s.players.length
-  const state: CityState = { kind: pick(s, fresh.length ? fresh : KINDS), born: s.turn, rel: new Array<number>(n).fill(0), quest: new Array<StateQuest | null>(n).fill(null), last: new Array<string>(n).fill(''), foe: new Array<number>(n).fill(0), met: [], ally: -1 }
+  const state: CityState = { kind: pick(s, fresh.length ? fresh : KINDS), born: s.turn, rel: new Array<number>(n).fill(0), quest: new Array<StateQuest | null>(n).fill(null), last: new Array<string>(n).fill(''), foe: new Array<number>(n).fill(0), met: [], ally: -1, guard }
   const c: StateCity = {
     id: s.nextId++, owner: barb, founder: barb, name, x, y, pop: 4, food: 0, prod: 0, culture: 0, radius: 1, grown: 0,
     build: null, queue: [], buildings: ['walls'], hp: 0, capital: false, seat: -1, worked: [], state,
@@ -85,7 +117,7 @@ function foundState(s: GameState, i: number): StateCity {
   s.mission.states = born + 1
   log(s, barb, 'město', () => `městský stát ${c.name} (${STATE_KINDS[state.kind].name}) vznikl z tábora na ${x},${y}`)
   emit({ e: 'found', city: c.id, x, y })
-  noteAll(s, `Barbaři se usadili: z tábora vznikl ${STATE_KINDS[state.kind].name} městský stát ${c.name}.`, 'info', x, y, {}, h => !!h.explored[i])
+  noteAll(s, `Barbaři se usadili: z tábora vznikl ${STATE_KINDS[state.kind].name} městský stát ${c.name}. Jeho posádku tvoří bývalí nájezdníci (${guardText(guard)}).`, 'info', x, y, {}, h => !!h.explored[i])
   for (const p of s.players) if (p.id !== barb && p.alive) updateVisibility(s, p.id)
   return c
 }
@@ -104,10 +136,12 @@ export function settleCamps(s: GameState): void {
 /** Je stát s hráčem v nepřátelství (hráč na něj nedávno zaútočil)? */
 export function stateHostile(s: GameState, c: City, pid: number): boolean { return !!c.state && s.turn < (c.state.foe[pid] ?? 0) }
 
-/** Stupeň vztahu: 0 = nic, 1 = přítel, 2 = spojenec. */
-export function stateLevel(s: GameState, c: City, pid: number): 0 | 1 | 2 {
+/** Stupeň vztahu: 0 = nic, 1 = přítel, 2 = spojenec, 3 = pán podrobeného státu. Podrobený stát slouží jen pánovi. */
+export function stateLevel(s: GameState, c: City, pid: number): 0 | 1 | 2 | 3 {
   const st = c.state
-  if (!st || stateHostile(s, c, pid)) return 0
+  if (!st) return 0
+  if ((st.lord ?? -1) >= 0) return st.lord === pid ? LORD_LEVEL : 0
+  if (stateHostile(s, c, pid)) return 0
   return st.ally === pid ? 2 : (st.rel[pid] ?? 0) >= FRIEND ? 1 : 0
 }
 
@@ -121,7 +155,8 @@ export function stateBonus(s: GameState, pid: number): Record<StateKind, number>
 /** Spojencem je hráč s nejvíce body (aspoň ALLY); při shodě zůstává ten dosavadní. */
 function updateAlly(s: GameState, c: StateCity): void {
   const st = c.state
-  const ok = (pid: number) => pid >= 0 && pid !== barbId(s) && !!s.players[pid]?.alive && (st.rel[pid] ?? 0) >= ALLY && !stateHostile(s, c, pid)
+  // Podrobený stát spojence nemá.
+  const ok = (pid: number) => (st.lord ?? -1) < 0 && pid >= 0 && pid !== barbId(s) && !!s.players[pid]?.alive && (st.rel[pid] ?? 0) >= ALLY && !stateHostile(s, c, pid)
   let best = ok(st.ally) ? st.ally : -1
   for (const p of s.players) if (ok(p.id) && (best < 0 || st.rel[p.id] > st.rel[best])) best = p.id
   if (best === st.ally) return
@@ -139,6 +174,8 @@ function addRel(s: GameState, c: StateCity, pid: number, n: number): void {
   st.rel[pid] = Math.max(0, before + n)
   const friendNow = st.rel[pid] >= FRIEND
   updateAlly(s, c)
+  // U podrobeného státu se body jen počítají; výhody má pán.
+  if ((st.lord ?? -1) >= 0) return
   if (before < FRIEND && friendNow && st.ally !== pid) note(s, pid, `${c.name} vás má za přítele: ${bonusText(st.kind, 1)}. Spojenectví přinese dvojnásobek (${ALLY} bodů a nejvíc ze všech).`, 'good', c.x, c.y)
   if (before >= FRIEND && !friendNow) note(s, pid, `${c.name}: přátelství ochladlo, výhody končí.`, 'bad', c.x, c.y)
 }
@@ -150,6 +187,8 @@ function meetState(s: GameState, c: StateCity, pid: number): void {
   const first = st.met.length === 0
   st.met.push(pid)
   if (first) st.rel[pid] = (st.rel[pid] ?? 0) + 1
+  const lord = st.lord ?? -1
+  if (lord >= 0 && lord !== pid) { note(s, pid, `Objevili jste ${STATE_KINDS[st.kind].name} městský stát ${c.name}. Je podrobený (${NATIONS[s.players[lord].nation].name}) a slouží jen svému pánovi; kdo ho dobude, může ho osvobodit.`, 'info', c.x, c.y); return }
   note(s, pid, `Objevili jste ${STATE_KINDS[st.kind].name} městský stát ${c.name}.${first ? ' Dorazili jste první: vztah +1.' : ''} Plňte jeho úkoly – přátelům dává ${bonusText(st.kind, 1)}, spojenci dvojnásobek.`, 'good', c.x, c.y)
 }
 
@@ -167,22 +206,149 @@ export function stateAttacked(s: GameState, c: City, pid: number): void {
   st.quest[pid] = null
   if (!st.met.includes(pid)) st.met.push(pid)
   if (st.rel[pid]) st.rel[pid] = 0
+  const who = NATIONS[s.players[pid].nation].name
+  const lord = st.lord ?? -1
+  // Pán, který udeří na vlastní poddané, o ně přichází.
+  if (lord === pid) { st.lord = -1; st.alone = 0; note(s, pid, `Napadli jste vlastní podrobený stát ${c.name}: vypověděl vám poslušnost.`, 'bad', c.x, c.y) }
+  else if (lord >= 0 && !was) note(s, lord, `${who} napadli váš podrobený stát ${c.name}.`, 'war', c.x, c.y)
   updateAlly(s, c)
   if (was) return
-  const who = NATIONS[s.players[pid].nation].name
   log(s, pid, 'stát', () => `útok na městský stát ${c.name}`)
   note(s, pid, `Napadli jste městský stát ${c.name}. O jeho přízeň jste přišli a hradby po vás střílejí; uklidní se ${FOE_TURNS} tahů po posledním útoku.`, 'war', c.x, c.y)
-  noteAll(s, `${who} napadli městský stát ${c.name}.`, 'war', c.x, c.y, { [pid]: null }, h => st.met.includes(h.id))
+  noteAll(s, `${who} napadli městský stát ${c.name}.`, 'war', c.x, c.y, { [pid]: null, ...(lord >= 0 && lord !== pid ? { [lord]: null } : {}) }, h => st.met.includes(h.id))
 }
 
-/** Stát padl: stává se obyčejným městem dobyvatele a ostatní státy to dobyvateli zazlívají. */
+// ---------------------------------------------------------------- dobytí: připojit, podrobit, osvobodit
+
+/** Co může dobyvatel s padlým státem udělat. */
+export type StateFate = 'annex' | 'vassal' | 'free'
+export const FATES: Record<StateFate, { name: string; desc: string }> = {
+  annex: { name: 'Připojit', desc: 'Město bude vaše jako každé jiné. Jeho zvláštní výhody zaniknou a ostatní městské státy vám to zazlí (vztah −2).' },
+  vassal: { name: 'Podrobit', desc: `Město si vládne dál samo a brání se vlastní posádkou, vám ale odvádí trojnásobek toho, co příteli. Platí, dokud u něj (do ${KEEP_RANGE} polí) stojí vaše bojová jednotka; po ${REVOLT_TURNS} tazích bez ní se vzbouří. Ostatní městské státy to zazlí méně (vztah −1).` },
+  free: { name: 'Osvobodit', desc: 'Vrátíte městu svobodu. Stane se vaším spojencem a ostatní městské státy to ocení (vztah +1).' },
+}
+
+/** Stát padl: do rozhodnutí dobyvatele je to jeho město, záznam státu se ale uchová (viz resolveFate). */
 export function stateCaptured(s: GameState, c: City, by: number): void {
   if (!isState(c)) return
   for (const p of s.players) if (p.id !== by && stateLevel(s, c, p.id) > 0) note(s, p.id, `Městský stát ${c.name} padl, jeho výhody končí.`, 'bad', c.x, c.y)
+  c.fallen = { state: c.state, by }
   delete (c as City).state
-  let cooled = false
-  for (const o of stateCities(s)) if ((o.state.rel[by] ?? 0) > 0) { addRel(s, o, by, -2); cooled = true }
-  if (cooled) note(s, by, `Ostatní městské státy vám pád města ${c.name} zazlívají: vztah −2.`, 'bad')
+}
+
+/** Volby, které dobyvatel u padlého státu má. Osvobodit jde jen stát, který byl podrobený někomu jinému. */
+export function fateOptions(s: GameState, c: City): StateFate[] {
+  const f = c.fallen
+  if (!f) return []
+  const lord = f.state.lord ?? -1
+  return lord >= 0 && lord !== f.by && !!s.players[lord]?.alive ? ['annex', 'vassal', 'free'] : ['annex', 'vassal']
+}
+
+/** Kam ustoupí jednotky dobyvatele, když město zůstane samostatné: nejbližší volná pole u města. */
+function retreat(s: GameState, c: City): Map<Unit, [number, number]> | null {
+  const out = new Map<Unit, [number, number]>()
+  const taken = new Set<string>()
+  for (const u of unitsAt(s, c.x, c.y)) {
+    const civ = isCivilian(u)
+    const spot = tilesWithin(s, c.x, c.y, 2).filter(([x, y]) => {
+      const t = s.tiles[idx(s, x, y)]
+      if ((x === c.x && y === c.y) || !TERRAIN[t.t].passable || isWater(t) || cityAt(s, x, y) || taken.has(`${x},${y},${civ}`)) return false
+      return !unitsAt(s, x, y).some(o => o.owner !== u.owner || isCivilian(o) === civ)
+    }).sort((a, b) => hexDist(a[0], a[1], c.x, c.y) - hexDist(b[0], b[1], c.x, c.y))[0]
+    if (!spot) return null
+    taken.add(`${spot[0]},${spot[1]},${civ}`)
+    out.set(u, spot)
+  }
+  return out
+}
+
+/** Dobyvatel rozhodl o padlém státu. Vrací důvod, proč to nejde, nebo null. */
+export function resolveFate(s: GameState, c: City | undefined, fate: StateFate): string | null {
+  const f = c?.fallen
+  if (!c || !f) return 'O tomhle městě není co rozhodovat.'
+  if (!fateOptions(s, c).includes(fate)) return 'Tahle volba tu není.'
+  const by = f.by, barb = barbId(s), st = f.state, name = NATIONS[s.players[by].nation].name
+  if (fate === 'annex') {
+    delete c.fallen
+    let cooled = false
+    for (const o of stateCities(s)) if ((o.state.rel[by] ?? 0) > 0 && stateLord(o) < 0) { addRel(s, o, by, -2); cooled = true }
+    if (cooled) note(s, by, `Ostatní městské státy vám pád města ${c.name} zazlívají: vztah −2.`, 'bad')
+    log(s, by, 'stát', () => `${c.name} připojeno`)
+    return null
+  }
+  const moves = retreat(s, c)
+  if (!moves) return 'Vaše jednotky nemají kam z města ustoupit.'
+  delete c.fallen
+  for (const [u, [x, y]] of moves) { const was: [number, number] = [u.x, u.y]; u.x = x; u.y = y; emit({ e: 'move', unit: u.id, owner: u.owner, path: [was, [x, y]] }) }
+  // Město se vrací samo sobě: správa, pole i hradby zůstávají, výroba dobyvatele končí.
+  c.owner = barb; c.capital = false; c.build = null; c.queue = []; c.prod = 0; c.food = 0
+  delete c.focus; delete c.seen
+  c.hp = Math.max(c.hp, Math.floor(cityMaxHp(c) / 2))
+  for (const t of s.tiles) if (t.city === c.id) t.owner = barb
+  ;(c as City).state = st
+  const sc = c as StateCity
+  const old = st.lord ?? -1
+  st.quest = st.quest.map(() => null)
+  st.foe[by] = 0
+  st.alone = 0
+  if (fate === 'vassal') {
+    st.lord = by; st.ally = -1
+    for (const o of stateCities(s)) if (o !== sc && (o.state.rel[by] ?? 0) > 0 && stateLord(o) < 0) addRel(s, o, by, -1)
+    note(s, by, `Podrobili jste městský stát ${c.name}: odvádí vám ${bonusText(st.kind, LORD_LEVEL)}. Nechte u něj bojovou jednotku (do ${KEEP_RANGE} polí od města) – po ${REVOLT_TURNS} tazích bez ní se vzbouří.`, 'good', c.x, c.y)
+    noteAll(s, `${name} si podrobili městský stát ${c.name}.`, 'war', c.x, c.y, { [by]: null }, h => st.met.includes(h.id))
+    log(s, by, 'stát', () => `${c.name} podrobeno`)
+  } else {
+    st.lord = -1
+    st.rel[by] = Math.max(st.rel[by] ?? 0, ALLY + FREE_POINTS)
+    if (!st.met.includes(by)) st.met.push(by)
+    for (const p of s.players) if (p.id !== by && p.id !== barb) st.rel[p.id] = Math.min(st.rel[p.id] ?? 0, ALLY - 1)
+    updateAlly(s, sc)
+    for (const o of stateCities(s)) if (o !== sc && o.state.met.includes(by) && stateLord(o) < 0 && !stateHostile(s, o, by)) addRel(s, o, by, 1)
+    if (old >= 0) note(s, old, `${name} osvobodili váš podrobený stát ${c.name}.`, 'bad', c.x, c.y)
+    noteAll(s, `${name} osvobodili městský stát ${c.name}.`, 'good', c.x, c.y, { [by]: null, ...(old >= 0 ? { [old]: null } : {}) }, h => st.met.includes(h.id))
+    log(s, by, 'stát', () => `${c.name} osvobozeno`)
+  }
+  for (const o of s.cities) if (!o.state) assignWorkers(s, o)
+  pruneRoutes(s)
+  for (const p of s.players) if (p.id !== barb && p.alive) updateVisibility(s, p.id)
+  emit({ e: 'capture', city: c.id, x: c.x, y: c.y, by: barb })
+  return null
+}
+
+/** Jak s padlým státem naloží počítač: nebojovné povahy cizí poddané osvobozují, jinak město připojí. */
+function aiFate(s: GameState, c: City): StateFate {
+  const p = s.players[c.fallen!.by]
+  return fateOptions(s, c).includes('free') && !PERSONAS[p.personality as PersonaId]?.martial ? 'free' : 'annex'
+}
+
+/** Voláno hned po dobytí: počítač rozhodne sám, člověk dostane na výběr (do konce svého tahu). */
+export function stateFallen(s: GameState, c: City): void {
+  const f = c.fallen
+  if (!f) return
+  if (!s.players[f.by].human) { if (resolveFate(s, c, aiFate(s, c))) resolveFate(s, c, 'annex'); return }
+  note(s, f.by, `${c.name} byl městský stát. Rozhodněte, co s ním: připojit, nebo podrobit${fateOptions(s, c).includes('free') ? ', nebo osvobodit' : ''}. Bez rozhodnutí se na konci tahu připojí.`, 'info', c.x, c.y)
+}
+
+/** Konec tahu hráče (nebo další dobytí téhož města): nerozhodnuté státy se připojí. */
+export function settleFates(s: GameState, pid: number, only?: City): void {
+  for (const c of s.cities) if (c.fallen && (only ? c === only : c.fallen.by === pid)) resolveFate(s, c, 'annex')
+}
+
+/** Podrobené státy: bez pánovy posádky u města se po REVOLT_TURNS tazích vzbouří. */
+function tickLord(s: GameState, c: StateCity): void {
+  const st = c.state, lord = st.lord ?? -1
+  if (lord < 0) return
+  const free = (text: string | null) => { st.lord = -1; st.alone = 0; st.rel[lord] = 0; if (text) note(s, lord, text, 'bad', c.x, c.y) }
+  if (!s.players[lord]?.alive) { free(null); return }
+  const kept = s.units.some(u => u.owner === lord && !isCivilian(u) && hexDist(u.x, u.y, c.x, c.y) <= KEEP_RANGE)
+  if (kept) { st.alone = 0; return }
+  st.alone = (st.alone ?? 0) + 1
+  const left = REVOLT_TURNS - st.alone
+  if (left > 0) { note(s, lord, `U podrobeného státu ${c.name} nestojí vaše bojová jednotka: za ${left} ${left === 1 ? 'tah' : left < 5 ? 'tahy' : 'tahů'} se vzbouří.`, 'bad', c.x, c.y); return }
+  free(`Městský stát ${c.name} se vzbouřil a je znovu svobodný; jeho odvody končí a ${FOE_TURNS} tahů s vámi nejedná.`)
+  st.foe[lord] = s.turn + FOE_TURNS
+  log(s, lord, 'stát', () => `${c.name} se vzbouřil`)
+  noteAll(s, `Městský stát ${c.name} se vzbouřil proti svému pánovi (${NATIONS[s.players[lord].nation].name}) a je znovu svobodný.`, 'info', c.x, c.y, { [lord]: null }, h => st.met.includes(h.id))
 }
 
 // ---------------------------------------------------------------- úkoly
@@ -299,9 +465,11 @@ export function tickStates(s: GameState): void {
       if (c.wallDmg) c.wallDmg = Math.max(0, c.wallDmg - 10)
     }
     cityShoot(s, c)
+    tickLord(s, c)
     for (const p of s.players) {
       if (p.id === barb || !st.met.includes(p.id)) continue
-      if (!p.alive || stateHostile(s, c, p.id)) { st.quest[p.id] = null; continue }
+      // Podrobený stát úkoly nezadává: slouží pánovi.
+      if (!p.alive || stateHostile(s, c, p.id) || (st.lord ?? -1) >= 0) { st.quest[p.id] = null; continue }
       let q = st.quest[p.id]
       if (q && !questValid(s, p, q)) q = st.quest[p.id] = null
       if (!q) {
