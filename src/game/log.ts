@@ -23,6 +23,19 @@ export function log(s: GameState, pid: number, k: string, text: string | (() => 
   if (buf.length > MAX) buf.splice(0, buf.length - MAX)
 }
 
+/**
+ * Řádek mimo pravidla hry (síťové spojení): nemá národ a smí vzniknout i před začátkem partie.
+ * `turn` = tah, ve kterém se to stalo; mimo hru 0.
+ */
+export function logNote(k: string, text: string, turn = 0): void {
+  if (!on) return
+  buf.push({ t: turn, pid: -1, k, text })
+  if (buf.length > MAX) buf.splice(0, buf.length - MAX)
+}
+
+/** Řádky jednoho druhu jako text – čitelné i bez rozehrané partie. */
+export function logNotes(k: string): string[] { return buf.filter(e => e.k === k).map(e => e.text) }
+
 /** Záznam jako text: jeden řádek na událost, čitelný bez hry. Volitelně jen některé druhy nebo jeden národ. */
 export function logText(s: GameState, only?: { kinds?: string[]; pid?: number }): string {
   const name = (pid: number) => (pid < 0 ? '–' : pid === s.players.length - 1 ? 'Barbaři' : `${NATIONS[s.players[pid]?.nation]?.name ?? '?'}#${pid}`)

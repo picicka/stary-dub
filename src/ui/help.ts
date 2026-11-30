@@ -4,7 +4,7 @@ import { ERAS, GOLDEN_TURNS } from '../game/data.ts'
 import { SIEGE_UNITS, WONDER_TURNS } from '../game/rules.ts'
 import { ALLY, FOE_TURNS, FRIEND, KEEP_RANGE, LORD_LEVEL, REVOLT_TURNS, STATE_BONUS, STATE_FROM, STATE_MAX } from '../game/states.ts'
 import { cityIconUrl, unitIconUrl } from '../view/nationArt.ts'
-import { NB, UI, esc, ic } from './hud.ts'
+import { NB, UI, buildHtml, esc, ic } from './hud.ts'
 
 export function showHelp(h: Hud): void {
   h.open('help', `${ic('help')}Jak hrát`, `
@@ -84,7 +84,6 @@ export function showGuide(h: Hud, page = 0): void {
 /** Informace o hře: co to je, v jaké verzi, jak se ukládá a z čeho je postavená. */
 export function showAbout(h: Hud): void {
   const inGame = h.app.inGame
-  const build = typeof __BUILD__ === 'string' ? __BUILD__ : 'vývojové'
   const version = typeof __VERSION__ === 'string' && __VERSION__ ? __VERSION__ : ''
   h.open('about', `${ic('star')}O${NB}hře`, `
     <h4>Starý trůn</h4>
@@ -99,16 +98,15 @@ export function showAbout(h: Hud): void {
     <p>${esc('Hra se ukládá sama po každém tahu do tohoto prohlížeče. Nic se neodesílá na server; smazáním dat prohlížeče o uloženou hru přijdete.')}</p>
     <h4>Z čeho je postavená</h4>
     <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písma Pixelify Sans a VT323. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
-    <p class="sub">${esc(`${version ? `Verze ${version} · ` : ''}sestavení ${build}`)}</p>`,
+    <p class="sub">${esc(version ? `Verze ${version} · ` : '')}${buildHtml()}</p>`,
     inGame ? `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>` : undefined, '620px')
 }
 
 /** Diagnostika: ladicí záznam, balíček s uloženou hrou ke stažení a informace o vývojovém MCP serveru. */
 export function showDiag(h: Hud): void {
   const app = h.app
-  const build = typeof __BUILD__ === 'string' ? __BUILD__ : 'vývojové'
   h.open('diag', `${ic('help')}Diagnostika`, `
-    <p>${esc('Když se hra chová divně, pošlete autorovi balíček pro diagnostiku. Je v\u00a0něm uložená partie, nastavení zobrazení, označení sestavení a\u00a0ladicí záznam. Nic se neodesílá samo: soubor vznikne ve vašem prohlížeči a\u00a0pošlete ho, komu chcete.')}</p>
+    <p>${esc('Když se hra chová divně, pošlete autorovi balíček pro diagnostiku. Je v\u00a0něm uložená partie, nastavení zobrazení, označení sestavení a\u00a0ladicí záznam včetně toho, co se dělo na síťovém spojení. Nic se neodesílá samo: soubor vznikne ve vašem prohlížeči a\u00a0pošlete ho, komu chcete.')}</p>
     <div class="menurow"><button class="btn" data-a="diag-save">${ic('book', 's')}Stáhnout balíček pro diagnostiku</button></div>
     <h4>Ladicí záznam</h4>
     <p>${esc('Zapisuje, co se ve hře děje a\u00a0proč se počítač rozhodl, jak se rozhodl: války, mír, tažení, boje, města, výzkum. Běží pořád a\u00a0hru neovlivňuje; sahá od chvíle, kdy jste hru naposledy otevřeli. Chcete-li, aby přežil i\u00a0obnovení stránky, zapněte uchovávání.')}</p>
@@ -119,6 +117,6 @@ export function showDiag(h: Hud): void {
       <li>${esc('Spuštění: ')}<code>node scripts/mcp.mjs</code>${esc(', zapojení je v\u00a0souboru ')}<code>.mcp.json</code>.</li>
       <li>${esc('Stažený balíček načte nástroj ')}<code>load</code>${esc(' a\u00a0partie pokračuje od tahu, kdy jste ji stáhli.')}</li>
     </ul>
-    <p class="sub">${esc(`Sestavení ${build} · tah ${h.s.turn} · záznam ${app.logSize}\u00a0řádků${app.logOn ? ', uchovává se' : ''}`)}</p>`,
+    <p class="sub">${buildHtml(true)}${esc(` · tah ${h.s.turn} · záznam ${app.logSize}\u00a0řádků${app.logOn ? ', uchovává se' : ''}`)}</p>`,
     `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>`, '640px')
 }

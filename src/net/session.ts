@@ -6,6 +6,7 @@
 // Vrstva nezná prohlížeč ani způsob spojení.
 import type { Command } from '../game/commands.ts'
 import { PLAYABLE, type NationId } from '../game/data.ts'
+import type { World } from '../game/world.ts'
 
 export type Msg =
   | { t: 'hello'; name: string; token: string; v: string }
@@ -40,7 +41,7 @@ export interface HostEnd {
 export interface Member { name: string; nation: NationId; online: boolean; host: boolean }
 
 /** Místnost, jak ji vidí jeden hráč (`you` = jeho pořadí, zároveň číslo hráče ve hře). */
-export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Národy soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
+export interface Lobby { code: string; info: string; /** Svět hry, který zvolil hostitel: podle něj se hráči ukážou národy, nebo zvířecí říše. */ world: World; max: number; members: Member[]; /** Národy soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
 
 /** Co síťová vrstva potřebuje od hry. */
 export interface NetGame {
@@ -74,6 +75,8 @@ export interface NetEvents {
   ring(from: number): void
   /** Hostitel: hráč se vrátil do běžící hry (ještě než dostane stav). */
   rejoined(seat: number): void
+  /** Řádek do ladicího záznamu: co se na spojení stalo (hráči se neukazuje). */
+  note?(text: string): void
 }
 
 /** Uložená sestava hráčů, aby šla rozehraná hra znovu hostit. */
@@ -95,12 +98,13 @@ export class HostSession {
   private end: HostEnd
   private max: number
   private info: string
+  private world: World
   private version: string
   private game: NetGame
   private ev: NetEvents
 
-  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; version: string; resume?: SavedSeat[] }, game: NetGame, ev: NetEvents) {
-    this.end = end; this.code = o.code; this.max = o.max; this.info = o.info; this.version = o.version; this.game = game; this.ev = ev
+  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; world?: World; version: string; resume?: SavedSeat[] }, game: NetGame, ev: NetEvents) {
+    this.end = end; this.code = o.code; this.max = o.max; this.info = o.info; this.world = o.world ?? 'folk'; this.version = o.version; this.game = game; this.ev = ev
     const blank = { link: null, ready: false, pending: [] }
     if (o.resume) { this.peers = o.resume.map(m => ({ ...m, ...blank, pending: [] })); this.started = true }
     else this.peers = [{ token: o.token, name: o.name, nation: PLAYABLE[0], ...blank }]
@@ -114,7 +118,7 @@ export class HostSession {
   seats(): SavedSeat[] { return this.peers.map(p => ({ token: p.token, name: p.name, nation: p.nation })) }
 
   lobby(you = 0): Lobby {
-    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === 0 })) }
+    return { code: this.code, info: this.info, world: this.world, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === 0 })) }
   }
 
   private announce(): void {
@@ -164,6 +168,7 @@ export class HostSession {
   }
 
   private accept(link: Link): void {
+    this.ev.note?.('hostitel: nové spojení, čekám na ohlášení')
     link.onMessage = m => this.recv(link, m)
     link.onClose = () => this.drop(link)
   }
@@ -171,6 +176,7 @@ export class HostSession {
   private recv(link: Link, m: Msg): void {
     const seat = this.peers.findIndex(p => p.link === link)
     if (m.t === 'hello') {
+      this.ev.note?.(`hostitel: ohlásil se ${m.name || 'hráč'}, verze ${m.v} (moje ${this.version})`)
       if (m.v !== this.version) { this.deny(link, 'Hostitel má jinou verzi hry. Obnovte oba stránku a zkuste to znovu.'); return }
       let i = this.peers.findIndex((p, k) => k > 0 && p.token === m.token)
       if (i < 0) {
@@ -193,7 +199,7 @@ export class HostSession {
     const p = this.peers[seat]
     if (m.t === 'pick') this.pick(m.nation, seat)
     else if (m.t === 'leave') { link.close(); this.drop(link) }
-    else if (m.t === 'resync') { if (this.started) this.sync(p, false) }
+    else if (m.t === 'resync') { this.ev.note?.(`hostitel: ${p.name} hlásí rozejití stavu, posílám mu svůj (příkaz ${this.seq})`); if (this.started) this.sync(p, false) }
     else if (m.t === 'chat') { const text = m.text.slice(0, CHAT_MAX).trim(); if (text) { this.ev.chat(seat, text); this.tell({ t: 'chat', from: seat, text }, seat) } }
     else if (m.t === 'ring') { this.ev.ring(seat); this.tell({ t: 'ring', from: seat }, seat) }
     else if (m.t === 'cmd') {
@@ -211,6 +217,7 @@ export class HostSession {
   }
 
   private deny(link: Link, why: string): void {
+    this.ev.note?.(`hostitel: odmítám spojení – ${why}`)
     link.send({ t: 'deny', why })
     link.onClose = () => {}
     link.onMessage = () => {}
@@ -250,6 +257,7 @@ export class HostSession {
     if (i < 1) return
     const p = this.peers[i]
     p.link = null; p.ready = false; p.pending = []
+    this.ev.note?.(`hostitel: spojení s hráčem ${p.name} skončilo`)
     if (!this.started) this.peers.splice(i, 1)
     this.ev.status(`${p.name}: ${this.started ? 'spojení vypadlo' : 'odešel z místnosti'}.`)
     this.announce()
@@ -316,7 +324,10 @@ export class ClientSession {
 
   /** Naváže spojení a ohlásí se; chyba znamená, že hra s tímto kódem není dostupná. */
   async open(): Promise<void> {
-    const link = await this.connect()
+    this.ev.note?.(`hráč: navazuji spojení, verze ${this.me.version}`)
+    let link: Link
+    try { link = await this.connect() } catch (e) { this.ev.note?.(`hráč: spojení se nenavázalo – ${e instanceof Error ? e.message : String(e)}`); throw e }
+    this.ev.note?.('hráč: spojeno, hlásím se hostiteli')
     if (this.stopped) { link.close(); return }
     this.link = link
     link.onMessage = m => this.recv(m)
@@ -326,13 +337,14 @@ export class ClientSession {
 
   private recv(m: Msg): void {
     if (this.stopped) return
-    if (m.t === 'lobby') { this.view = m.lobby; this.seat = m.lobby.you; this.ev.lobby(m.lobby) }
+    if (m.t === 'lobby') { if (!this.view) this.ev.note?.(`hráč: jsem v místnosti ${m.lobby.code}, místo ${m.lobby.you}, svět ${m.lobby.world}`); this.view = m.lobby; this.seat = m.lobby.you; this.ev.lobby(m.lobby) }
     else if (m.t === 'deny') this.finish(m.why)
     else if (m.t === 'bye') this.finish('Hostitel hru ukončil.')
     else if (m.t === 'chat') this.ev.chat(m.from ?? 0, m.text)
     else if (m.t === 'ring') this.ev.ring(m.from ?? 0)
     else if (m.t === 'start') {
       this.chain = this.chain.then(() => {
+        this.ev.note?.(`hráč: přišel stav hry (${m.first ? 'začátek' : 'návrat nebo srovnání'}), místo ${m.seat}, příkaz ${m.n}, ${m.state.length} znaků`)
         this.seat = m.seat; this.n = m.n; this.started = true; this.ready = true
         this.hashes.clear(); this.pend = []; this.base = null; this.log = []
         this.game.load(m.state, m.seat, m.first)
@@ -370,6 +382,7 @@ export class ClientSession {
   }
 
   private resync(): void {
+    this.ev.note?.(`hráč: stav se rozešel s hostitelem (po příkazu ${this.n}), žádám o jeho stav`)
     this.ready = false
     this.link?.send({ t: 'resync' })
   }
@@ -397,6 +410,7 @@ export class ClientSession {
     this.link = null
     this.ready = false
     if (this.stopped) return
+    this.ev.note?.('hráč: spojení s hostitelem vypadlo')
     this.ev.status('Spojení s hostitelem vypadlo, zkouším ho obnovit…')
     this.retry()
   }
@@ -409,6 +423,7 @@ export class ClientSession {
   }
 
   private finish(why: string): void {
+    this.ev.note?.(`hráč: konec síťové hry – ${why}`)
     this.stop()
     this.ev.closed(why)
   }

@@ -32,6 +32,7 @@ import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 import * as diplo from './diplo.ts'
 import * as help from './help.ts'
 import * as settings from './settings.ts'
+import { buildLabel, buildUrl } from '../build.ts'
 
 /** Složka s obrázky rozhraní včetně základní adresy webu. */
 /** Složka obrázků rozhraní; v jemné grafice jejich podoby ve dvojnásobném rozlišení (viz `setUiFine`). */
@@ -338,6 +339,7 @@ export class Hud {
         })
         break
       }
+      case 'net-log': sfx('click'); app.downloadNetLog(); break
       case 'n-join': sfx('click'); void app.joinGame(this.netCode); break
       case 'n-rejoin': sfx('click'); void app.joinGame(arg); break
       case 'n-pick': sfx('select'); app.net?.pick(arg as NationId); break
@@ -430,7 +432,7 @@ export class Hud {
         <button class="btn" data-a="settings">Nastavení</button>
         <button class="btn" data-a="about">O${NB}hře</button>
       </div>
-      <div class="credit">Šest scénářů · osm národů · až osm hráčů</div>`
+      <div class="credit">Šest scénářů · osm národů · až osm hráčů<small>${buildHtml()}</small></div>`
   }
 
   // ------------------------------------------------------------ hra po síti
@@ -446,7 +448,7 @@ export class Hud {
     this.menu.innerHTML = `
       <h2>Hra po síti</h2>
       <div class="lead">${esc('Jeden z vás hru založí a ostatním pošle kód místnosti nebo odkaz. Hraje se napřímo mezi vašimi prohlížeči, bez herního serveru. Tahy se střídají: kdo není na řadě, dívá se.')}</div>
-      ${err ? `<div class="neterr">${esc(err)}</div>` : ''}
+      ${err ? `<div class="neterr">${esc(err)}</div><div class="nethelp">${esc('Nejde to ani napodruhé? Stáhněte záznam o spojení a pošlete ho autorovi hry – je v něm, kde přesně se spojení zadrhlo. Totéž ať udělá hostitel v místnosti.')}<button class="btn small" data-a="net-log">Stáhnout záznam o spojení</button></div>` : ''}
       <div class="setuprow"><span>Vaše jméno:</span><input id="netname" class="seed wide" maxlength="20" placeholder="jak vás uvidí ostatní" value="${esc(this.app.playerName).replace(/"/g, '&quot;')}"></div>
       <div class="netbox">
         <div class="panel"><h3>Založit hru</h3><p>${esc('Zvolíte mapu a pravidla, otevřete místnost a počkáte na spoluhráče. Místa, která neobsadí lidé, povede počítač.')}</p>
@@ -509,7 +511,8 @@ export class Hud {
       <div class="ntiles">${tiles}</div>
       ${detail}
       <div class="setupinfo">${esc(host ? (l.members.length < 2 ? 'Počkejte, až se připojí aspoň jeden spoluhráč.' : 'Až budou všichni připraveni, spusťte hru. Později už se nikdo nový nepřipojí.') : 'Vyberte si národ a počkejte, až hostitel hru spustí.')}</div>
-      <div class="setuprow"><button class="btn big" data-a="n-leave">${host ? 'Zavřít místnost' : 'Odejít'}</button>${host ? `<button class="btn big" data-a="n-start" ${l.members.length < 2 ? 'disabled' : ''}>Spustit hru</button>` : ''}</div>`
+      <div class="setuprow"><button class="btn big" data-a="n-leave">${host ? 'Zavřít místnost' : 'Odejít'}</button>${host ? `<button class="btn big" data-a="n-start" ${l.members.length < 2 ? 'disabled' : ''}>Spustit hru</button>` : ''}</div>
+      <div class="nethelp">${esc(host ? 'Někomu se nedaří připojit? Záznam o spojení ukáže, jestli jeho pokus k vám vůbec dorazil.' : 'Zlobí spojení? Záznam o něm pomůže najít příčinu.')}<button class="btn small" data-a="net-log">Stáhnout záznam o spojení</button></div>`
     this.menu.scrollTop = scroll
   }
 
@@ -1827,3 +1830,9 @@ export class Hud {
 }
 
 void itemName
+
+/** Popis sestavení jako odkaz na GitHub (nová karta); bez známého repozitáře jen text. */
+export function buildHtml(capital = false): string {
+  const l = buildLabel(), text = esc(capital ? l[0].toUpperCase() + l.slice(1) : l), url = buildUrl()
+  return url ? `<a class="buildlink" href="${esc(url)}" target="_blank" rel="noopener"${tip('Otevřít na GitHubu')}>${text}</a>` : text
+}
