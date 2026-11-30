@@ -1062,14 +1062,14 @@ function explore(s: GameState, p: Player, u: Unit): boolean {
 
 // ---------------------------------------------------------------- barbaři
 
-/** Je `o` pro barbara `u` příliš tvrdý oříšek? Zdravá bojová jednotka aspoň o třetinu silnější, na kterou nemůže střílet. */
-function tough(u: Unit, o: Unit): boolean {
+/** Je `o` pro barbara `u` příliš tvrdý oříšek? Zdravá bojová jednotka o tolik silnější, kolik obtížnost dovolí (`tough`), na kterou nemůže střílet. */
+function tough(s: GameState, u: Unit, o: Unit): boolean {
   const a = UNITS[u.type], d = UNITS[o.type]
-  return !d.civilian && !a.ranged && o.hp > 50 && d.str >= a.str * 1.35
+  return !d.civilian && !a.ranged && o.hp > 50 && d.str >= a.str * DIFFICULTY[s.difficulty].barb.tough
 }
 
 export function barbTurn(s: GameState): void {
-  const diff = DIFFICULTY[s.difficulty]
+  const diff = DIFFICULTY[s.difficulty].barb
   updateVisibility(s, barbId(s))
   // Posily z táborů.
   for (let i = 0; i < s.tiles.length; i++) {
@@ -1078,8 +1078,14 @@ export function barbTurn(s: GameState): void {
     const mine = s.units.filter(u => u.owner === barbId(s) && u.home === i)
     const guard = militaryAt(s, x, y)
     const cap = 2 + (s.turn > 50 ? 1 : 0)
-    const due = (s.turn + i) % diff.barbEvery === 0
-    if ((!guard && mine.length === 0 && s.turn % 3 === 0) || (due && s.turn > 6 && mine.length < cap)) {
+    const due = (s.turn + i) % diff.every === 0
+    // Poplach: cizí jednotka u tábora. Tábor, který nemá koho poslat, svolá posily dřív než v běžném rytmu.
+    // Počítají se jen ti, kdo mohou zasáhnout: zdraví a poblíž. Zraněný nebo zatoulaný nájezdník místo neblokuje,
+    // tábor ale ani při poplachu nepřeroste o víc než jednu jednotku nad běžný strop.
+    const ready = mine.filter(u => u.hp >= 50 && hexDist(u.x, u.y, x, y) <= diff.alarm + 2).length
+    const alarm = diff.alarm > 0 && ready < diff.pack && (s.turn + i) % diff.rally === 0
+      && s.units.some(o => o.owner !== barbId(s) && hexDist(o.x, o.y, x, y) <= diff.alarm)
+    if ((!guard && mine.length === 0 && s.turn % 3 === 0) || (s.turn > 6 && ((due && mine.length < cap) || (alarm && mine.length <= cap)))) {
       let spot: [number, number] | null = guard ? null : [x, y]
       if (!spot) for (const n of neighbors(s, x, y)) { if (TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1])) { spot = n; break } }
       if (spot) {
@@ -1094,7 +1100,7 @@ export function barbTurn(s: GameState): void {
   if (s.turn >= 30 && s.turn % raidEvery === 0) seaRaid(s)
   // Trůnní město: posádka se pravidelně doplňuje a přezbrojuje.
   if (s.turn % THRONE_REFILL === 0) throneGuards(s)
-  const reach = s.difficulty === 'easy' ? 4 : s.difficulty === 'normal' ? 6 : 7
+  const reach = diff.reach
   for (const u of unitsOf(s, barbId(s))) {
     if (!s.units.includes(u)) continue
     const water = isWater(s.tiles[idx(s, u.x, u.y)])
@@ -1119,10 +1125,12 @@ export function barbTurn(s: GameState): void {
     const isGuard = u.home >= 0 && u.x === hx && u.y === hy
     // Barbaři jsou draví: napadnou i vyrovnaného soupeře, stráž tábora je jen o málo opatrnější.
     // Nájezdník jde i do nevýhodné výměny, pokud v ní nepadne; jen do beznadějné ne (pak hledá jinou kořist, viz níže).
-    if (tryAttack(s, u, isGuard ? 14 : 28)) continue
+    // Čím těžší hra, tím ochotněji (`bold`).
+    if (tryAttack(s, u, (isGuard ? 14 : 28) + diff.bold)) continue
     if (isGuard) { u.fortified = true; continue }
-    // Nájezdníci plení pole, na která vkročí.
-    if (!pillageBlock(s, u) && rand(s) < 0.6) { pillage(s, u); continue }
+    // Nájezdníci plení pole, na která vkročí – kořist na dosah poplachu má ale přednost před pleněním.
+    const preyNear = diff.alarm > 0 && s.units.some(o => o.owner !== barbId(s) && hexDist(u.x, u.y, o.x, o.y) <= diff.alarm && !tough(s, u, o))
+    if (!preyNear && !pillageBlock(s, u) && rand(s) < 0.6) { pillage(s, u); continue }
     // Tábor bez stráže: nejbližší se vrátí hlídat.
     if (u.home >= 0 && !militaryAt(s, hx, hy)) { moveUnit(s, u, hx, hy); continue }
     if (u.hp < 35) { if (u.home >= 0) approach(s, u, hx, hy, 1); continue }
@@ -1132,8 +1140,9 @@ export function barbTurn(s: GameState): void {
       for (const o of s.units) {
         if (o.owner === barbId(s)) continue
         // Na jednotku, se kterou si neporadí, se nelepí: zdravý a o hodně silnější soupeř není cíl.
-        if (tough(u, o)) continue
-        const d = hexDist(u.x, u.y, o.x, o.y) - (isCivilian(o) ? 1 : 0)
+        if (tough(s, u, o)) continue
+        // Vetřelec u vlastního tábora má přednost před vzdálenější kořistí.
+        const d = hexDist(u.x, u.y, o.x, o.y) - (isCivilian(o) ? 1 : 0) - (u.home >= 0 && diff.alarm > 0 && hexDist(o.x, o.y, hx, hy) <= diff.alarm ? 2 : 0)
         if (d <= reach && d < td) { td = d; tx = o.x; ty = o.y }
       }
       if (s.turn > 22) for (const c of s.cities) {
@@ -1147,7 +1156,8 @@ export function barbTurn(s: GameState): void {
       const civOnly = !militaryAt(s, tx, ty) && !cityAt(s, tx, ty)
       if (civOnly) moveUnit(s, u, tx, ty)
       else approach(s, u, tx, ty, ud.ranged ? ud.range! : 1)
-      if (s.units.includes(u)) tryAttack(s, u, 3)
+      // Kdo ke kořisti doběhl, udeří hned (`charge`); na lehké si útok do nevýhody rozmyslí do příštího tahu.
+      if (s.units.includes(u)) tryAttack(s, u, diff.charge ? 28 + diff.bold : 3)
       continue
     }
     // Vedle silnějšího nepřítele nezůstane stát jako terč: ustoupí z jeho dosahu směrem k táboru.

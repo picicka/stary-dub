@@ -4,7 +4,11 @@ import { createGame, endTurn } from '../src/game/state.ts'
 import { DIFFICULTY, TECH_IDS, type Difficulty } from '../src/game/data.ts'
 import type { BuildItem } from '../src/game/types.ts'
 import { aiTurn } from '../src/game/ai.ts'
-import { citiesOf, foundCity, makeUnit, unitsOf, drainEvents } from '../src/game/rules.ts'
+import { citiesOf, foundCity, makeUnit, unitsOf, drainEvents, beginTurn, killUnit, tilesWithin, unitsAt, idx } from '../src/game/rules.ts'
+import { barbTurn } from '../src/game/ai.ts'
+import { TERRAIN } from '../src/game/data.ts'
+import { hexDist } from '../src/game/hex.ts'
+import { barbId } from '../src/game/types.ts'
 
 const LEVELS = Object.keys(DIFFICULTY) as Difficulty[]
 
@@ -53,4 +57,36 @@ test('obtížnost: na každém stupni odehrají počítače 40 kol bez chyby', (
     for (let i = 0; i < 40 && !s.over; i++) { aiTurn(s, 0); endTurn(s); drainEvents() }
     assert.ok(citiesOf(s, 1).length >= 1, level)
   }
+})
+
+test('obtížnost: barbaři jsou s každým stupněm útočnější', () => {
+  for (let i = 1; i < LEVELS.length; i++) {
+    const a = DIFFICULTY[LEVELS[i - 1]].barb, b = DIFFICULTY[LEVELS[i]].barb
+    assert.ok(b.every <= a.every && b.reach >= a.reach && b.alarm >= a.alarm && b.pack >= a.pack && b.bold >= a.bold && b.tough >= a.tough, LEVELS[i])
+  }
+  assert.equal(DIFFICULTY.easy.barb.alarm, 0, 'na lehké tábor poplach nevyhlašuje')
+})
+
+/** Tábor jen se stráží, dvě pole od něj projde cizí válečník. Vrací, zda tábor během dvou kol vyslal nájezdníka. */
+function alarmRaised(level: Difficulty): boolean {
+  const s = createGame('aur', level)
+  const barb = barbId(s)
+  const camp = s.tiles.findIndex(t => t.special === 'camp')
+  const cx = camp % s.W, cy = (camp / s.W) | 0
+  for (const u of [...s.units]) if (u.owner === barb || hexDist(u.x, u.y, cx, cy) <= 8) killUnit(s, u)
+  const guard = makeUnit(s, barb, 'warrior', cx, cy)
+  guard.home = camp
+  const spot = tilesWithin(s, cx, cy, 2).find(([x, y]) => hexDist(x, y, cx, cy) === 2 && TERRAIN[s.tiles[idx(s, x, y)].t].passable && !unitsAt(s, x, y).length)!
+  const w = makeUnit(s, 0, 'warrior', spot[0], spot[1])
+  // Tah mimo běžný rytmus posil, ať se měří jen poplach.
+  s.turn = 10
+  while ([0, 1].some(k => (s.turn + k + camp) % DIFFICULTY[level].barb.every === 0)) s.turn++
+  for (let k = 0; k < 2; k++) { beginTurn(s, barb); barbTurn(s); s.turn++ }
+  drainEvents()
+  return unitsOf(s, barb).filter(u => u.home === camp).length > 1 || !s.units.includes(w) || w.hp < 100
+}
+
+test('obtížnost: kolemjdoucí vyvolá v táboře poplach, jen na lehké ne', () => {
+  assert.equal(alarmRaised('easy'), false)
+  for (const level of ['normal', 'hard', 'brutal'] as Difficulty[]) assert.equal(alarmRaised(level), true, level)
 })

@@ -634,12 +634,25 @@ export type Difficulty = 'easy' | 'normal' | 'hard' | 'brutal'
  * `brain` říká, jak chytře počítač hraje: 0 = neopatrně (útočí i v nevýhodě, raněné nestahuje, hráči se spíš vyhýbá),
  * 1 = běžně (hlídá chrám, soustředí palbu), 2 = navíc míří na vedoucí národ a šetří jednotky.
  */
-export interface DifficultyDef { name: string; desc: string; aiMult: number; barbEvery: number; aiAggro: number; aiExtra: number; brain: 0 | 1 | 2 }
+/**
+ * Chování barbarů na dané obtížnosti:
+ * `every` = po kolika tazích tábor doplňuje posily, `reach` = na kolik polí nájezdník vyrazí za kořistí,
+ * `alarm` = okruh kolem tábora, ve kterém cizí jednotka vyvolá poplach (0 = žádný poplach),
+ * `pack` = do kolika jednotek (včetně stráže) se tábor při poplachu doplní, `rally` = po kolika tazích při poplachu přibývají,
+ * `bold` = o kolik ochotněji jdou do nevýhodného boje, `tough` = kolikrát silnější zdravou jednotku už nechají být,
+ * `charge` = po doběhnutí ke kořisti udeří hned týmž tahem i do nevýhodné výměny.
+ */
+export interface BarbDef { every: number; reach: number; alarm: number; pack: number; rally: number; bold: number; tough: number; charge: boolean }
+export interface DifficultyDef { name: string; desc: string; aiMult: number; barb: BarbDef; aiAggro: number; aiExtra: number; brain: 0 | 1 | 2 }
 export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
-  easy: { name: 'Lehká', desc: 'Soupeři jsou pomalejší, mírumilovnější a bojují neopatrně; barbaři jsou řidší.', aiMult: 0.85, barbEvery: 12, aiAggro: 0.6, aiExtra: 0, brain: 0 },
-  normal: { name: 'Střední', desc: 'Vyrovnaná hra.', aiMult: 1.0, barbEvery: 9, aiAggro: 1.0, aiExtra: 0, brain: 1 },
-  hard: { name: 'Těžká', desc: 'Soupeři hrají chytřeji: míří na toho, kdo vede, a šetří jednotky. K tomu mají malou výhodu ve výrobě i vědě.', aiMult: 1.15, barbEvery: 7, aiAggro: 1.4, aiExtra: 1, brain: 2 },
-  brutal: { name: 'Krutá', desc: 'Soupeři hrají stejně chytře jako na těžké a mají velkou výhodu ve výrobě i vědě.', aiMult: 1.3, barbEvery: 7, aiAggro: 1.5, aiExtra: 1, brain: 2 },
+  easy: { name: 'Lehká', desc: 'Soupeři jsou pomalejší, mírumilovnější a bojují neopatrně; barbaři jsou řidší a z tábora vyrážejí neochotně.', aiMult: 0.85, aiAggro: 0.6, aiExtra: 0, brain: 0,
+    barb: { every: 12, reach: 4, alarm: 0, pack: 0, rally: 0, bold: 0, tough: 1.35, charge: false } },
+  normal: { name: 'Střední', desc: 'Vyrovnaná hra. Barbaři si všimnou každého, kdo jde kolem jejich tábora.', aiMult: 1.0, aiAggro: 1.0, aiExtra: 0, brain: 1,
+    barb: { every: 9, reach: 6, alarm: 2, pack: 2, rally: 2, bold: 0, tough: 1.5, charge: true } },
+  hard: { name: 'Těžká', desc: 'Soupeři hrají chytřeji: míří na toho, kdo vede, a šetří jednotky. K tomu mají malou výhodu ve výrobě i vědě. Barbaři jsou útočnější a pouštějí se i do silnějších.', aiMult: 1.15, aiAggro: 1.4, aiExtra: 1, brain: 2,
+    barb: { every: 7, reach: 7, alarm: 3, pack: 2, rally: 2, bold: 6, tough: 1.75, charge: true } },
+  brutal: { name: 'Krutá', desc: 'Soupeři hrají stejně chytře jako na těžké a mají velkou výhodu ve výrobě i vědě. Barbaři vyrážejí z táborů ve smečkách.', aiMult: 1.3, aiAggro: 1.5, aiExtra: 1, brain: 2,
+    barb: { every: 6, reach: 8, alarm: 3, pack: 3, rally: 1, bold: 10, tough: 2, charge: true } },
 }
 
 /** Jednotka, kterou národ skutečně staví místo běžné (unikátní náhrada). */
