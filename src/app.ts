@@ -1,4 +1,5 @@
 // Ovladač hry: drží stav, výběr a propojuje pravidla, mapu a rozhraní.
+import { unitReach } from './game/roles.ts'
 import { RESOURCES, IMPROVEMENTS, NATIONS, UNITS, type Difficulty, type ImprovementId, type NationId, type TechId } from './game/data.ts'
 import { siteScore } from './game/ai.ts'
 import { exec, type Command, type Result } from './game/commands.ts'
@@ -711,9 +712,9 @@ export class App implements MapHost {
     const u = this.unit
     const c = this.city
     if (c && c.owner === this.me) {
-      this.scene.showWorked(c.worked, cityWorkable(this.state, c))
+      this.scene.showWorked(c.worked, cityWorkable(this.state, c), this.state.players[c.owner].nation)
       this.scene.showCityRing(c.x, c.y)
-      this.scene.showWorked(c.worked, cityWorkable(this.state, c))
+      this.scene.showWorked(c.worked, cityWorkable(this.state, c), this.state.players[c.owner].nation)
       // Cíle pro střelbu z hradeb: město střílí jednou za tah, cíl lze vybrat kliknutím.
       if (this.myTurn && !c.fired) for (const t of cityTargets(this.state, c)) if (this.player.visible[idx(this.state, t.x, t.y)]) this.targets.add(idx(this.state, t.x, t.y))
       this.scene.showTargets([...this.targets])
@@ -735,6 +736,7 @@ export class App implements MapHost {
     this.findCharge(u)
     this.scene.showSelection(u, [...this.reach], [...this.targets])
     this.scene.showCharge([...this.charge.keys()])
+    this.hoverReach(...this.scene.lastHover)
     if (this.hints && u.type === 'worker' && !u.work) {
       let best = -1, bv = -Infinity
       for (let i = 0; i < s.tiles.length; i++) {
@@ -1311,6 +1313,7 @@ export class App implements MapHost {
     if (!this.inGame) return
     this.hud.hover(x, y)
     this.scene.setCursor(this.intent(x, y))
+    this.hoverReach(x, y)
     const u = this.unit
     this.hoverEta = -1
     if (!u || this.busy || x < 0 || !this.pm) { this.scene.clearPath(); return }
@@ -1324,6 +1327,26 @@ export class App implements MapHost {
     this.hoverEta = pathTurns(this.state, u, path)
     this.hud.hover(x, y)
     this.scene.showPath(path, k => this.reach.has(k) || (this.pm!.dist[k] <= u.moves && u.moves > 0))
+  }
+
+  /** Bojová jednotka, kterou hráč na poli vidí (liška v záloze se neprozradí). */
+  private shownMilitary(x: number, y: number): Unit | undefined {
+    const s = this.state
+    if (x < 0 || !inMap(s, x, y) || !this.player.visible[idx(s, x, y)]) return undefined
+    return unitsAt(s, x, y).find(o => !UNITS[o.type].civilian && this.scene.unitVisible(o))
+  }
+
+  /** Dosah jednotky pod kurzorem: cizí vždy, vlastní jen když není žádná vybraná (jinak by se značky pletly). */
+  private hoverReach(x: number, y: number): void {
+    const u = this.busy || this.hud.modalOpen ? undefined : this.shownMilitary(x, y)
+    const own = !!u && u.owner === this.me
+    if (!u || (own && (this.unit || this.city))) {
+      // Vybraný střelec ukazuje, kam dostřelí.
+      const sel = this.unit
+      this.scene.showReach(sel && UNITS[sel.type].ranged && sel.owner === this.me ? { move: [], fire: unitReach(this.state, sel, this.me).fire.filter(i => !this.targets.has(i)) } : null)
+      return
+    }
+    this.scene.showReach(unitReach(this.state, u, this.me), own)
   }
 
   onCameraMove(): void { if (this.inGame) this.hud.cameraMoved() }

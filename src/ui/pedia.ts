@@ -7,7 +7,7 @@ import {
 import { REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS, KIN_RULES, SEASON, SEASON_NAMES, SEASON_TEXT, COUNTER, kinSeasons, type Season } from '../game/rules.ts'
 import { CITY_WORD, currentWorld, kinUnitName, kinWay, WORLDS } from '../game/world.ts'
 import { unitIconUrl } from '../view/nationArt.ts'
-import { esc, goldIcon, ic, tip, UI, portraitUrl } from './hud.ts'
+import { esc, goldIcon, ic, roleRow, tip, UI, portraitUrl } from './hud.ts'
 
 export type PediaTab = 'units' | 'buildings' | 'techs' | 'nations' | 'land' | 'rules' | 'keys'
 export const PEDIA_TABS: [PediaTab, string][] = [
@@ -18,6 +18,8 @@ const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter']
 const beasts = () => currentWorld() === 'beasts'
 /** Text, který slovník světa sám nepřevede: vlastní znění pro každý svět. */
 const say = (folk: string, beast: string) => esc(beasts() ? beast : folk)
+/** Ve zvířecím světě ukazuje encyklopedie jednotky jednoho rodu: zvláštní jednotky ostatních rodů se vynechají. */
+const shown = (id: UnitId, nation: NationId) => !beasts() || !UNITS[id].nation || UNITS[id].nation === nation
 
 /** Odkaz na jiné heslo encyklopedie. */
 const link = (tab: PediaTab, id: string, text: string) => `<a class="pl" data-a="pedia" data-v="${tab}:${id}">${esc(text)}</a>`
@@ -70,27 +72,29 @@ function unitEntry(id: UnitId, nation: NationId): string {
   facts.push(fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku'))
   if (d.needs) facts.push(fact('Surovina', esc(`${RESOURCES[d.needs].name} (jeden zdroj uživí ${UNITS_PER_SOURCE} jednotky)`)))
   if (d.sight) facts.push(fact('Rozhled', esc(`${d.sight} pole místo obvyklých 2`)))
-  if (d.upgrade?.length) facts.push(fact('Přezbrojení na', list(d.upgrade.map(unitLink), ' nebo ')))
-  const from = UNIT_IDS.filter(o => UNITS[o].upgrade?.includes(id))
+  const up = (d.upgrade ?? []).filter(o => shown(o, nation))
+  if (up.length) facts.push(fact('Přezbrojení na', list(up.map(unitLink), ' nebo ')))
+  const from = UNIT_IDS.filter(o => UNITS[o].upgrade?.includes(id) && shown(o, nation))
   if (from.length) facts.push(fact('Vzniká přezbrojením z', list(from.map(unitLink))))
-  const variants = UNIT_IDS.filter(o => UNITS[o].replaces === id)
-  if (variants.length) facts.push(fact(beasts() ? 'Obdoby rodů' : 'Národní obdoby', list(variants.map(o => `${unitLink(o)} (${esc(NATIONS[UNITS[o].nation!].name)})`))))
+  const variants = UNIT_IDS.filter(o => UNITS[o].replaces === id && shown(o, nation))
+  if (variants.length) facts.push(fact(beasts() ? 'Obdoba rodu' : 'Národní obdoby', list(variants.map(o => `${unitLink(o)} (${esc(NATIONS[UNITS[o].nation!].name)})`))))
   // Jednotky jednoho rodu se jinde nejmenují: staví je jen on. Jména jsou vlastní, slovník světa je nesmí přepsat.
   const other = beasts() && !d.nation ? kinNames(id) : ''
   if (other) facts.push(fact('U jiných rodů', other))
-  return entry('units', id, `<img class="pi" src="${unitIconUrl(id, d.nation ?? nation)}" alt="">`, d.name, stats, esc(d.desc), facts)
+  return entry('units', id, `<img class="pi" src="${unitIconUrl(id, d.nation ?? nation)}" alt="">`, d.name, stats, roleRow(id, d.nation ?? nation, false, true) + esc(d.desc), facts)
 }
 
 function unitsTab(nation: NationId): string {
   const left = new Set(UNIT_IDS)
-  let out = `<p class="plead">${esc('Cena se platí výrobou města, za zlato lze rozestavěnou jednotku dokoupit. Jednotky s označením národa jsou unikátní: staví je jen ten národ, a to místo běžné jednotky.')}${beasts() ? ` ${esc(`Každý rod říká jednotkám po svém; tady jsou pod jmény, která vidíte ve hře, a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}` : ''}</p>`
+  let out = `<p class="plead">${esc('Cena se platí výrobou města, za zlato lze rozestavěnou jednotku dokoupit. Jednotky s označením národa jsou unikátní: staví je jen ten národ, a to místo běžné jednotky.')}${beasts() ? ` ${esc(`Každý rod má jednotky ve své podobě a říká jim po svém; tady jsou tak, jak je má rod zvolený nahoře, včetně jeho vlastní jednotky (zvláštní jednotky ostatních rodů najdete po přepnutí rodu), a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}` : ''}</p>`
   for (const [folk, beast, test] of UNIT_GROUPS) {
     const title = beasts() ? beast : folk
-    const ids = [...left].filter(id => test(UNITS[id]))
-    for (const id of ids) left.delete(id)
+    const all = [...left].filter(id => test(UNITS[id]))
+    for (const id of all) left.delete(id)
+    const ids = all.filter(id => shown(id, nation))
     // Unikátní jednotka hned za tou, kterou nahrazuje.
     ids.sort((a, b) => ids.indexOf(UNITS[a].replaces ?? a) - ids.indexOf(UNITS[b].replaces ?? b) || (UNITS[a].replaces ? 1 : 0) - (UNITS[b].replaces ? 1 : 0))
-    out += `<h4>${title}</h4><div class="pgrid">${ids.map(id => unitEntry(id, nation)).join('')}</div>`
+    if (ids.length) out += `<h4>${title}</h4><div class="pgrid">${ids.map(id => unitEntry(id, nation)).join('')}</div>`
   }
   return out
 }
@@ -131,7 +135,7 @@ function techEntry(id: TechId, nation: NationId): string {
   const d = TECHS[id]
   const facts: string[] = []
   facts.push(fact('Vyžaduje', d.req.length ? list(d.req.map(techLink)) : 'nic, jde zkoumat od začátku'))
-  const units = UNIT_IDS.filter(u => UNITS[u].tech === id)
+  const units = UNIT_IDS.filter(u => UNITS[u].tech === id && shown(u, nation))
   if (units.length) facts.push(fact('Jednotky', list(units.map(unitLink))))
   const builds = BUILDING_IDS.filter(b => BUILDINGS[b].tech === id)
   if (builds.length) facts.push(fact('Stavby', list(builds.map(buildingLink))))
@@ -181,12 +185,12 @@ function nationsTab(): string {
 
 // ---------------------------------------------------------------- pole a suroviny
 
-function landTab(): string {
+function landTab(nation: NationId): string {
   const def = (n: number) => (n ? `+${Math.round(n * 100)} %` : '–')
   const note: Partial<Record<TerrainId, string>> = {
     ocean: `Jen pro jednotku ${UNITS.trireme.name} a naloděné jednotky (technologie ${TECHS.navigation.name}).`,
     coast: beasts()
-      ? `Pro plavidla a naloděné jednotky (technologie ${TECHS.sailing.name}). Bobři a vydry tu plavou a sovy létají bez voru. V zimě břeh zamrzne: ze souše se do vody nedostane nikdo.`
+      ? `Pro plavidla a naloděné jednotky (technologie ${TECHS.sailing.name}). Bobři a vydry tu plavou a sovy létají bez voru. V zimě je tu led: pozemní jednotky po něm chodí jako po souši (bez Plavby, bez obranné výhody; dobývací stroje na něj nesmějí) a plavidla v něm stojí.`
       : `Pro lodě a naloděné jednotky (technologie ${TECHS.sailing.name}).`,
     hills: 'Krok sem stojí 2 body pohybu.',
     mountain: 'Neprostupné.',
@@ -200,7 +204,7 @@ function landTab(): string {
     const r = RESOURCES[id]
     const notes = [
       r.improvement ? `Vylepšuje ji ${IMPROVEMENTS[r.improvement].name.toLowerCase()}.` : 'Nevylepšuje se.',
-      r.strategic ? `Strategická: s vylepšením uživí ${UNITS_PER_SOURCE} jednotky (${list(UNIT_IDS.filter(u => UNITS[u].needs === id).map(u => UNITS[u].name.toLowerCase()))}).` : '',
+      r.strategic ? `Strategická: s vylepšením uživí ${UNITS_PER_SOURCE} jednotky (${list(UNIT_IDS.filter(u => UNITS[u].needs === id && shown(u, nation)).map(u => UNITS[u].name.toLowerCase()))}).` : '',
     ].filter(Boolean).join(' ')
     return `<tr><td><img class="ri" src="${UI}r_${id}.png" alt=""><b>${esc(r.name)}</b></td><td>${yields(r)}</td><td>${esc(notes)}${r.tech ? ` Na mapě ji odhalí ${techLink(r.tech)}.` : ''}</td></tr>`
   }).join('')
@@ -228,9 +232,9 @@ function landTab(): string {
 
 // ---------------------------------------------------------------- pravidla
 
-function rulesTab(): string {
+function rulesTab(nation: NationId): string {
   const walls = BUILDINGS.walls, bastion = BUILDINGS.bastion
-  const engines = list(UNIT_IDS.filter(u => UNITS[u].siege && !UNITS[u].ram).map(unitLink))
+  const engines = list(UNIT_IDS.filter(u => UNITS[u].siege && !UNITS[u].ram && shown(u, nation)).map(unitLink))
   return `
     <h4>Cesty k vítězství</h4><ul>
       <li>${esc(`Dobytí: držte své sídelní město a většinu cizích po ${CONQUEST_TURNS} tahů.`)}</li>
@@ -239,7 +243,7 @@ function rulesTab(): string {
     ${currentWorld() === 'beasts' ? `<h4>Roční období</h4>
     <p>${esc(`Rok má ${KIN_RULES.sleepEvery}\u00a0tahů: jaro ${SEASON.spring}, léto ${SEASON.summer}, podzim ${KIN_RULES.sleepEvery - SEASON.winter - SEASON.spring - SEASON.summer} a\u00a0zima ${SEASON.winter}. Hra začíná na jaře a\u00a0první zima přijde ve ${KIN_RULES.sleepEvery}.\u00a0tahu. Které období právě je a\u00a0kolik tahů ještě potrvá, ukazuje horní lišta.`)}</p><ul>
       ${(['spring', 'summer', 'autumn', 'winter'] as Season[]).map(sn => `<li>${ic(sn)} <b>${esc(SEASON_NAMES[sn])}.</b> ${esc(SEASON_TEXT[sn])}</li>`).join('')}
-      <li>${esc('Kdo je na vodě, až pobřeží zamrzne, smí dál plout a přistát; plavidla plují dál. Dva tahy před zimou začne období na horní liště blikat a tah před ní přijde varování.')}</li></ul>
+      <li>${esc('Led na pobřežní vodě unese každou pozemní jednotku kromě dobývacích strojů a bojuje se na něm jako na souši; plavidla v něm do jara stojí a zblízka je lze napadnout. Oceán nezamrzá: kdo po něm pluje, smí plout dál a vystoupit na led, ale z ledu ani ze souše se na něj v zimě nenalodí. Kdo stojí na ledu, až roztaje, ocitne se na voru. Dva tahy před zimou začne období na horní liště blikat a tah před ní přijde varování.')}</li></ul>
     <p>${esc('Každý rod prožívá rok jinak:')}</p>
     <table class="scores ptab pyears"><tr><th>Rod</th>${SEASONS.map(sn => `<th>${ic(sn, 's')}${esc(SEASON_NAMES[sn])}</th>`).join('')}</tr>
       ${PLAYABLE.filter(n => kinSeasons(n)).map(n => `<tr><td>${link('nations', n, NATIONS[n].name)}</td>${SEASONS.map(sn => `<td>${esc(kinSeasons(n)![sn])}</td>`).join('')}</tr>`).join('')}</table>
@@ -263,7 +267,7 @@ function rulesTab(): string {
       <li>${esc('Střelci na dvě pole nevidí přes les, pahorkatinu ani hory. Z pahorkatiny se střílí přes les i přes jiné pahorky, ne však přes zalesněnou pahorkatinu a hory. Jednotky s dostřelem 3 střílejí přes překážky.')}</li>
       <li>${esc('Obléhací stroje nestřílejí v tahu, kdy se přesunuly.')}</li>
       <li>Po objevu technologie ${techLink('tactics')}${esc(': útok zblízka +10 % za každou další vaši jednotku pro boj zblízka u cíle, obránce +10 % za každou svou jednotku vedle sebe.')}</li>
-      <li>${esc('Těžká pěchota')} (${list(UNIT_IDS.filter(u => UNITS[u].antiSpear).map(unitLink))}) ${esc(`má +${Math.round(COUNTER * 100)} % proti jednotkám`)} ${list(UNIT_IDS.filter(u => UNITS[u].antiMounted).map(unitLink))}${say(`, ty zase +50 % proti jízdě; jízda má +${Math.round(COUNTER * 100)} % proti střelcům a strojům.`, `, ty zase +50 % proti rychlým útočníkům; rychlí útočníci mají +${Math.round(COUNTER * 100)} % proti střelcům a strojům.`)}</li>
+      <li>${esc('Těžká pěchota')} (${list(UNIT_IDS.filter(u => UNITS[u].antiSpear && shown(u, nation)).map(unitLink))}) ${esc(`má +${Math.round(COUNTER * 100)} % proti jednotkám`)} ${list(UNIT_IDS.filter(u => UNITS[u].antiMounted && shown(u, nation)).map(unitLink))}${say(`, ty zase +50 % proti jízdě; jízda má +${Math.round(COUNTER * 100)} % proti střelcům a strojům.`, `, ty zase +50 % proti rychlým útočníkům; rychlí útočníci mají +${Math.round(COUNTER * 100)} % proti střelcům a strojům.`)}</li>
       <li>${esc('Zraněná jednotka ztrácí nejvýš 35 % síly.')}</li>
       <li>${esc('Na území národa, se kterým válčíte, se jednotky léčí jen o 5 životů za tah.')}</li>
       <li>${esc('Šik a voj: dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly; technologie')} ${techLink('tactics')}), ${esc('tři ve voj (+90 %; technologie')} ${techLink('armory')}${esc('). Životy se zprůměrují a zůstává jich nejvýš 100; žold a suroviny se platí za každou jednotku. Rozdělit jde jen na vlastním území.')}</li>
@@ -317,6 +321,8 @@ function keysTab(): string {
 
 /** Obsah okna encyklopedie: záložky a zvolená kapitola. `nation` určuje barvy obrázků běžných jednotek. */
 export function pediaHtml(tab: PediaTab, nation: NationId): string {
-  const body = tab === 'units' ? unitsTab(nation) : tab === 'buildings' ? buildingsTab() : tab === 'techs' ? techsTab(nation) : tab === 'nations' ? nationsTab() : tab === 'land' ? landTab() : tab === 'rules' ? rulesTab() : keysTab()
-  return `<div class="pedia"><div class="ptabs">${PEDIA_TABS.map(([id, name]) => `<button class="tabbtn ${id === tab ? 'on' : ''}" data-a="pedia" data-v="${id}">${id === 'nations' && beasts() ? 'Rody' : esc(name)}</button>`).join('')}</div><div class="pscroll">${body}</div></div>`
+  const body = tab === 'units' ? unitsTab(nation) : tab === 'buildings' ? buildingsTab() : tab === 'techs' ? techsTab(nation) : tab === 'nations' ? nationsTab() : tab === 'land' ? landTab(nation) : tab === 'rules' ? rulesTab(nation) : keysTab()
+  // Zvířecí svět: každý rod má jednotky nakreslené a pojmenované po svém, proto jde přepnout, čí podobu okno ukazuje.
+  const kin = beasts() && tab !== 'keys' ? `<div class="pkin"><span>${esc('Očima rodu:')}</span>${PLAYABLE.map(id => `<button class="tabbtn ${id === nation ? 'on' : ''}" style="--c:${NATIONS[id].css}" data-a="pedia-kin" data-v="${id}"${tip(`${NATIONS[id].name}|Jednotky, jejich jména a slovo pro sídlo ukáže tak, jak je má tento rod.`)}><img src="${UI}ic_pop_${id}.png" alt="">${esc(NATIONS[id].name)}</button>`).join('')}</div>` : ''
+  return `<div class="pedia"><div class="ptabs">${PEDIA_TABS.map(([id, name]) => `<button class="tabbtn ${id === tab ? 'on' : ''}" data-a="pedia" data-v="${id}">${id === 'nations' && beasts() ? 'Rody' : esc(name)}</button>`).join('')}</div>${kin}<div class="pscroll">${body}</div></div>`
 }

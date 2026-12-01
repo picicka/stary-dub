@@ -4,7 +4,7 @@ import { TUNE } from '../src/game/data.ts'
 import { hexDist, neighborXY } from '../src/game/hex.ts'
 import { aiRound, createGame } from '../src/game/state.ts'
 import {
-  SEASON, bearsAsleep, drainEvents, endPlayerTurn, foundCity, unitsOf, idx, inMap, isWater, makeUnit, moveCost, moveUnit, neighbors, pathMap, previewAttack,
+  SEASON, bearsAsleep, drainEvents, endPlayerTurn, foundCity, unitsOf, idx, inMap, isWater, isIce, isEmbarked, canEnterTile, maxMoves, makeUnit, moveCost, moveUnit, neighbors, pathMap, previewAttack,
   seasonAt, seasonLeft, seasonOf, tileYield, unitStrength, yearOf, kinSeasons, seasonKinText,
 } from '../src/game/rules.ts'
 import { PLAYABLE, type NationId } from '../src/game/data.ts'
@@ -35,12 +35,12 @@ const pair = (s: GameState, river: boolean): [number, number] => {
 test('roční období: rok má dvacet tahů, hra začíná na jaře a první zima přijde ve 20. tahu', () => {
   const L = { spring: 'j', summer: 'l', autumn: 'p', winter: 'z' }
   const seq = Array.from({ length: 40 }, (_, k) => L[seasonAt(k + 1)]).join('')
-  assert.equal(seq, 'jjjjjjjj' + 'llllll' + 'ppppp' + 'zzz' + 'jjjjjj' + 'llllll' + 'ppppp' + 'z')
+  assert.equal(seq, 'jjjjjjjjj' + 'lllll' + 'ppppp' + 'zzzzz' + 'jjjjj' + 'lllll' + 'ppppp' + 'z')
   const { s } = beasts('tark')
   s.turn = 18
   assert.deepEqual(seasonLeft(s), { left: 2, next: 'winter' })
   s.turn = 20
-  assert.deepEqual(seasonLeft(s), { left: 3, next: 'spring' })
+  assert.deepEqual(seasonLeft(s), { left: 5, next: 'spring' })
   assert.equal(yearOf(s), 2)
   applyWorld('folk')
 })
@@ -101,10 +101,10 @@ test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržen
   applyWorld('folk')
 })
 
-test('zamrzlé pobřeží: v zimě se nikdo nenalodí, vydry neplavou a sovy nad vodu nelétají; z vody se přistát dá', () => {
+test('led: zamrzlé pobřeží unese pozemní jednotky bez Plavby, jdou po něm plnou rychlostí a bojují jako na souši', () => {
   for (const nation of ['thal', 'lume', 'tark'] as NationId[]) {
     const { s, p } = beasts(nation)
-    if (!p.techs.includes('sailing')) p.techs.push('sailing')
+    p.techs = p.techs.filter(t => t !== 'sailing')
     let shore = -1, sea = -1
     for (let i = 0; i < s.tiles.length && shore < 0; i++) {
       const x = i % s.W, y = (i / s.W) | 0
@@ -114,15 +114,67 @@ test('zamrzlé pobřeží: v zimě se nikdo nenalodí, vydry neplavou a sovy nad
     }
     const u = makeUnit(s, 0, 'warrior', shore % s.W, (shore / s.W) | 0)
     s.turn = TURN.summer
-    assert.notEqual(pathMap(s, u, 99).dist[sea], Infinity, `${nation}: v létě do vody smí`)
+    if (nation === 'tark') assert.equal(pathMap(s, u, 99).dist[sea], Infinity, 'vlci bez Vorařství se v létě nenalodí')
     s.turn = TURN.winter
-    assert.equal(pathMap(s, u, 99).dist[sea], Infinity, `${nation}: v zimě je pobřeží zamrzlé`)
-    assert.equal(moveUnit(s, u, sea % s.W, (sea / s.W) | 0), false)
-    // Kdo už na vodě je, smí přistát.
-    u.x = sea % s.W; u.y = (sea / s.W) | 0
-    assert.notEqual(pathMap(s, u, 99).dist[shore], Infinity, `${nation}: z vody na břeh to jde i v zimě`)
+    assert.equal(isIce(s, s.tiles[sea]), true)
+    u.moves = 2
+    assert.equal(moveUnit(s, u, sea % s.W, (sea / s.W) | 0), true, `${nation}: na led se smí`)
+    assert.equal(u.moves, 1, `${nation}: krok na led stojí bod pohybu a tah nekončí`)
+    assert.equal(isEmbarked(s, u), false, `${nation}: na ledu není na voru`)
+    assert.equal(maxMoves(s, u), 2, 'na ledu se jde rychlostí jednotky')
+    // Bojuje jako na souši: plná síla, smí útočit na souseda na břehu i na ledu.
+    assert.ok(unitStrength(s, u) > 5, 'na ledu má plnou sílu, ne sílu voru')
+    const foe = makeUnit(s, 1, 'warrior', shore % s.W, (shore / s.W) | 0)
+    s.players[0].war = [1]; s.players[1].war = [0]
+    u.moves = 2
+    assert.ok(previewAttack(s, u, foe.x, foe.y), `${nation}: z ledu jde útočit`)
+    foe.moves = 2
+    assert.ok(previewAttack(s, foe, u.x, u.y), `${nation}: na jednotku na ledu jde útočit ze břehu`)
+    // Jaro: led roztaje, jednotka je na voru a smí po pobřežní vodě dál i bez Plavby.
+    s.turn = 28
+    assert.equal(seasonOf(s), 'spring')
+    assert.equal(isEmbarked(s, u), true)
+    s.units = s.units.filter(o => o !== foe)
+    assert.notEqual(pathMap(s, u, 99).dist[shore], Infinity, `${nation}: po tání se dostane na břeh`)
     drainEvents()
   }
+  applyWorld('folk')
+})
+
+test('led: dobývací stroje na něj nesmějí, oceán nezamrzá a z ledu se na něj nenalodí, plavidla v ledu stojí', () => {
+  const { s, p } = beasts('thal')
+  for (const t of ['sailing', 'navigation'] as const) if (!p.techs.includes(t)) p.techs.push(t)
+  // Uměle: břeh – pobřeží – oceán v řadě vedle sebe.
+  let a = -1, b = -1, c = -1
+  for (let i = 0; i < s.tiles.length && a < 0; i++) {
+    const x = i % s.W, y = (i / s.W) | 0
+    if (x + 2 >= s.W || s.units.some(o => hexDist(o.x, o.y, x, y) <= 3) || s.cities.some(o => hexDist(o.x, o.y, x, y) <= 3)) continue
+    a = i; b = i + 1; c = i + 2
+  }
+  Object.assign(s.tiles[a], { t: 'grass', forest: false, river: 0, city: -1 }); Object.assign(s.tiles[b], { t: 'coast', forest: false, river: 0 }); Object.assign(s.tiles[c], { t: 'ocean', forest: false, river: 0 })
+  const xy = (i: number): [number, number] => [i % s.W, (i / s.W) | 0]
+  s.turn = TURN.winter
+  assert.equal(isIce(s, s.tiles[c]), false, 'oceán nezamrzá')
+  const ram = makeUnit(s, 0, 'catapult', ...xy(a))
+  assert.equal(canEnterTile(s, ram, s.tiles[b]), false, 'stroj by se probořil')
+  const w = makeUnit(s, 0, 'warrior', ...xy(b))
+  w.moves = 2
+  assert.equal(moveUnit(s, w, ...xy(c)), false, 'z ledu se na oceán nenalodí')
+  // Kdo pluje po oceánu, smí vystoupit na led.
+  const sailor = makeUnit(s, 0, 'scout', ...xy(c))
+  s.units = s.units.filter(o => o !== w)
+  sailor.moves = 3
+  assert.equal(moveUnit(s, sailor, ...xy(b)), true)
+  s.units = s.units.filter(o => o !== sailor)
+  // Plavidlo v ledu se nehne, plavidlo z oceánu do ledu nevpluje.
+  const ship = makeUnit(s, 0, 'trireme', ...xy(b))
+  ship.moves = 5
+  assert.equal(moveUnit(s, ship, ...xy(c)), false, 'plavidlo v ledu stojí')
+  ship.x = xy(c)[0]; ship.y = xy(c)[1]
+  assert.equal(moveUnit(s, ship, ...xy(b)), false, 'do ledu nevpluje')
+  s.turn = TURN.summer
+  assert.equal(moveUnit(s, ship, ...xy(b)), true, 'v létě pluje')
+  drainEvents()
   applyWorld('folk')
 })
 
@@ -163,7 +215,7 @@ test('roční období: hráč se o změně dozví a počítač odehraje dva roky
     aiRound(s)
     for (const ev of drainEvents()) if (ev.e === 'season') seen.push(`${s.turn}:${ev.season}`)
   }
-  assert.deepEqual(seen, ['9:summer', '15:autumn', '20:winter', '23:spring', '29:summer', '35:autumn', '40:winter', '43:spring'])
+  assert.deepEqual(seen, ['10:summer', '15:autumn', '20:winter', '25:spring', '30:summer', '35:autumn', '40:winter', '45:spring'])
   const notes = s.notes.filter(n => n.pid === 0).map(n => n.text)
   assert.ok(notes.some(t => /^Blíží se zima/.test(t) && /Medvědi/.test(t)))
   assert.ok(notes.some(t => /^Přišla zima/.test(t)))

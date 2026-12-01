@@ -121,3 +121,33 @@ test('zvířecí svět: jména se navzájem nekryjí a převod výrazů žádné
   assert.equal(ERAS[1].name, 'Bronzový věk')
   assert.equal(worldText('Dělníci dokončili cestu.'), 'Dělníci dokončili cestu.')
 })
+
+test('zvířecí svět: převod textů je stálý, zachová značky a nenechá lidská jména staveb, lodí ani vojáků', async () => {
+  const { setViewer, worldHtml } = await import('../src/game/world.ts')
+  const { readFileSync, readdirSync } = await import('node:fs')
+  // Všechny texty rozhraní a pravidel, jak stojí ve zdroji.
+  const texts: string[] = []
+  for (const dir of ['../src/ui/', '../src/game/', '../src/']) for (const f of readdirSync(new URL(dir, import.meta.url))) {
+    if (!f.endsWith('.ts') || /^(data|world|mapgen)\.ts$/.test(f)) continue
+    const src = readFileSync(new URL(dir + f, import.meta.url), 'utf8')
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) { const t = (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '§'); if (/[á-ž]/.test(t) && !/[{}=]{2}|=>/.test(t)) texts.push(t) }
+  }
+  assert.ok(texts.length > 800)
+  const human = /(?<!\p{L})(akvadukt|kanalizac|hradb|hradeb|knihovn|univerzit|akademi|tržišt|kasár|karavanseraj|amfiteátr|bašt|lučištn|kopiníc|kopiníkům|šermíř|jezdc|zbrojnoš|beranid|katapult|galér|triér|lod[ěí](?!\p{L})|člun[yůe]|barbar|obléhac|farm(?!á)|železo|kmenov)\p{L}*/iu
+  applyWorld('beasts')
+  for (const n of PLAYABLE) {
+    setViewer(n)
+    for (const t of texts) {
+      const once = worldText(t)
+      assert.equal(worldText(once), once, `${n}: druhý převod mění text`)
+      // Jména druhů smějí znít podobně (Dlouhý člun), v běžném textu ale lidské slovo zůstat nesmí.
+      assert.doesNotMatch(once, human, `${n}: ${once.slice(0, 120)}`)
+    }
+  }
+  setViewer('morv')
+  assert.equal(worldText('Kupec vyšel z města.'), 'Medonoš vyšel ze zimoviště.')
+  assert.equal(worldHtml('<b data-tip="Hradby|Město" class="chrám">hradby 5</b>'), '<b data-tip="Palisády|Zimoviště" class="chrám">palisády 5</b>')
+  setViewer(null)
+  applyWorld('folk')
+  assert.equal(worldHtml('<b data-tip="Hradby">hradby</b>'), '<b data-tip="Hradby">hradby</b>')
+})

@@ -1,7 +1,7 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
 import {
   ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
-  type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitId, type Yields,
+  type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
   PERSONAS, type PersonaId, PROJECTS, type ProjectId } from './data.ts'
 import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
@@ -88,8 +88,12 @@ export const hasTech = (p: Player, t: TechId): boolean => p.techs.includes(t)
 
 export const isWater = (t: Tile): boolean => !TERRAIN[t.t].land
 export const isNaval = (u: Unit): boolean => !!UNITS[u.type].naval
-/** Pozemní jednotka na vodě pluje na člunech: nemůže útočit a brání se slabě. */
-export function isEmbarked(s: GameState, u: Unit): boolean { return !isNaval(u) && isWater(s.tiles[idx(s, u.x, u.y)]) }
+/** Zamrzlá pobřežní voda (zima ve zvířecím světě): led unese pozemní jednotky, plavidla v něm uvíznou. Oceán nezamrzá. */
+export function isIce(s: GameState, t: Tile): boolean { return t.t === 'coast' && isWinter(s) }
+/** Voda, po které se pluje: všechna kromě ledu. */
+export function isOpenWater(s: GameState, t: Tile): boolean { return isWater(t) && !isIce(s, t) }
+/** Pozemní jednotka na vodě pluje na člunech: nemůže útočit a brání se slabě. Na ledu stojí jako na souši. */
+export function isEmbarked(s: GameState, u: Unit): boolean { return !isNaval(u) && isOpenWater(s, s.tiles[idx(s, u.x, u.y)]) }
 export function isCoastal(s: GameState, x: number, y: number): boolean { return neighbors(s, x, y).some(n => isWater(s.tiles[idx(s, n[0], n[1])])) }
 
 /** Smí jednotka na dané pole (bez ohledu na obsazení)? Naloďovat se umí jen hráč; soupeři vodu nechávají lodím. */
@@ -97,11 +101,15 @@ export function canEnterTile(s: GameState, u: Unit, t: Tile): boolean {
   const d = UNITS[u.type]
   if (isWater(t)) {
     if (d.naval) return t.t === 'coast' || !!d.ocean
+    // Po ledu přejde každý, i bez Plavby a i jednotky počítače; jen těžké stroje by se probořily.
+    if (isIce(s, t)) return !d.siege
     const p = s.players[u.owner]
-    if (!p.human && !u.sea) return false
+    // Koho na pobřežní vodě zastihlo tání, pluje po ní dál, i když se jinak naloďovat neumí.
+    const adrift = t.t === 'coast' && isWater(s.tiles[idx(s, u.x, u.y)])
+    if (!p.human && !u.sea && !adrift) return false
     if (u.owner === barbId(s)) return t.t === 'coast'
     // Vydry a bobři plavou a sovy létají: na pobřežní vodu smějí i bez Plavby.
-    if (t.t === 'coast' && (kin(p, 'thal') || kin(p, 'lume') || kin(p, 'aur'))) return true
+    if (t.t === 'coast' && (adrift || kin(p, 'thal') || kin(p, 'lume') || kin(p, 'aur'))) return true
     return hasTech(p, t.t === 'coast' ? 'sailing' : 'navigation')
   }
   return !d.naval && TERRAIN[t.t].passable
@@ -317,10 +325,10 @@ export function cultureSources(c: City, p?: Player, turn = 0, states = 0): [stri
   if (p?.traditions.includes('feasts')) out.push([TRADITIONS.feasts.name, 2])
   if (p && turn < p.goldenUntil) out.push(['Zlatý věk', 1])
   if (c.capital) out.push(['Hlavní město', 1])
-  if (c.buildings.includes('monument')) out.push(['Monument', 2])
-  if (c.buildings.includes('temple')) out.push(['Chrám', 3])
-  if (c.buildings.includes('amphitheater')) out.push(['Amfiteátr', 4])
-  if (p?.nation === 'lume') { const n = Number(c.buildings.includes('library')) + Number(c.buildings.includes('temple')); if (n) out.push(['Světlo poznání', n]) }
+  if (c.buildings.includes('monument')) out.push([BUILDINGS.monument.name, 2])
+  if (c.buildings.includes('temple')) out.push([BUILDINGS.temple.name, 3])
+  if (c.buildings.includes('amphitheater')) out.push([BUILDINGS.amphitheater.name, 4])
+  if (p?.nation === 'lume') { const n = Number(c.buildings.includes('library')) + Number(c.buildings.includes('temple')); if (n) out.push([NATIONS.lume.trait, n]) }
   { const nb = p ? NATION_BUILDING[p.nation] : undefined; if (nb?.culture && c.buildings.includes(nb.base)) out.push([nb.name, nb.culture]) }
   if (c.buildings.includes('wonder')) out.push(['Sluneční chrám', 4])
   if (states) out.push(['Městské státy', states])
@@ -571,7 +579,7 @@ function blockLevel(s: GameState, u: Unit, x: number, y: number, occ: Map<number
 function stepEndsTurn(s: GameState, u: Unit, from: number, to: number): boolean {
   // Vydry a bobři plavou a sovy létají: vstup do vody ani výstup z ní je nezdrží.
   if (tunnelStep(s, u, from, to)) return true
-  return !isNaval(u) && isWater(s.tiles[from]) !== isWater(s.tiles[to]) && !crossesWater(s, u)
+  return !isNaval(u) && isOpenWater(s, s.tiles[from]) !== isOpenWater(s, s.tiles[to]) && !crossesWater(s, u)
 }
 
 /** Jezevčí chodba: krok z vlastního města rovnou do jiného vlastního města do šesti polí. Stojí celý zbytek pohybu. */
@@ -623,7 +631,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
   // Plný pohyb na začátku tahu: na souši podle jednotky, pozemní jednotce na vodě podle umění plavby národa.
   const onLand = d.move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (d.mounted && pl.nation === 'tark' ? 1 : 0) + (naval && pl.nation === 'thal' ? 1 : 0) + (naval && pl.traditions.includes('sea') ? 1 : 0)
   const afloat = embarkSpeed(pl)
-  const refill = (i: number): number => (!naval && isWater(s.tiles[i]) ? afloat : onLand)
+  const refill = (i: number): number => (!naval && isOpenWater(s, s.tiles[i]) ? afloat : onLand)
   const m0 = budget ?? u.moves
   const burrower = kin(pl, 'khar') && !naval
   // Přihrádky po půlbodech pohybu (cesty stojí 0,5): klíč roste s tahem a uvnitř tahu s utraceným pohybem.
@@ -726,7 +734,7 @@ export function pathTurns(s: GameState, u: Unit, path: [number, number][]): numb
   let turns = 0, moves = u.moves
   let cur = idx(s, u.x, u.y)
   const pl = s.players[u.owner]
-  const speed = (i: number) => (!isNaval(u) && isWater(s.tiles[i]) ? embarkSpeed(pl) : UNITS[u.type].move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (UNITS[u.type].mounted && pl.nation === 'tark' ? 1 : 0) + (isNaval(u) && pl.nation === 'thal' ? 1 : 0) + (isNaval(u) && pl.traditions.includes('sea') ? 1 : 0))
+  const speed = (i: number) => (!isNaval(u) && isOpenWater(s, s.tiles[i]) ? embarkSpeed(pl) : UNITS[u.type].move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (UNITS[u.type].mounted && pl.nation === 'tark' ? 1 : 0) + (isNaval(u) && pl.nation === 'thal' ? 1 : 0) + (isNaval(u) && pl.traditions.includes('sea') ? 1 : 0))
   for (const [x, y] of path) {
     const ni = idx(s, x, y)
     if (moves <= 0) { turns++; moves = speed(cur) }
@@ -1000,7 +1008,7 @@ export const KIN_RULES = {
   /** Sovy: oslabení v boji zblízka a rozhled navíc. */
   owlMelee: 0.9, owlSight: 1,
 }
-/** Spí právě medvědi zimním spánkem? (Od 20. tahu vždy první tři tahy každé dvacítky – tedy celou zimu.) */
+/** Spí právě medvědi zimním spánkem? (Od 20. tahu vždy první tři tahy každé dvacítky – první tři z pěti tahů zimy.) */
 export function bearsAsleep(s: GameState): boolean { return seasonAt(s.turn) === 'winter' && s.turn % KIN_RULES.sleepEvery < KIN_RULES.sleepTurns }
 
 // ---------------------------------------------------------------- zvířecí svět: roční období
@@ -1008,12 +1016,12 @@ export function bearsAsleep(s: GameState): boolean { return seasonAt(s.turn) ===
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
 export const SEASON_NAMES: Record<Season, string> = { spring: 'Jaro', summer: 'Léto', autumn: 'Podzim', winter: 'Zima' }
 /**
- * Rok má dvacet tahů: zima 3 (kdy spí medvědi), jaro 6, léto 6, podzim 5. Hra začíná na jaře, první zima přijde
+ * Rok má dvacet tahů, každé období pět: zima (medvědi prospí její první tři tahy), jaro, léto, podzim. Hra začíná na jaře, první zima přijde
  * ve 20. tahu. Čísla pravidel jsou tady pohromadě, ať se dají ladit.
  */
 export const SEASON = {
   /** Délka zimy, jara a léta v tazích; podzim je zbytek roku. Medvědi prospí prvních `KIN_RULES.sleepTurns` tahů zimy. */
-  winter: 3, spring: 6, summer: 6,
+  winter: 5, spring: 5, summer: 5,
   /** Zima: o kolik méně jídla dá pole (záhon); léčení mimo vlastní území se zastaví, řeky a pobřeží zamrznou. */
   winterFarm: 1,
   /** Podzim: sklizeň – o kolik víc jídla dá pole. */
@@ -1050,16 +1058,22 @@ export function seasonLeft(s: GameState): { left: number; next: Season } {
 export function yearOf(s: GameState): number { return Math.floor(s.turn / KIN_RULES.sleepEvery) + 1 }
 /** Je zima? Řeky jsou zamrzlé (přejdou se suchou nohou a útok přes ně není těžší) a ve sněhu jsou vidět stopy lišek. */
 export function isWinter(s: GameState): boolean { return seasonOf(s) === 'winter' }
-/** Zamrzlé pobřeží: v zimě se ze souše nedá vstoupit do vody – nikdo se nenalodí, neplave ani nepřeletí. Kdo už na vodě je, smí dál plout i přistát. */
+/**
+ * Zima na vodě: pobřeží je led. Plavidlo v ledu stojí a do ledu nevpluje; pozemní jednotka po ledu chodí, ale z ledu
+ * ani ze souše se na volnou vodu (oceán) nenalodí. Kdo už na volné vodě pluje, smí plout dál a vystoupit na led či břeh.
+ */
 export function iceBlocks(s: GameState, u: Unit, from: number, to: number): boolean {
-  return !isNaval(u) && isWater(s.tiles[to]) && !isWater(s.tiles[from]) && isWinter(s)
+  if (!isWinter(s)) return false
+  const a = s.tiles[from], b = s.tiles[to]
+  if (isNaval(u)) return isIce(s, a) || isIce(s, b)
+  return isOpenWater(s, b) && !isOpenWater(s, a)
 }
 /** Co období přináší, pro zprávy a nápovědu. */
 export const SEASON_TEXT: Record<Season, string> = {
   spring: 'Řeky jsou rozvodněné: brod stojí o\u00a0bod pohybu víc.',
   summer: 'Čas tažení: nic nebrání pohybu ani úrodě.',
   autumn: `Sklizeň: každé pole dává +${SEASON.harvest} jídlo.`,
-  winter: `Pole dávají −${SEASON.winterFarm} jídlo, řeky zamrzly (přejdete je bez zdržení a\u00a0neztěžují útok), zamrzlé pobřeží nepustí nikoho do vody a\u00a0jednotky se léčí jen na vlastním území.`,
+  winter: `Pole dávají −${SEASON.winterFarm} jídlo, řeky zamrzly (přejdete je bez zdržení a\u00a0neztěžují útok), pobřežní voda je led: jednotky po něm přejdou pěšky, plavidla v\u00a0něm stojí. Jednotky se léčí jen na vlastním území.`,
 }
 /**
  * Jak druh prožívá rok: co pro něj které období znamená (pro encyklopedii a nápovědu). Jen to, co z pravidel opravdu
@@ -1072,7 +1086,7 @@ export function kinSeasons(nation: NationId): Record<Season, string> | null {
       spring: 'Led povolil a bobři zase plavou bez voru. Rozvodněný brod je zdrží jako každého.',
       summer: 'Nic je neomezuje: plavou podél břehů a hráze dávají plný užitek.',
       autumn: `Sklizeň se sčítá s hrází: záhon u řeky dá +${KIN_RULES.damFood} jídlo za hráz a k tomu +${SEASON.harvest} za sklizeň.`,
-      winter: 'Hráze drží vodu: záhony u řeky o jídlo nepřijdou, ostatní ano. Ze souše se do vody nedostanou; kdo už plave, smí doplavat a vylézt.',
+      winter: 'Hráze drží vodu: záhony u řeky o jídlo nepřijdou, ostatní ano. Pobřeží je led: přejdou ho pěšky jako všichni.',
     },
     khar: {
       spring: 'Chodby vedou pod řekami, takže přesun mezi sídly velká voda nezdrží. Na povrchu se brodí jako každý.',
@@ -1083,8 +1097,8 @@ export function kinSeasons(nation: NationId): Record<Season, string> | null {
     thal: {
       spring: 'Voda je zase volná: plavou bez voru a vstup do vody je nezdrží. Rozvodněný brod přes řeku je zdrží jako každého.',
       summer: 'Nic je neomezuje: po vodě se dostanou tam, kam jiní potřebují vor.',
-      autumn: 'Sklizeň jako u ostatních. Kdo je za vodou, ať se do zimy vrátí – ze zamrzlého břehu se do vody nedostane.',
-      winter: 'Zamrzlé pobřeží je ze souše do vody nepustí. Kdo už plave, smí doplavat a vylézt; plavidla plují dál.',
+      autumn: 'Sklizeň jako u ostatních. Plavidla ať do zimy doplují, kam mají: v ledu uvíznou až do jara.',
+      winter: 'Pobřeží je led: jejich výhoda na vodě do jara neplatí, protože po něm přejde každý, a plavidla v ledu stojí.',
     },
     sylv: {
       spring: 'Sníh roztál a stopy s ním: v lese je soupeř zase nevidí, dokud s nimi nesousedí.',
@@ -1114,7 +1128,7 @@ export function kinSeasons(nation: NationId): Record<Season, string> | null {
       spring: 'Rozvodněné řeky je nezdrží: přeletí je.',
       summer: 'Nic je neomezuje: létají přes řeky i nad pobřežní vodou.',
       autumn: 'Sklizeň jako u ostatních. Kdo je za vodou, ať se do zimy vrátí.',
-      winter: 'Nad vodu ze souše nevzlétnou; kdo už nad ní letí, smí doletět a přistát. Řeky přelétají dál.',
+      winter: 'Nad volnou vodu nevzlétnou; po zamrzlém pobřeží přejdou jako všichni. Řeky přelétají dál.',
     },
   }
   return all[nation] ?? null
@@ -1127,9 +1141,9 @@ export function seasonKinText(p: Player | undefined, sn: Season): string {
   if (kin(p, 'zahi')) return 'Křečci mají zásoby: jejich pole o\u00a0jídlo nepřijdou.'
   if (kin(p, 'tark')) return `Zimní smečka: vlci jsou o\u00a0${Math.round(SEASON.wolfWinter * 100)}\u00a0% silnější.`
   if (kin(p, 'sylv')) return 'Stopy ve sněhu: lišky v\u00a0lese jsou vidět i\u00a0z\u00a0dálky.'
-  if (kin(p, 'aur')) return 'Hráze drží vodu: bobří pole u\u00a0řeky o\u00a0jídlo nepřijdou. Plavat se v\u00a0zimě nedá.'
-  if (kin(p, 'thal')) return 'Vydry v\u00a0zimě do vody nemohou.'
-  if (kin(p, 'lume')) return 'Sovy v\u00a0zimě nad vodu nelétají.'
+  if (kin(p, 'aur')) return 'Hráze drží vodu: bobří pole u\u00a0řeky o\u00a0jídlo nepřijdou.'
+  if (kin(p, 'thal')) return 'Vydry v\u00a0zimě neplavou: po ledu chodí jako všichni.'
+  if (kin(p, 'lume')) return 'Sovy v\u00a0zimě nad volnou vodu nelétají.'
   if (kin(p, 'khar')) return 'Jezevci se chodbou vrátí mezi sídly za jediný tah.'
   return ''
 }
@@ -1140,6 +1154,14 @@ export function seasonNote(s: GameState): void {
   for (const h of humans(s)) {
     const own = seasonKinText(h, sn)
     note(s, h.id, `${sn === 'winter' ? 'Přišla zima' : sn === 'spring' ? 'Přišlo jaro' : sn === 'summer' ? 'Přišlo léto' : 'Přišel podzim'}. ${SEASON_TEXT[sn]}${own ? ` ${own}` : ''}`, sn === 'winter' ? 'bad' : 'info')
+  }
+  // Tání: kdo stál na ledu, je teď na vodě. Počítač smí takovou jednotku dovést po vodě ke břehu.
+  if (sn === 'spring' && s.turn >= KIN_RULES.sleepEvery) {
+    const wet = s.units.filter(u => !isNaval(u) && isWater(s.tiles[idx(s, u.x, u.y)]))
+    for (const h of humans(s)) {
+      const n = wet.filter(u => u.owner === h.id).length
+      if (n) note(s, h.id, `Led roztál: ${n === 1 ? 'jednotka, která na něm stála, je teď na voru' : `jednotky, které na něm stály (${n}), jsou teď na vorech`}. Na vodě se skoro neubrání – dostaňte ${n === 1 ? 'ji' : 'je'} ke břehu.`, 'bad')
+    }
   }
   // Mapa se přemaluje do barev nového období.
   emit({ e: 'season', season: sn })
@@ -1788,7 +1810,7 @@ function processCity(s: GameState, c: City): void {
     // Město narazilo na strop: zásoby zůstanou plné a čeká se na akvadukt či kanalizaci.
     c.food = need
     // Připomíná se jednou za pět tahů, dokud stavba chybí.
-    if (p.human) noteAct(s, c.owner, `${c.name} dál neporoste: s ${c.pop} obyvateli potřebuje ${c.buildings.includes('aqueduct') ? 'kanalizaci' : 'akvadukt'}.`, c.x, c.y, 5)
+    if (p.human) noteAct(s, c.owner, `${c.name} dál neporoste: s ${c.pop} obyvateli potřebuje stavbu ${buildingName(c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', p.nation)}.`, c.x, c.y, 5)
   } else if (c.food >= need) {
     c.pop += 1
     c.food = c.buildings.includes('aqueduct') ? Math.floor(need * 0.4) : 0
@@ -2160,6 +2182,19 @@ export const FLANK = 0.1
 export const FLANK_TECH: TechId = 'tactics'
 /** Protiváhy: těžká pěchota proti kopiníkům, jízda proti střelcům a strojům. */
 export const COUNTER = 0.25
+/** Bodce a kopí proti jízdě. */
+export const ANTI_MOUNTED = 0.5
+/** Střelci proti městům a jízda zblízka proti městům. */
+export const SHOT_VS_CITY = 0.7
+export const MOUNTED_VS_CITY = 0.75
+/** Bonus k síle jednotky `d` proti jednotce `vs` podle protivah. */
+export function counterBonus(d: UnitDef, vs: UnitDef): number {
+  let m = 0
+  if (d.antiMounted && vs.mounted) m += ANTI_MOUNTED
+  if (d.antiSpear && vs.antiMounted) m += COUNTER
+  if (d.mounted && !d.ranged && vs.ranged) m += COUNTER
+  return m
+}
 
 export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): number {
   const d = UNITS[u.type]
@@ -2188,14 +2223,12 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
   if (!ctx.defending && s.players[u.owner].traditions.includes('warrior')) m += WAR_TRADITION.attack
   // Útok zblízka přes řeku je těžší.
   if (ctx.river) m -= 0.2
-  if (d.antiMounted && ctx.vs && UNITS[ctx.vs.type].mounted) m += 0.5
-  if (d.antiSpear && ctx.vs && UNITS[ctx.vs.type].antiMounted) m += COUNTER
-  if (d.mounted && !d.ranged && ctx.vs && UNITS[ctx.vs.type].ranged) m += COUNTER
+  if (ctx.vs) m += counterBonus(d, UNITS[ctx.vs.type])
   if (ctx.bonus) m += ctx.bonus
-  if (ctx.vsCity && ctx.ranged) m *= d.siege ? SIEGE_VS_CITY : 0.7
+  if (ctx.vsCity && ctx.ranged) m *= d.siege ? SIEGE_VS_CITY : SHOT_VS_CITY
   // Stroje jsou stavěné na hradby; do pohyblivých jednotek se trefují špatně.
   if (!ctx.vsCity && ctx.ranged && d.siege && !ctx.defending) m *= SIEGE_VS_UNIT
-  if (ctx.vsCity && d.mounted && !ctx.ranged) m *= 0.75
+  if (ctx.vsCity && d.mounted && !ctx.ranged) m *= MOUNTED_VS_CITY
   if (ctx.vsCity && ctx.ram && !ctx.ranged) m *= RAM_BONUS
   // Zvířecí svět: čím druhy bojují jinak.
   if (currentWorld() === 'beasts') {
@@ -2230,7 +2263,7 @@ export interface AttackPreview { ranged: boolean; city: City | null; target: Uni
 export function captureNeedsWar(s: GameState, u: Unit, x: number, y: number): number {
   if (isCivilian(u) || u.moves <= 0 || isEmbarked(s, u) || hexDist(u.x, u.y, x, y) !== 1) return -1
   const t = s.tiles[idx(s, x, y)]
-  if (!canEnterTile(s, u, t) || isWater(t) || cityAt(s, x, y) || militaryAt(s, x, y)) return -1
+  if (!canEnterTile(s, u, t) || isOpenWater(s, t) || cityAt(s, x, y) || militaryAt(s, x, y)) return -1
   const o = unitsAt(s, x, y).find(v => v.owner !== u.owner && isCivilian(v))
   if (!o || atWar(s, u.owner, o.owner)) return -1
   return o.owner
@@ -2281,7 +2314,7 @@ export function attackBlock(s: GameState, u: Unit, x: number, y: number): string
     if (d.range! < 3 && !lineOfSight(s, u.x, u.y, x, y)) return 'Ve výhledu překáží les, pahorkatina nebo hory. Střílet jde ze sousedního pole, nebo z pahorkatiny.'
     return null
   }
-  if (!!d.naval !== isWater(s.tiles[idx(s, x, y)])) return null
+  if (!!d.naval !== isOpenWater(s, s.tiles[idx(s, x, y)])) return null
   if (!canCharge(s, u, x, y)) return `Jednotka nemá dost pohybu na útok: vstup na to pole stojí ${meleeCost(s, u, x, y)}, zbývá jí ${Math.round(u.moves * 10) / 10}.`
   return null
 }
@@ -2306,7 +2339,7 @@ export function previewAttack(s: GameState, u: Unit, x: number, y: number): Atta
   if (dist === 0 || dist > (ranged ? d.range! : 1)) return null
   // Naloděné jednotky neútočí; zblízka se bojuje jen loď proti lodi a pěšák proti pěšákovi.
   if (isEmbarked(s, u)) return null
-  if (!ranged && !!d.naval !== isWater(s.tiles[idx(s, x, y)])) return null
+  if (!ranged && !!d.naval !== isOpenWater(s, s.tiles[idx(s, x, y)])) return null
   const city = cityAt(s, x, y)
   const target = militaryAt(s, x, y)
   const foe = city && city.owner !== u.owner ? city.owner : target && target.owner !== u.owner ? target.owner : -1
@@ -2517,7 +2550,7 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   if (hit.length) {
     c.buildings = c.buildings.filter(b => !hit.includes(b))
     c.ruined = [...(c.ruined ?? []), ...hit]
-    note(s, by.owner, `Při dobývání města ${c.name} byly poškozeny stavby: ${hit.map(b => BUILDINGS[b].name).join(', ')}. Opravíte je ve výrobě města za ${Math.round(REPAIR_COST * 100)} % ceny.`, 'info', c.x, c.y)
+    note(s, by.owner, `Při dobývání města ${c.name} byly poškozeny stavby: ${hit.map(b => buildingName(b, s.players[by.owner].nation)).join(', ')}. Opravíte je ve výrobě města za ${Math.round(REPAIR_COST * 100)} % ceny.`, 'info', c.x, c.y)
   }
   if (c.capital) {
     c.capital = false
@@ -2909,7 +2942,7 @@ export function endPlayerTurn(s: GameState, pid: number): void {
   settleFates(s, pid)
   // Tah před zimou varování: kdo je daleko od domova, ať se stáhne.
   if (p.human && seasonOf(s) && seasonAt(s.turn + 1) === 'winter' && seasonAt(s.turn) !== 'winter') {
-    note(s, pid, `Blíží se zima: příští ${SEASON.winter}\u00a0tahy zamrznou řeky i\u00a0pobřeží, pole dají méně jídla a\u00a0mimo vlastní území se nikdo nevyléčí.${kin(p, 'morv') ? ' Medvědi ji prospí: sídla nebudou vyrábět, ale vše se doléčí a\u00a0sídla se budou bránit lépe.' : ''}`, 'info')
+    note(s, pid, `Blíží se zima: ${SEASON.winter < 5 ? `příští ${SEASON.winter}\u00a0tahy` : `příštích ${SEASON.winter}\u00a0tahů`} zamrznou řeky i\u00a0pobřeží (po ledu se dá přejít, plavidla v\u00a0něm uvíznou), pole dají méně jídla a\u00a0mimo vlastní území se nikdo nevyléčí.${kin(p, 'morv') ? ' Medvědi ji prospí: sídla nebudou vyrábět, ale vše se doléčí a\u00a0sídla se budou bránit lépe.' : ''}`, 'info')
   }
   // Medvědi: zimní spánek všechno doléčí; hráč se o usnutí i probuzení dozví.
   if (kin(p, 'morv')) {

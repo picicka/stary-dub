@@ -892,22 +892,21 @@ const QUAD = {
     "....2.2.....2.2.....",
   ] },
 }
-const quadUnit = (kin) => (type) => {
+const quadUnit = (kin) => (type, pose = 0) => {
+  if (type === "horseman" || type === "raider" || type === "knight") return quadFast(kin, type, pose)
+  if (type === "archer" || type === "hunter" || type === "crossbow") return quadShooter(kin, type)
+  if (type === "scout") return quadScout(kin)
   const q = QUAD[kin], g = kGrid(q.rows), pen = kPen(g), dy = q.dy
   const d = { p: (x, y, c) => pen.p(x, y + dy, c), h: (a, b, y, c) => pen.h(a, b, y + dy, c), v: (x, a, b, c) => pen.v(x, a + dy, b + dy, c), line: (a, b, c2, e, c) => pen.line(a, b + dy, c2, e + dy, c) }
   const cloth = () => { d.h(6, 10, 9, "N"); d.h(6, 10, 10, "N"); d.h(6, 9, 11, "N"); d.p(10, 11, "M"); d.h(6, 10, 12, "M") }
   const collar = (c = "N") => { d.v(12, 9, 11, c); d.p(12, 12, c === "N" ? "M" : "t") }
   const plate = () => { d.h(4, 12, 9, "W"); for (const y of [10, 11]) d.h(4, 12, y, "u"); d.h(4, 12, 12, "t"); d.p(6, 10, "W"); d.p(10, 10, "W"); d.h(7, 9, 11, "N") }
   const helm = () => { d.h(13, 16, 6, "W"); d.h(13, 14, 7, "u"); d.p(13, 8, "t"); d.p(15, 4, "N"); d.p(15, 5, "N"); d.p(14, 5, "M") }
-  const lance = () => { d.line(3, 3, 19, 8, "b"); d.p(19, 8, "W"); d.p(18, 8, "W"); d.p(4, 2, "N"); d.p(5, 2, "N"); d.p(5, 3, "M"); d.p(6, 3, "N") }
   switch (type) {
     case "warrior": case "axeman": cloth(); collar(); d.p(17, 9, "w"); d.p(18, 9, "w"); if (type === "axeman") { d.line(8, 8, 11, 3, "b"); d.p(11, 2, "u"); d.p(12, 2, "W"); d.p(12, 3, "u") } break
-    case "spearman": cloth(); collar("u"); for (const x of [5, 7, 9, 11]) { d.p(x, 8, "W"); d.p(x, 7, "w") } d.p(13, 5, "W"); break
-    case "archer": case "hunter": cloth(); d.line(5, 8, 7, 3, "b"); d.line(7, 3, 10, 3, "b"); d.line(10, 3, 12, 8, "b"); d.h(6, 11, 8, "w"); d.v(4, 5, 8, "l"); d.p(4, 4, "w"); d.p(3, 5, "w"); if (type === "hunter") { d.p(15, 4, "N"); d.p(16, 3, "N") } break
-    case "crossbow": cloth(); d.h(4, 12, 7, "b"); d.v(11, 4, 8, "B"); d.p(10, 4, "B"); d.p(12, 4, "B"); d.h(5, 10, 6, "w"); d.p(13, 7, "W"); break
-    case "swordsman": cloth(); collar("u"); helm(); d.h(16, 19, 10, "W"); d.p(15, 10, "y"); d.p(19, 10, "w"); break
-    case "manatarms": plate(); helm(); d.h(16, 19, 10, "W"); d.p(15, 10, "y"); break
-    case "scout": d.h(7, 8, 8, "l"); d.p(8, 7, "L"); collar(); d.p(13, 12, "N"); break
+    case "spearman": case "hoplite": cloth(); collar("u"); quadSpikes(d, kin === "morv"); break
+    case "swordsman": cloth(); collar("u"); quadHeavy(d, false, plate, helm); break
+    case "manatarms": quadHeavy(d, true, plate, helm); break
     case "settler": cloth(); d.h(5, 10, 5, "L"); for (const y of [6, 7, 8]) d.h(4, 11, y, "l"); d.h(5, 10, 8, "b"); d.v(7, 5, 8, "B"); d.p(9, 6, "L"); d.p(5, 4, "N"); d.p(6, 4, "N"); d.p(6, 3, "M"); d.v(4, 2, 5, "b"); break
     case "trader":
       // popruhy přes břicho a pokrývka v barvě rodu pod nákladem
@@ -930,9 +929,6 @@ const quadUnit = (kin) => (type) => {
       d.p(13, 12, "N"); break
     case "worker": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); d.line(10, 8, 15, 2, "b"); d.p(15, 2, "t"); d.p(16, 2, "t"); d.p(16, 1, "u"); collar(); break
     case "workerb": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); collar(); break
-    case "horseman": cloth(); collar(); lance(); break
-    case "raider": cloth(); collar(); lance(); d.p(5, 10, "w"); d.p(11, 10, "w"); d.p(14, 6, "N"); break
-    case "knight": plate(); helm(); lance(); break
     default: return null
   }
   return joinRows(g)
@@ -1065,6 +1061,8 @@ const UPRIGHT = {
 // 3 hlava otočená do strany, 4 hlava otočená dozadu (sova otáčí jen hlavou, tělo i výstroj zůstávají)
 const uprightUnit = (kin) => (type, pose = 0) => {
   const g = kGrid(UPRIGHT[kin]), d = kPen(g), owl = kin === "lume"
+  // sova jako rychlý útočník je ve vzduchu pořád (pózy 3 a 4 jen otáčejí hlavou)
+  const dive = owl && ["horseman", "raider", "chariot", "knight"].includes(type)
   if (owl && pose === 3) {
     // z profilu: jedno oko u kraje, zobák vyčnívá ven, zbytek hlavy je peří
     d.h(6, 14, 6, "$"); d.h(6, 14, 7, "$"); d.h(6, 14, 8, "$")
@@ -1076,12 +1074,12 @@ const uprightUnit = (kin) => (type, pose = 0) => {
     for (const y of [5, 6, 7, 8]) d.h(6, 14, y, "$")
     for (const [x, y] of [[8, 5], [12, 5], [7, 6], [10, 6], [13, 6], [9, 7], [11, 7], [8, 8], [12, 8]]) d.p(x, y, "!")
   }
-  if ((pose === 1 || pose === 2) && owl) {
+  if ((pose === 1 || pose === 2 || dive) && owl) {
     for (const y of [16, 17, 18]) for (let x = 0; x < 20; x++) g[y][x] = "."
     d.p(8, 16, "y"); d.p(12, 16, "y")
     for (const y of [9, 10, 11, 12, 13]) { d.p(5, y, "."); d.p(15, y, ".") }
     for (let k = 0; k < 6; k++) for (let w = 0; w < (k < 4 ? 3 : 2); w++) {
-      const y = pose === 1 ? 9 - k + w : 10 + Math.floor(k * 0.6) + w
+      const y = pose === 1 ? 9 - k + w : dive && pose !== 2 ? 10 - Math.floor(k * 1.4) + w : 10 + Math.floor(k * 0.6) + w
       d.p(5 - k, y, (k + w) % 2 ? "!" : "$"); d.p(15 + k, y, (k + w) % 2 ? "$" : "!")
     }
   }
@@ -1101,20 +1099,28 @@ const uprightUnit = (kin) => (type, pose = 0) => {
       case "crossbow": d.h(5, 15, 4, "t"); d.h(7, 13, 3, "u"); d.h(8, 12, 2, "W"); break                                      // klobouková přilba se širokou krempou
       case "swordsman": d.h(6, 14, 4, "u"); d.h(7, 13, 3, "W"); d.v(10, 1, 2, "N"); d.p(11, 1, "M"); break                    // přilba s hřebenem
       case "manatarms": d.h(7, 13, 3, "W"); d.h(6, 14, 4, "u"); d.h(6, 14, 5, "u"); d.p(10, 2, "N"); d.p(10, 1, "N"); break   // hrncová přilba
-      case "horseman": case "chariot": d.h(7, 13, 4, "l"); d.h(8, 12, 3, "L"); d.p(12, 2, "N"); d.p(13, 1, "N"); d.p(14, 0, "M"); break   // čapka s chocholem
+      case "horseman": case "raider": case "chariot": d.h(7, 13, 4, "l"); d.h(8, 12, 3, "L"); d.p(12, 2, "N"); d.p(13, 1, "N"); d.p(14, 0, "M"); break   // čapka s chocholem
       case "knight": d.h(7, 13, 3, "W"); d.h(6, 14, 4, "u"); d.h(6, 14, 5, "u"); d.p(10, 2, "N"); d.p(11, 1, "N"); d.p(12, 0, "N"); d.p(12, 1, "M"); break   // hrncová přilba s velkým chocholem
     }
   }
   const owlHelm = () => { d.h(7, 13, 3, "u"); d.h(7, 13, 4, "W"); d.p(10, 2, "N"); d.p(10, 1, "N") }
   const X = 17
   switch (type) {
-    case "templar": case "warrior": tabard(); d.v(X, 4, 15, "b"); d.p(X, 3, "y"); d.p(X - 1, 3, "x"); d.p(X + 1, 3, "y"); d.p(X, 2, "x"); break
-    case "spearman": case "hoplite": tabard(); d.v(X, 2, 16, "b"); d.p(X, 1, "W"); d.p(X, 0, "w"); if (type === "hoplite") { for (const y of [10, 11, 12, 13]) d.h(2, 5, y, "N"); d.h(3, 4, 9, "N"); d.h(3, 4, 14, "M"); d.p(4, 12, "W") } break
-    case "archer": case "hunter": case "camel": scarf(); d.line(16, 5, 18, 8, "b"); d.v(18, 8, 10, "b"); d.line(18, 10, 16, 13, "b"); d.v(16, 6, 12, "w"); break
-    case "crossbow": scarf(); d.h(14, 19, 10, "b"); d.v(18, 8, 12, "B"); d.p(19, 10, "W"); break
-    case "swordsman": tabard(); if (owl) owlHelm(); d.v(X, 4, 11, "W"); d.p(X, 3, "w"); d.h(X - 1, X + 1, 12, "y"); d.p(X, 13, "b"); break
-    case "manatarms": plate(); if (owl) owlHelm(); d.v(X, 4, 11, "W"); d.p(X, 3, "w"); d.h(X - 1, X + 1, 12, "y"); break
-    case "scout": scarf(); if (owl) { d.h(7, 9, 6, "t"); d.h(11, 13, 6, "t"); d.p(8, 6, "v"); d.p(12, 6, "v") } break
+    case "warrior": case "axeman": tabard(); d.line(15, 13, 17, 8, "b"); for (const [y, a2, b2] of [[4, 17, 18], [5, 16, 19], [6, 16, 19], [7, 16, 19], [8, 17, 18]]) d.h(a2, b2, y, "l"); d.p(17, 5, "L"); d.p(19, 7, "b"); d.p(16, 5, "W"); d.p(19, 5, "W"); d.p(18, 8, "b"); break   // kyj
+    case "templar": tabard(); d.v(X, 4, 15, "b"); d.p(X, 3, "y"); d.p(X - 1, 3, "x"); d.p(X + 1, 3, "y"); d.p(X, 2, "x"); for (const y of [9, 10, 11, 12]) d.h(2, 5, y, "N"); d.h(3, 4, 13, "M"); d.p(3, 10, "y"); d.p(4, 11, "y"); break
+    case "spearman": case "hoplite":
+      // štít s bodci: hroty míří dopředu a nahoru
+      tabard(); for (let y = 6; y <= 13; y++) d.h(14, 17, y, "N"); d.v(14, 6, 13, "M"); d.h(15, 16, 5, "N"); d.h(15, 16, 14, "M"); d.p(16, 8, "W"); d.p(16, 11, "W")
+      for (const y of [6, 9, 12]) { d.h(18, 19, y, "W"); d.p(18, y + 1, "t") } d.line(14, 4, 12, 1, "W"); d.v(16, 1, 4, "W"); d.p(16, 1, "w"); d.line(18, 4, 19, 2, "W")
+      if (type === "hoplite") { for (const y of [8, 9, 10, 11, 12, 13]) d.h(1, 5, y, "N"); d.h(2, 4, 7, "N"); d.h(2, 4, 14, "M"); d.p(3, 10, "W"); d.p(3, 11, "W") } break
+    case "archer": case "hunter": case "camel":
+      scarf(); kBow(d, 10, 12)
+      if (type === "hunter") { d.p(14, 2, "w"); d.p(15, 1, "w") }
+      if (type === "camel") { for (const y of [16, 17, 18]) for (let x = 0; x < 20; x++) g[y][x] = "."; d.line(8, 15, 4, 17, "$"); d.p(3, 16, "$"); d.p(3, 17, "!"); d.line(12, 15, 15, 18, "$"); d.p(16, 18, "$"); d.h(1, 5, 9, "N"); d.h(0, 3, 8, "N"); d.p(5, 10, "M"); d.p(0, 14, "s"); d.p(1, 17, "S"); d.h(0, 1, 12, "s") } break   // v běhu, šátek vlaje
+    case "crossbow": scarf(); kCrossbow(d, 11, 13); break
+    case "swordsman": tabard(); if (owl) owlHelm(); for (const x of [17, 18]) d.v(x, 2, 11, x === 17 ? "W" : "u"); d.p(17, 1, "w"); d.h(15, 19, 12, "y"); d.v(17, 13, 14, "b"); for (const y of [10, 11, 12]) d.h(2, 5, y, "N"); d.h(3, 4, 9, "N"); d.h(3, 4, 13, "M"); d.p(3, 11, "W"); break
+    case "manatarms": plate(); if (owl) owlHelm(); for (const x of [17, 18]) d.v(x, 2, 11, x === 17 ? "W" : "u"); d.p(17, 1, "w"); d.h(15, 19, 12, "y"); for (let y = 7; y <= 15; y++) d.h(1, 5, y, "u"); d.h(1, 5, 7, "W"); d.v(1, 8, 15, "W"); d.v(3, 8, 14, "N"); d.h(2, 4, 10, "N"); d.h(2, 4, 16, "t"); break
+    case "scout": scarf(); if (owl) { d.h(7, 9, 6, "t"); d.h(11, 13, 6, "t"); d.p(8, 6, "v"); d.p(12, 6, "v") } d.line(14, 10, 16, 8, "$"); d.h(14, 16, 6, "y"); d.h(14, 16, 7, "Y"); d.h(17, 19, 5, "x"); d.h(17, 19, 6, "y"); d.h(17, 19, 7, "Y"); d.p(19, 6, "v"); break   // dalekohled
     case "settler": scarf(); if (owl) { for (const y of [9, 10, 11, 12]) d.h(1, 4, y, "l"); d.h(1, 4, 9, "L"); d.h(1, 4, 13, "b") } else { for (const y of [9, 10, 11, 12]) d.h(15, 18, y, "l"); d.h(15, 18, 9, "L"); d.h(15, 18, 13, "b"); d.p(16, 8, "b"); d.p(17, 8, "b") } if (owl) { d.v(X, 6, 15, "b"); d.p(X, 5, "y"); d.p(X, 4, "x") } break
     case "trader":
       scarf()
@@ -1138,11 +1144,22 @@ const uprightUnit = (kin) => (type, pose = 0) => {
       break
     case "worker": scarf(); d.v(X, 3, 15, "b"); d.h(X - 1, X + 1, 2, "t"); d.p(X, 1, "u"); break
     case "workerb": scarf(); break
-    case "horseman": case "chariot": tabard(); d.line(14, 16, 19, 1, "b"); d.p(19, 0, "W"); d.p(18, 3, "N"); d.p(19, 3, "N"); d.p(19, 4, "M"); break
-    case "knight": plate(); if (owl) owlHelm(); d.line(14, 16, 19, 1, "b"); d.p(19, 0, "W"); d.p(18, 3, "N"); d.p(19, 3, "N"); break
+    case "horseman": case "chariot": case "raider": case "knight":
+      if (owl) {
+        // střemhlav: přilba nebo šátek a plášť vlající za křídly
+        if (type === "knight") { plate(); owlHelm() } else tabard()
+        d.h(6, 14, 9, "N"); d.line(6, 14, 4, 18, "N"); d.line(7, 14, 5, 18, "N"); d.line(8, 15, 7, 19, "M"); d.line(14, 14, 16, 18, "N"); d.line(13, 14, 15, 18, "N"); d.line(12, 15, 13, 19, "M")
+        d.p(9, 16, "y"); d.p(11, 16, "y"); d.p(9, 17, "y"); d.p(11, 17, "y")
+      } else { if (type === "knight") plate(); else tabard() }
+      break
     default: return null
   }
   if (!owl) hat()
+  // Vzpřímení jezdí na kozlu (bobří dřevovoz na vozíku); ve vodě z nich kouká jen hlava, tam se kreslí bez něj (póza 9).
+  if (!owl && pose !== 9) {
+    if (type === "horseman" || type === "raider" || type === "knight") return joinRows(kinMount(g, type))
+    if (type === "chariot") return joinRows(kinCart(g))
+  }
   return joinRows(g)
 }
 /** Kresba jednotky druhu (nebo null, když ji druh nestaví). */
@@ -1153,65 +1170,34 @@ for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.ke
   const name = `u_b${kin}${type}`
   unitPair(name, g)
   if (kin === "lume") { unitPair(`${name}_w1`, draw(type, 1)); unitPair(`${name}_w2`, draw(type, 2)); unitPair(`${name}_t1`, draw(type, 3)); unitPair(`${name}_t2`, draw(type, 4)) }
+  else if (QUAD[kin] && ["horseman", "raider", "knight"].includes(type)) { unitPair(`${name}_w1`, draw(type, 1)); unitPair(`${name}_w2`, g) }
   else { const walk = walkFrames(g); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w)) }
   // Bobři a vydry ve vodě plavou: z vody kouká hlava s pokrývkou podle typu jednotky.
-  if (kin === "aur" || kin === "thal") unitPair(`${name}_s`, joinRows(beastSwim(g.split("\n").map((r) => r.split("")), 6)))
+  if (kin === "aur" || kin === "thal") unitPair(`${name}_s`, joinRows(beastSwim(draw(type, 9).split("\n").map((r) => r.split("")), 6)))
 }
 const HANDMADE = (kin, type) => !!KIN_HAND[kin]?.(type)
 
 // ---------------------------------------------------------------- dobývání a plavidla po zvířecku
-// Místo strojů dobývají zvířata sama, každý druh po svém (pravidla jsou stejná jako u strojů):
-//  medvěd vrhá balvany a je sám beranidlem, sovy shazují kameny z výšky, jezevci podkopávají hradby, bobři kácejí kmeny,
-//  lišky vrhají ohnivé šišky, vlci nesou kládu, křečci střílejí ořechy z praku a valí válec, vydry vrhají mušle.
-// `size` 1 = menší (vrhač), 2 = větší (velký prak).
+// Každý rod má stroj s vlastním nákladem a zvíře, které ho tlačí (`kinMachine` v roles.px.js); sovy nesou balvan v síti a letí.
 const kinSiege = (kin, type) => {
-  const size = type === "trebuchet" ? 2 : 1
-  if (QUAD[kin]) {
-    const q = QUAD[kin], g = kGrid(q.rows), pen = kPen(g), dy = q.dy
-    const d = { p: (x, y, c) => pen.p(x, y + dy, c), h: (a2, b, y, c) => pen.h(a2, b, y + dy, c), v: (x, a2, b, c) => pen.v(x, a2 + dy, b + dy, c), line: (a2, b, c2, e, c) => pen.line(a2, b + dy, c2, e + dy, c) }
-    const rock = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) d.p(cx + x, cy + y, x + y > 0 ? "t" : "u"); d.p(cx - 1, cy - r + 1, "W") }
-    const fire = (cx, cy, r) => { for (let y = -r; y <= 0; y++) for (let x = -r - y; x <= r + y; x++) d.p(cx + x, cy + y, y < -r + 1 ? "y" : Math.abs(x) < 1 ? "x" : "a"); d.h(cx - r, cx + r, cy + 1, "r"); d.h(cx - 1, cx + 1, cy + 2, "B") }
-    const log = () => { d.h(2, 17, 8, "L"); d.h(2, 17, 9, "l"); d.h(2, 17, 10, "b"); d.p(18, 8, "W"); d.p(18, 9, "u"); d.p(18, 10, "t"); d.p(19, 9, "W"); d.p(2, 9, "B"); d.p(1, 9, "L"); for (const x of [6, 12]) { d.v(x, 8, 10, "N"); d.p(x, 10, "M") } }
-    if (type === "ram") {
-      if (kin === "morv") { d.h(13, 18, 4 - dy - 2, "W"); for (const y of [5, 6]) d.h(13, 15, y - dy - 2, "u"); d.h(4, 11, 9, "W"); d.h(4, 11, 10, "u"); d.h(4, 11, 11, "t"); d.p(19, 6 - dy - 2, "W") }                 // bořič: okovaná hlava a plec
-      else if (kin === "khar") { d.h(13, 16, 6, "W"); d.h(13, 14, 7, "u"); d.p(18, 10, "W"); d.p(19, 11, "w"); d.p(18, 12, "W"); d.h(2, 5, 13, "b"); d.h(1, 4, 14, "B"); d.p(3, 12, "l") }                 // rozrývač: přilba, drápy, hlína
-      else if (kin === "sylv") { d.h(6, 10, 9, "N"); d.h(6, 10, 10, "M"); d.line(17, 10, 19, 6, "b"); fire(19, 5, 1) }                                                                                   // podpalovač: louč v tlamě
-      else log()                                                                                                                                                                                       // vlci: kláda s okovanou špicí
-      return joinRows(g)
-    }
-    d.h(6, 10, 9, "N"); d.h(6, 10, 10, "N"); d.h(6, 10, 11, "M")
-    if (kin === "morv") { rock(8, 5 - dy - 2 + 1, size + 1); if (size === 2) rock(3, 3, 1) }                         // balvan na hřbetě
-    else if (kin === "sylv") { fire(8, 7, size + 1); d.h(5, 11, 8, "b") }                                             // ohnivá šiška v koši
-    else if (kin === "khar") { for (let y = 0; y < 3 + size; y++) d.h(15 + y, 19, 13 - y + 1, y % 2 ? "b" : "B"); d.line(9, 8, 12, 3 - size, "b"); d.p(12, 2 - size, "t"); d.p(13, 2 - size, "u"); d.p(11, 2 - size, "u") }   // podkop: krumpáč a hromada hlíny
-    else { d.line(4, 8, 9, 3 - size, "w"); d.line(12, 8, 9, 3 - size, "w"); d.h(4, 12, 8, "b"); d.p(9, 2 - size, "W"); d.p(9, 3 - size, "u"); if (size === 2) { d.p(8, 1, "W"); d.p(10, 1, "u") } }                       // vlci: kostěný prak
-    return joinRows(g)
-  }
-  const owl = kin === "lume"
+  if (kin !== "lume") return kinMachine(kin, type)
   const draw = (pose) => {
-    const g = kGrid(UPRIGHT[kin]), d = kPen(g)
-    const rock = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) d.p(cx + x, cy + y, x + y > 0 ? "t" : "u"); d.p(cx - 1, cy - r + 1, "W") }
-    d.h(7, 13, 9, "N"); d.p(13, 10, "M")
-    if (owl) {
-      // sova nese náklad v pařátech a letí (stojící snímek nemá)
-      for (const y of [16, 17, 18]) for (let x = 0; x < 20; x++) g[y][x] = "."
-      for (const y of [9, 10, 11, 12, 13]) { d.p(5, y, "."); d.p(15, y, ".") }
-      for (let k = 0; k < 6; k++) for (let w = 0; w < (k < 4 ? 3 : 2); w++) { const y = pose === 2 ? 10 + Math.floor(k * 0.6) + w : 9 - k + w; d.p(5 - k, y, (k + w) % 2 ? "!" : "$"); d.p(15 + k, y, (k + w) % 2 ? "$" : "!") }
-      d.p(8, 16, "y"); d.p(12, 16, "y")
-      if (type === "ram") { d.h(8, 12, 7, "W"); d.p(10, 8, "W"); d.p(10, 9, "u"); d.h(7, 13, 3, "u") }                 // klovač: okovaný zobák a přilba
-      else rock(10, 17 + (size === 2 ? 0 : 0), size)                                                                 // kámen v pařátech
-      return joinRows(g)
-    }
+    const big = type === "trebuchet", src = kGrid(UPRIGHT[kin]), g = kGrid([]), d = kPen(g)
+    for (let y = 3; y <= 15; y++) for (let x = 6; x <= 14; x++) g[y - 3][x] = src[y][x]
+    for (let k = 0; k < 6; k++) for (let w = 0; w < (k < 4 ? 3 : 2); w++) { const y = (pose === 2 ? 8 + Math.floor(k * 0.6) : 6 - k) + w; d.p(5 - k, y, (k + w) % 2 ? "!" : "$"); d.p(15 + k, y, (k + w) % 2 ? "$" : "!") }
+    d.h(7, 13, 6, "N"); d.p(13, 7, "M"); d.p(8, 13, "y"); d.p(12, 13, "y")
     if (type === "ram") {
-      if (kin === "zahi") { for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y <= 10) d.p(16 + x, 15 + y, (x + y) % 2 ? "l" : "b"); d.p(16, 15, "B"); d.p(15, 13, "L") }      // válec
-      else { d.h(13, 19, 11, "L"); d.h(13, 19, 12, "l"); d.h(13, 19, 13, "b"); d.p(19, 12, "W"); d.p(13, 12, "B") }                                                                                    // kláda v náručí
+      // klovač: okovaná kláda v pařátech a přilba
+      d.h(7, 13, 0, "u"); d.h(7, 13, 1, "W"); d.h(2, 17, 14, "L"); d.h(2, 17, 15, "l"); d.h(2, 17, 16, "b"); d.v(18, 13, 17, "u"); d.v(19, 14, 16, "W"); d.v(8, 14, 16, "N"); d.v(12, 14, 16, "N")
       return joinRows(g)
     }
-    if (kin === "aur") { d.line(14, 16, 19, 3 - size * 2 + 2, "b"); d.line(15, 16, 19, 4 - size * 2 + 2, "l"); for (const [x, y] of [[19, 2], [18, 1], [17, 3]]) if (size === 2) d.p(x, y, "G"); d.p(13, 16, "L"); d.p(14, 17, "L") }   // kácič: podhryzaný kmen se kácí
-    else if (kin === "thal") { d.v(17, 3 - size, 15, "b"); d.p(16, 2 - size, "b"); d.p(18, 2 - size, "b"); d.p(17, 1 - size + 1, "w"); for (let k = 0; k < 2 + size; k++) { d.p(14 + k, 17, "w"); d.p(14 + k, 18, "W") } }         // škeblomet: prak a hromádka mušlí
-    else { d.v(17, 6 - size, 15, "b"); d.line(17, 6 - size, 15, 3 - size, "b"); d.line(17, 6 - size, 19, 3 - size, "b"); d.h(15, 19, 3 - size, "r"); d.p(17, 4 - size, "l"); d.p(17, 3 - size, "L"); if (size === 2) d.p(17, 0, "L") }   // křeček: prak s ořechem
+    const r = big ? 3 : 2, cy = 16
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) d.p(10 + x, cy + y, x + y > 1 ? "T" : x + y > -2 ? "t" : "u")
+    d.p(10 - 1, cy - 1, "W"); d.line(8, 13, 8, cy - 1, "l"); d.line(12, 13, 12, cy - 1, "l")
+    if (big) { d.h(7, 13, 16, "l"); for (const x of [3, 16]) { d.h(x, x + 1, 15, "u"); d.h(x, x + 1, 16, "t") ; d.line(x, 14, x < 10 ? 8 : 12, 12, "b") } }
     return joinRows(g)
   }
-  return owl ? [draw(1), draw(2)] : draw(0)
+  return [draw(1), draw(2)]
 }
 // Plavidla: `size` 0 = převozní (bez plachty, s rancem), 1 = menší válečné, 2 = velké se dvěma plachtami.
 const kinShip = (kin, size) => {

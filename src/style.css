@@ -564,6 +564,21 @@ h4.withchk { display: flex; align-items: center; }
 /* Jemná grafika: úvodní obrazovka s kresbou ve dvojnásobném rozlišení. */
 body.fine #menu { background-image: url(/assets/title_fg2.png), url(/assets/title_sky.svg); }
 body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_fg2.png), url(/assets/title_sky.svg); }
+/* Zvířecí svět: místo města s chrámem Starý dub s osadou (art/title.px.js, scéna title_b_fg). */
+body.beasts #menu { background-image: url(/assets/title_b_fg.png), url(/assets/title_sky.svg); }
+body.beasts #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_b_fg.png), url(/assets/title_sky.svg); }
+body.beasts.fine #menu { background-image: url(/assets/title_b_fg2.png), url(/assets/title_sky.svg); }
+body.beasts.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_b_fg2.png), url(/assets/title_sky.svg); }
+/* Přepínač světa v hlavním menu. */
+#menu .worldsw { margin-bottom: 8px; box-shadow: 0 4px 0 #0008; }
+#menu .worldsw .seg button { display: inline-flex; align-items: center; gap: 8px; min-width: 151px; padding: 2px 18px 2px 8px; font-size: 24px; background: #0f1530e6; }
+#menu .worldsw .seg button.on { background: var(--bronze); }
+/* Encyklopedie zvířecího světa: čí podobu jednotek okno ukazuje. */
+.pkin { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+.pkin > span { color: var(--muted); margin-right: 4px; }
+.pkin .tabbtn { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px 1px 4px; font-size: 18px; }
+.pkin .tabbtn img { width: 24px; height: 24px; image-rendering: pixelated; }
+.pkin .tabbtn.on { border-color: var(--c); box-shadow: inset 0 -3px 0 var(--c); }
 .panel code { font-family: 'VT323', monospace; font-size: 1.05em; background: rgba(0,0,0,.28); border: 1px solid var(--line, #5a4630); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
 .wonderalert .countdown { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 6px 12px; background: rgba(224, 69, 61, .16); border: 2px solid var(--bad); }
 .wonderalert .countdown b { font-size: 44px; line-height: 1; color: var(--bad); font-weight: 600; }
@@ -681,3 +696,18 @@ body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2),
   .opt > span { text-align: left; }
   .optinfo { margin-left: 0; }
 }
+
+/* Role jednotky: odznak, dostřel, pohyb a účinnost proti cílům. */
+.role { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 3px 0; font-size: 18px; line-height: 1.15; }
+.rtag { font-family: var(--font); font-weight: normal; font-size: 18px; color: var(--gold); display: inline-flex; align-items: center; gap: 4px; margin-left: 9px; vertical-align: middle; white-space: nowrap; }
+.role .rtag { margin-left: 0; }
+.rtag img.rb, .build .rtag img.rb { width: 20px; height: 20px; image-rendering: pixelated; border: none; background: none; margin: 0; padding: 0; flex: none; }
+body.fine .rtag img.rb, body.fine .rec-ic { image-rendering: auto; }
+.ustats { display: flex; gap: 12px; margin: 2px 0; font-size: 18px; color: var(--text); }
+.ustats span { display: inline-flex; align-items: center; gap: 2px; }
+.build .ustats img.ic { width: 18px; height: 18px; flex: none; }
+.role img.rb, .build .role img.rb { width: 22px; height: 22px; image-rendering: pixelated; border: none; background: none; margin: 0; padding: 0; }
+.role .mus { display: inline-flex; flex-wrap: wrap; gap: 0 9px; }
+.role .mu { font-style: normal; white-space: nowrap; color: var(--muted); }
+.role .mu.up { color: var(--good); }
+.role .mu.down { color: var(--bad); }

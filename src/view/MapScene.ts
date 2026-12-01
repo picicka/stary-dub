@@ -4,7 +4,7 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, seasonOf, isWinter } from '../game/rules.ts'
+import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
@@ -13,6 +13,7 @@ import { sfx } from '../audio.ts'
 import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
 import { moveWalkers, syncRoutes } from './routeArt.ts'
 import { currentWorld, kinUnitName } from '../game/world.ts'
+import { roleOf } from '../game/roles.ts'
 
 /** Druhy s drobnými výjevy a šance na výjev za jeden takt nečinné jednotky. */
 const KIN_GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume']
@@ -38,7 +39,7 @@ export interface MapHost {
   onCameraMove(): void
 }
 
-export interface UnitView { /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
 
 export class MapScene extends Phaser.Scene {
@@ -93,6 +94,14 @@ export class MapScene extends Phaser.Scene {
   grid = (() => { try { return localStorage.getItem('hex4x-grid') === '1' } catch { return false } })()
   private gridLayer?: Phaser.GameObjects.Image
   private gridKey = ''
+
+  /** Odznaky rolí u jednotek na mapě; vypínají se v nastavení. */
+  badges = (() => { try { return localStorage.getItem('hex4x-badges') !== '0' } catch { return true } })()
+  setBadges(on: boolean): void {
+    this.badges = on
+    try { localStorage.setItem('hex4x-badges', on ? '1' : '0') } catch { /* nic */ }
+    if (this.ready && this.host?.state) this.syncUnits()
+  }
 
   setGrid(on: boolean): void {
     this.grid = on
@@ -1056,7 +1065,7 @@ export class MapScene extends Phaser.Scene {
    */
   lob(fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> { return unitAnim.lob(this, fx, fy, tx, ty, frame, n, dur, arc) }
 
-  private unitVisible(u: Unit): boolean {
+  unitVisible(u: Unit): boolean {
     const s = this.host.state
     if (u.owner === this.host.me) return true
     if (!s.players[this.host.me].visible[idx(s, u.x, u.y)]) return false
@@ -1111,7 +1120,8 @@ export class MapScene extends Phaser.Scene {
     while (extra.length > more) extra.pop()!.destroy()
     extra.forEach((im, k) => im.setFrame(this.frameOf(u)).setScale(this.unitScale(this.frameOf(u))).setPosition(k === 0 ? -6 : 6, -3).setFlipX(v.spr.flipX).setTint(spent ? 0x8f93a3 : 0xd8dbe6))
     v.spr.setAlpha(u.owner === this.host.me && (u.sleep || u.fortified) ? 0.88 : 1)
-    const afloat = isNaval(u) || isEmbarked(s, u)
+    // Plavidlo zamrzlé v ledu se nehoupe.
+    const afloat = (isNaval(u) && !isIce(s, s.tiles[idx(s, u.x, u.y)])) || isEmbarked(s, u)
     if (v.afloat && !afloat) v.spr.setAngle(0)
     v.afloat = afloat
     this.unitMarks(u, v)
@@ -1148,6 +1158,17 @@ export class MapScene extends Phaser.Scene {
       this.tweens.add({ targets: v.foe, alpha: 0.45, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
     }
     v.foe?.setVisible(foe)
+    // Odznak role vlevo nahoře; pod ním dostřel (tečky) a u rychlých, kteří to nemají v odznaku, šipky.
+    const role = this.badges ? roleOf(u.type) : null
+    if (role) {
+      const d = UNITS[u.type], f = this.hd(`role_${role}`) + `_${s.players[u.owner].nation}`
+      if (!v.role) { v.role = this.pic(-10, -6, A, 'mk_fort'); v.c.add(v.role) }
+      if (v.role.frame.name !== f) v.role.setFrame(f).setScale(this.fine ? 0.5 : 1)
+      const pips = d.ranged ? `mk_range${Math.min(3, d.range!)}` : !d.mounted && !d.naval && d.move >= 3 ? 'mk_fast' : ''
+      if (pips) { if (!v.pips) { v.pips = this.pic(-10, 1, A, pips); v.c.add(v.pips) } v.pips.setFrame(this.hd(pips)).setScale(this.fine ? 0.5 : 1) }
+      v.pips?.setVisible(!!pips)
+    } else v.pips?.setVisible(false)
+    v.role?.setVisible(!!role)
     // Opevněná jednotka má u nohou štít; šedý, dokud se teprve zakopává.
     const fort = !civ && u.fortified
     if (fort) {
@@ -1186,7 +1207,22 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private reachMarks: Phaser.GameObjects.Image[] = []
+  /** Dosah jednotky pod kurzorem: kam za tah dojde (modře, u cizí oranžově) a kam z místa dostřelí (červeně). */
+  showReach(r: { move: number[]; fire: number[] } | null, own = true): void {
+    for (const m of this.reachMarks) m.destroy()
+    this.reachMarks = []
+    if (!r) return
+    const put = (i: number, frame: string, tint: number, alpha: number) => {
+      const [, y, px, py] = this.tilePos(i)
+      this.reachMarks.push(this.pic(px, py, A, frame).setOrigin(0, 0).setTint(tint).setAlpha(alpha).setDepth(y * 10 + 5))
+    }
+    for (const i of r.move) put(i, 'hex_move', own ? 0xbfe8ff : 0xff7a2a, own ? 0.6 : 0.9)
+    for (const i of r.fire) put(i, 'hex_worked', 0xff5a4a, 0.45)
+  }
+
   clearMarks(): void {
+    this.showReach(null)
     for (const m of this.marks) m.destroy()
     this.marks = []
     for (const m of this.routeDots) m.destroy()
@@ -1260,15 +1296,17 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Zvýrazní pole, která město obdělává. */
-  showWorked(tiles: number[], owned: number[]): void {
+  /** Zvýrazní pole, která město národa `nation` obdělává. Ve zvířecím světě je na nich hlava příslušného druhu. */
+  showWorked(tiles: number[], owned: number[], nation: string): void {
     this.clearMarks()
+    const own = `mark_worked_${nation}`
+    const head = currentWorld() === 'beasts' && this.textures.get(A).has(own) ? own : 'mark_worked'
     for (const i of owned) {
       const [, y, px, py] = this.tilePos(i)
       if (tiles.includes(i)) {
         // Obdělávané pole: výrazný zlatý rám a hlava obyvatele.
         this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xffd23a).setDepth(D_FOG - 12))
-        this.marks.push(this.pic(px, py, A, 'mark_worked').setOrigin(0, 0).setDepth(D_FOG - 11))
+        this.marks.push(this.pic(px, py, A, head).setOrigin(0, 0).setDepth(D_FOG - 11))
       } else {
         this.marks.push(this.pic(px, py, A, 'hex_mask').setOrigin(0, 0).setTint(0x0a1024).setAlpha(0.38).setDepth(y * 10 + 5))
       }
@@ -1382,7 +1420,7 @@ export class MapScene extends Phaser.Scene {
             v.spr.setFlipX(back < 0)
             v.extra?.forEach(im => im.setFlipX(back < 0))
             v.c.setDepth(Math.max(hy, ev.path[k - 1][1]) * 10 + 8)
-            const water = !TERRAIN[s.tiles[idx(s, hx, hy)].t].land
+            const water = isOpenWater(s, s.tiles[idx(s, hx, hy)])
             // Pozemní jednotka se při vstupu na vodu nalodí a na břehu zase vylodí už během cesty.
             if (u && !isNaval(u)) {
               const own = s.players[u.owner]

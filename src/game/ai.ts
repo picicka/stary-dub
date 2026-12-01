@@ -5,7 +5,7 @@ import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, isWinter, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock } from './rules.ts'
@@ -24,6 +24,8 @@ export function aiTurn(s: GameState, pid: number): void {
   aiDiplomacy(s, p)
   for (const c of citiesOf(s, pid)) aiCityBuild(s, p, c)
   const claimed = new Set<number>()
+  // Koho na ledu zastihlo tání a naloďovat se nechystal, míří nejkratší cestou na břeh.
+  for (const u of unitsOf(s, pid)) if (!isNaval(u) && !u.sea && u.moves > 0 && isOpenWater(s, s.tiles[idx(s, u.x, u.y)])) comeAshore(s, u)
   for (const u of unitsOf(s, pid)) {
     if (!s.units.includes(u)) continue
     if (u.type === 'settler') aiSettler(s, p, u, claimed)
@@ -36,6 +38,18 @@ export function aiTurn(s: GameState, pid: number): void {
   // Komu po tažení zbyl pohyb na cizím vylepšeném poli, ten plení.
   for (const u of unitsOf(s, pid)) if (s.units.includes(u) && !pillageBlock(s, u)) pillage(s, u)
   aiSpend(s, p)
+}
+
+/** Jednotka na vodě dopluje na nejbližší souš, kam se dostane (počítá se čas, pak utracený pohyb). */
+function comeAshore(s: GameState, u: Unit): void {
+  const pm = pathMap(s, u)
+  let best = -1, bv = Infinity
+  for (let i = 0; i < pm.dist.length; i++) {
+    if (pm.dist[i] === Infinity || !pm.stop[i] || isWater(s.tiles[i])) continue
+    const v = pm.turns[i] * 100 + pm.dist[i]
+    if (v < bv) { bv = v; best = i }
+  }
+  if (best >= 0) moveUnit(s, u, best % s.W, (best / s.W) | 0)
 }
 
 /** Národ, kterému se vyplatí moře: Thalassové vždy, v souostroví všichni. */
@@ -855,7 +869,7 @@ function aiMilitary(s: GameState, p: Player): void {
       const d = hexDist(u.x, u.y, o.x, o.y)
       const own = near ? hexDist(near.x, near.y, o.x, o.y) : 99
       // Pěchota na loď nedosáhne.
-      if (!ud.ranged && isWater(s.tiles[idx(s, o.x, o.y)])) continue
+      if (!ud.ranged && isOpenWater(s, s.tiles[idx(s, o.x, o.y)])) continue
       if (d <= 5 && own <= 6 && d < fd) { fd = d; foe = o }
     }
     // Výprava se nenechá odlákat: domov brání posádky a jednotky, které ještě nevyrazily.
@@ -955,7 +969,7 @@ function aiNavy(s: GameState, p: Player): void {
     for (const o of s.units) {
       if (!atWar(s, pid, o.owner) || !p.visible[idx(s, o.x, o.y)]) continue
       // Galéra dosáhne jen na cíle na vodě.
-      if (!ud.ranged && !isWater(s.tiles[idx(s, o.x, o.y)])) continue
+      if (!ud.ranged && !isOpenWater(s, s.tiles[idx(s, o.x, o.y)])) continue
       const d = hexDist(u.x, u.y, o.x, o.y)
       if (d <= 8 && d < fd) { fd = d; foe = o }
     }

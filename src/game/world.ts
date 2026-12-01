@@ -143,7 +143,7 @@ const BUILDING_B: Partial<Record<BuildingId, Names>> = {
   barracks: ['Cvičiště'], temple: ['Svatyně'], aqueduct: ['Strouha'], academy: ['Sovinec'], court: ['Sněmovní pařez'], harbor: ['Přístaviště'],
   bastion: ['Trnitý val', 'Dalších 100 bodů palisád a +25 % obrana města. Vyžaduje palisády.'], bank: ['Žaludnice'], wonder: ['Velký sněm', 'Div hvozdu. Kdo jej svolá první a udrží jeho město 15 tahů, vyhrává.'],
   caravanserai: ['Hospoda u stezky', '+3 žaludy, je-li město spojené stezkou nebo přístavištěm s hlavním městem. Rod smí mít o jednu obchodní stezku víc.'], armory: ['Zbrojná nora'], shipyard: ['Vorárna', 'Plavidla se tu stavějí o polovinu rychleji. Jen v pobřežním městě.'], guildhall: ['Řemeslné doupě'], university: ['Vysoká síň'],
-  amphitheater: ['Zpěvná mýtina'], observatory: ['Hvězdná větev'], sewer: ['Odvodňovací stoka', 'Město smí růst přes 16 obyvatel. Vyžaduje strouhu.'],
+  amphitheater: ['Zpěvná mýtina'], observatory: ['Hvězdná větev'], sewer: ['Odvodňovací stoka', 'Město smí růst přes 12 obyvatel. Vyžaduje strouhu.'],
 }
 const TECH_B: Partial<Record<TechId, [string, string]>> = {
   agriculture: ['Sběr semen', 'Záhony'], husbandry: ['Pastevectví', 'Ohrady (kozli, zvěř)'], mining: ['Hrabání', 'Lomy'], archery: ['Praky', 'Prakovník'],
@@ -213,11 +213,35 @@ const SCENARIO_B: Partial<Record<ScenarioId, { name: string; desc: string; intro
  * (barbaři → krysáci, chrám → sněm, město → … zůstává), aby seděly přísudky ve větách, které hra skládá.
  */
 const TERMS: [RegExp, string][] = ([
+  // Celá spojení, u kterých by záměna slovo po slovu rozbila rod, pád nebo předložku; jdou první.
+  ['Stará říše padla a její trůn osiřel', 'Lidé z kraje odešli a Starý dub osiřel'], ['Stará říše se rozpadla a její trůn osiřel', 'Lidé z kraje odešli a Starý dub osiřel'],
+  ['osiřel trůn staré říše', 'osiřel Starý dub'], ['jinému trůnu', 'jinému rodu'], ['nejslavnější říše', 'nejslavnější rod'],
+  ['V ruinách Starého trůnu', 'V troskách lidské vsi'],
+  ['Trůnní město: dobuďte Starý trůn', 'Dubová tvrz: dobuďte ji'], ['Trůnní město', 'Dubová tvrz'], ['Trůnního města', 'Dubové tvrze'],
+  ['váš lid', 'váš rod'], ['Váš lid', 'Váš rod'], ['vašem lidu', 'vašem rodu'],
+  ['rozvoj říše', 'rozvoj rodu'], ['Rozšiřujte říši', 'Rozšiřujte území'], ['Správu říše', 'Správu hvozdu'], ['Správa říše', 'Správa hvozdu'],
+  ['Národní jednotka', 'Rodová jednotka'], ['národní jednotku', 'rodovou jednotku'], ['Národní stavba', 'Rodová stavba'], ['národní stavbu', 'rodovou stavbu'], ['Národní stavby', 'Rodové stavby'], ['Národní obdoby', 'Rodové obdoby'],
+  ['Národů:', 'Rodů:'],
+  ['Kmenová vesnice vás přijala', 'Poustevníci vás přijali'], ['Kmenová vesnice', 'Poustevna'], ['kmenová vesnice', 'poustevna'],
+  ['ve zlatě', 'v žaludech'], ['1 zlato', '1 žalud'],
+  ['Stát lze i dobýt', 'Kmen lze i dobýt'], ['Dobytý stát', 'Dobytý kmen'], ['ostatní státy', 'ostatní kmeny'], ['Ostatní státy', 'Ostatní kmeny'], ['zaměření státu', 'zaměření kmene'], ['služeb státu', 'služeb kmene'],
+  ['Darovat státu', 'Darovat kmeni'], ['bez ní se stát vzbouří', 'bez ní se kmen vzbouří'], ['stát vám úkoly nezadává', 'kmen vám úkoly nezadává'], ['a stát se bude', 'a kmen se bude'], ['Kdo stát dobude', 'Kdo kmen dobude'], ['ale stát tu nevznikne', 'ale kmen tu nevznikne'],
+  ['jezdce a šermíře', 'rychlé útočníky a těžkou pěchotu'], ['jezdci a šermíři', 'rychlí útočníci a těžká pěchota'], ['jezdců či šermířů', 'rychlých útočníků či těžké pěchoty'], ['jízdu a šermíře', 'rychlé útočníky a těžkou pěchotu'],
+  ['Šermíři, sekerníci a zbrojnoši mají', 'Těžká pěchota má'], ['Kopiníci mají', 'Pěchota s bodci má'], ['kopiníkům', 'pěchotě s bodci'], ['Lučištníci', 'Střelci'], ['zvědy', 'průzkumníky'],
+  ['polí, dolů, pil a dílny', 'polí, lomů, dřeváren a hrabárny'], ['knihovna, univerzita a akademie', 'síň svitků, vysoká síň a sovinec'],
+  ['Hradby a Bašty', 'Palisády a Trnitý val'], ['bašty', 'trnitý val'], ['za každý Karavanseraj', 'za každou Hospodu u stezky'], ['Karavanseraj', 'Hospoda u stezky'],
+  ['dvě stejné lodě se mohou', 'dvě stejná plavidla se mohou'], ['Lodě se spojují stejně', 'Plavidla se spojují stejně'], ['proti lodím a člunům', 'proti plavidlům a vorům'], ['nejvýš tři lodě', 'nejvýš tři plavidla'], ['nepřátelské lodě', 'nepřátelská plavidla'],
+  ['a později triéry, které střílejí', 'a později těžká plavidla, která střílejí'], ['galéry', 'lehká plavidla'], ['triéry', 'těžká plavidla'], ['galérou', 'lehkým plavidlem'],
+  ['Na člunech', 'Na vorech'], ['čluny', 'vory'], ['člunům', 'vorům'],
+  ['Lodě', 'Plavidla'], ['lodě', 'plavidla'], ['lodí', 'plavidel'], ['lodím', 'plavidlům'], ['loděmi', 'plavidly'], ['Loď', 'Plavidlo'],
+  ['Barbar', 'Krysák'], ['barbar', 'krysák'],
+  ['Obléhací stroj', 'Dobývací stroj'], ['obléhací stroj', 'dobývací stroj'], ['Jízda', 'Rychlí útočníci'], ['jízda má', 'rychlí útočníci mají'],
+  ['objevu Válečnictví', 'objevu Válečného šiku'], ['se Zbrojířstvím', 's Krunýři'], ['objevu Měny', 'objevu Žaludové měny'],
   ['Slunečního chrámu', 'Velkého sněmu'], ['Slunečnímu chrámu', 'Velkému sněmu'], ['Slunečním chrámem', 'Velkým sněmem'], ['Slunečním chrámu', 'Velkém sněmu'], ['Sluneční chrám', 'Velký sněm'],
   ['Sluneční kalendář', 'Kalendář hvozdu'], ['Starého trůnu', 'Starého dubu'], ['Starý trůn', 'Starý dub'], ['Staré říše', 'Starého hvozdu'], ['staré říše', 'starého hvozdu'], ['Stará říše', 'Starý hvozd'],
   ['Barbaři', 'Krysáci'], ['barbaři', 'krysáci'], ['barbarů', 'krysáků'], ['barbarům', 'krysákům'], ['barbary', 'krysáky'], ['barbarech', 'krysácích'],
-  ['Barbarský tábor', 'Krysí brloh'], ['barbarský tábor', 'krysí brloh'], ['barbarského tábora', 'krysího brlohu'], ['barbarské tábory', 'krysí brlohy'], ['barbarských táborů', 'krysích brlohů'], ['barbarský', 'krysí'], ['barbarská', 'krysí'], ['barbarské', 'krysí'],
-  ['zvěd a lodě', 'zvěd a plavidla'], ['Piráti', 'Krysí piráti'], ['piráti', 'krysí piráti'],
+  ['Barbarský tábor', 'Krysí brloh'], ['barbarský tábor', 'krysí brloh'], ['barbarského tábora', 'krysího brlohu'], ['barbarské tábory', 'krysí brlohy'], ['barbarských táborů', 'krysích brlohů'], ['barbarském táboře', 'krysím brlohu'], ['tábor', 'brloh'], ['tábora', 'brlohu'], ['tábory', 'brlohy'], ['barbarský', 'krysí'], ['barbarská', 'krysí'], ['barbarské', 'krysí'],
+  ['zvěd a lodě', 'zvěd a plavidla'], ['(?<![Kk]rysí )piráti', 'krysí piráti'], ['Piráti', 'Krysí piráti'],
   ['Podrobený stát', 'Podrobený kmen'], ['podrobený stát', 'podrobený kmen'], ['podrobeného státu', 'podrobeného kmene'], ['podrobenému státu', 'podrobenému kmeni'],
   ['Městský stát', 'Svobodný kmen'], ['městský stát', 'svobodný kmen'], ['městského státu', 'svobodného kmene'], ['městskému státu', 'svobodnému kmeni'], ['městským státem', 'svobodným kmenem'], ['městské státy', 'svobodné kmeny'], ['městských států', 'svobodných kmenů'], ['Městské státy', 'Svobodné kmeny'],
   ['ruiny Starého dubu', 'trosky lidské vsi'], ['Ruiny Starého dubu', 'Trosky lidské vsi'], ['ruiny', 'trosky'], ['Ruiny', 'Trosky'], ['ruin', 'trosek'],
@@ -235,7 +259,7 @@ const TERMS: [RegExp, string][] = ([
   ['pila', 'dřevárna'], ['pily', 'dřevárny'], ['pilou', 'dřevárnou'],
   ['přístavem na přístav', 'přístavištěm na přístaviště'], ['Přístav', 'Přístaviště'], ['přístav', 'přístaviště'], ['přístavem', 'přístavištěm'],
   ['akvaduktem', 'strouhou'], ['akvaduktu', 'strouhy'], ['akvadukt', 'strouhu'], ['kanalizací', 'stokou'], ['kanalizaci', 'stoku'], ['kanalizace', 'stoky'],
-  ['mostem, který', 'lávkou, kterou'], ['mostem', 'lávkou'], ['Most', 'Lávka'], ['most', 'lávka'],
+  ['most, který', 'lávka, která'], ['mostem, který', 'lávkou, kterou'], ['mostem', 'lávkou'], ['Most', 'Lávka'], ['most', 'lávka'],
   ['z cesty', 'ze stezky'], ['z cest', 'ze stezek'], ['Cesta', 'Stezka'], ['cesta', 'stezka'], ['Cesty', 'Stezky'], ['cesty', 'stezky'], ['cestu', 'stezku'], ['cestě', 'stezce'], ['cestou', 'stezkou'], ['cest', 'stezek'],
   // Technologie jmenované přímo v nápovědě.
   ['se Stavitelstvím', 's Tesařstvím'], ['Stavitelství', 'Tesařství'], ['s Navigací', 's Hvězdnou plavbou'], ['Navigaci', 'Hvězdnou plavbu'], ['Navigace', 'Hvězdná plavba'],
@@ -273,6 +297,7 @@ function herd(n: string): string[] {
 /** Jména jednotek v běžícím textu: první pád podle tabulky, dělníci a osadníci ve všech pádech. */
 function buildUnitTerms(): void {
   unitTerms = []
+  textCache.clear()
   if (current !== 'beasts') return
   const low = (x: string) => x[0].toLowerCase() + x.slice(1)
   // Lidské jméno, které je součástí některého zvířecího (Kopiník na kozlu, Noční lovec), se nepřevádí – rozbilo by ho.
@@ -289,6 +314,10 @@ function buildUnitTerms(): void {
       for (const [end, k] of [['ci', 0], ['ky', 1], ['ků', 2], ['kům', 3], ['cích', 4]] as [string, number][]) add(`${first}${stem}${end}`, w[k])
     }
   }
+  // Ostatní pády se neskloňují (jména druhů jsou příliš různá), jméno se přistaví ke slovu „jednotka“.
+  add('válečníkem a zvědem', `jednotkami ${UNITS.warrior.name} a ${UNITS.scout.name}`); add('Zvědovi', `Jednotce ${UNITS.scout.name}`)
+  add('beranidlem', `jednotkou ${UNITS.ram.name}`); add('beranidla', `jednotky ${UNITS.ram.name}`)
+  add('katapulty', `jednotky ${UNITS.catapult.name}`)
   for (const id of Object.keys(UNITS) as UnitId[]) { add(FOLK_UNITS[id], UNITS[id].name); add(low(FOLK_UNITS[id]), low(UNITS[id].name)) }
 }
 const viewSaved: (() => void)[] = []
@@ -324,21 +353,50 @@ export function setViewer(nation: NationId | null): void {
   buildUnitTerms()
   const w = nation ? CITY_WORD[nation] : undefined
   cityTerms = []
+  textCache.clear()
   if (!w) return
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
   // Od nejdelšího tvaru, ať „městech“ nezůstane napůl; předložka „ve městě“ se řídí novým slovem.
   const order = CITY_FORMS.map((f, i) => [f, w[i]] as [string, string]).sort((a, b) => b[0].length - a[0].length)
   const ve = /^(s[^aeiouyáéíóúůý]|z[^aeiouyáéíóúůý]|v|f|hn)/.test(w[3]) ? 've' : 'v'
   cityTerms.push([/(?<![\p{L}])ve městě(?![\p{L}])/gu, `${ve} ${w[3]}`], [/(?<![\p{L}])Ve městě(?![\p{L}])/gu, `${cap(ve)} ${w[3]}`])
+  // Vokalizace předložek: „z zimoviště“ → „ze zimoviště“, „s sklady“ → „se sklady“.
+  for (const [prep, re] of [['z', /^[zsšž]/], ['s', /^[szšž]/], ['k', /^[k]/]] as [string, RegExp][]) for (const [f, to] of order) {
+    if (!re.test(to)) continue
+    const full = prep === 'k' ? 'ke' : `${prep}e`
+    cityTerms.push([new RegExp(`(?<![\\p{L}])${prep}[ \u00a0]${f}(?![\\p{L}])`, 'gu'), `${full} ${to}`], [new RegExp(`(?<![\\p{L}])${prep.toUpperCase()}[ \u00a0]${f}(?![\\p{L}])`, 'gu'), `${cap(full)} ${to}`])
+  }
   for (const [f, to] of order) cityTerms.push([new RegExp(`(?<![\\p{L}])${f}(?![\\p{L}])`, 'gu'), to], [new RegExp(`(?<![\\p{L}])${cap(f)}(?![\\p{L}])`, 'gu'), cap(to)])
 }
+
+/** Druh hráče, jehož očima se texty a ikony ukazují (jen ve zvířecím světě). */
+export const currentViewer = (): NationId | null => (current === 'beasts' ? viewer : null)
 
 let current: World = 'folk'
 export const currentWorld = (): World => current
 
-/** Text z pravidel či rozhraní ve znění platného světa (v lidském beze změny). */
+// Převedené texty: rozhraní se překresluje často a pořád stejnými větami. Zahodí se při změně světa nebo hráče.
+const textCache = new Map<string, string>()
+
+/** Text z pravidel či rozhraní ve znění platného světa (v lidském beze změny). Opakovaný převod už nic nemění. */
 export function worldText(text: string): string {
   if (current !== 'beasts') return text
+  const known = textCache.get(text)
+  if (known !== undefined) return known
+  if (textCache.size > 4000) textCache.clear()
+  const out = convert(text)
+  textCache.set(text, out)
+  return out
+}
+
+/** Hotové HTML rozhraní ve znění platného světa: převede texty mezi značkami a bublinové nápovědy, značky nechá být. */
+export function worldHtml(html: string): string {
+  if (current !== 'beasts') return html
+  return html.replace(/<[^>]*>|[^<]+/g, part => (part[0] !== '<' ? worldText(part)
+    : part.replace(/(\s(?:data-tip|title|alt|placeholder)=")([^"]*)/g, (_, attr: string, val: string) => attr + worldText(val))))
+}
+
+function convert(text: string): string {
   for (const [re, to] of TERMS) text = text.replace(re, to)
   for (const [re, to] of unitTerms) text = text.replace(re, to)
   for (const [re, to] of cityTerms) text = text.replace(re, to)

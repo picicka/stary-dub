@@ -14,7 +14,7 @@ const DARK = [160, 0, 160] as const
 const FUR = [0, 255, 255] as const
 const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
-const RECOLORED = /^(u|city|kcity|h2_kcity|wkcity|h2_wkcity)_/
+const RECOLORED = /^(u|city|kcity|h2_kcity|wkcity|h2_wkcity|role|h2_role)_/
 const PAD = 2
 // Šířka listu národních snímků: při 1024 px vycházel list zvířecího světa přes 4096 px na výšku (limit slabších karet), při 2048 px má zhruba 2300.
 const SHEET_W = 2048
@@ -97,6 +97,8 @@ export const fineIconsOn = (): boolean => fineIcons
  */
 export const frameIconUrl = (base: string, nation: NationId, suffix = ''): string =>
   nationIconUrl(fineIcons && atlas?.frames.has(`${base}h${suffix}`) ? `${base}h${suffix}` : `${base}${suffix}`, nation)
+/** Odznak role jednotky v barvách národa (art/roles.px.js). */
+export const roleIconUrl = (role: string, nation: NationId): string => nationIconUrl(`${fineIcons ? 'h2_' : ''}role_${role}`, nation)
 /** Základní snímek jednotky: ve zvířecím světě její zvířecí podoba (`u_b<typ>`), pokud ji má. */
 export const unitBase = (type: string, nation = ''): string => {
   if (currentWorld() !== 'beasts' || !atlas) return `u_${type}`

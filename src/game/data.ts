@@ -285,7 +285,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   walls: { name: 'Hradby', desc: 'Hradby se 100 body, které berou rány místo obránců, a +40 % obrana města, dokud stojí.', cost: 50, tech: 'masonry', maint: 0 },
   barracks: { name: 'Kasárna', desc: 'Nové jednotky jsou veteráni (+15 % síla).', cost: 65, tech: 'tactics', maint: 1 },
   temple: { name: 'Chrám', desc: '+3 kultura, +1 zlato.', cost: 70, tech: 'mysticism', maint: 0 },
-  aqueduct: { name: 'Akvadukt', desc: 'Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
+  aqueduct: { name: 'Akvadukt', desc: 'Město smí růst přes 6 obyvatel. Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
   academy: { name: 'Akademie', desc: '+3 věda a +15 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
   court: { name: 'Soudní dvůr', desc: '+4 zlato.', cost: 105, tech: 'law', maint: 0 },
   harbor: { name: 'Přístav', desc: '+1 jídlo z každého obdělávaného vodního pole a +2 zlato. Jen v pobřežním městě.', cost: 54, tech: 'sailing', maint: 1 },
@@ -298,7 +298,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   university: { name: 'Univerzita', desc: '+5 věda.', cost: 198, tech: 'education', maint: 2 },
   amphitheater: { name: 'Amfiteátr', desc: '+4 kultura.', cost: 210, tech: 'architecture', maint: 1 },
   observatory: { name: 'Observatoř', desc: '+3 věda; dalších +3, stojí-li město na pahorkatině nebo hned u hor.', cost: 218, tech: 'astronomy', maint: 1 },
-  sewer: { name: 'Kanalizace', desc: 'Město smí růst přes 16 obyvatel. Vyžaduje akvadukt.', cost: 198, tech: 'engineering', maint: 1 },
+  sewer: { name: 'Kanalizace', desc: 'Město smí růst přes 12 obyvatel. Vyžaduje akvadukt.', cost: 198, tech: 'engineering', maint: 1 },
   wonder: { name: 'Sluneční chrám', desc: 'Div světa. Kdo jej dostaví první a udrží jeho město 15 tahů, vyhrává misi.', cost: 800, tech: 'calendar', maint: 0 },
 }
 
@@ -368,7 +368,7 @@ export const NATION_BUILDING: Partial<Record<NationId, NationBuildingDef>> = {
   sylv: { base: 'monument', name: 'Posvátný háj', desc: '+3 kultura a +1 jídlo.', culture: 1, food: 1 },
   tark: { base: 'barracks', name: 'Chánova stáj', desc: 'Nové jednotky jsou veteráni (+15 % síla) a jízdní jednotky tu stojí o čtvrtinu méně.', mountedDiscount: 0.25 },
   zahi: { base: 'market', name: 'Bazar', desc: '+4 zlato a +25 % zlata města.', gold: 2 },
-  morv: { base: 'aqueduct', name: 'Kamenný akvadukt', desc: 'Po růstu zůstane městu 40 % zásob jídla; +2 výroba.', prod: 2 },
+  morv: { base: 'aqueduct', name: 'Kamenný akvadukt', desc: 'Město smí růst přes 6 obyvatel. Po růstu zůstane městu 40 % zásob jídla; +2 výroba.', prod: 2 },
   lume: { base: 'library', name: 'Skriptorium', desc: '+4 věda a +1 kultura.', sci: 1, culture: 1 },
 }
 /** Národní stavba, je-li `id` právě ta, kterou národ nahrazuje. */

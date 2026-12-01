@@ -18,11 +18,18 @@ export function gridRow(h: Hud): string {
   return `<div class="volrow"><span>Mřížka</span><p class="grow">${esc(on ? 'Hexy na mapě jsou orámované.' : 'Mapa je bez orámování polí.')}</p><button class="btn small" data-a="grid"${tip('Mřížka|Tenké orámování všech polí mapy. Pomáhá odhadnout vzdálenosti a to, které pole je které, když hranice terénu nesedí přesně na hexy.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
 }
 
+/** Řádek nastavení odznaků rolí u jednotek. */
+export function badgesRow(h: Hud): string {
+  const on = h.app.scene.badges
+  return `<div class="volrow"><span>Odznaky</span><p class="grow">${esc(on ? 'U jednotek na mapě je odznak role.' : 'Jednotky na mapě jsou bez odznaků.')}</p><button class="btn small" data-a="badges"${tip('Odznaky rolí|Štítek v barvě národa u každé bojové jednotky: průzkum, pěchota, těžká pěchota, střelec, rychlý útočník, dobývání… Tečky pod ním jsou dostřel v polích, šipky znamenají rychlou jednotku.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
+}
+
 /** Nastavení z úvodní obrazovky: grafika a zvuk (ve hře je totéž v menu). */
 export function showSettings(h: Hud): void {
   h.open('settings', 'Nastavení', `
     ${h.gfxRow()}
     ${h.gridRow()}
+    ${badgesRow(h)}
     <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
     <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>`, undefined, '560px')
 }
@@ -45,6 +52,7 @@ export function showGameMenu(h: Hud): void {
     <div class="volrow"><span>Tipy</span><p class="grow">${esc(h.app.hints ? 'Žárovka označuje doporučené volby a rádce radí.' : 'Doporučení a rady rádce jsou skryté.')}</p><button class="btn small" data-a="hints"${tip('Tipy (I)')}>${h.app.hints ? 'Vypnout' : 'Zapnout'}</button></div>
     ${h.gfxRow()}
     ${h.gridRow()}
+    ${badgesRow(h)}
     <div class="volrow"><span>Mapa</span><p class="grow">${esc(`Přiblížení ${h.app.scene.zoom}×`)}</p><button class="btn small sq" data-a="zoom" data-v="-1"${tip('Oddálit (−)|Jde i kolečkem myši.')}>−</button><button class="btn small sq" data-a="zoom" data-v="1"${tip('Přiblížit (+)|Jde i kolečkem myši.')}>+</button></div>
     <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
     <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>

@@ -281,7 +281,8 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   const fine = (px: number, py: number): number => (py * S + (S >> 1)) * cw + px * S + (S >> 1)
   const shore: ImageData[] = []
   const SHALLOW = (RIPPLE & 0x00ffffff) | (0x50 << 24)
-  const ICE = [c('#f4f8ff'), c('#dfeaf8'), c('#c6daf0'), c('#a8c6e6')]
+  const ICE = [c('#e2effb'), c('#c4dcf2'), c('#abcbe9'), c('#86aed8')]
+  const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, y]) => [x, y] as [number, number])
   for (let f = 0; f < 4; f++) {
     const fi = new ImageData(w1, h1), fo = new Uint32Array(fi.data.buffer)
     const off = [0, 0.7, 1.4, 0.7][f]
@@ -290,18 +291,30 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
       if (kindMap[src] !== WATER) continue
       const d = toLand[src] / S
       if (season === 'winter') {
-        // Zamrzlé pobřeží: od břehu pevný led s prasklinami, na okraji se láme v kry; pod ním už žádný příboj.
-        const edge = 9.5 + (vn(px / 9, py / 7, seed + 72) - 0.5) * 7 + (vn(px / 3, py / 3, seed + 73) - 0.5) * 2
-        if (d < edge) {
-          const crack = Math.abs(vn(px / 6, py / 6, seed + 74) - 0.5) < 0.018 || Math.abs(vn(px / 11, py / 4, seed + 75) - 0.5) < 0.012
-          const sheen = vn(px / 8, py / 5, seed + 76)
-          fo[at] = crack && d > 1.5 ? ICE[3] : d < 1.2 ? ICE[0] : d > edge - 1.3 ? ICE[0] : sheen > 0.62 ? ICE[0] : sheen < 0.36 ? ICE[2] : ICE[1]
-        } else if (d < edge + 6) {
-          // Kry: ostrůvky ledu, které se od okraje ulomily; lehce se pohupují.
-          const floe = vn((px + (f % 2)) / 3.2, py / 2.6, seed + 77)
-          if (floe > 0.7 - (1 - (d - edge) / 6) * 0.12) fo[at] = floe > 0.78 ? ICE[0] : ICE[1]
-          else if (d < edge + 1.2) fo[at] = SHALLOW
+        // Zamrzlé pobřeží je led přes celé pole (dá se po něm chodit): žádný příboj ani vlnky, jen praskliny, lesk
+        // a navátý sníh. Teprve na hraně k oceánu, který nezamrzá, se led láme v kry.
+        const ti = hexAt[src]
+        let toSea = 99, toIce = 99
+        for (const r of [2, 4, 6]) {
+          for (const [ox, oy] of RING) {
+            const x = Math.round(px + ox * r), y = Math.round(py + oy * r)
+            if (x < 0 || y < 0 || x >= w1 || y >= h1) continue
+            const o = hexAt[fine(x, y)]
+            if (o < 0 || tileKind[o] !== WATER) continue
+            if (s.tiles[o].t === 'coast') toIce = Math.min(toIce, r); else toSea = Math.min(toSea, r)
+          }
+          if (toSea < 99 && toIce < 99) break
         }
+        const floe = vn((px + (f % 2)) / 3.2, py / 2.6, seed + 77)
+        if (ti >= 0 && s.tiles[ti].t === 'coast') {
+          const rim = toSea + (vn(px / 5, py / 4, seed + 72) - 0.5) * 3
+          if (rim > 4.5) {
+            const crack = Math.abs(vn(px / 6, py / 6, seed + 74) - 0.5) < 0.016 || Math.abs(vn(px / 11, py / 4, seed + 75) - 0.5) < 0.011
+            const sheen = vn(px / 8, py / 5, seed + 76), drift = vn(px / 13, py / 9, seed + 78)
+            fo[at] = crack && d > 1.5 ? ICE[3] : d < 1.2 || drift > 0.7 ? ICE[0] : sheen > 0.66 ? ICE[0] : sheen < 0.36 ? ICE[2] : ICE[1]
+          } else if (floe > 0.5 - rim * 0.04) fo[at] = floe > 0.7 ? ICE[0] : ICE[1]
+          else fo[at] = SHALLOW
+        } else if (toIce < 99 && floe > 0.6 + toIce * 0.035) fo[at] = floe > 0.8 ? ICE[0] : ICE[1]
         continue
       }
       if (d > 8) continue

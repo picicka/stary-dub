@@ -110,7 +110,7 @@ export function routeValue(s: GameState, pid: number, from: City, to: City, path
   if (news.length) parts.push([`Suroviny, které ${from.name} nemá (${news.map(r => RESOURCES[r].name.toLowerCase()).join(', ')})`, Math.min(TRADE.resMax, news.length)])
   const foreign = to.owner !== pid
   if (foreign) parts.push([to.state ? 'Městský stát' : `Cizí národ (${NATIONS[s.players[to.owner].nation].name})`, TRADE.foreign])
-  if (kin(s.players[pid], 'zahi')) parts.push(['Kupecké stezky', TRADE.hamster])
+  if (kin(s.players[pid], 'zahi')) parts.push([NATIONS.zahi.trait, TRADE.hamster])
   return { gold: parts.reduce((a, x) => a + x[1], 0), partner: foreign && !to.state ? TRADE.partner : 0, parts }
 }
 

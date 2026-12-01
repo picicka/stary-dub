@@ -63,7 +63,8 @@ const HD2 = [["d_rock_1",null,6,5],["d_rock_2",null,7,5],["d_rock_s",null,6,5],[
   ["road_0",null,32,32],["road_1",null,32,32],["road_2",null,32,32],["road_3",null,32,32],["road_4",null,32,32],["road_5",null,32,32],["road_c",null,32,32],
   ["fog",null,36,36],["mark_worked",null,32,32],["ic_tip",null,12,12],["path_dot",null,6,6],
   ["tool_pick",null,11,13],["tool_hoe",null,9,13],["tool_hammer",null,9,12],["tool_shovel",null,7,14],["tool_saw",null,15,7],
-  ["mk_rank1",null,7,5],["mk_rank2",null,7,8],["mk_rank3",null,7,11],["mk_promo",null,9,9],["mk_up",null,9,9],["mk_fort",null,9,9],
+  ["mk_rank1",null,7,5],["mk_rank2",null,7,8],["mk_rank3",null,7,11],["mk_promo",null,9,9],["mk_up",null,9,9],["mk_fort",null,9,9],["mk_range2",null,7,4],["mk_range3",null,10,4],["mk_fast",null,8,7],
+  ["role_scout",null,11,11],["role_foot",null,11,11],["role_heavy",null,11,11],["role_spike",null,11,11],["role_bow",null,11,11],["role_fast",null,11,11],["role_fastbow",null,11,11],["role_siege",null,11,11],["role_ram",null,11,11],["role_ship",null,11,11],["role_shipbow",null,11,11],
   ["fx_slash",0,16,16],["fx_slash",1,16,16],["fx_slash",2,16,16],["fx_slash",3,16,16],["fx_hit",0,16,16],["fx_hit",1,16,16],["fx_hit",2,16,16],["fx_hit",3,16,16],["fx_hit",4,16,16],
   ["fx_smoke",0,16,16],["fx_smoke",1,16,16],["fx_smoke",2,16,16],["fx_smoke",3,16,16],["fx_arrow",null,9,3],["fx_rock",null,5,5]]
 for (const [name, frame, w, h] of HD2) hd2(name, frame, w, h)
@@ -83,6 +84,7 @@ for (let i = 0; i < 6; i++) sprite("h2_soft_" + i, { w: 64, h: 64 }, (c) => {
 
 // Úvodní obrazovka v jemné podobě: stejný převod nad celou scénou (pixelová kresba bez oblohy a moře, ty jsou hladké).
 hd2("title_fg", null, 320, 180)
+hd2("title_b_fg", null, 320, 180)
 
 // Zvířecí sídla v jemné grafice: převod z kreseb v kin.px.js.
 for (const pre of ["kcity", "wkcity"]) for (const kin of Object.keys(KCITY)) for (let i = 1; i <= 3; i++) for (const f of ["", "_f"]) hd2(`${pre}_${kin}_${i}${f}`, null, 32, 48)
