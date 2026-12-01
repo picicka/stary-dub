@@ -44,7 +44,7 @@ Pak otevřete adresu, kterou Vite vypíše.
 ## Stavba
 
 - `src/game/` – pravidla hry bez závislosti na vykreslování; jdou spustit i v Node.
-- `src/net/` – hra po síti: `session.ts` je protokol (místnost, přeposílání příkazů, kontrola shody stavu, návrat po výpadku), `transport.ts` spojení přes PeerJS. Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; táhne-li víc hráčů zároveň a příkazy se sejdou, hráč si stav přepočítá v hostitelově pořadí. Při neshodě pošle hostitel svůj stav. Seznámení prohlížečů jde přes veřejný server PeerJS, hra sama už teče napřímo. Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče (na zkoušení).
+- `src/net/` – hra po síti: `session.ts` je protokol (místnost, přeposílání příkazů, kontrola shody stavu, návrat po výpadku), `transport.ts` spojení přes PeerJS, `ice.ts` si od Workeru v `worker/turn.js` (Cloudflare, nastavení ve `wrangler.toml`) vyžádá dočasný přístup k TURN serveru pro sítě, které přímé spojení nepustí (adresa s `?net=relay` ho vynutí). Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; táhne-li víc hráčů zároveň a příkazy se sejdou, hráč si stav přepočítá v hostitelově pořadí. Při neshodě pošle hostitel svůj stav. Seznámení prohlížečů jde přes veřejný server PeerJS, hra sama už teče napřímo. Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče (na zkoušení).
 - `src/view/MapScene.ts` – mapa v Phaseru 4.
 - `src/ui/hud.ts` – rozhraní v HTML nad plátnem.
 - `art/` – zdroje pixel artu, výstup je v `public/assets/`.

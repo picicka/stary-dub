@@ -4,3 +4,7 @@ art/out
 smoke*.png
 shots
 .divak
+.env
+.env.*
+.dev.vars
+.wrangler

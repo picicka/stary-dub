@@ -85,6 +85,7 @@ Hotové jsou Souboj v průsmyku, Velká řeka a Trůnní město. Z jejich sim
 ## Hra po síti
 
 - **Výchozí TURN servery PeerJS neexistují** (měřeno 30. 11. 2026). Adresy `eu-0.turn.peerjs.com` a `us-0.turn.peerjs.com`, které PeerJS používá, když se mu nezadá vlastní nastavení, se v DNS nepřekládají; funguje jen STUN od Googlu a seznamovací server `0.peerjs.com`. Hra tedy nemá žádnou okliku přes prostředníka: kdo sedí za přísným NATem (mobilní data, firemní síť), ten se nepřipojí a po 20 s dostane hlášku o síti. Poznat se to dá ze záznamu o spojení (tlačítko v místnosti a na obrazovce s chybou připojení): chybí cesty typu `relay` a stav ICE skončí `failed`. **Co dál:** až to záznam od skutečného hráče potvrdí, dát `peerTransport` vlastní `iceServers` s funkčním TURN serverem (vlastní coturn, nebo bezplatná úroveň některé služby – přihlašovací údaje pak budou veřejně v kódu stránky, takže jen s omezením objemu).
+  - **Vlastní TURN přes Cloudflare** (1. 12. 2026): Worker `worker/turn.js` vydává přístupy na 24 hodin (token zůstává u něj, jen původ `picicka.github.io` a localhost, nejvýš 10 žádostí za minutu z jedné IP), `src/net/ice.ts` si je vyžádá před otevřením místnosti i připojením; bez odpovědi do 3 s zůstane jen STUN. Zamítnuto: přístup zapsaný v kódu stránky nebo vložený při sestavení (platí nejvýš 48 hodin). **Změřeno** ve dvou prohlížečích s vynuceným prostředníkem (`?net=relay`): s Workerem spojeno cestou relay ↔ relay, bez něj se nespojí; bez vynucení hra dál teče napřímo. Worker je nasazený v účtu Cloudflare, adresa je v `TURN_URL`.
 
 ## Ostatní
 

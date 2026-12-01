@@ -1,6 +1,7 @@
 // Spojení mezi hráči: WebRTC přes PeerJS (jen seznámení jde přes veřejný server, hra pak teče napřímo),
 // a pro zkoušení na jednom počítači náhrada přes BroadcastChannel mezi panely prohlížeče.
 import type { DataConnection, Peer as PeerT } from 'peerjs'
+import { iceServers, STUN_ONLY } from './ice.ts'
 import type { HostEnd, Link, Msg } from './session.ts'
 
 export interface Transport {
@@ -19,6 +20,8 @@ export class NetError extends Error {
 const PREFIX = 'starytrun-v1-'
 const PING_MS = 4000
 const DEAD_MS = 15000
+/** Hostitel si přístup k TURN obnovuje dřív, než vyprší (platí 24 h), aby se dalo připojit i do dlouho otevřené místnosti. */
+const RENEW_MS = 6 * 3600 * 1000
 
 /** Kam transport píše, co se na spojení děje (ladicí záznam); hráči se to neukazuje. */
 export type NetNote = (text: string) => void
@@ -112,11 +115,16 @@ function peerLink(conn: DataConnection, note: NetNote, after?: () => void): Link
 
 export function peerTransport(note: NetNote = () => {}): Transport {
   const load = async () => (await import('peerjs')).Peer
+  // Adresa s ?net=relay zakáže přímé cesty: zkouška, že funguje prostředník (TURN).
+  const relay = new URLSearchParams(location.search).get('net') === 'relay'
+  const config = async (): Promise<RTCConfiguration> => ({ iceServers: await iceServers(note), ...(relay ? { iceTransportPolicy: 'relay' as const } : {}) })
   return {
     async host(code) {
-      const Peer = await load()
+      const [Peer, cfg] = await Promise.all([load(), config()])
       return new Promise<HostEnd>((resolve, reject) => {
-        const peer: PeerT = new Peer(PREFIX + code)
+        const peer: PeerT = new Peer(PREFIX + code, { config: cfg })
+        const renew = setInterval(() => { void config().then(c => { if (c.iceServers !== STUN_ONLY) peer.options.config = c }) }, RENEW_MS)
+        peer.on('close', () => clearInterval(renew))
         const end: HostEnd = { onLink: () => {}, close: () => peer.destroy() }
         let ready = false
         peer.on('open', id => { ready = true; note(`hostitel: seznamovací server mě přijal jako ${id}`); resolve(end) })
@@ -140,9 +148,9 @@ export function peerTransport(note: NetNote = () => {}): Transport {
       })
     },
     async join(code) {
-      const Peer = await load()
+      const [Peer, cfg] = await Promise.all([load(), config()])
       return new Promise<Link>((resolve, reject) => {
-        const peer: PeerT = new Peer()
+        const peer: PeerT = new Peer({ config: cfg })
         let done = false
         const fail = (text: string) => { if (done) return; done = true; clearTimeout(timer); peer.destroy(); reject(new NetError(text)) }
         let ice = () => 'k vyjednávání spojení vůbec nedošlo'

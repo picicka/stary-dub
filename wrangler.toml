@@ -1,0 +1,11 @@
+# Worker s přístupy k TURN serveru. Klíče se nahrávají zvlášť: npx wrangler secret put <název>
+#   CLOUDFLARE_TURN_KEY_ID, CLOUDFLARE_TURN_API_TOKEN
+name = "stary-trun-turn"
+main = "worker/turn.js"
+compatibility_date = "2026-06-01"
+
+# Nejvýš 10 žádostí za minutu z jedné IP adresy.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
