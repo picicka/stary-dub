@@ -1,14 +1,14 @@
 // Příkazy hráče: jediná cesta, kterou rozhraní mění stav hry.
 // Příkaz jsou čistá data (jdou poslat po síti i zapsat do záznamu) a provádí se vždy stejně:
 // stejný stav + stejné příkazy ve stejném pořadí = stejný výsledek.
-import { NATIONS, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
+import { NATIONS, TRADITION_IDS, traditionCost, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
 import { adviseBuild, aiAcceptsPeace } from './ai.ts'
 import { answerAlly, askAlliance, buyResource, giveGold, sellResource } from './diplo.ts'
 import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  swapBlock, swapUnits, retryStuck,
+  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, traditionReady,
 } from './rules.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
@@ -210,6 +210,8 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'promo': {
         // Povýšení stojí bod pohybu: jednotka, která už v tahu vyčerpala pohyb, počká na další.
         if (u.moves <= 0) return no(PROMO_NO_MOVES)
+        if (pendingPromos(u) <= 0) return no('Jednotka nemá dost zkušeností na další povýšení.')
+        if (u.promos.includes(c.id)) return no('Toto povýšení už jednotka má.')
         if (!promoteUnit(s, u, c.id)) return no()
         u.moves = Math.max(0, u.moves - PROMO_COST)
         return OK
@@ -276,7 +278,14 @@ function run(s: GameState, pid: number, c: Command): Result {
         if (c.focus) city.focus = c.focus; else delete city.focus
         assignWorkers(s, city)
         return OK
-      case 'buy': return (c.item ? buyItem(s, city, c.item) : buy(s, city)) ? OK : no()
+      case 'buy': {
+        const err = c.item ? buyItemBlock(s, city, c.item)
+          : !city.build ? 'Město nic nestaví.' : city.build.kind === 'project' ? 'Projekt se nekupuje, běží průběžně.'
+          : city.build.kind === 'building' && city.build.id === 'wonder' ? 'Sluneční chrám koupit nelze.'
+          : me.gold < buyCost(s, city) ? `Chybí zlato: stojí ${buyCost(s, city)}, máte ${me.gold}.` : null
+        if (err) return no(err)
+        return (c.item ? buyItem(s, city, c.item) : buy(s, city)) ? OK : no()
+      }
     }
   }
 
@@ -284,7 +293,11 @@ function run(s: GameState, pid: number, c: Command): Result {
     case 'stateGift': { const err = giftGold(s, pid, cityById(s, c.state)); return err ? no(err) : OK }
     case 'stateFate': { const city = cityById(s, c.city); if (city?.fallen?.by !== pid) return no('O tomhle městě nerozhodujete.'); const err = resolveFate(s, city, c.fate); return err ? no(err) : OK }
     case 'unroute': return cancelRoute(s, pid, c.from, c.to) ? OK : no()
-    case 'tradition': return adoptTradition(s, me, c.id) ? OK : no()
+    case 'tradition': {
+      if (!traditionReady(me)) return no(me.traditions.length >= TRADITION_IDS.length ? 'Všechny tradice už máte.' : `Na další tradici chybí kultura: stojí ${traditionCost(me.traditions.length)}, máte ${me.culture}.`)
+      if (!openTraditions(me).includes(c.id)) return no(me.traditions.includes(c.id) ? 'Tuto tradici už máte.' : 'Tato tradice ještě není na řadě: větev se přijímá popořadě.')
+      return adoptTradition(s, me, c.id) ? OK : no()
+    }
     case 'research': return planResearch(me, c.tech, !!c.append) ? OK : no()
     case 'tip': { const k = tipKey(pid, c.id); if (!s.tutorial.includes(k)) s.tutorial.push(k); return OK }
     case 'endTurn': endTurn(s, pid); return OK

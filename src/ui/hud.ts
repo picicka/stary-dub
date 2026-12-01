@@ -1737,7 +1737,7 @@ export class Hud {
   stateCards(): string { return diplo.stateCards(this) }
 
   /** První setkání s národem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
-  checkContacts(): void { this.checkFate(); diplo.checkContacts(this) }
+  checkContacts(): void { if (this.app.watching) return; this.checkFate(); diplo.checkContacts(this) }
 
   /** Města, u kterých už okno s volbou osudu jednou vyskočilo (znovu ho otevře klik na jmenovku města). */
   private fateAsked = new Set<number>()

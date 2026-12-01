@@ -58,10 +58,12 @@ Složka `.claude/skills/` obsahuje pomocné návody z kolekce [awesome-gamedev-
 Claude Code si server načte sám ze souboru `.mcp.json` v kořeni projektu (při prvním spuštění se zeptá na povolení). Nástroje:
 
 - `new_game`, `save`, `load` – založení partie (národ, obtížnost, mapa, semínko, počet národů) a její uložení do souboru;
-- `state`, `city`, `unit`, `tile`, `map` – přehled partie, podrobnosti města a jednotky včetně možností, pole a textová mapa;
-- `command` – libovolný příkaz hry za hráče 0 (stejné příkazy jako rozhraní, viz `src/game/commands.ts`);
-- `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče;
+- `state`, `city`, `unit`, `tile`, `map` – přehled partie (včetně toho, co čeká na rozhodnutí, čekajících povýšení, cen přezbrojení a koupě a polí bez vylepšení), podrobnosti města a jednotky včetně možností, pole s nabídkou prací a textová mapa;
+- `command` – libovolný příkaz hry za hráče 0 (stejné příkazy jako rozhraní, viz `src/game/commands.ts`); ve výsledku jsou události, nové zprávy a okna, která by hra hráči otevřela (události, první setkání);
+- `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče; dokud něco čeká na rozhodnutí, tah se neukončí (`force` to obejde);
 - `screenshot` – snímek partie tak, jak ji vykreslí hra; potřebuje běžící `npm run dev`.
+
+**Divák:** na adrese vývojového serveru s `?divak` (např. `http://localhost:5173/?divak`) hra ukazuje partii, kterou agent právě hraje, a přehrává jeho příkazy i tahy soupeřů s animací. Server ji po každém příkazu zapisuje do `.divak/partie.json` (mimo git); stačí tam i holá partie uložená nástrojem `save`, pohyby se pak odhadnou porovnáním s minulým stavem. Divák nic neovládá a svou uloženou hru v prohlížeči si nepřepíše.
 
 ### Diagnostika potíží od hráčů
 

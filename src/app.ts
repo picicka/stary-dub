@@ -16,7 +16,7 @@ import { routeBlock, traderHome } from './game/trade.ts'
 import { logClear, logEntries, logging, logNote, logNotes, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
-import type { BuildItem, City, CityFocus, GameState, JobId, Unit } from './game/types.ts'
+import type { BuildItem, City, CityFocus, GameEvent, GameState, JobId, Unit } from './game/types.ts'
 import { barbId } from './game/types.ts'
 import { setMusicMood, sfx, unlockAudio } from './audio.ts'
 import { Hud } from './ui/hud.ts'
@@ -88,6 +88,11 @@ export class App implements MapHost {
   net: Session | null = null
   private netCfg: NetConfig | null = null
   private transport: Transport = LOCAL_NET ? localTransport() : peerTransport(t => this.netNote(t))
+  /** Divák: hra jen ukazuje partii, kterou hraje agent přes MCP (scripts/mcp.mjs); příkazy nepřijímá a nic neukládá. */
+  watching = false
+  private watchGame = ''
+  private watchSeq = -1
+  private watchText = ''
 
   constructor(scene: MapScene) {
     this.scene = scene
@@ -104,12 +109,89 @@ export class App implements MapHost {
     this.hud.showTitle()
     const join = cleanCode(new URLSearchParams(location.search).get('hra') ?? '')
     if (join.length === 5) this.hud.showNet(join)
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('divak')) window.setInterval(() => void this.watchPoll(), 350)
+  }
+
+  // ------------------------------------------------------------ divák
+
+  /**
+   * Divák (jen při vývoji, adresa s ?divak): MCP server zapisuje partii po každém příkazu do .divak/partie.json
+   * a hra ji odtud čte. Nový příkaz se přehraje s animací, jinak se zobrazení jen srovná se stavem.
+   * Stačí i holá uložená partie (nástroj save): co se stalo, se pak odhadne porovnáním jednotek s minulým stavem.
+   */
+  private async watchPoll(): Promise<void> {
+    if (this.busy) return
+    let d: { game: string; seq: number; fast: boolean; events: GameEvent[]; windows?: { title: string; text: string }[]; save: string }
+    let guess = false
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}.divak/partie.json`, { cache: 'no-store' })
+      if (!r.ok) return
+      const text = await r.text()
+      if (text === this.watchText) return
+      const raw = JSON.parse(text)
+      guess = typeof raw.save !== 'string'
+      d = guess ? { game: `save:${raw.seed}:${raw.W}x${raw.H}`, seq: this.watchSeq + 1, fast: false, events: [], save: text } : raw
+      if (this.busy) return
+      this.watchText = text
+    } catch { return }
+    if (d.game === this.watchGame && d.seq === this.watchSeq) return
+    const s = deserialize(d.save)
+    if (!s) return
+    if (guess && this.inGame && this.watching && d.game === this.watchGame) {
+      // Bez seznamu událostí: jednotky, které změnily pole, se přesunou, a které zmizely, padnou.
+      const old = this.state
+      d.fast = s.turn !== old.turn
+      for (const u of old.units) {
+        const v = unitById(s, u.id)
+        if (!v) d.events.push({ e: 'die', unit: u.id, x: u.x, y: u.y })
+        else if (v.x !== u.x || v.y !== u.y) d.events.push({ e: 'move', unit: u.id, owner: u.owner, path: [[u.x, u.y], [v.x, v.y]] })
+      }
+    }
+    const next = this.inGame && this.watching && d.game === this.watchGame && d.seq === this.watchSeq + 1
+    const same = this.inGame && this.watching && d.game === this.watchGame
+    this.watchGame = d.game; this.watchSeq = d.seq
+    if (!same) {
+      this.leaveNet()
+      this.watching = true
+      this.begin(s, () => { for (let k = 0; k < 6 && this.hud.modalOpen; k++) this.hud.closeModal(); this.hud.toast('Díváte se na partii, kterou hraje agent.') })
+      return
+    }
+    this.busy = true
+    try {
+      this.state = s
+      this.scene.ensureUnitViews()
+      if (next && !document.hidden && d.events.length) {
+        // Záběr jde za dějem: za prvním viditelným pohybem nebo útokem.
+        const at = d.events.map(e => e.e === 'move' ? e.path[0] : e.e === 'attack' ? e.to : e.e === 'found' || e.e === 'capture' ? [e.x, e.y] as [number, number] : null)
+          .find(q => q && s.players[this.me].visible[idx(s, q[0], q[1])])
+        if (at && !this.scene.inView(at[0], at[1], 90)) { this.scene.centerOn(at[0], at[1]); await new Promise(r => window.setTimeout(r, 300)) }
+        await this.scene.play(d.events, d.fast)
+      }
+      this.scene.syncAll()
+    } finally {
+      this.busy = false
+    }
+    if (this.selUnit >= 0 && !this.unit) this.selUnit = -1
+    if (this.selCity >= 0 && !this.city) this.selCity = -1
+    // Okna (události, první setkání) si přečetl agent; divákovi by jen zakrývala mapu, proto je z nich krátké oznámení.
+    s.popups = s.popups.filter(o => o.pid !== this.me)
+    const said = new Set<string>()
+    for (const w of d.windows ?? []) { said.add(w.title); this.hud.toast(w.title) }
+    for (const m of this.player.met) {
+      if (m === barbId(s) || this.greeted.has(`${this.me}:${m}`)) continue
+      this.greeted.add(`${this.me}:${m}`)
+      const title = `První setkání: ${NATIONS[s.players[m].nation].name}`
+      if (!said.has(title)) this.hud.toast(title)
+    }
+    this.refresh()
+    if (s.over) this.hud.showGameOver()
   }
 
   // ------------------------------------------------------------ start
 
   /** Nová hra; víc národů v `nations` = víc lidských hráčů, kteří se střídají u jednoho počítače. */
   newGame(nations: NationId[], difficulty: Difficulty, scenario: ScenarioId = 'valley', opts: GameOptions = {}, seed?: number): void {
+    this.watching = false
     logClear()
     this.leaveNet()
     store.del(NET_KEY)
@@ -122,6 +204,7 @@ export class App implements MapHost {
   continueGame(): boolean {
     const s = loadGame()
     if (!s) return false
+    this.watching = false
     this.leaveNet()
     const saved = store.get<{ code: string; seats: SavedSeat[] }>(NET_KEY)
     if (saved && saved.seats.length === s.players.filter(p => p.human || p.away).length) { void this.resumeHost(s, saved.code, saved.seats); return true }
@@ -138,6 +221,7 @@ export class App implements MapHost {
 
   /** Provede příkaz místního hráče – jediná cesta, kterou rozhraní mění stav hry. */
   cmd(c: Command): Result {
+    if (this.watching) return { ok: false, text: 'Jen se díváte, partii hraje agent.' }
     const net = this.net
     if (net) {
       if (!this.myTurn && c.t !== 'resume') return { ok: false, text: 'Nejste na tahu.' }
@@ -152,6 +236,7 @@ export class App implements MapHost {
 
   /** Uloží hru (v síťové hře ji ukládá jen hostitel). */
   private save(): void {
+    if (this.watching) return
     if (!this.net || this.net.role === 'host') saveGame(this.state)
     if (this.logOn) store.set(LOG_BUF_KEY, logEntries().slice(-LOG_KEEP))
   }
@@ -788,7 +873,7 @@ export class App implements MapHost {
 
   /** Provede změnu stavu, přehraje animace a uloží hru. */
   async run(fn: () => void, fast = false): Promise<void> {
-    if (this.busy || this.state.over || !this.myTurn) return
+    if (this.busy || this.watching || this.state.over || !this.myTurn) return
     this.busy = true
     try {
       fn()
