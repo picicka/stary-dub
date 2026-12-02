@@ -8,7 +8,7 @@ import {
   declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock } from './rules.ts'
+  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
@@ -135,8 +135,8 @@ function aiDiplomacy(s: GameState, p: Player): void {
     // Držitel Slunečního chrámu vítězí za pár tahů: proti němu se zvedne každý, kdo na něj dosáhne, bez ohledu na smlouvy.
     if (s.mission.wonderBy === q.id && myMil >= 2 && dist <= far + 12) { log(s, p.id, 'válka', `národu ${nat(s, q.id)}: drží Sluneční chrám`); declareWar(s, p.id, q.id); continue }
     if (s.turn < (p.peaceUntil[q.id] ?? 0)) continue
-    // Spojenec ani přítel hráče nenapadne.
-    if (q.human && (s.turn < p.pactUntil[q.id] || p.attitude[q.id] >= 40)) continue
+    // Spojence ani přítele nenapadne.
+    if (s.turn < p.pactUntil[q.id] || p.attitude[q.id] >= 40) continue
     if (p.war.length > 0) continue
     let want = false
     // Soupeř, který staví div, je hrozbou pro každého.
@@ -161,7 +161,7 @@ function aiDiplomacy(s: GameState, p: Player): void {
     // Obchodní cesty mezi oběma národy válku oddalují: přišlo by se o ně.
     if (want && !qWonder && routesBetween(s, p.id, q.id) > 0 && rand(s) < 0.5) want = false
     // Dobré vztahy válku oddalují.
-    if (want && q.human && p.attitude[q.id] >= 15 && !qWonder && rand(s) < 0.6) want = false
+    if (want && p.attitude[q.id] >= 15 && !qWonder && rand(s) < 0.6) want = false
     // Kdo drží většinu sídel a blíží se vítězství dobytím, proti tomu se zvedne každý, kdo může.
     const urgent = (qWonder && want) || (s.conquest?.by === q.id && myMil >= 2)
     if (urgent) { log(s, p.id, 'válka', `národu ${nat(s, q.id)}: ${qWonder ? 'dostavuje Sluneční chrám' : 'drží většinu sídel'}`); declareWar(s, p.id, q.id); continue }
@@ -184,11 +184,79 @@ function aiDiplomacy(s: GameState, p: Player): void {
       prey.state.foe[p.id] = s.turn + STATE_MARCH
     }
   }
+  aiBorders(s, p)
   // Žádost o pomoc: soupeř ve válce s jiným národem zve hráče do spojenectví.
   for (const me of s.players) {
-    if (!me.human || !me.alive || !p.met.includes(me.id) || atWar(s, p.id, me.id) || p.attitude[me.id] < 0 || s.turn % 9 !== p.id % 9 || s.offers.some(o => o.from === p.id && o.to === me.id)) continue
+    if (!me.human || !me.alive || !p.met.includes(me.id) || !hasEmbassy(s, p.id, me.id) || atWar(s, p.id, me.id) || p.attitude[me.id] < 0 || s.turn % 9 !== p.id % 9 || s.offers.some(o => o.from === p.id && o.to === me.id)) continue
     const foe = majors(s, p).find(q => q.id !== me.id && atWar(s, p.id, q.id) && me.met.includes(q.id) && !atWar(s, me.id, q.id))
     if (foe && warDuration(s, p) >= 3) s.offers.push({ from: p.id, to: me.id, kind: 'ally', vs: foe.id })
+  }
+  // Spojenectví mezi počítači: kdo válčí, zve vstřícného souseda, který na společného nepřítele stačí.
+  if (s.turn % 9 === p.id % 9 && warDuration(s, p) >= 3) for (const foe of majors(s, p).filter(f => atWar(s, p.id, f.id))) {
+    for (const q of majors(s, p)) {
+      if (q.human || q.id === foe.id || !q.alive || !p.met.includes(q.id) || !q.met.includes(foe.id) || !hasEmbassy(s, p.id, q.id) || atWar(s, p.id, q.id) || allied(s, p.id, q.id)) continue
+      if (atWar(s, q.id, foe.id) || s.turn < (q.peaceUntil[foe.id] ?? 0) || s.turn < (q.pactUntil[foe.id] ?? 0) || (q.attitude[p.id] ?? 0) < 20 || (q.attitude[foe.id] ?? 0) >= 15) continue
+      if (militaryPower(s, q.id) + mine * 0.6 < militaryPower(s, foe.id) * 0.9) continue
+      log(s, q.id, 'válka', `národu ${nat(s, foe.id)}: spojenectví s národem ${nat(s, p.id)}`)
+      declareWar(s, q.id, foe.id)
+      p.pactUntil[q.id] = s.turn + 25; q.pactUntil[p.id] = s.turn + 25
+      shiftAttitude(s, p.id, q.id, 10); shiftAttitude(s, q.id, p.id, 10)
+      noteAll(s, `${NATIONS[p.nation].name} a ${NATIONS[q.nation].name} uzavřeli spojenectví proti národu ${NATIONS[foe.nation].name}.`, 'war')
+      return
+    }
+  }
+}
+
+/** Leží mezi městy `a` a `b` území národa `owner`? Hrubý odhad podél přímky (stačí na rozhodnutí, zda žádat o průchod). */
+function landBetween(s: GameState, a: City, b: City, owner: number): boolean {
+  const n = hexDist(a.x, a.y, b.x, b.y)
+  for (let k = 1; k < n; k++) {
+    const x = Math.round(a.x + (b.x - a.x) * k / n), y = Math.round(a.y + (b.y - a.y) * k / n)
+    if (s.tiles[idx(s, x, y)]?.owner === owner) return true
+  }
+  return false
+}
+
+/**
+ * Otevřené hranice: dva počítače si je otevřou, když jsou k sobě vstřícní. Lidského hráče počítač požádá,
+ * když je k němu vstřícný, nebo když mu hráčovo území stojí v cestě k cíli tažení.
+ */
+function aiBorders(s: GameState, p: Player): void {
+  if (s.turn % 5 !== p.id % 5) return
+  // Vyslanectví: s počítačem, který s ním chce jednat, si ho zřídí; člověka o ně požádá (nejvýš jednou za patnáct tahů).
+  for (const q of majors(s, p)) {
+    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || hasEmbassy(s, p.id, q.id) || p.gold < EMBASSY_COST * 2) continue
+    if (s.offers.some(o => o.kind === 'embassy' && ((o.from === p.id && o.to === q.id) || (o.from === q.id && o.to === p.id)))) continue
+    const att = p.attitude[q.id] ?? 0
+    if (q.human) {
+      if (s.turn % 15 === p.id % 15 && att >= 0 && !s.offers.some(o => o.from === p.id && o.to === q.id)) {
+        s.offers.push({ from: p.id, to: q.id, kind: 'embassy' })
+        log(s, p.id, 'vztah', () => `žádost o vyslanectví: ${nat(s, q.id)}`)
+      }
+      continue
+    }
+    if (att >= EMBASSY_MIN && (q.attitude[p.id] ?? 0) >= EMBASSY_MIN && q.gold >= EMBASSY_COST * 2) openEmbassy(s, p.id, q.id)
+  }
+  const target = p.siege ? s.cities.find(c => c.id === p.siege!.city) : undefined
+  const from = target ? citiesOf(s, p.id).sort((a, b) => hexDist(a.x, a.y, target.x, target.y) - hexDist(b.x, b.y, target.x, target.y))[0] : undefined
+  for (const q of majors(s, p)) {
+    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || openBorders(s, p.id, q.id) || !hasEmbassy(s, p.id, q.id)) continue
+    if (s.offers.some(o => o.kind === 'borders' && ((o.from === p.id && o.to === q.id) || (o.from === q.id && o.to === p.id)))) continue
+    // Na koho se chystá, od toho průchod nechce (nebyl by poctivý) a neotevírá mu.
+    if (target?.owner === q.id) continue
+    const att = p.attitude[q.id] ?? 0
+    const need = !!target && !!from && target.owner !== q.id && landBetween(s, from, target, q.id)
+    if (q.human) {
+      // Člověka neotravuje často: nejvýš jednou za patnáct tahů.
+      if (s.turn % 15 === p.id % 15 && (att >= OPEN_AT || (need && att >= 0)) && !s.offers.some(o => o.from === p.id && o.to === q.id)) {
+        s.offers.push({ from: p.id, to: q.id, kind: 'borders' })
+        log(s, p.id, 'hranice', () => `žádost o otevření hranic: ${nat(s, q.id)}${need ? ` (cesta na ${target!.name})` : ''}`)
+      }
+      continue
+    }
+    if (q.siege && s.cities.find(c => c.id === q.siege!.city)?.owner === p.id) continue
+    const theirs = q.attitude[p.id] ?? 0
+    if ((att >= OPEN_AT || need) && theirs >= OPEN_AT) signOpenBorders(s, p.id, q.id)
   }
 }
 
@@ -825,7 +893,10 @@ function aiMilitary(s: GameState, p: Player): void {
     const exp = gone.length >= 4 ? gone : fit.filter(u => dT(u) <= out + 3)
     // Seřadiště před městem: výprava se nejdřív srazí pár polí od cíle a udeří až pohromadě. Do té doby trvá mír, pokud v něm vyrazila.
     if (plan.go && !plan.hit) {
-      const here = headcount(exp.filter(u => dT(u) <= RALLY + 2))
+      // Přes zavřené hranice v míru neprojde: seřadiště je pak u hranice a válka se vyhlásí tam.
+      const shut = plan.pre && target.owner !== barbId(s) && !openBorders(s, pid, target.owner)
+      const atBorder = (u: Unit) => shut && neighbors(s, u.x, u.y).some(([x, y]) => s.tiles[idx(s, x, y)].owner === target!.owner)
+      const here = headcount(exp.filter(u => dT(u) <= RALLY + 2 || atBorder(u)))
       if (here >= 3) plan.at ??= s.turn
       if (rush || here >= Math.max(4, Math.ceil(headcount(exp) * 0.6)) || (plan.at !== undefined && s.turn - plan.at >= 6 && here >= 3)) {
         log(s, pid, 'tažení', `úder na ${target.name}: na seřadišti ${here} z ${headcount(exp)} jednotek výpravy, pochod trval ${s.turn - plan.since} tahů, obrana města ${cityTotal(target)} / ${cityFull(target)}`)

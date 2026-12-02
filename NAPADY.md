@@ -29,6 +29,10 @@ Měření: `scripts/balance.mjs` (počítač proti počítači). Čísla níže 
 - **Snížit poškození staveb při dobytí města.**
 - **Učenec** je nejčastěji vyhlazená povaha (14–22 %) a přitom patří k nejúspěšnějším; malé vojsko je jeho vědomé riziko, sledovat.
 
+- **Zavřené hranice a vztahy mezi všemi národy (2. 12. 2026).** Srovnání 16 partií počítačů (5 národů) před změnou a po ní: válek 61 → 64, tahů ve válce 830 → 915, dobytých měst 94 → 88, tedy v mezích náhody. První pokus (počítač vyhlásí válku hned při odchodu výpravy, když má cíl za zavřenými hranicemi) dal v 8 partiích válek 34–39 místo 23; seřadiště u hranice to srovnalo.
+- **Počítače si mezi sebou hranice neotevírají.** Vztahy mezi nimi se drží kolem −10 (nejvýš +12), práh 15 v těch 16 partiích nepřekročil nikdo. Kdyby to mělo ožít: dlouhý mír bez napětí zlepšuje vztah, obchodní cesty víc, nebo nižší práh mezi počítači.
+- **Vyslanectví, výměna pohledu a spojenectví mezi počítači (2. 12. 2026).** V 16 partiích (5 národů) vzniklo 135 vyslanectví mezi počítači, ale ani jedno jejich spojenectví a ani jedny otevřené hranice: jejich vzájemný vztah nepřekročí asi +10, spojenectví chce 20 a hranice 15. Válek 53 (před všemi změnami 61), dobytých měst 91 (94). Cena vyslanectví 20 zlata místo zvažovaných 30, aby šla zaplatit i na začátku hry.
+
 ## Jednotky a města
 
 - **Bílá zeď pro Morvany.** Původní nápad byla národní hradba (víc bodů hradeb a obrany); zatím mají Kamenný akvadukt, protože síla hradeb se v kódu počítá bez ohledu na národ.

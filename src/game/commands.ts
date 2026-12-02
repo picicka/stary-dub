@@ -3,12 +3,12 @@
 // stejný stav + stejné příkazy ve stejném pořadí = stejný výsledek.
 import { NATIONS, TRADITION_IDS, traditionCost, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
 import { adviseBuild, aiAcceptsPeace } from './ai.ts'
-import { answerAlly, askAlliance, buyResource, giveGold, sellResource } from './diplo.ts'
+import { answerAlly, answerBorders, answerEmbassy, answerView, askAlliance, askEmbassy, askOpenBorders, askView, buyResource, expelEmbassy, giveGold, sellResource } from './diplo.ts'
 import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, traditionReady,
+  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
 } from './rules.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
@@ -59,7 +59,7 @@ export type Command =
   | { t: 'research'; tech: TechId; append?: boolean }
   | { t: 'war'; vs: number }
   | { t: 'peace'; vs: number }
-  | { t: 'diplo'; kind: 'gift' | 'sell' | 'buy' | 'ally'; vs: number; arg?: string }
+  | { t: 'diplo'; kind: 'gift' | 'sell' | 'buy' | 'ally' | 'borders' | 'embassy' | 'expel' | 'view'; vs: number; arg?: string }
   /** Odpověď na nabídku (mír, spojenectví) od hráče `from`. */
   | { t: 'answer'; from: number; accept: boolean }
   /** Rada rádce přečtena. */
@@ -138,7 +138,11 @@ function run(s: GameState, pid: number, c: Command): Result {
           declareWar(s, pid, foe)
         }
         stopUnit(u); u.auto = false
-        if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) return no(c.todo ? 'Tam dělníci cestu nedovedou.' : 'Tam se jednotka nedostane.')
+        if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) {
+          const shut = inMap(s, c.x, c.y) ? closedBorder(s, u, idx(s, c.x, c.y)) : -1
+          if (shut >= 0) return no(`Hranice národa ${NATIONS[s.players[shut].nation].name} jsou zavřené. Vojsko tam smí po smlouvě o otevřených hranicích (Diplomacie) nebo ve válce.`)
+          return no(c.todo ? 'Tam dělníci cestu nedovedou.' : 'Tam se jednotka nedostane.')
+        }
         if (c.todo) u.todo = c.todo
         moveUnit(s, u, c.x, c.y)
         // Přesun mohl uvolnit cestu jednotkám, které na ni čekaly.
@@ -318,6 +322,10 @@ function run(s: GameState, pid: number, c: Command): Result {
         return { ok: true, text: 'Mír uzavřen.' }
       }
       if (c.kind === 'gift') return giveGold(s, c.vs, pid)
+      if (c.kind === 'borders') return askOpenBorders(s, c.vs, pid)
+      if (c.kind === 'embassy') return askEmbassy(s, c.vs, pid)
+      if (c.kind === 'expel') return expelEmbassy(s, c.vs, pid)
+      if (c.kind === 'view') return askView(s, c.vs, pid)
       // Obchod a spojenectví se zatím sjednávají jen se soupeři řízenými počítačem.
       if (they.human) return no('S lidským hráčem se domluvte osobně.')
       if (c.kind === 'sell') return sellResource(s, c.vs, c.arg as ResourceId, pid)
@@ -331,6 +339,21 @@ function run(s: GameState, pid: number, c: Command): Result {
       if (!o) return no()
       s.offers = s.offers.filter(x => x !== o)
       const from = s.players[c.from]
+      if (o.kind === 'embassy') {
+        if (atWar(s, pid, c.from) || hasEmbassy(s, pid, c.from)) return no()
+        const r = answerEmbassy(s, c.from, c.accept, pid)
+        return r.ok ? OK : no(r.text)
+      }
+      if (o.kind === 'view') {
+        if (atWar(s, pid, c.from) || me.viewed[c.from]) return no()
+        answerView(s, c.from, c.accept, pid)
+        return OK
+      }
+      if (o.kind === 'borders') {
+        if (atWar(s, pid, c.from) || openBorders(s, pid, c.from)) return no()
+        answerBorders(s, c.from, c.accept, pid)
+        return OK
+      }
       if (o.kind === 'ally') {
         // Nabídka mohla mezitím zastarat.
         if (!s.players[o.vs!].alive || !atWar(s, c.from, o.vs!) || atWar(s, pid, c.from) || atWar(s, pid, o.vs!)) return no()

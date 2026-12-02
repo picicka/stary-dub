@@ -3,7 +3,7 @@ import { BASE_TURNS, THRONE_NAME, MAX_NATIONS, NATIONS, unitFor, TUNE, PLAYABLE,
 import { aiTurn, autoUnits, barbTurn } from './ai.ts'
 import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
-import { eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
+import { attitudeBase, eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN } from './data.ts'
 import { tickStates } from './states.ts'
 import { applyWorld, type World } from './world.ts'
@@ -18,9 +18,11 @@ export const START_TECH: Record<NationId, TechId> = { aur: 'agriculture', khar: 
 /** `slots` = počet hráčů včetně barbarů (délka polí vztahů). */
 function makePlayer(id: number, nation: NationId, human: boolean, personality: Player['personality'], slots: number): Player {
   const zeros = () => new Array<number>(slots).fill(0)
+  // Povaha určuje výchozí vztah k ostatním: výbojný národ začíná nedůvěřivě, mírumilovný vstřícněji.
+  const base = attitudeBase(personality)
   return {
     id, nation, human, alive: true, gold: nation === 'thal' ? 60 : 30, research: null, techQueue: [], progress: 0, techs: nation !== 'barb' ? (nation === 'thal' ? [START_TECH[nation], 'sailing'] : [START_TECH[nation]]) : [],
-    explored: [], visible: [], war: [], met: [], personality, lastWarTurn: -99, peaceUntil: zeros(), cityNames: 0, attitude: zeros(), pactUntil: zeros(), culture: 0, traditions: [], era: 0, goldenUntil: 0,
+    explored: [], visible: [], war: [], met: [], personality, lastWarTurn: -99, peaceUntil: zeros(), cityNames: 0, attitude: zeros().map(() => base), pactUntil: zeros(), openUntil: zeros(), embassy: zeros(), viewed: zeros(), culture: 0, traditions: [], era: 0, goldenUntil: 0,
   }
 }
 
@@ -355,7 +357,7 @@ export function deserialize(json: string): GameState | null {
     for (const u of s.units) { u.way ??= []; u.auto ??= false; u.todo ??= null; u.roadTo ??= null; u.xp ??= 0; u.promos ??= []; u.sea ??= false }
     // Pole vztahů mají jedno místo na každého hráče; starší hry je měly jako jedno číslo vůči hráči 0.
     const each = (v: unknown): number[] => { const a = Array.isArray(v) ? v.slice() : [Number(v) || 0]; while (a.length < s.players.length) a.push(0); return a }
-    for (const p of s.players) { p.attitude = each(p.attitude); p.pactUntil = each(p.pactUntil); p.peaceUntil = each(p.peaceUntil); p.techQueue ??= []; p.culture ??= 0; p.traditions ??= []; p.era ??= eraOf(p); p.goldenUntil ??= 0 }
+    for (const p of s.players) { p.attitude = each(p.attitude); p.pactUntil = each(p.pactUntil); p.openUntil = each(p.openUntil ?? 0); p.embassy = each(p.embassy ?? 0); p.viewed = each(p.viewed ?? 0); p.peaceUntil = each(p.peaceUntil); p.techQueue ??= []; p.culture ??= 0; p.traditions ??= []; p.era ??= eraOf(p); p.goldenUntil ??= 0 }
     s.eraFirst ??= [0]; s.popups ??= []; s.cur ??= 0
     for (const n of s.notes) n.pid ??= 0
     for (const o of s.offers) o.to ??= 0

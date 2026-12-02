@@ -1291,7 +1291,7 @@ export class App implements MapHost {
 
   /** Diplomatická akce hráče; vrací odpověď soupeře. */
   diplo(kind: string, pid: number, arg: string): string {
-    const r = this.cmd({ t: 'diplo', kind: kind as 'gift' | 'sell' | 'buy' | 'ally', vs: pid, arg })
+    const r = this.cmd({ t: 'diplo', kind: kind as 'gift' | 'sell' | 'buy' | 'ally' | 'borders' | 'embassy' | 'expel' | 'view', vs: pid, arg })
     this.sounds()
     sfx(r.ok ? 'quest' : 'error')
     this.commit()

@@ -27,6 +27,20 @@ Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H).
 - Koně a železo jsou strategické: každý vylepšený zdroj uživí 2 jednotky (jezdec, rytíř; šermíř, zbrojnoš). Chybějící surovinu lze koupit v diplomacii.
 - Pahorkatina a les: krok stojí 2 body pohybu, obránce má +25 %. Přechod řeky stojí bod navíc.
 
+## Hranice a vztahy
+
+- Na cizí území smí vojsko v míru jen s otevřenými hranicemi: smlouva na 20 tahů (`{"t":"diplo","kind":"borders","vs":N}`) nebo spojenectví. Civilisté a zvěd projdou vždy, území barbarů a městských států je volné. Po míru nebo konci smlouvy jednotka na začátku tahu odejde na nejbližší volné pole.
+- Počítač otevře hranice od vztahu 15 (vstřícný); sám o to požádá nejvýš jednou za 15 tahů, když je vstřícný, nebo když mu vaše území stojí v cestě k cíli tažení. Přijetí +5, odmítnutí −3.
+- Vztah (−100 až 100) vede každý počítač ke každému národu. Výchozí a cílový stav podle povahy: dobyvatel a vypočítavý −10, osadník 0, ostatní +5; každé 2 tahy se o 1 vrací k němu. Výbojným povahám se kladné změny krátí na ¾.
+- Lépe: dar 40 zlata +12, prodej suroviny +6, nákup +4, obchodní cesta do jejich města +5 (pak +1 za 4 tahy), běžící obchod +1 za 2 tahy, mír +10, spojenectví +10, přijatá žádost o pomoc +25.
+- Hůř: vyhlášení války −50, válka s jejich přítelem (vztah 40+) nebo spojencem −15, město do 6 polí od jejich města −10, vaše vojsko (aspoň 2 jednotky mimo vlastní území) u jejich hranic −1 za tah, odmítnutá žádost o pomoc −8.
+- Účinky: 40+ nenapadne, 15+ válku spíš odloží a otevře hranice, 20+ přijme spojenectví, 30+ lepší ceny surovin, −15 a méně dražší nákup, −40 a méně neprodá.
+- Počítač, který chystá tažení přes zavřené hranice, se seřadí u hranice a válku vyhlásí tam.
+
+- **Vyslanectví** (ve zvířecím světě pachová značka, `{"t":"diplo","kind":"embassy","vs":N}`): každá strana platí 20 zlata, vztah +8, trvalý výhled na jejich hlavní město a jejich vztahy k ostatním v přehledu. Bez něj nejdou otevřené hranice ani spojenectví. Nejde při vztahu pod −15; počítač ho při −40 a níž zruší, válka ho zavře, hráč ho zruší příkazem `expel` (vztah −10). Počítač o ně žádá sám nejvýš jednou za 15 tahů (od vztahu 0 a s aspoň 40 zlata).
+- **Výměna pohledu na města** (`{"t":"diplo","kind":"view","vs":N}`): jednou za partii s každým národem, obě strany uvidí polohu měst toho druhého a okolí do 6 polí (prozkoumané, ne trvalý výhled), vztah +3. Počítač ji nabízí při prvním setkání sám, když k vám má vztah 0+, a za stejné podmínky ji přijme; odmítnutí jeho nabídky −2.
+- **Spojenectví** platí pro obě strany 25 tahů: nenapadnou se, hranice jsou otevřené a každý vidí, co vidí jednotky a města toho druhého. Počítače ho uzavírají i mezi sebou (vztah 20+, vyslanectví, na společného nepřítele stačí).
+
 ## Boj
 
 - Na poli smí stát jedna vojenská a jedna civilní jednotka.

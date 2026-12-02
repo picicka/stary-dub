@@ -496,6 +496,19 @@ export function updateVisibility(s: GameState, pid: number): void {
   const owl = kin(s.players[pid], 'lume') ? KIN_RULES.owlSight : 0
   for (const u of s.units) if (u.owner === pid) see(u.x, u.y, (UNITS[u.type].sight ?? 2) + owl)
   for (const c of s.cities) if (c.owner === pid) see(c.x, c.y, c.radius + 1)
+  if (pid !== barbId(s)) for (const q of s.players) {
+    if (q.id === pid || q.id === barbId(s) || !q.alive) continue
+    // Spojenci vidí, co vidí ten druhý: jeho jednotky i města.
+    if (allied(s, pid, q.id)) {
+      const qOwl = kin(q, 'lume') ? KIN_RULES.owlSight : 0
+      for (const u of s.units) if (u.owner === q.id) see(u.x, u.y, (UNITS[u.type].sight ?? 2) + qOwl)
+      for (const c of s.cities) if (c.owner === q.id) see(c.x, c.y, c.radius + 1)
+    } else if (hasEmbassy(s, pid, q.id)) {
+      // Vyslanectví: trvalý výhled na jejich hlavní město.
+      const cap = s.cities.find(c => c.owner === q.id && c.capital)
+      if (cap) see(cap.x, cap.y, EMBASSY_SIGHT)
+    }
+  }
   // Setkání s jinými národy.
   if (pid !== barbId(s)) {
     for (const u of s.units) if (u.owner !== pid && u.owner !== barbId(s) && p.visible[idx(s, u.x, u.y)]) meet(s, pid, u.owner)
@@ -510,6 +523,13 @@ function meet(s: GameState, a: number, b: number): void {
   pa.met.push(b); pb.met.push(a)
   note(s, a, `Setkali jste se s národem ${NATIONS[pb.nation].name}. Vládne mu ${NATIONS[pb.nation].leader}.`, 'info')
   note(s, b, `Setkali jste se s národem ${NATIONS[pa.nation].name}. Vládne mu ${NATIONS[pa.nation].leader}.`, 'info')
+  if (atWar(s, a, b)) return
+  // Výměna pohledu na města: dva počítače si je ukážou, když k sobě nejsou nedůvěřiví; počítač ji člověku nabídne sám.
+  if (!pa.human && !pb.human) { if ((pa.attitude[b] ?? 0) >= 0 && (pb.attitude[a] ?? 0) >= 0) exchangeView(s, a, b) }
+  else for (const [ai, h] of [[a, b], [b, a]]) {
+    const p = s.players[ai]
+    if (!p.human && s.players[h].human && (p.attitude[h] ?? 0) >= 0 && !s.offers.some(o => o.kind === 'view' && o.from === ai && o.to === h)) s.offers.push({ from: ai, to: h, kind: 'view' })
+  }
 }
 
 // ---------------------------------------------------------------- pohyb
@@ -556,7 +576,7 @@ export function moveCost(s: GameState, u: Unit, from: number, to: number): numbe
 function blockLevel(s: GameState, u: Unit, x: number, y: number, occ: Map<number, Unit[]>): number {
   const i = idx(s, x, y)
   const t = s.tiles[i]
-  if (!canEnterTile(s, u, t)) return 2
+  if (!canEnterTile(s, u, t) || closedBorder(s, u, i) >= 0) return 2
   const city = s.cities.find(c => c.x === x && c.y === y)
   // Do cizího města se nevstupuje; do městského státu ani barbaři, kterým formálně patří.
   if (city && (city.owner !== u.owner || city.state)) return 2
@@ -658,7 +678,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
         const nx = ni % s.W, ny = (ni / s.W) | 0
         let lvl: number
         if (fogFor && !fogFor.explored[ni]) lvl = 0
-        else if (fogFor && !fogFor.visible[ni]) lvl = canEnterTile(s, u, s.tiles[ni]) && !s.cities.some(ct => ct.x === nx && ct.y === ny && ct.owner !== u.owner) ? 0 : 2
+        else if (fogFor && !fogFor.visible[ni]) lvl = canEnterTile(s, u, s.tiles[ni]) && closedBorder(s, u, ni) < 0 && !s.cities.some(ct => ct.x === nx && ct.y === ny && ct.owner !== u.owner) ? 0 : 2
         else lvl = blockLevel(s, u, nx, ny, occ)
         if (lvl === 2 || (avoidOwn && lvl === 1) || iceBlocks(s, u, i, ni)) continue
         const spend = stepEndsTurn(s, u, i, ni) ? l : Math.min(l, moveCost(s, u, i, ni))
@@ -835,6 +855,7 @@ export function swapBlock(s: GameState, u: Unit, o: Unit | undefined): string | 
   if (isCivilian(u) !== isCivilian(o)) return 'Tyto jednotky se na jedno pole vejdou, není co prohazovat.'
   if (u.moves <= 0 || o.moves <= 0) return 'Na prohození musí mít obě jednotky ještě pohyb.'
   if (!canEnterTile(s, u, s.tiles[idx(s, o.x, o.y)]) || !canEnterTile(s, o, s.tiles[idx(s, u.x, u.y)])) return 'Jedna z jednotek na pole té druhé nesmí.'
+  if (closedBorder(s, u, idx(s, o.x, o.y)) >= 0 || closedBorder(s, o, idx(s, u.x, u.y)) >= 0) return 'Hranice jsou zavřené: na cizí území vojsko v míru nesmí.'
   return null
 }
 
@@ -1493,6 +1514,7 @@ export function foundCity(s: GameState, u: Unit): City | null {
   s.units.splice(s.units.indexOf(u), 1)
   claimTiles(s, c)
   assignWorkers(s, c)
+  settleTension(s, c)
   updateVisibility(s, c.owner)
   emit({ e: 'found', city: c.id, x: c.x, y: c.y })
   if (p.traditions.includes('militia')) militiaGarrison(s, c)
@@ -2603,7 +2625,14 @@ export function declareWar(s: GameState, a: number, b: number): void {
   s.offers = s.offers.filter(o => !(o.from === a && o.to === b) && !(o.from === b && o.to === a))
   s.deals = s.deals.filter(d => !((d.seller === a && d.buyer === b) || (d.seller === b && d.buyer === a)))
   pruneRoutes(s)
-  if (pa.human && !pb.human) { pb.attitude[a] = Math.max(-100, pb.attitude[a] - 50); pb.pactUntil[a] = 0 }
+  // Napadený si to pamatuje; kdo měl napadeného za přítele nebo spojence, toho útočníka taky nemá rád.
+  shiftAttitude(s, b, a, ATT.war); pb.pactUntil[a] = 0; pa.pactUntil[b] = 0
+  pa.openUntil[b] = 0; pb.openUntil[a] = 0
+  if (hasEmbassy(s, a, b)) closeEmbassy(s, a, b, `${embassyWord().nom} se zavírá: jste ve válce.`)
+  for (const q of s.players) {
+    if (q.id === a || q.id === b || q.human || !q.alive || q.id === barbId(s) || atWar(s, q.id, b)) continue
+    if (s.turn < (q.pactUntil[b] ?? 0) || (q.attitude[b] ?? 0) >= 40) { shiftAttitude(s, q.id, a, ATT.friendWar); log(s, q.id, 'vztah', () => `${lname(s, a)} napadli našeho přítele ${lname(s, b)} (${ATT.friendWar})`) }
+  }
   if (!pa.met.includes(b)) { pa.met.push(b); pb.met.push(a) }
   noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku národu ${NATIONS[pb.nation].name}.`, 'war', undefined, undefined, {
     [b]: `${NATIONS[pa.nation].name} vám vyhlásili válku!`,
@@ -2619,12 +2648,228 @@ export function makePeace(s: GameState, a: number, b: number): void {
   pa.war = pa.war.filter(w => w !== b); pb.war = pb.war.filter(w => w !== a)
   pa.peaceUntil[b] = s.turn + 12; pb.peaceUntil[a] = s.turn + 12
   s.offers = s.offers.filter(o => !(o.kind !== 'ally' && ((o.from === a && o.to === b) || (o.from === b && o.to === a))))
-  if (pa.human && !pb.human) pb.attitude[a] = Math.min(100, pb.attitude[a] + 10)
-  if (pb.human && !pa.human) pa.attitude[b] = Math.min(100, pa.attitude[b] + 10)
+  shiftAttitude(s, b, a, ATT.peace); shiftAttitude(s, a, b, ATT.peace)
   noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} uzavřeli mír.`, 'info', undefined, undefined, {
     [a]: `Uzavřeli jste mír s národem ${NATIONS[pb.nation].name}.`,
     [b]: `Uzavřeli jste mír s národem ${NATIONS[pa.nation].name}.`,
   })
+}
+
+// ---------------------------------------------------------------- vztahy a hranice
+
+/** Smlouva o otevřených hranicích platí tolik tahů. */
+export const OPEN_TURNS = 20
+/** Od jakého vztahu počítač otevře hranice. */
+export const OPEN_AT = 15
+/** Vztahy: postih za vyhlášení války, za válku s přítelem a za město založené těsně u cizího. */
+export const ATT = { war: -50, friendWar: -15, settle: -10, settleDist: 6, border: -1, borderUnits: 2, decayEvery: 2, peace: 10, openAsk: 5, openRefuse: -3 }
+
+/** Vyslanectví: cena pro každou stranu, zlepšení vztahu, pod jakým vztahem nejde zřídit, kdy ho počítač vyhostí, dohled na hlavní město. */
+export const EMBASSY_COST = 20
+export const EMBASSY_ATT = 8
+export const EMBASSY_MIN = -15
+export const EMBASSY_EXPEL = -40
+export const EMBASSY_SIGHT = 2
+/** Výměna pohledu: kolik polí kolem každého města se odkryje; zlepšení vztahu. */
+export const VIEW_RADIUS = 6
+export const VIEW_ATT = 3
+
+/** Jak se vyslanectví jmenuje a skloňuje: ve zvířecím světě je to pachová značka (ženský rod). */
+export function embassyWord(): { nom: string; acc: string; gen: string; made: string; expelled: string; expel: string } {
+  return currentWorld() === 'beasts'
+    ? { nom: 'Pachová značka', acc: 'pachovou značku', gen: 'pachové značky', made: 'vytyčena', expelled: 'smyli', expel: 'Smýt značku' }
+    : { nom: 'Vyslanectví', acc: 'vyslanectví', gen: 'vyslanectví', made: 'zřízeno', expelled: 'vyhostili', expel: 'Vyhostit' }
+}
+
+export function hasEmbassy(s: GameState, a: number, b: number): boolean { return !!s.players[a]?.embassy?.[b] }
+/** Platí mezi národy spojenectví (pakt kterékoli strany)? */
+export function allied(s: GameState, a: number, b: number): boolean {
+  const pa = s.players[a], pb = s.players[b]
+  return !!pa && !!pb && a !== b && (s.turn < (pa.pactUntil[b] ?? 0) || s.turn < (pb.pactUntil[a] ?? 0))
+}
+
+/** Zřídí vyslanectví: obě strany zaplatí, vztahy se zlepší. Ceny a souhlas kontroluje volající. */
+export function openEmbassy(s: GameState, a: number, b: number): void {
+  const pa = s.players[a], pb = s.players[b], w = embassyWord()
+  pa.gold -= EMBASSY_COST; pb.gold -= EMBASSY_COST
+  pa.embassy[b] = 1; pb.embassy[a] = 1
+  shiftAttitude(s, a, b, EMBASSY_ATT); shiftAttitude(s, b, a, EMBASSY_ATT)
+  log(s, a, 'vztah', () => `vyslanectví s národem ${lname(s, b)}`)
+  log(s, b, 'vztah', () => `vyslanectví s národem ${lname(s, a)}`)
+  noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} si zřídili vyslanectví.`, 'info', undefined, undefined, {
+    [a]: `${w.nom} s národem ${NATIONS[pb.nation].name} ${w.made} (−${EMBASSY_COST} zlata). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
+    [b]: `${w.nom} s národem ${NATIONS[pa.nation].name} ${w.made} (−${EMBASSY_COST} zlata). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
+  })
+  updateVisibility(s, a); updateVisibility(s, b)
+}
+
+/** Zruší vyslanectví mezi dvěma národy; `why` dostanou obě strany do zpráv. Ruší se s ním i otevřené hranice. */
+export function closeEmbassy(s: GameState, a: number, b: number, why: string): void {
+  const pa = s.players[a], pb = s.players[b]
+  pa.embassy[b] = 0; pb.embassy[a] = 0
+  pa.openUntil[b] = 0; pb.openUntil[a] = 0
+  note(s, a, why, 'bad'); note(s, b, why, 'bad')
+}
+
+/** Výměna pohledu: oba národy uvidí města toho druhého a jejich okolí (jednorázově, jako prozkoumané). */
+export function exchangeView(s: GameState, a: number, b: number): void {
+  const pa = s.players[a], pb = s.players[b]
+  for (const [me, they] of [[pa, pb], [pb, pa]]) {
+    const n = s.W * s.H
+    if (me.explored.length !== n) me.explored = new Array(n).fill(0)
+    for (const c of s.cities) if (c.owner === they.id) for (const [x, y] of tilesWithin(s, c.x, c.y, VIEW_RADIUS)) me.explored[idx(s, x, y)] = 1
+  }
+  pa.viewed[b] = 1; pb.viewed[a] = 1
+  shiftAttitude(s, a, b, VIEW_ATT); shiftAttitude(s, b, a, VIEW_ATT)
+  log(s, a, 'vztah', () => `výměna pohledu na města s národem ${lname(s, b)}`)
+  log(s, b, 'vztah', () => `výměna pohledu na města s národem ${lname(s, a)}`)
+  note(s, a, `Výměna pohledu s národem ${NATIONS[pb.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
+  note(s, b, `Výměna pohledu s národem ${NATIONS[pa.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
+  emit({ e: 'sound', id: 'quest' })
+}
+
+/** Výchozí vztah národu s danou povahou k ostatním; k němu se vztah časem vrací. */
+export function attitudeBase(personality: Player['personality']): number {
+  if (personality === 'human' || personality === 'barbarian') return 0
+  const k = PERSONAS[personality as PersonaId]
+  if (!k) return 0
+  return k.martial ? -10 : personality === 'expansionist' ? 0 : 5
+}
+
+/**
+ * Změní vztah národu `who` k národu `to`. Lidský hráč ani barbaři vztahy v bodech nemají.
+ * Výbojné povahy si dobré skutky pamatují méně: kladná změna se jim krátí na tři čtvrtiny.
+ */
+export function shiftAttitude(s: GameState, who: number, to: number, by: number): void {
+  const p = s.players[who]
+  if (!p || p.human || who === to || who === barbId(s) || to === barbId(s)) return
+  const k = PERSONAS[p.personality as PersonaId]
+  const d = by > 0 && k?.martial ? Math.max(1, Math.round(by * 0.75)) : by
+  p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + d))
+}
+
+/** Platí mezi dvěma národy smlouva o otevřených hranicích (nebo spojenectví, které hranice otevírá samo)? */
+export function openBorders(s: GameState, a: number, b: number): boolean {
+  const pa = s.players[a], pb = s.players[b]
+  if (!pa || !pb) return false
+  return s.turn < (pa.openUntil?.[b] ?? 0) || allied(s, a, b)
+}
+
+/**
+ * Smí jednotka vstoupit na pole podle hranic? Na území cizího národa se v míru vstupuje jen s otevřenými hranicemi.
+ * Civilní jednotky (osadníci, dělníci, kupci) a zvědové projdou vždy; území barbarů a městských států je volné.
+ * Vrací majitele zavřeného území, nebo -1.
+ */
+export function closedBorder(s: GameState, u: Unit, i: number): number {
+  const o = s.tiles[i].owner
+  if (o < 0 || o === u.owner || o === barbId(s) || u.owner === barbId(s)) return -1
+  if (isCivilian(u) || u.type === 'scout') return -1
+  if (atWar(s, u.owner, o) || openBorders(s, u.owner, o)) return -1
+  return o
+}
+
+/** Uzavře smlouvu o otevřených hranicích mezi dvěma národy. */
+export function signOpenBorders(s: GameState, a: number, b: number): void {
+  const until = s.turn + OPEN_TURNS
+  s.players[a].openUntil[b] = until; s.players[b].openUntil[a] = until
+  log(s, a, 'hranice', () => `otevřené s národem ${lname(s, b)} do tahu ${until}`)
+  log(s, b, 'hranice', () => `otevřené s národem ${lname(s, a)} do tahu ${until}`)
+  noteAll(s, `${NATIONS[s.players[a].nation].name} a ${NATIONS[s.players[b].nation].name} si otevřeli hranice.`, 'info', undefined, undefined, {
+    [a]: `Hranice s národem ${NATIONS[s.players[b].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
+    [b]: `Hranice s národem ${NATIONS[s.players[a].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
+  })
+}
+
+/** Nejbližší pole, kam smí jednotka ustoupit ze zavřeného území (volné, průchozí, mimo cizí hranice). */
+function exitTile(s: GameState, u: Unit): number {
+  for (let r = 1; r <= 12; r++) {
+    let best = -1, bd = Infinity
+    for (const [x, y] of tilesWithin(s, u.x, u.y, r)) {
+      if (hexDist(u.x, u.y, x, y) !== r) continue
+      const i = idx(s, x, y), t = s.tiles[i]
+      if (!canEnterTile(s, u, t) || closedBorder(s, u, i) >= 0) continue
+      if (cityAt(s, x, y) && cityAt(s, x, y)!.owner !== u.owner) continue
+      if (unitsAt(s, x, y).some(o => o.owner !== u.owner || isCivilian(o) === isCivilian(u))) continue
+      // Přednost má vlastní území, pak pole nejblíž vlastnímu městu.
+      const near = citiesOf(s, u.owner).reduce((m, c) => Math.min(m, hexDist(c.x, c.y, x, y)), 99)
+      const d = (t.owner === u.owner ? 0 : 50) + near
+      if (d < bd) { bd = d; best = i }
+    }
+    if (best >= 0) return best
+  }
+  return -1
+}
+
+/** Jednotky, které stojí na zavřeném cizím území (skončila smlouva, uzavřel se mír, hranice se rozrostly), ho opustí. */
+export function evictUnits(s: GameState, pid: number): void {
+  const out = new Set<number>()
+  for (const u of unitsOf(s, pid)) {
+    const o = closedBorder(s, u, idx(s, u.x, u.y))
+    if (o < 0) continue
+    const to = exitTile(s, u)
+    if (to < 0) continue
+    stopUnit(u); u.fortified = false; u.sleep = false
+    if (u.escort !== undefined) delete u.escort
+    u.x = to % s.W; u.y = (to / s.W) | 0
+    out.add(o)
+  }
+  if (!out.size) return
+  updateVisibility(s, pid)
+  if (s.players[pid].human) note(s, pid, `Vaše vojsko opustilo území národa ${[...out].map(o => NATIONS[s.players[o].nation].name).join(', ')}: hranice jsou zavřené. Projít smíte po smlouvě o otevřených hranicích nebo ve válce.`, 'info')
+}
+
+/** Postih ve vztazích za cizí vojsko u hranic národa `pid` (za každý jeho tah). */
+function borderTension(s: GameState, pid: number): void {
+  const p = s.players[pid]
+  if (p.human || pid === barbId(s)) return
+  const count = new Map<number, number>()
+  for (const u of s.units) {
+    if (u.owner === pid || u.owner === barbId(s) || isCivilian(u) || u.type === 'scout' || !p.met.includes(u.owner)) continue
+    if (atWar(s, pid, u.owner) || openBorders(s, pid, u.owner)) continue
+    const i = idx(s, u.x, u.y)
+    // Posádka na vlastní půdě nikoho neohrožuje; počítá se vojsko mimo domov na dosah hranic.
+    if (s.tiles[i].owner === u.owner) continue
+    const touches = s.tiles[i].owner === pid || neighbors(s, u.x, u.y).some(([x, y]) => s.tiles[idx(s, x, y)].owner === pid)
+    if (touches) count.set(u.owner, (count.get(u.owner) ?? 0) + unitSize(u))
+  }
+  for (const [o, n] of count) if (n >= ATT.borderUnits) shiftAttitude(s, pid, o, ATT.border)
+}
+
+/** Město založené těsně u cizího národa zhorší jeho vztah k zakladateli. */
+function settleTension(s: GameState, c: City): void {
+  const hit = new Set<number>()
+  for (const o of s.cities) if (o.owner !== c.owner && !o.state && o.owner !== barbId(s) && hexDist(o.x, o.y, c.x, c.y) <= ATT.settleDist) hit.add(o.owner)
+  for (const q of hit) {
+    shiftAttitude(s, q, c.owner, ATT.settle)
+    if (!s.players[q].human) log(s, q, 'vztah', () => `${lname(s, c.owner)} založili ${c.name} těsně u našich hranic (${ATT.settle})`)
+  }
+}
+
+/** Vztahy po tahu národa: návrat k výchozímu vztahu podle povahy, obchod je zlepšuje, vojsko u hranic kazí, konec smluv. */
+function tickRelations(s: GameState, pid: number): void {
+  const p = s.players[pid]
+  for (const q of s.players) {
+    if (q.id === pid || q.id === barbId(s)) continue
+    if (p.openUntil[q.id] === s.turn) {
+      note(s, pid, `Smlouva o otevřených hranicích s národem ${NATIONS[q.nation].name} skončila.`, 'info')
+      log(s, pid, 'hranice', () => `smlouva s národem ${lname(s, q.id)} skončila`)
+    }
+  }
+  if (p.human) return
+  for (const q of s.players) if (q.id !== pid && hasEmbassy(s, pid, q.id) && (p.attitude[q.id] ?? 0) <= EMBASSY_EXPEL) {
+    log(s, pid, 'vztah', () => `vyhoštěno vyslanectví národa ${lname(s, q.id)} (vztah ${p.attitude[q.id]})`)
+    closeEmbassy(s, pid, q.id, `${NATIONS[p.nation].name} ${embassyWord().expelled} ${embassyWord().acc}: vztah klesl příliš nízko.`)
+  }
+  borderTension(s, pid)
+  if (s.turn % ATT.decayEvery !== 0) return
+  const base = attitudeBase(p.personality)
+  for (const q of s.players) {
+    if (q.id === pid || q.id === barbId(s) || !q.alive) continue
+    const a = p.attitude[q.id] ?? 0
+    p.attitude[q.id] = a + (a > base ? -1 : a < base ? 1 : 0)
+    if (s.deals.some(d => (d.seller === pid && d.buyer === q.id) || (d.buyer === pid && d.seller === q.id))) shiftAttitude(s, pid, q.id, 1)
+    if (s.turn % 4 === 0 && routesBetween(s, pid, q.id) > 0) shiftAttitude(s, pid, q.id, 1)
+  }
 }
 
 export function militaryPower(s: GameState, pid: number): number {
@@ -2878,6 +3123,7 @@ export function unitMaxMoves(u: Unit): number { return UNITS[u.type].move }
 /** Začátek tahu hráče: obnova pohybu, pokračování v cestě. */
 export function beginTurn(s: GameState, pid: number): void {
   for (const u of unitsOf(s, pid)) { u.moves = maxMoves(s, u); u.attacked = false; u.skip = false; delete u.moved; delete u.fortWait }
+  if (pid !== barbId(s)) evictUnits(s, pid)
   // Včasné varování: nepřítel, kterého hráč vidí do tří polí od svého města.
   if (s.players[pid].human) for (const c of citiesOf(s, pid)) {
     const foes = s.units.filter(o => !isCivilian(o) && atWar(s, pid, o.owner) && hexDist(o.x, o.y, c.x, c.y) <= 3 && !!s.players[pid].visible[idx(s, o.x, o.y)])
@@ -2977,14 +3223,7 @@ export function endPlayerTurn(s: GameState, pid: number): void {
     if (!ok) for (const [me, they] of [[d.seller, d.buyer], [d.buyer, d.seller]]) note(s, me, `Obchod skončil: ${RESOURCES[d.res].name} (${NATIONS[s.players[they].nation].name}).`, 'info')
     return ok
   })
-  // Vztahy soupeře k lidským hráčům se časem vracejí k neutrálu; obchod je zlepšuje.
-  if (!p.human && s.turn % 4 === 0) for (const h of s.players) {
-    if (!h.human) continue
-    const a = p.attitude[h.id]
-    p.attitude[h.id] = a + (a > 0 ? -1 : a < 0 ? 1 : 0)
-    if (s.deals.some(d => (d.seller === pid && d.buyer === h.id) || (d.buyer === pid && d.seller === h.id))) p.attitude[h.id] = Math.min(100, p.attitude[h.id] + 2)
-    if (routesBetween(s, pid, h.id) > 0) p.attitude[h.id] = Math.min(100, p.attitude[h.id] + 1)
-  }
+  tickRelations(s, pid)
   for (const c of citiesOf(s, pid)) { processCity(s, c); p.culture += cityYields(s, c).culture }
   if (!p.human) {
     while (traditionReady(p)) adoptTradition(s, p, traditionAdvice(p)!)

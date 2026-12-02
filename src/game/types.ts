@@ -211,6 +211,12 @@ export interface Player {
   goldenUntil: number
   /** Do tohoto tahu soupeř daného hráče nenapadne (spojenectví), index = id hráče. */
   pactUntil: number[]
+  /** Do tohoto tahu platí smlouva o otevřených hranicích s daným hráčem (vede se u obou stran stejně), index = id hráče. */
+  openUntil: number[]
+  /** Vyslanectví s daným hráčem (1 = stojí; vede se u obou stran stejně), index = id hráče. */
+  embassy: number[]
+  /** S daným hráčem už proběhla výměna pohledu na města (1 = ano), index = id hráče. */
+  viewed: number[]
 }
 
 /** Obchod se surovinou: prodávající dostává `gpt` zlata za tah, kupující má k surovině přístup. */
@@ -246,8 +252,8 @@ export interface Mission {
 /** Konec hry. `title` a `text` platí pro vítěze (nebo pro poražené, když nevyhrál člověk); `other` čtou lidští hráči, kteří nevyhráli. */
 export interface GameOver { won: boolean; winner: number; kind: 'conquest' | 'wonder' | 'score' | 'defeat'; /** Čím hra skončila (i když vyhrál počítač). */ how?: 'conquest' | 'wonder' | 'score'; title: string; text: string; other?: string }
 
-/** Nabídka od `from` hráči `to`: mír, nebo pozvání do války proti `vs`. */
-export interface PeaceOffer { from: number; to: number; kind?: 'peace' | 'ally'; vs?: number }
+/** Nabídka od `from` hráči `to`: mír, pozvání do války proti `vs`, otevření hranic, vyslanectví, nebo výměna pohledu na města. */
+export interface PeaceOffer { from: number; to: number; kind?: 'peace' | 'ally' | 'borders' | 'embassy' | 'view'; vs?: number }
 
 export interface GameState {
   version: number

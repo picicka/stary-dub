@@ -4,7 +4,7 @@ import { BUILDINGS, NATIONS, RESOURCES, TERRAIN, TRADE, UNITS, type ResourceId }
 import { hexDist } from './hex.ts'
 import { log } from './log.ts'
 import {
-  atWar, cityAt, cityById, citiesOf, emit, hasTech, idx, isWater, kin, neighbors, note, pathMap, resourceVisible, seasonOf, unitsOf, updateVisibility,
+  atWar, cityAt, cityById, citiesOf, emit, hasTech, idx, isWater, kin, neighbors, note, pathMap, resourceVisible, seasonOf, shiftAttitude, unitsOf, updateVisibility,
   type PathMap,
 } from './rules.ts'
 import { stateHostile } from './states.ts'
@@ -224,8 +224,8 @@ export function establishRoute(s: GameState, u: Unit, to: City): Route | null {
   if (to.owner !== u.owner && !to.state) {
     const they = s.players[to.owner]
     note(s, to.owner, `${NATIONS[me.nation].name} k vám do města ${to.name} zavedli obchodní cestu: +${TRADE.partner} zlato za tah, dokud mezi vámi trvá mír.`, 'good', to.x, to.y)
-    // Obchod s člověkem si počítač cení.
-    if (me.human && !they.human) they.attitude[u.owner] = Math.min(100, they.attitude[u.owner] + 5)
+    // Obchodní cestu do svého města si počítač cení.
+    shiftAttitude(s, to.owner, u.owner, 5)
   }
   if (me.human) emit({ e: 'sound', id: 'build' })
   updateVisibility(s, u.owner)

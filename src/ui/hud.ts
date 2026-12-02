@@ -14,7 +14,7 @@ import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } fro
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 import { routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome } from '../game/trade.ts'
 
@@ -306,6 +306,7 @@ export class Hud {
       case 'log-save': sfx('click'); app.downloadLog(); break
       case 'pedia': sfx('click'); this.showPedia(arg); break
       case 'close': sfx('click'); this.closeModal(); break
+      case 'contact-view': { const msg = app.diplo('view', Number(arg), ''); this.closeModal(); if (msg) this.toast(msg); this.checkOffers(); break }
       case 'contact-gift': { const msg = app.diplo('gift', Number(arg), ''); this.closeModal(); if (msg) this.toast(msg); break }
       case 'seat': this.seatTaken(); break
       case 'city-close': app.openCity(null); break
@@ -1876,6 +1877,30 @@ export class Hud {
       sfx('quest')
       this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s národem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s národem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přidat se do války</button>`, '640px')
+      return
+    }
+    const face = `<img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt="">`
+    const stale = () => { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers() }
+    if (o.kind === 'embassy') {
+      if (atWar(this.s, my, o.from) || hasEmbassy(this.s, my, o.from)) { stale(); return }
+      const w = embassyWord(), poor = this.me.gold < EMBASSY_COST
+      sfx('quest')
+      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} zlata.${p.human ? '' : ` Vztah se zlepší o ${EMBASSY_ATT}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} zlata.` : ''}`)}</p></div></div>`,
+        `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}" ${poor ? 'disabled' : ''}>${esc(`Přijmout (−${EMBASSY_COST})`)}</button>`, '640px')
+      return
+    }
+    if (o.kind === 'view') {
+      if (atWar(this.s, my, o.from) || this.me.viewed?.[o.from]) { stale(); return }
+      sfx('quest')
+      this.open('offer', `${n.name} nabízejí výměnu pohledu`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Ukážeme vám, kde stojí naše města, když nám ukážete svá,“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Oba národy uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.`)}</p></div></div>`,
+        `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Vyměnit</button>`, '600px')
+      return
+    }
+    if (o.kind === 'borders') {
+      if (atWar(this.s, my, o.from) || openBorders(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
+      sfx('quest')
+      this.open('offer', `${n.name} žádají o otevření hranic`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Naše vojska potřebují projít vaší zemí,“ vzkazuje ${n.leader}. „Otevřete nám hranice a my otevřeme své vám.“`)}</p><p style="color:var(--muted)">${esc(`Na ${OPEN_TURNS} tahů smí vojsko obou národů na území toho druhého.${p.human ? '' : ' Přijetí vztah zlepší, odmítnutí ho mírně zhorší.'}`)}</p></div></div>`,
+        `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Otevřít hranice</button>`, '640px')
       return
     }
     if (!atWar(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }

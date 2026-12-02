@@ -3,8 +3,8 @@
 import type { Hud } from './hud.ts'
 import { sfx } from '../audio.ts'
 import { NATIONS, PERSONAS, type PersonaId, RESOURCES } from '../game/data.ts'
-import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, saleBlock, salePrice } from '../game/diplo.ts'
-import { UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
+import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, embassyBlock, openBlock, saleBlock, salePrice, viewBlock } from '../game/diplo.ts'
+import { EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
@@ -26,13 +26,19 @@ export function showDiplo(h: Hud, msg = ''): void {
     const others = p.war.filter(w => w !== my && w !== barbId(s))
     const asked = s.offers.some(o => o.from === my && o.to === p.id && o.kind !== 'ally')
     const att = p.attitude[my], pact = s.turn < p.pactUntil[my] ? p.pactUntil[my] - s.turn : 0
+    const open = s.turn < (h.me.openUntil?.[p.id] ?? 0) ? h.me.openUntil[p.id] - s.turn : 0
+    const emb = hasEmbassy(s, my, p.id), w = embassyWord()
+    // Vyslanectví ukáže, jak se národ staví k ostatním, které znáte.
+    const rel = emb && !p.human ? h.rivals.filter(q => q.id !== p.id && q.alive && h.me.met.includes(q.id) && p.met.includes(q.id)).map(q => `${NATIONS[q.nation].name}: ${attitudeWord(p, q.id)} (${signed(p.attitude[q.id] ?? 0)})${atWar(s, p.id, q.id) ? ', válka' : s.turn < (p.pactUntil[q.id] ?? 0) ? ', spojenci' : ''}`).join('\n') : ''
     const who = p.human ? `Národ vede ${h.app.seatName(p.id) || 'jiný hráč'}.` : PERSONAS[p.personality as PersonaId]?.desc ?? ''
     const stats = `
       <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
       <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, p.id)}</span>
       <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, p.id).length}</span>
-      ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod a společný boj; kazí ho vyhlášení války a odmítnutí pomoci. Přátelský národ vás nenapadne a spíš přijme spojenectví.`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
-      ${pact ? `<span class="chip"${tip(`Spojenec|Ještě ${pact} ${turnsWord(pact)} vás nenapadne.`)}>${ic('shield', 's')}${pact}</span>` : ''}
+      ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod, obchodní cesty a společný boj; kazí ho vyhlášení války, válka s jeho přítelem, vaše vojsko u jeho hranic, město založené těsně u něj a odmítnutí pomoci. Časem se vrací k výchozímu vztahu podle povahy. Od ${OPEN_AT} vám otevře hranice, přátelský národ (40+) vás nenapadne.`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
+      ${pact ? `<span class="chip"${tip(`Spojenec|Ještě ${pact} ${turnsWord(pact)} vás nenapadne. Spojenci mají otevřené hranice.`)}>${ic('shield', 's')}${pact}</span>` : ''}
+      ${emb ? `<span class="chip"${tip(`${w.nom}|Vidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; lze sjednat otevřené hranice a spojenectví.${rel ? `\n${rel}` : ''}${p.human ? '' : `\nPři vztahu ${EMBASSY_EXPEL} a nižším ${w.acc} zruší.`}`)}>${ic('chat', 's')}</span>` : ''}
+      ${open ? `<span class="chip"${tip(`Otevřené hranice|Ještě ${open} ${turnsWord(open)} smí vaše vojsko na jejich území a jejich na vaše.`)}>${ic('flag', 's')}${open}</span>` : ''}
       ${others.length ? `<span class="chip"${tip(`Válčí s: ${others.map(w => NATIONS[s.players[w].nation].name).join(', ')}`)}>${ic('war', 's')}${others.map(em).join('')}</span>` : ''}`
     const deals = s.deals.filter(d => (d.seller === p.id && d.buyer === my) || (d.buyer === p.id && d.seller === my)).map(d => {
       const sell = d.seller === my, left = d.until - s.turn
@@ -45,8 +51,15 @@ export function showDiplo(h: Hud, msg = ''): void {
       const nm = RESOURCES[r].name.toLowerCase()
       return `<button class="ibtn" data-a="dip" data-v="sell:${p.id}:${r}" ${sb ? 'disabled' : ''}${tip(`Prodat: ${nm}|Dostanete ${salePrice(p, my, h.me)} zlata za tah po ${DEAL_TURNS} tahů. Jeden váš zdroj tím přenecháte soupeři: vy uživíte o ${UNITS_PER_SOURCE} jednotky méně, on o ${UNITS_PER_SOURCE} více.${sb ? `\nNelze: ${sb}` : ''}`)}>${resIc(r)}<b class="up">+${salePrice(p, my, h.me)}</b></button><button class="ibtn" data-a="dip" data-v="buy:${p.id}:${r}" ${bb ? 'disabled' : ''}${tip(`Koupit: ${nm}|Zaplatíte ${buyPrice(p, my, h.me)} zlata za tah po ${DEAL_TURNS} tahů a uživíte o ${UNITS_PER_SOURCE} jednotky se surovinou víc.${bb ? `\nNelze: ${bb}` : ''}`)}>${resIc(r)}<b class="down">−${buyPrice(p, my, h.me)}</b></button>`
     }).join('')
+    const eb = embassyBlock(s, p.id, my), vb = viewBlock(s, p.id, my)
+    const embassy = emb
+      ? `<button class="ibtn" data-a="dip" data-v="expel:${p.id}"${tip(`${w.expel}|Zruší ${w.acc} a s ním otevřené hranice${p.human ? '' : '; vztah se zhorší o 10'}.`)}>${ic('chat', 's')}${w.expel}</button>`
+      : `<button class="ibtn" data-a="dip" data-v="embassy:${p.id}" ${eb ? 'disabled' : ''}${tip(`${w.nom}|Každá strana zaplatí ${EMBASSY_COST} zlata${p.human ? '' : `, vztah se zlepší o ${EMBASSY_ATT}`}. Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; bez něj nejde sjednat otevřené hranice ani spojenectví.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Nepřijmou při vztahu pod ${EMBASSY_MIN}.`}${eb ? `\nNelze: ${eb}` : ''}`)}>${ic('chat', 's')}${EMBASSY_COST}</button>`
+    const view = h.me.viewed?.[p.id] ? '' : `<button class="ibtn" data-a="dip" data-v="view:${p.id}" ${vb ? 'disabled' : ''}${tip(`Výměna pohledu na města|Oba národy uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ' Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).'}${vb ? `\nNelze: ${vb}` : ''}`)}>${ic('road', 's')}</button>`
+    const ob = openBlock(s, p.id, my)
+    const borders = pact ? '' : `<button class="ibtn" data-a="dip" data-v="borders:${p.id}" ${ob ? 'disabled' : ''}${tip(`Otevřít hranice|Na ${OPEN_TURNS} tahů smí vojsko obou národů na území toho druhého. Bez smlouvy se na cizí území v míru vstupuje jen s civilními jednotkami a zvědy.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když jsou k vám aspoň vstřícní (vztah ${OPEN_AT}+).`}${ob ? `\nNelze: ${ob}` : ''}`)}>${ic('flag', 's')}Hranice</button>`
     const targets = p.human ? [] : h.rivals.filter(q => q.id !== p.id && q.alive && h.me.met.includes(q.id))
-    const ally = targets.length ? `<span class="allyrow"${tip('Spojenectví proti…|Vyberte národ, proti kterému se spojíte.')}>${ic('shield', 's')}${targets.map(q => `<button class="ibtn em" data-a="dip" data-v="ally:${p.id}:${q.id}"${tip(`Spojenectví proti: ${NATIONS[q.nation].name}|Oba vyhlásíte tomuto národu válku a spojenec vás 25 tahů nenapadne. Přijme, když je k vám aspoň vstřícný (vztah 20+) a soupeř pro něj není příliš silný, nebo když s ním už válčí.`)}>${em(q.id)}</button>`).join('')}</span>` : ''
+    const ally = targets.length ? `<span class="allyrow"${tip('Spojenectví proti…|Vyberte národ, proti kterému se spojíte.')}>${ic('shield', 's')}${targets.map(q => `<button class="ibtn em" data-a="dip" data-v="ally:${p.id}:${q.id}"${tip(`Spojenectví proti: ${NATIONS[q.nation].name}|Oba vyhlásíte tomuto národu válku; spojenec vás 25 tahů nenapadne, hranice jsou otevřené a vidíte, co vidí on. Potřebujete ${w.acc}. Přijme, když je k vám aspoň vstřícný (vztah 20+) a soupeř pro něj není příliš silný, nebo když s ním už válčí.`)}>${em(q.id)}</button>`).join('')}</span>` : ''
     const main = war
       ? `<button class="ibtn" data-a="peace" data-v="${p.id}" ${asked ? 'disabled' : ''}${tip(asked ? 'Nabídka míru čeká na odpověď' : 'Nabídnout mír')}>${ic('peace', 's')}${asked ? 'Čeká…' : 'Mír'}</button>`
       : `<button class="ibtn danger" data-a="war" data-v="${p.id}"${tip('Vyhlásit válku')}>${ic('war', 's')}Válka</button>`
@@ -54,7 +67,7 @@ export function showDiplo(h: Hud, msg = ''): void {
       <div class="top"><img class="p" src="${portraitUrl(p.nation)}" alt=""${tip(`${n.name} – ${n.leader}|${who}`)}><div class="who"><h3>${n.name}</h3><small>${esc(n.leader)}</small></div>
         <div class="st ${war ? 'war' : 'peace'}"${tip(war ? 'Jste ve válce' : 'Máte mír')}>${ic(war ? 'war' : 'peace')}</div></div>
       <div class="chips">${stats}${deals}</div>
-      ${war ? '' : `<div class="acts">${trade}${gift}</div>`}
+      ${war ? '' : `<div class="acts">${trade}${gift}${embassy}${view}${borders}</div>`}
       <div class="acts last">${war ? '' : ally}<span class="grow"></span>${main}</div></div>`
   }).join('')
   h.open('diplo', 'Diplomacie', `${msg ? `<p style="color:var(--gold)">${esc(msg)}</p>` : ''}<div class="rivals">${cards}</div>${h.stateCards()}`)
@@ -121,9 +134,10 @@ export function showContact(h: Hud, pid: number): void {
         ${p.human ? '' : `<p class="sub">${esc(PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>`}
       </div>
     </div>`,
-    `<button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
+    `${s.players[my].viewed?.[pid] || atWar(s, my, pid) ? '' : `<button class="btn" data-a="contact-view" data-v="${pid}"${tip(`Výměna pohledu na města|Oba národy uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? ' Sami ji nabízejí.' : p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ' Přijmou, když k vám nejsou nedůvěřiví.'}`)}>${ic('road', 's')}${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? 'Přijmout výměnu pohledu' : 'Výměna pohledu'}</button>`}
+     <button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} zlata|Zlato dostane druhý hráč hned.` : `Dar ${GIFT} zlata|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
      <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi národy, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
-     <button class="btn" data-a="close">Pozdravit</button>`, '680px')
+     <button class="btn" data-a="close">Pozdravit</button>`, '780px')
 }
 
 /** Sluneční chrám získal jiný národ: okno, které se nedá přehlédnout – kdo, kde, kolik tahů zbývá a co s tím. */

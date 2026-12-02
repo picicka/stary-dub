@@ -1,6 +1,6 @@
 // Diplomacie hráče se soupeři: dary, obchod se surovinami a spojenectví.
 import { NATIONS, RESOURCES, type ResourceId } from './data.ts'
-import { atWar, declareWar, militaryPower, note, ownsResource, playerIncome, resourceFree, UNITS_PER_SOURCE } from './rules.ts'
+import { ATT, EMBASSY_COST, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, atWar, closeEmbassy, declareWar, embassyWord, exchangeView, hasEmbassy, militaryPower, note, openBorders, openEmbassy, ownsResource, playerIncome, resourceFree, shiftAttitude, signOpenBorders, UNITS_PER_SOURCE } from './rules.ts'
 import type { GameState, Player } from './types.ts'
 
 export const TRADABLE: ResourceId[] = ['horses', 'iron']
@@ -13,9 +13,8 @@ export function attitudeWord(p: Player, to = 0): string {
   return a >= 40 ? 'přátelský' : a >= 15 ? 'vstřícný' : a > -15 ? 'neutrální' : a > -40 ? 'chladný' : 'nepřátelský'
 }
 
-const clamp = (v: number) => Math.max(-100, Math.min(100, v))
 const name = (p: Player) => NATIONS[p.nation].name
-const warm = (p: Player, to: number, by: number) => { p.attitude[to] = clamp(p.attitude[to] + by) }
+const warm = (p: Player, to: number, by: number, s: GameState) => shiftAttitude(s, p.id, to, by)
 
 export interface Reply { ok: boolean; text: string }
 
@@ -28,7 +27,7 @@ export function giveGold(s: GameState, aiId: number, me = 0): Reply {
     note(s, aiId, `${name(my)} vám poslali dar: ${GIFT} zlata.`, 'good')
     return { ok: true, text: `Dar odeslán: ${GIFT} zlata.` }
   }
-  warm(p, me, 12)
+  warm(p, me, 12, s)
   return { ok: true, text: `„Štědrost se pamatuje.“ Vztah se zlepšil (${attitudeWord(p, me)}).` }
 }
 
@@ -62,7 +61,7 @@ export function sellResource(s: GameState, aiId: number, r: ResourceId, me = 0):
   if (why) return { ok: false, text: why }
   const p = s.players[aiId]
   s.deals.push({ seller: me, buyer: aiId, res: r, gpt: salePrice(p, me, s.players[me]), until: s.turn + DEAL_TURNS })
-  warm(p, me, 6)
+  warm(p, me, 6, s)
   note(s, me, `Obchod uzavřen: ${name(p)} kupují ${RESOURCES[r].name.toLowerCase()} za ${salePrice(p, me, s.players[me])} zlata za tah na ${DEAL_TURNS} tahů.`, 'good')
   return { ok: true, text: 'Obchod uzavřen.' }
 }
@@ -72,7 +71,7 @@ export function buyResource(s: GameState, aiId: number, r: ResourceId, me = 0): 
   if (why) return { ok: false, text: why }
   const p = s.players[aiId]
   s.deals.push({ seller: aiId, buyer: me, res: r, gpt: buyPrice(p, me, s.players[me]), until: s.turn + DEAL_TURNS })
-  warm(p, me, 4)
+  warm(p, me, 4, s)
   note(s, me, `Obchod uzavřen: kupujete ${RESOURCES[r].name.toLowerCase()} od národa ${name(p)} za ${buyPrice(p, me, s.players[me])} zlata za tah na ${DEAL_TURNS} tahů.`, 'good')
   return { ok: true, text: 'Obchod uzavřen.' }
 }
@@ -81,6 +80,7 @@ export function buyResource(s: GameState, aiId: number, r: ResourceId, me = 0): 
 export function askAlliance(s: GameState, aiId: number, vs: number, me = 0): Reply {
   const p = s.players[aiId], foe = s.players[vs]
   if (atWar(s, me, aiId)) return { ok: false, text: 'Jste ve válce.' }
+  if (!hasEmbassy(s, me, aiId)) return { ok: false, text: `Spojenectví se sjednává přes ${embassyWord().acc}: ${currentWorldEmbassyVerb()}.` }
   if (!foe.alive || !p.met.includes(vs)) return { ok: false, text: 'Tento národ neznají.' }
   const already = atWar(s, aiId, vs)
   const strong = militaryPower(s, aiId) + militaryPower(s, me) * 0.6 >= militaryPower(s, vs) * 0.9
@@ -89,8 +89,8 @@ export function askAlliance(s: GameState, aiId: number, vs: number, me = 0): Rep
   }
   if (!already) declareWar(s, aiId, vs)
   if (!atWar(s, me, vs)) declareWar(s, me, vs)
-  p.pactUntil[me] = s.turn + 25
-  warm(p, me, 10)
+  p.pactUntil[me] = s.turn + 25; s.players[me].pactUntil[aiId] = s.turn + 25
+  warm(p, me, 10, s)
   note(s, me, `Spojenectví: ${name(p)} po vašem boku proti národu ${name(foe)}. Po 25 tahů vás nenapadnou.`, 'good')
   return { ok: true, text: 'Spojenectví uzavřeno.' }
 }
@@ -98,9 +98,129 @@ export function askAlliance(s: GameState, aiId: number, vs: number, me = 0): Rep
 /** Odpověď hráče na žádost soupeře o pomoc ve válce. */
 export function answerAlly(s: GameState, from: number, vs: number, accept: boolean, me = 0): void {
   const p = s.players[from]
-  if (!accept) { warm(p, me, -8); note(s, me, `Odmítli jste pomoci národu ${name(p)}.`, 'info'); return }
+  if (!accept) { warm(p, me, -8, s); note(s, me, `Odmítli jste pomoci národu ${name(p)}.`, 'info'); return }
   if (!atWar(s, me, vs)) declareWar(s, me, vs)
-  p.pactUntil[me] = s.turn + 25
-  warm(p, me, 25)
+  p.pactUntil[me] = s.turn + 25; s.players[me].pactUntil[from] = s.turn + 25
+  warm(p, me, 25, s)
   note(s, me, `Spojenectví: bojujete po boku národa ${name(p)}. Po 25 tahů vás nenapadnou.`, 'good')
+}
+
+/** Proč nejde požádat národ `aiId` o otevření hranic, nebo null. */
+export function openBlock(s: GameState, aiId: number, me = 0): string | null {
+  if (atWar(s, me, aiId)) return 'Jste ve válce.'
+  if (openBorders(s, me, aiId)) return 'Hranice už máte otevřené.'
+  if (!hasEmbassy(s, me, aiId)) return `Hranice se sjednávají přes ${embassyWord().acc}: ${currentWorldEmbassyVerb()}.`
+  if (s.offers.some(o => o.kind === 'borders' && ((o.from === me && o.to === aiId) || (o.from === aiId && o.to === me)))) return 'Žádost o otevření hranic už čeká na odpověď.'
+  return null
+}
+
+/** Žádost o otevření hranic: počítač přijme od vstřícného vztahu, lidský hráč odpoví, až bude na tahu. */
+export function askOpenBorders(s: GameState, aiId: number, me = 0): Reply {
+  const why = openBlock(s, aiId, me)
+  if (why) return { ok: false, text: why }
+  const p = s.players[aiId]
+  if (p.human) {
+    s.offers.push({ from: me, to: aiId, kind: 'borders' })
+    return { ok: true, text: `Žádost odeslána. ${name(p)} odpovědí, až budou na tahu.` }
+  }
+  if ((p.attitude[me] ?? 0) < OPEN_AT) return { ok: false, text: `„Své hranice si hlídáme.“ Otevřou je, až k vám budou aspoň vstřícní (vztah ${OPEN_AT}+, teď ${p.attitude[me] ?? 0}).` }
+  signOpenBorders(s, me, aiId)
+  return { ok: true, text: `Hranice otevřeny na ${OPEN_TURNS} tahů.` }
+}
+
+/** Odpověď na žádost národa `from` o otevření hranic. */
+export function answerBorders(s: GameState, from: number, accept: boolean, me = 0): void {
+  const p = s.players[from], my = s.players[me]
+  if (accept) {
+    signOpenBorders(s, me, from)
+    warm(p, me, ATT.openAsk, s)
+    return
+  }
+  warm(p, me, ATT.openRefuse, s)
+  note(s, me, `Odmítli jste otevřít hranice národu ${name(p)}.`, 'info')
+  note(s, from, `${name(my)} odmítli otevřít hranice.`, 'bad')
+}
+
+/** „nejdřív ho zřiďte“ / „nejdřív ji vytyčte“ podle rodu slova pro vyslanectví. */
+function currentWorldEmbassyVerb(): string { return embassyWord().made.endsWith('a') ? 'nejdřív ji vytyčte' : 'nejdřív ho zřiďte' }
+
+/** Proč nejde zřídit vyslanectví s národem `other`, nebo null. */
+export function embassyBlock(s: GameState, other: number, me = 0): string | null {
+  const p = s.players[other], my = s.players[me], w = embassyWord()
+  if (atWar(s, me, other)) return 'Jste ve válce.'
+  if (hasEmbassy(s, me, other)) return `${w.nom} už stojí.`
+  if (s.offers.some(o => o.kind === 'embassy' && ((o.from === me && o.to === other) || (o.from === other && o.to === me)))) return 'Žádost už čeká na odpověď.'
+  if (my.gold < EMBASSY_COST) return `Stojí ${EMBASSY_COST} zlata, máte ${my.gold}.`
+  if (!p.human && (p.attitude[me] ?? 0) < EMBASSY_MIN) return `S vámi teď jednat nechtějí (vztah ${p.attitude[me] ?? 0}, potřeba aspoň ${EMBASSY_MIN}).`
+  if (!p.human && p.gold < EMBASSY_COST) return `Nemají na to zlato (každá strana platí ${EMBASSY_COST}).`
+  return null
+}
+
+/** Žádost o vyslanectví: počítač přijme, když vztah neklesl pod mez a má na to zlato; člověk odpoví na svém tahu. */
+export function askEmbassy(s: GameState, other: number, me = 0): Reply {
+  const why = embassyBlock(s, other, me)
+  if (why) return { ok: false, text: why }
+  const p = s.players[other]
+  if (p.human) {
+    s.offers.push({ from: me, to: other, kind: 'embassy' })
+    return { ok: true, text: `Žádost odeslána. ${name(p)} odpovědí, až budou na tahu.` }
+  }
+  openEmbassy(s, me, other)
+  return { ok: true, text: `${embassyWord().nom} ${embassyWord().made}.` }
+}
+
+/** Odpověď na žádost národa `from` o vyslanectví. */
+export function answerEmbassy(s: GameState, from: number, accept: boolean, me = 0): Reply {
+  const p = s.players[from], my = s.players[me]
+  if (!accept) {
+    warm(p, me, ATT.openRefuse, s)
+    note(s, from, `${name(my)} odmítli ${embassyWord().acc}.`, 'bad')
+    return { ok: true, text: '' }
+  }
+  if (my.gold < EMBASSY_COST || p.gold < EMBASSY_COST) return { ok: false, text: `Na ${embassyWord().acc} musí mít obě strany ${EMBASSY_COST} zlata.` }
+  openEmbassy(s, me, from)
+  return { ok: true, text: '' }
+}
+
+/** Hráč vyhostí vyslanectví národa `other`: ruší se i otevřené hranice a vztah se zhorší. */
+export function expelEmbassy(s: GameState, other: number, me = 0): Reply {
+  if (!hasEmbassy(s, me, other)) return { ok: false, text: 'Žádné tu nemají.' }
+  const w = embassyWord()
+  closeEmbassy(s, me, other, `${name(s.players[me])} ${w.expelled} ${w.acc} národa ${name(s.players[other])}.`)
+  warm(s.players[other], me, -10, s)
+  return { ok: true, text: `${w.nom} ${w.made.endsWith('a') ? 'smyta' : 'zrušeno'}.` }
+}
+
+/** Proč nejde nabídnout výměnu pohledu na města, nebo null. */
+export function viewBlock(s: GameState, other: number, me = 0): string | null {
+  if (atWar(s, me, other)) return 'Jste ve válce.'
+  if (s.players[me].viewed?.[other]) return 'Pohled na města jste si už vyměnili.'
+  if (s.offers.some(o => o.kind === 'view' && o.from === me && o.to === other)) return 'Nabídka už čeká na odpověď.'
+  return null
+}
+
+/** Nabídka výměny pohledu: počítač přijme, když k vám není nedůvěřivý (vztah 0+). Nabídku od něj rovnou přijme. */
+export function askView(s: GameState, other: number, me = 0): Reply {
+  const why = viewBlock(s, other, me)
+  if (why) return { ok: false, text: why }
+  const p = s.players[other]
+  if (s.offers.some(o => o.kind === 'view' && o.from === other && o.to === me)) {
+    s.offers = s.offers.filter(o => !(o.kind === 'view' && o.from === other && o.to === me))
+    exchangeView(s, me, other)
+    return { ok: true, text: 'Pohled na města vyměněn.' }
+  }
+  if (p.human) {
+    s.offers.push({ from: me, to: other, kind: 'view' })
+    return { ok: true, text: `Nabídka odeslána. ${name(p)} odpovědí, až budou na tahu.` }
+  }
+  if ((p.attitude[me] ?? 0) < 0) return { ok: false, text: '„Kde stojí naše města, je naše věc.“ Zlepšete vztah aspoň na nulu.' }
+  exchangeView(s, me, other)
+  return { ok: true, text: 'Pohled na města vyměněn.' }
+}
+
+/** Odpověď na nabídku výměny pohledu od národa `from`. */
+export function answerView(s: GameState, from: number, accept: boolean, me = 0): void {
+  if (accept) { exchangeView(s, me, from); return }
+  warm(s.players[from], me, -2, s)
+  note(s, from, `${name(s.players[me])} odmítli výměnu pohledu na města.`, 'info')
 }
