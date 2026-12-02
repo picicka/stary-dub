@@ -182,7 +182,8 @@ test('výpadek spojení: hostitel odehraje tah za hráče, ten se vrátí a pokr
   assert.equal(r.host.s!.turn, 2)
   // Do rozehrané hry se nikdo cizí nedostane.
   const c = r.join('Cyril')
-  await c.cs.open(); await tick()
+  await c.cs.open()
+  await until(() => c.g.closed !== '', 'odmítnutí v rozehrané hře')
   assert.match(c.g.closed, /běží/)
 })
 
