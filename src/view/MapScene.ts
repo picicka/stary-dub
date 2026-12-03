@@ -4,7 +4,7 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { atWar, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
+import { atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, asleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
@@ -14,6 +14,7 @@ import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
 import { moveWalkers, syncRoutes } from './routeArt.ts'
 import { currentWorld, kinUnitName } from '../game/world.ts'
 import { roleOf } from '../game/roles.ts'
+import { shotFor } from './shots.ts'
 
 /** Druhy s drobnými výjevy a šance na výjev za jeden takt nečinné jednotky. */
 const KIN_GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume']
@@ -39,7 +40,7 @@ export interface MapHost {
   onCameraMove(): void
 }
 
-export interface UnitView { /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { /** Zimní spánek medvědů: tři stoupající „z“. */ zzz?: Phaser.GameObjects.Image[]; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
 
 export class MapScene extends Phaser.Scene {
@@ -557,6 +558,12 @@ export class MapScene extends Phaser.Scene {
       const hd = this.fine && this.textures.get(A).has(`fh_mountain_${mv}`)
       const mf = hd ? `fh_mountain_${mv}` : `f_mountain_${mv}`
       objs.push(this.add.image(px, py - 16, this.sk(mf), mf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 3))
+    } else if (t.t === 'hills') {
+      // Pahorky: kopule se stínem, aby pahorkatina byla poznat i pod jednotkou a lesem.
+      const hv = 1 + ((t.variant + x * 5 + y * 3) % 2)
+      const hd = this.fine && this.textures.get(A).has(`fh_hills_${hv}`)
+      const hf = hd ? `fh_hills_${hv}` : `f_hills_${hv}`
+      objs.push(this.add.image(px, py, this.sk(hf), hf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setFlipX((x + y) % 3 === 0).setDepth(d + 1))
     }
     // Řeky vedou po hranách pole; kreslí se nad hranicemi národů.
     if (t.river) for (let dir = 0; dir < 6; dir++) if (t.river & (1 << dir)) {
@@ -674,7 +681,11 @@ export class MapScene extends Phaser.Scene {
         // Klasy se v poryvech větru naklánějí (viz ambient).
         const img = this.pic(px, py, A, this.an('r_wheat')).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4)
         objs.push(img); this.wheat.set(i, { img, on: false })
-      } else if (res) objs.push(this.pic(px, py, A, this.an(`r_${res}`)).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4))
+      } else if (res) {
+        // Ve zvířecím světě má surovina vlastní kresbu, pokud ji má (Doubrava místo zlata).
+        const rb = `r_${res}_b`, rf = currentWorld() === 'beasts' && this.textures.get(A).has(rb) ? rb : `r_${res}`
+        objs.push(this.pic(px, py, A, this.an(rf)).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4))
+      }
       if (t.imp && t.imp !== 'farm') { if (this.fine) objs.push(this.blob(px + 20, py + 25, 30, 16, 0x0a1024, 0.28, d + 0.35)); ruined(tall(`i_${t.imp}`, 4, impFine(t.imp))) }
       if (t.imp && t.ruin) tall('i_ruin', 4.5)
       if (t.special === 'ruins') tall('f_ruins', 4)
@@ -1017,10 +1028,20 @@ export class MapScene extends Phaser.Scene {
   private unitXY(u: Unit): [number, number] {
     const [cx, cy] = hexCenter(u.x, u.y)
     const s = this.host.state
-    // Civilista sdílející pole s vojákem stojí kousek stranou.
-    if (isCivilian(u) && s.units.some(o => o !== u && o.x === u.x && o.y === u.y && !isCivilian(o))) return [cx - 7, cy + 1]
-    if (!isCivilian(u) && s.units.some(o => o !== u && o.x === u.x && o.y === u.y && isCivilian(o))) return [cx + 4, cy - 3]
-    return [cx, cy - 2]
+    // Na poli se sejde až voják, stroj a civilista: stroj stojí vzadu, voják vpředu vpravo, civilista stranou vlevo.
+    // Obsazená věž stojí uprostřed a voják je schovaný uvnitř (kreslí se za ní, z okna kouká posádka).
+    const here = new Set(s.units.filter(o => o !== u && o.x === u.x && o.y === u.y).map(slotOf))
+    const slot = slotOf(u)
+    if (slot === 'civ') return here.size ? [cx - 7, cy + 1] : [cx, cy - 2]
+    if (slot === 'eng') return here.has('mil') ? (UNITS[u.type].tower ? [cx + 2, cy - 2] : [cx - 4, cy - 5]) : here.has('civ') ? [cx + 4, cy - 3] : [cx, cy - 2]
+    if (this.inTower(u)) return [cx + 2, cy - 3]
+    if (here.has('eng')) return [cx + 5, cy]
+    return here.has('civ') ? [cx + 4, cy - 3] : [cx, cy - 2]
+  }
+
+  /** Stojí bojová jednotka na poli s vlastní obléhací věží? Pak je „uvnitř“: kreslí se za věží. */
+  private inTower(u: Unit): boolean {
+    return slotOf(u) === 'mil' && this.host.state.units.some(o => o.owner === u.owner && o.x === u.x && o.y === u.y && !!UNITS[o.type].tower)
   }
 
   /** Naloděná pozemní jednotka se kreslí jako člun. */
@@ -1034,6 +1055,8 @@ export class MapScene extends Phaser.Scene {
       if (kin(p, 'lume')) return this.unitFrame(u.type, p.nation)
       return this.unitFrame('boat', p.nation)
     }
+    // Obsazená obléhací věž (posed): z ochozu vykukuje posádka. Kreslí se, když na poli stojí vlastní bojová jednotka.
+    if (UNITS[u.type].tower && engineCovered(s, u)) { const f = this.unitFrame(`${u.type}_o`, p.nation); if (this.textures.get(A).has(f)) return f }
     return this.unitFrame(u.type === 'worker' && u.work ? 'workerb' : u.type, p.nation)
   }
 
@@ -1063,7 +1086,7 @@ export class MapScene extends Phaser.Scene {
    * Střela po balistické křivce: `n` střel vyletí krátce po sobě, stoupají do výšky `arc` × vzdálenost a natáčejí se po směru letu.
    * Vrátí se, až dopadne první.
    */
-  lob(fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> { return unitAnim.lob(this, fx, fy, tx, ty, frame, n, dur, arc) }
+  lob(fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number, spin = false): Promise<void> { return unitAnim.lob(this, fx, fy, tx, ty, frame, n, dur, arc, spin) }
 
   unitVisible(u: Unit): boolean {
     const s = this.host.state
@@ -1095,7 +1118,7 @@ export class MapScene extends Phaser.Scene {
     const s = this.host.state
     if (u.owner === this.host.me) this.mineView.add(u.id); else this.mineView.delete(u.id)
     const [px, py] = this.unitXY(u)
-    v.c.setPosition(px, py).setDepth(u.y * 10 + (isCivilian(u) ? 6 : 7)).setVisible(this.unitVisible(u))
+    v.c.setPosition(px, py).setDepth(u.y * 10 + (this.inTower(u) ? 4 : ({ eng: 5, civ: 6, mil: 7 } as const)[slotOf(u)])).setVisible(this.unitVisible(u))
     const inCity = s.cities.some(c => c.x === u.x && c.y === u.y)
     v.c.setScale(inCity ? 0.82 : 1)
     if (inCity) v.c.setPosition(px + 6, py + 5)
@@ -1176,6 +1199,20 @@ export class MapScene extends Phaser.Scene {
       v.fort.setTint(u.fortWait ? 0x8f96aa : 0xffffff)
     }
     v.fort?.setVisible(fort)
+    // Medvědi v zimním spánku: nad každou jednotkou stoupají „z“.
+    const zzz = currentWorld() === 'beasts' && asleep(s, u.owner)
+    if (zzz && !v.zzz) {
+      v.zzz = [0, 1, 2].map(k => {
+        const z = this.pic(5 + k * 3, -9 - k * 5, A, 'mk_z'), base = z.scaleX
+        v.c.add(z)
+        if (!this.calm) {
+          z.setAlpha(0)
+          this.tweens.add({ targets: z, x: { from: 4, to: 12 }, y: { from: -8, to: -22 }, alpha: { from: 1, to: 0 }, scale: { from: base * 0.6, to: base * 1.15 }, duration: 1800, delay: k * 600, repeat: -1, ease: 'Sine.easeOut' })
+        } else z.setScale(base * (0.6 + k * 0.25))
+        return z
+      })
+    }
+    v.zzz?.forEach(z => z.setVisible(zzz))
   }
 
   syncUnits(): void {
@@ -1455,9 +1492,9 @@ export class MapScene extends Phaser.Scene {
             sfx('shoot')
             // Střelec se při výstřelu zakloní a trhne sebou zpět.
             if (v && !this.calm) this.tweens.add({ targets: v.spr, angle: (tx < fx ? 1 : -1) * 9, x: (tx < fx ? 1 : -1) * 1.5, duration: 70 * sp, yoyo: true, hold: 60, ease: 'Quad.easeOut', onComplete: () => { if (v.spr.active) { v.spr.setAngle(0); v.spr.x = 0 } } })
-            // Stroj vrhá jeden kámen vysokým obloukem, střelci salvu šípů.
-            if (ev.siege) await this.lob(fx, fy - 4, tx, ty - 4, 'fx_rock', 1, 420 * sp, 0.5)
-            else await this.lob(fx, fy - 4, tx, ty - 4, 'fx_arrow', 3, 300 * sp, 0.3)
+            // Stroj vrhá jeden kámen vysokým obloukem, střelci salvu šípů; zvířecí střelci to, co mají v tlapě.
+            const shot = shotFor(currentWorld() === 'beasts', this.host.state.players[ev.owner]?.nation, ev.kind, !!ev.siege)
+            await this.lob(fx, fy - 4, tx, ty - 4, shot.frame, shot.n, (shot.n === 1 ? 420 : 300) * sp, shot.arc, shot.spin)
           } else if (v) {
             const ox = v.c.x, oy = v.c.y, dir = tx < fx ? -1 : 1
             // Nápřah dozadu, výpad s náklonem do úderu a máchnutí zbraní před útočníkem.

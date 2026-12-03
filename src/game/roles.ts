@@ -16,7 +16,7 @@ export const ROLES: Record<RoleId, { folk: string; beast: string; use: string }>
   fast: { folk: 'Jízda', beast: 'Rychlý útočník', use: 'Dojde daleko a loví střelce a dobývací stroje. Na města se nehodí.' },
   fastbow: { folk: 'Jízdní střelec', beast: 'Rychlý střelec', use: 'Přijede, vystřelí bez odvety a uteče. Kdo poráží rychlé útočníky, porazí i jeho.' },
   siege: { folk: 'Obléhání', beast: 'Dobývání', use: 'Boří města z dálky. Po přesunu v témže tahu nestřílí a potřebuje doprovod.' },
-  ram: { folk: 'Beranidlo', beast: 'Prorážení', use: 'Samo neútočí: stojí-li u města, pomáhá pěchotě při útoku na ně.' },
+  ram: { folk: 'Zteč', beast: 'Zteč', use: 'Sám neútočí a jezdí s pěchotou na jednom poli; u města jí pomáhá při útoku na ně.' },
   ship: { folk: 'Válečná loď', beast: 'Plavidlo', use: 'Bojuje zblízka, jen na vodě.' },
   shipbow: { folk: 'Loď se střelci', beast: 'Plavidlo se střelci', use: 'Střílí z vody, i na břeh a na města.' },
 }
@@ -26,7 +26,7 @@ export function roleOf(type: UnitId): RoleId | null {
   const d = UNITS[type]
   if (d.civilian) return null
   if (d.naval) return d.ranged ? 'shipbow' : 'ship'
-  if (d.ram) return 'ram'
+  if (d.engine) return 'ram'
   if (d.siege) return 'siege'
   if (d.ranged) return d.mounted ? 'fastbow' : 'bow'
   if (d.mounted) return 'fast'
@@ -46,7 +46,7 @@ const SAMPLE: Record<Exclude<Target, 'city'>, UnitId> = { foot: 'warrior', spike
  */
 export function matchup(type: UnitId, target: Target): number | null {
   const d: UnitDef = UNITS[type]
-  if (d.civilian || d.ram || (d.naval && !d.ranged)) return null
+  if (d.civilian || d.engine || (d.naval && !d.ranged)) return null
   if (target === 'city') return d.ranged ? (d.siege ? SIEGE_VS_CITY : SHOT_VS_CITY) : d.mounted ? MOUNTED_VS_CITY : 1
   const foe = UNITS[SAMPLE[target]]
   return (1 + counterBonus(d, foe)) / (1 + counterBonus(foe, d)) * (d.siege ? SIEGE_VS_UNIT : 1)

@@ -23,6 +23,7 @@ Cesty k vítězství (div se jmenuje Velký sněm, 800 výroby, 15 tahů), hra
 | archer / crossbow | Lučištník / Kušník | Vrhač třísek / Vrhač polen |
 | horseman / knight | Jezdec / Rytíř | Peřejník / Hrázný |
 | catapult / trebuchet / ram | Katapult / Trebuchet / Beranidlo | Kácič / Stromolam / Podhryz |
+| tower | Obléhací věž | Posed (všechny rody; obsazený ukazuje v okně hlavy posádky) |
 | monument / granary / workshop | Monument / Sýpka / Dílna | Totem / Zásobárna / Hrabárna |
 | library / academy / university / observatory | Knihovna / Akademie / Univerzita / Observatoř | Síň svitků / Sovinec / Vysoká síň / Hvězdná větev |
 | market / bank / court / caravanserai | Tržiště / Banka / Soudní dvůr / Karavanseraj | Trh pod lípou / Žaludnice / Sněmovní pařez / Hospoda u stezky |
@@ -88,7 +89,7 @@ Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 - **Lišky:** bojovat z lesa a v lese (útok +30 %, obrana +25 %, pohyb bez postihu), sídla do lesa (lesní pole +1 výroba). Proti lidem držet armádu v lese skrytou až do úderu; v zimě skrytá není. Proti nim: nestát vedle lesa, vylákat je na pláň.
 - **Vlci:** držet jednotky pohromadě, tři vedle sebe dávají +45 % (v zimě +55 %) a sčítá se to s šikem a vojem. Útočit v zimě přes zamrzlé řeky. Osadníci jsou za polovinu, ale sídla rostou pomalu – víc malých sídel, ohrady. Proti nim: bít jednotky odtržené od smečky, ne smečku.
 - **Křečci:** držet v pokladně kolem 500 žaludů (strop úroku 15 za tah) a nakupovat nad tuto hranici; nákup je o pětinu levnější. Jednotky jsou o 10 % slabší, bojovat tedy přesilou a střelci. Proti nim: plenit nemá smysl, pole vyplenit nejdou.
-- **Medvědi:** málo drahých silných jednotek (+40 %), levné stavby. **Zimu plánovat:** tři tahy bez výroby, takže stavby dotáhnout nebo dokoupit na podzim (dokoupení za žaludy výrobu nepotřebuje – ověřit, zda jde koupit i ve spánku). Zimní spánek je zároveň plné doléčení každý tah, i na cizím území: medvědí armáda může obléhat přes zimu, kdy se ostatní neléčí. Proti nim: v zimě nevyrábějí, ale sídla se brání o polovinu lépe; útočit na podzim, v zimě plenit.
+- **Medvědi:** málo drahých silných jednotek (+40 %), levné stavby. **Zimu plánovat:** celou zimu (5 tahů) bez výroby a bez útoků, takže stavby dotáhnout nebo dokoupit na podzim a tažení dokončit před zimou. Ve spánku se jednotky smějí hýbat a bránit; doma se každý tah doléčí naplno, mimo území jen ty, které stály. Proti nim: v zimě nevyrábějí ani neútočí, ale sídla se brání o polovinu lépe; v zimě jim plenit pole a vyhýbat se sídlům.
 - **Sovy:** věda a kultura z levných staveb (svitkovna 58, svatyně 70) hned od začátku, řeky je nebrzdí ani na jaře. Zblízka jsou slabší, opřít obranu o střelce, palisády a Strážce svitků na vlastním území. Proti nim: jdou na div, hlídat Kalendář hvozdu a útočit dřív.
 
 ## Nesrovnalosti nalezené při čtení

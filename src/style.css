@@ -153,6 +153,10 @@ kbd { font-family: var(--font); font-size: 16px; background: #0008; color: #ffe;
 table.scores { border-collapse: collapse; width: 100%; }
 table.scores td, table.scores th { padding: 3px 10px; text-align: left; border-bottom: 2px solid var(--line); }
 table.scores th { color: var(--muted); font-weight: 400; font-size: 19px; }
+table.scores tr.me td { font-weight: 700; }
+#tooltip table.scores { margin-top: 4px; min-width: 300px; }
+#tooltip table.scores td, #tooltip table.scores th { padding: 1px 8px; font-size: inherit; }
+#tooltip .tip-note { margin: 6px 0 0; color: var(--muted); font-size: 0.85em; }
 
 .rival .st.war { color: var(--war); } .rival .st.peace { color: var(--good); }
 
@@ -711,3 +715,21 @@ body.fine .rtag img.rb, body.fine .rec-ic { image-rendering: auto; }
 .role .mu { font-style: normal; white-space: nowrap; color: var(--muted); }
 .role .mu.up { color: var(--good); }
 .role .mu.down { color: var(--bad); }
+/* Ikony toho, co technologie přinese (výnosy staveb, jednotky, práce dělníků), v pravém dolním rohu karty. */
+.tech .yi { position: absolute; right: 3px; bottom: 2px; display: flex; gap: 1px; padding: 1px 2px; background: #0b1024d9; border-radius: 2px; }
+.tech .yi .ic { width: 15px; height: 15px; margin: 0; }
+/* Bublina technologie: cena vpravo nahoře, řádky s obrázkem a čísly s ikonami. */
+#tooltip .tt-cost { position: absolute; top: 6px; right: 10px; color: var(--sci); font-family: var(--head); font-size: 17px; }
+#tooltip .tt-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+#tooltip .tt-row b { display: inline; white-space: nowrap; color: var(--text); font-size: 17px; margin: 0 6px 0 0; }
+#tooltip .tt-pic { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; flex: none; }
+#tooltip .tt-row.imp .tt-pic { object-fit: cover; object-position: 50% 80%; }
+#tooltip .tt-vals { white-space: nowrap; }
+#tooltip .tt-now { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+#tooltip .tv { margin-right: 7px; white-space: nowrap; }
+#tooltip .tv.dim { color: var(--muted); }
+#tooltip .tt-desc { display: block; color: var(--muted); font-size: 16px; margin: 1px 0 0 36px; line-height: 1.15; }
+#tooltip .tt-note { margin-top: 5px; color: var(--gold); font-size: 17px; }
+#tooltip .tt-note img { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+#tooltip:has(.tt-cost) > b { padding-right: 70px; }
+.tree-help { color: var(--muted); font-size: 16px; margin: 8px 0 0; }

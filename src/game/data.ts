@@ -47,7 +47,7 @@ export type NationId = 'aur' | 'khar' | 'thal' | 'sylv' | 'tark' | 'zahi' | 'mor
 export type UnitId =
   | 'settler' | 'worker' | 'scout' | 'warrior' | 'spearman' | 'archer' | 'horseman'
   | 'swordsman' | 'catapult' | 'chariot' | 'axeman' | 'hoplite' | 'hunter' | 'galley' | 'trireme'
-  | 'manatarms' | 'knight' | 'trebuchet' | 'ram' | 'crossbow'
+  | 'manatarms' | 'knight' | 'trebuchet' | 'ram' | 'tower' | 'crossbow'
   | 'raider' | 'camel' | 'ballista' | 'templar' | 'trader'
 /** Trvalý projekt města: nic se nepostaví, výroba se průběžně mění na něco jiného. */
 export type ProjectId = 'wealth' | 'culture'
@@ -232,8 +232,12 @@ export interface UnitDef {
   /** Těžká pěchota: bonus proti kopiníkům. */
   antiSpear?: boolean
   siege?: boolean
-  /** Beranidlo: samo neútočí, ale pěchotě útočící na město, u kterého stojí, přidává sílu. */
+  /** Stroj, který sám neútočí a jezdí s pěchotou: smí stát na jednom poli s jednou bojovou jednotkou (beranidlo, věž). */
+  engine?: boolean
+  /** Beranidlo: pěchotě útočící na město, u kterého stojí, přidává sílu a hradbám plnou ránu. */
   ram?: boolean
+  /** Obléhací věž: jednotka na jejím poli při útoku na sousední město přeleze hradby. */
+  tower?: boolean
   ignoreTerrain?: boolean
   sight?: number
   /** Loď: pohybuje se jen po vodě. */
@@ -264,7 +268,8 @@ export const UNITS: Record<UnitId, UnitDef> = {
   ballista: { name: 'Balista', desc: 'Obléhací stroj s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 76, move: 2, str: 4, ranged: 9, range: 3, tech: 'math', siege: true, replaces: 'catapult', nation: 'morv', upgrade: ['trebuchet'] },
   templar: { name: 'Chrámová stráž', desc: 'Pěchota místo válečníka: na vlastním území se brání o 25 % lépe.', cost: 30, move: 2, str: 9, upgrade: ['swordsman', 'spearman'], replaces: 'warrior', nation: 'lume' },
   hunter: { name: 'Lovec', desc: 'Rychlý lučištník s delším rozhledem.', cost: 40, move: 3, str: 6, ranged: 9, range: 2, tech: 'archery', replaces: 'archer', nation: 'sylv', sight: 3, upgrade: ['crossbow'] },
-  ram: { name: 'Beranidlo', desc: 'Samo neútočí. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly a vaše jednotky hned u města +50 % obrany proti odvetě i střelbě z hradeb.', cost: 40, move: 2, str: 4, tech: 'bronze', siege: true, ram: true },
+  ram: { name: 'Beranidlo', desc: 'Samo neútočí a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která ho kryje. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly, hradby od ní berou plnou ránu a vaše jednotky hned u města mají +50 % obrany proti odvetě i střelbě z hradeb.', cost: 40, move: 2, str: 4, tech: 'bronze', siege: true, engine: true, ram: true, upgrade: ['tower'] },
+  tower: { name: 'Obléhací věž', desc: 'Sama neútočí a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou. Ta při útoku na sousední město přeleze hradby – rána jde rovnou na obránce a hradby městu nepřidají obranu. Proti odvetě i střelbě z hradeb se navíc brání o 50 % lépe.', cost: 64, move: 2, str: 6, tech: 'engineering', siege: true, engine: true, tower: true },
   manatarms: { name: 'Zbrojnoš', desc: 'Pěchota v plné zbroji, nejsilnější v boji zblízka. Vyžaduje železo. +25 % proti kopiníkům.', cost: 84, move: 2, str: 20, tech: 'steel', needs: 'iron', antiSpear: true },
   knight: { name: 'Rytíř', desc: 'Těžká jízda: rychlá a silná. Vyžaduje koně.', cost: 88, move: 4, str: 21, mounted: true, tech: 'chivalry', needs: 'horses' },
   trebuchet: { name: 'Trebuchet', desc: 'Těžký obléhací stroj s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 98, move: 2, str: 5, ranged: 13, range: 3, tech: 'siegecraft', siege: true },
@@ -418,7 +423,7 @@ export const TECHS: Record<TechId, TechDef> = {
   shipbuilding: { name: 'Loďařství', tier: 4, row: 6, cost: C[4], req: ['navigation'], unlocks: 'Loděnice, loďstvo' },
   education: { name: 'Vzdělanost', tier: 5, row: 0, cost: C[5], req: ['philosophy', 'math'], unlocks: 'Univerzita' },
   steel: { name: 'Ocel', tier: 5, row: 2, cost: C[5], req: ['armory'], unlocks: 'Zbrojnoš' },
-  engineering: { name: 'Inženýrství', tier: 5, row: 3, cost: C[5], req: ['math', 'construction'], unlocks: 'Bašty, kanalizace' },
+  engineering: { name: 'Inženýrství', tier: 5, row: 3, cost: C[5], req: ['math', 'construction'], unlocks: 'Bašty, kanalizace, obléhací věž' },
   guilds: { name: 'Cechy', tier: 5, row: 5, cost: C[5], req: ['commerce', 'law'], unlocks: 'Cechovní dům' },
   architecture: { name: 'Architektura', tier: 6, row: 0, cost: C[6], req: ['engineering', 'education'], unlocks: 'Amfiteátr' },
   astronomy: { name: 'Astronomie', tier: 6, row: 1, cost: C[6], req: ['education', 'engineering'], unlocks: 'Observatoř' },

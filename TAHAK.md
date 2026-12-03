@@ -18,7 +18,7 @@ Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H).
 - Hranice rostou za kulturu města po jednom poli, nejdál 3 pole; první pole stojí 8 kultury, každé další o 2 víc.
 - Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Sluneční chrám ne.
 - Údržba: některé stavby 1–2 zlata za tah; vojenská jednotka nad limit 3 + 2 za město stojí 1 zlato. Prázdná pokladna brzdí výzkum.
-- Město má 200 životů, opravuje si 10 za tah a jednou za tah střílí do 2 polí. Hradby a bašty přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s beranidlem u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské jednotky, neopravuje se.
+- Město má 200 životů, opravuje si 10 za tah a jednou za tah střílí do 2 polí. Hradby a bašty přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s beranidlem u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské bojové jednotky, neopravuje se.
 - Dobyté město: obráncům zbude čtvrtina životů, hradby zůstanou pobořené, zhruba polovina staveb se poškodí (oprava za 35 % ceny).
 
 ## Pole a suroviny
@@ -49,7 +49,10 @@ Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H).
 - Útok přes řeku −20 %. Zraněná jednotka ztrácí nejvýš 35 % síly.
 - **Střelci na dvě pole nevidí přes les, pahorkatinu ani hory**; z pahorkatiny se střílí přes les. Dostřel 3 střílí přes překážky.
 - **Obléhací stroje nestřílejí v tahu, kdy se přesunuly.** Proti městům mají trojnásobný účinek, proti jednotkám poloviční; zblízka padnou jednou ranou.
-- Beranidlo samo neútočí; stojí-li u města, má pěchota při útoku na město +50 % a jednotky u města +50 % obrany.
+- **Beranidlo a obléhací věž jezdí s pěchotou:** smějí stát na jednom poli s bojovou jednotkou, která je kryje (hradby ani nepřítel na ně nemíří; padne-li v boji zblízka, vítěz stroj ukořistí). Do obležení se nepočítají.
+- Beranidlo u města: pěchota má při útoku na město +50 % a hradbám dává plnou ránu, jednotky u města +50 % obrany.
+- Obléhací věž (Inženýrství, beranidlo se na ni přezbrojí): jednotka na jejím poli hradby přeleze – rána jde na obránce, hradby a bašty obranu nepřidají, město padne i s hradbami; proti odvetě +50 %.
+- Posádka ve městě přidá městu 30 % své základní síly, sama škodu nebere a padne s městem.
 - Po Válečnictví: útočník +10 % za každou další vlastní jednotku pro boj zblízka u cíle, obránce +10 % za každou svou jednotku vedle sebe.
 - Těžká pěchota (šermíř, sekerník, zbrojnoš) +25 % proti kopiníkům; kopiníci +50 % proti jízdě; jízda +25 % proti střelcům a strojům.
 - **Šik a voj:** dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly, Válečnictví), tři ve voj (+90 %, Zbrojířství). Životy se zprůměrují, zůstává jich nejvýš 100; spojení stojí celý pohyb a rozdělit jde jen na vlastním území. Spojená jednotka padá celá.
@@ -71,7 +74,8 @@ Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H).
 | Rytíř | 88 | 21 | 4 | Rytířství | koně |
 | Katapult | 72 | 4, střelba 9 | 2 | Matematika | → trebuchet |
 | Trebuchet | 98 | 5, střelba 13 na 3 pole | 2 | Obléhání | |
-| Beranidlo | 40 | 4 | 2 | Bronz | |
+| Beranidlo | 40 | 4 | 2 | Bronz | → obléhací věž |
+| Obléhací věž | 64 | 6 | 2 | Inženýrství | |
 
 Národní obdoby: Lovec (Sylvané, střelba 9, pohyb 3), Sekerník (Kharové, síla 16, bez železa), Nájezdník (Tarkové, 13), Chrámová stráž (Lumenové), Hoplít (Thalassové), Válečný vůz (Aurané), Velbloudí střelec (Zahirové), Balista (Morvané, dostřel 3).
 

@@ -302,7 +302,7 @@ export interface GameState {
 /** Události pro vykreslovací vrstvu (animace). Nejsou součástí uložené hry. */
 export type GameEvent =
   | { e: 'move'; unit: number; owner: number; path: [number, number][] }
-  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí obléhací stroj (letí kámen, ne šípy). */ siege?: boolean }
+  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí obléhací stroj (letí kámen, ne šípy). */ siege?: boolean; /** Typ útočníka (ve zvířecím světě podle něj letí kámen, kost, žalud…). */ kind?: UnitId }
   | { e: 'die'; unit: number; x: number; y: number }
   /** Barbar z tábora odchází za hradby nově vzniklého městského státu (stává se posádkou). */
   | { e: 'settle'; unit: number; x: number; y: number; to: [number, number] }

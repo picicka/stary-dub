@@ -9,7 +9,7 @@ import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
- swapBlock } from './game/rules.ts'
+ swapBlock, slotOf } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { applyWorld } from './game/world.ts'
@@ -335,7 +335,7 @@ export class App implements MapHost {
   private netGame(): NetGame {
     return {
       apply: (pid, cmd, hashed, at) => this.remote(pid, cmd, hashed, at),
-      snapshot: () => serialize(this.state),
+      snapshot: () => serialize(this.state, this.me),
       hash: () => stateHash(this.state),
       replay: (base, confirmed, pending, seat) => this.replay(base, confirmed, pending, seat),
       load: (json, seat, first) => this.netLoad(json, seat, first),
@@ -366,8 +366,7 @@ export class App implements MapHost {
       ring: from => {
         if (!this.inGame) return
         sfx('bell')
-        const p = this.state.players[from]
-        this.hud.toast(`${this.hud.chatName(from)}${p ? ` (${NATIONS[p.nation].name})` : ''} na vás zvoní.`)
+        this.hud.showRing(from)
         // Hráč, který má hru na pozadí, to uvidí v názvu panelu.
         if (document.hidden) {
           const title = document.title
@@ -860,9 +859,11 @@ export class App implements MapHost {
     if (this.charge.has(i)) return UNITS[u.type].ranged ? 'shoot' : 'attack'
     const here = u.x === x && u.y === y
     if (here) return own ? 'select' : ''
-    if (u.type === 'settler' && this.sites.has(i)) return 'found'
+    // Na poli s vlastní jednotkou klik vybírá, i když je tam návrh práce nebo místo pro město.
+    const mate = unitsAt(s, x, y).some(o => o.owner === this.me)
+    if (u.type === 'settler' && this.sites.has(i) && !mate) return 'found'
     if (this.tradeCity(u, x, y)) return 'work'
-    if (this.jobs.has(i)) return 'work'
+    if (this.jobs.has(i) && !mate) return 'work'
     // Sousední vlastní jednotka stejného druhu: pravým tlačítkem si s ní vybraná jednotka prohodí místo.
     if (this.swapMate(u, x, y)) return 'swap'
     if (own) return 'select'
@@ -946,7 +947,9 @@ export class App implements MapHost {
       // Kupec: klik na cizí město = dojít k němu a založit obchodní cestu.
       if (this.tradeCity(u, x, y) && !right && !shift) { this.orderTrade(u, cityAt(s, x, y)!.id); return }
       // Osadníci: klik na doporučené místo = dojít tam a založit město.
-      if (u.type === 'settler' && this.sites.has(i) && !right && !shift && !(u.x === x && u.y === y)) {
+      // Na poli s vlastní jednotkou levé tlačítko vybírá – osadníky ani dělníky tam neposílá (to jde pravým).
+      const mateHere = unitsAt(s, x, y).some(o => o.owner === this.me)
+      if (u.type === 'settler' && this.sites.has(i) && !right && !shift && !mateHere && !(u.x === x && u.y === y)) {
         sfx('build')
         void this.run(() => { this.cmd({ t: 'move', unit: u.id, x, y, todo: 'found' }) }).then(() => {
           const c = cityAt(s, x, y)
@@ -957,7 +960,7 @@ export class App implements MapHost {
       }
       // Dělníci: klik na pole se značkou návrhu = dojít tam a postavit vylepšení.
       const job = this.jobs.get(i)
-      if (job && !right && !shift && !(u.x === x && u.y === y)) {
+      if (job && !right && !shift && !mateHere && !(u.x === x && u.y === y)) {
         sfx('build')
         void this.run(() => { this.cmd({ t: 'move', unit: u.id, x, y, todo: job as JobId }) }).then(() => { const v = this.unit; if (v && (v.work || v.moves <= 0 || v.goto)) this.autoAdvance() })
         return
@@ -974,8 +977,9 @@ export class App implements MapHost {
       if (!(u.x === x && u.y === y) && (right || shift || !own)) { this.orderMove(u, x, y, shift); return }
     }
     if (right) return
-    // Výběr: postupně voják, civilista, město.
-    const mine = unitsAt(s, x, y).filter(o => o.owner === this.me).sort((a, b) => Number(isCivilian(a)) - Number(isCivilian(b)))
+    // Výběr: postupně voják, stroj, civilista, město.
+    const rank = { mil: 0, eng: 1, civ: 2 } as const
+    const mine = unitsAt(s, x, y).filter(o => o.owner === this.me).sort((a, b) => rank[slotOf(a)] - rank[slotOf(b)])
     const c = cityAt(s, x, y)
     const opts: (Unit | City)[] = [...mine]
     if (c && c.owner === this.me) opts.push(c)
@@ -1158,11 +1162,11 @@ export class App implements MapHost {
       return
     }
     if (a === 'escort') {
-      // Doprovod: přednost má civilista na stejném poli, jinak ten hned vedle, který doprovod ještě nemá.
-      const near = unitsOf(s, this.me).filter(o => isCivilian(o) && hexDist(o.x, o.y, u.x, u.y) <= 1)
+      // Doprovod: přednost má civilista či stroj na stejném poli, jinak ten hned vedle, který doprovod ještě nemá.
+      const near = unitsOf(s, this.me).filter(o => slotOf(o) !== 'mil' && hexDist(o.x, o.y, u.x, u.y) <= 1)
         .sort((p, q) => hexDist(p.x, p.y, u.x, u.y) - hexDist(q.x, q.y, u.x, u.y) || Number(!!escortOf(s, p)) - Number(!!escortOf(s, q)))
       const ward = near[0]
-      if (!ward) { sfx('error'); this.hud.toast('U jednotky nestojí žádná vaše civilní jednotka.'); return }
+      if (!ward) { sfx('error'); this.hud.toast('U jednotky nestojí žádná vaše civilní jednotka ani stroj.'); return }
       void this.run(() => { this.cmd({ t: 'escort', unit, ward: ward.id }) }).then(() => { this.hud.toast(`${UNITS[u.type].name} doprovází jednotku ${UNITS[ward.type].name}: půjde všude s ní.`); this.autoAdvance() })
       return
     }

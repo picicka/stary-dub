@@ -5,7 +5,7 @@ import { hexDist } from '../src/game/hex.ts'
 import { aiRound, createGame, deserialize, serialize } from '../src/game/state.ts'
 import {
   KIN_RULES, bearsAsleep, buyCost, citiesOf, cityStrength, drainEvents, foundBlock, foundCity, growthNeed, idx, itemCost, kin, makeUnit, neighbors,
-  pathMap, pillageBlock, endPlayerTurn, reachable, tileYield, unitStrength, unitsOf,
+  pathMap, pillageBlock, endPlayerTurn, reachable, tileYield, unitStrength, unitsOf, previewAttack, attackBlock, SLEEP_ATTACK,
 } from '../src/game/rules.ts'
 import type { NationId } from '../src/game/data.ts'
 import { applyWorld, setViewer, worldText } from '../src/game/world.ts'
@@ -147,8 +147,44 @@ test('medvědi: dražší jednotky a zimní spánek', () => {
   s.turn = 21
   assert.ok(bearsAsleep(s))
   assert.ok(cityStrength(s, c) > awake * 1.3)
-  s.turn = 23
+  s.turn = 24
+  assert.ok(bearsAsleep(s), 'spí celou zimu')
+  s.turn = 25
   assert.ok(!bearsAsleep(s))
+})
+
+test('medvědi ve spánku neútočí, jen se brání; sídla nevyrábějí; mimo území se léčí jen ti, kdo stáli', () => {
+  const { s, p } = beasts('morv')
+  const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
+  const foeId = s.players.findIndex((o, i) => i > 0 && o.alive && i !== barbId(s))
+  p.war.push(foeId); s.players[foeId].war.push(0)
+  const [ax, ay] = neighbors(s, c.x, c.y).find(([x, y]) => !s.tiles[idx(s, x, y)].t.includes('water') && s.tiles[idx(s, x, y)].t !== 'ocean' && s.tiles[idx(s, x, y)].t !== 'coast' && s.tiles[idx(s, x, y)].t !== 'mountain')!
+  for (const u of s.units.slice()) if (u.x === ax && u.y === ay) s.units.splice(s.units.indexOf(u), 1)
+  const bear = makeUnit(s, 0, 'warrior', c.x, c.y)
+  const foe = makeUnit(s, foeId, 'warrior', ax, ay)
+  s.turn = 15
+  assert.ok(previewAttack(s, bear, ax, ay), 'na podzim útočí')
+  s.turn = 21
+  assert.equal(previewAttack(s, bear, ax, ay), null, 've spánku ne')
+  assert.equal(attackBlock(s, bear, ax, ay), SLEEP_ATTACK)
+  assert.ok(previewAttack(s, foe, c.x, c.y), 'na spící medvědy se útočit dá')
+  // Výroba stojí, i projekt a převod na žaludy.
+  c.build = { kind: 'unit', id: 'warrior' }; c.prod = 0
+  let gold = p.gold
+  endPlayerTurn(s, 0)
+  assert.equal(c.prod, 0)
+  const withBuild = p.gold - gold
+  c.build = null; gold = p.gold
+  endPlayerTurn(s, 0)
+  assert.equal(p.gold - gold, withBuild, 'bez stavby se výroba na žaludy nemění')
+  // Mimo území: kdo se hnul, nedoléčí se.
+  const far = s.tiles.findIndex((t, i) => t.owner !== 0 && t.t === 'grass' && !s.units.some(u => idx(s, u.x, u.y) === i))
+  const out = makeUnit(s, 0, 'warrior', far % s.W, Math.floor(far / s.W))
+  out.hp = 40; out.moves = 0
+  const home = makeUnit(s, 0, 'spearman', c.x, c.y); home.hp = 40; home.moves = 0
+  endPlayerTurn(s, 0)
+  assert.equal(out.hp < 100, true, 'mimo území po pohybu ne')
+  assert.equal(home.hp, 100, 'doma ano')
 })
 
 test('slovo pro sídlo: každý druh má své a skloňuje se', () => {

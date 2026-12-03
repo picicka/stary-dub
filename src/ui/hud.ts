@@ -8,13 +8,14 @@ import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
 import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
+import { GAIN_KEYS, techBuildings, techIcons, techNow } from './techGain.ts'
 import { applyWorld, currentViewer, currentWorld, KIN, kinUnitName, kinWay, setViewer, worldHtml, worldText, WORLDS, type World } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 import { routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome } from '../game/trade.ts'
 
@@ -23,7 +24,7 @@ import { CHAT_MAX, cleanCode } from '../net/session.ts'
 import { tipKey } from '../game/commands.ts'
 
 import { ALLY, bonusText, campOutlook, FATES, fateOptions, FOE_TURNS, FRIEND, giftUnitTarget, guardText, isState, KEEP_RANGE, LORD_LEVEL, QUEST_POINTS, questText, REVOLT_TURNS, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, stateLord, type StateCity, type StateFate } from '../game/states.ts'
-import { barbId, type BuildItem, type City, type CityFocus, type Note, type Unit } from '../game/types.ts'
+import { barbId, type BuildItem, type City, type GameState, type CityFocus, type Note, type Unit } from '../game/types.ts'
 import { isMusicOn, isMuted, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx } from '../audio.ts'
 import type { App } from '../app.ts'
 
@@ -56,6 +57,26 @@ export function typo(s: string): string {
 const lowName = (s: string): string => s[0].toLowerCase() + s.slice(1)
 const cityNameOf = (s: { cities: { id: number; name: string }[] }, id: number): string => { const c = s.cities.find(o => o.id === id); return c ? ` do města ${c.name}` : '' }
 export const esc = (s: string) => typo(worldText(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+/**
+ * Účinek stavby jen jako čísla s ikonami: z popisu vytáhne výnosy (+2 žaludy, +25 % žaludů), obranu (+40 % obrana)
+ * a strop obyvatel (růst přes 6 obyvatel). Když v popisu nic takového není, vrátí prázdný řetězec.
+ */
+export const effectIcons = (desc: string): string => {
+  const t = typo(worldText(desc)), out: string[] = []
+  for (const m of t.matchAll(/([+−-]?\d+(?:,\d+)?(?:[ \u00a0]%)?)[ \u00a0](žalud\p{L}*|zlat\p{L}*|jídl\p{L}*|výrob\p{L}*|věd\p{L}*|kultur\p{L}*|obran\p{L}*)/gu)) {
+    const hit = /^obran/.test(m[2]) ? 'shield' : YIELD_WORDS.find(([re]) => re.test(m[2]))?.[1]
+    if (hit) out.push(`${m[1].replace(/ /g, '\u00a0')}${ic(hit, 's')}`)
+  }
+  const pop = /růst[ \u00a0]přes[ \u00a0](\d+)[ \u00a0]obyvatel/.exec(t)
+  if (pop) out.push(`${ic('pop', 's')}&gt;${pop[1]}`)
+  return out.join(' ')
+}
+/** Výnos ve větě nakreslený ikonou: „+1 žalud“ → „+1“ a žalud, „+25 % zlata“ → „+25 %“ a mince. Bere už ošetřený text z `esc`. */
+const YIELD_WORDS: [RegExp, string][] = [[/^(žalud|zlat)/, 'gold'], [/^jídl/, 'food'], [/^výrob/, 'prod'], [/^věd/, 'sci'], [/^kultur/, 'culture']]
+export const iconize = (html: string): string => html.replace(/([+−-]?\d+(?:,\d+)?(?:[ \u00a0]%)?)[ \u00a0](žalud\p{L}*|zlat\p{L}*|jídl\p{L}*|výrob\p{L}*|věd\p{L}*|kultur\p{L}*)/gu, (m, n: string, w: string) => {
+  const hit = YIELD_WORDS.find(([re]) => re.test(w))
+  return hit ? `${n}${ic(hit[1], 's')}` : m
+})
 /** Atribut s bublinovou nápovědou. Tvar „Nadpis|text“, řádky odděluje \n. */
 export const tip = (s: string) => ` data-tip="${typo(worldText(s)).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`
 /** Portrét vůdce: ve zvířecím světě zvířecí podoba (`p_b_<národ>`). */
@@ -115,6 +136,25 @@ function h<T extends HTMLElement = HTMLDivElement>(tag: string, attrs: Record<st
 }
 
 interface Tip { id: string; title: string; text: string }
+
+/** Číslo s jedním desetinným místem a desetinnou čárkou. */
+const dec1 = (n: number): string => (Math.round(n * 10) / 10).toString().replace('.', ',')
+/** Co dělá posádka – stejné vysvětlení v okně města, na mapě i v nápovědě. */
+const GARRISON_HELP = `Posádka: bojová jednotka ve městě přidá městu ${Math.round(GARRISON_SHARE * 100)} % své základní síly. Sama se nebrání a škodu nebere – rány jdou na hradby a obránce města; když město padne, padne s ním. Z města smí střílet i vyrazit do boje.`
+/** Rozpis obrany města po řádcích: základ, násobky (hradby, bašty…), posádka. */
+function defenseRows(s: GameState, c: City): string {
+  const d = cityDefense(s, c)
+  const rows = [`Základ ${dec1(d.base)}: 7 + obyvatelé ${dec1(d.pop)} + technologie ${dec1(d.tech)}`]
+  for (const q of d.parts) if (q.mul) rows.push(`× ${(Math.round(q.mul * 100) / 100).toString().replace('.', ',')} ${q.label}`)
+  for (const q of d.parts) if (q.add) rows.push(`+ ${dec1(q.add)} ${q.label}`)
+  if (!d.garrison) rows.push('Posádka: žádná')
+  return rows.join('\n')
+}
+/** Krátká poznámka o posádce na mapě: „, posádka Kopiník +3,3“. */
+function garrisonNote(s: GameState, c: City): string {
+  const g = cityDefense(s, c).garrison
+  return g ? `, posádka ${UNITS[g.type].name} +${dec1(UNITS[g.type].str * GARRISON_SHARE)}` : ', bez posádky'
+}
 
 export class Hud {
   private root = document.getElementById('ui')!
@@ -212,11 +252,13 @@ export class Hud {
     this.tipFor = el
     const raw = el?.dataset.tip
     if (!el || !raw) { this.tipBox.classList.add('hidden'); return }
+    // Bublina s tabulkou (skóre): obsah je už bezpečné HTML složené hrou.
+    const html = el.dataset.tiphtml
     const cut = raw.indexOf('|')
     // Řádek o heuréce je v bublině zvýrazněný: zlatý rámeček s žárovkou, splněný zeleně.
     const esc1 = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;')
     const safe = (x: string) => x.split('\n').map(l => { const m = /^(Heuréka[^:]*):\s*(.*)$/.exec(l); return m ? `<span class="tip-eu${/Splněno\.$/.test(l) ? ' done' : ''}"><img src="${UI}ic_tip.png" alt=""><b>${esc1(m[1])}</b>${esc1(m[2])}</span>` : esc1(l) }).join('<br>').replace(/<\/span><br>/g, '</span>')
-    this.tipBox.innerHTML = cut >= 0 ? `<b>${safe(raw.slice(0, cut))}</b>${safe(raw.slice(cut + 1))}` : safe(raw)
+    this.tipBox.innerHTML = html ? `<b>${esc1(raw)}</b>${worldHtml(html)}` : cut >= 0 ? `<b>${safe(raw.slice(0, cut))}</b>${safe(raw.slice(cut + 1))}` : safe(raw)
     this.tipBox.classList.remove('hidden')
     const r = el.getBoundingClientRect()
     const w = this.tipBox.offsetWidth, hh = this.tipBox.offsetHeight
@@ -246,22 +288,50 @@ export class Hud {
     return `${buildingName(id, nat)}|${buildingDesc(id, nat)}${nb ? `\nNárodní stavba (místo: ${d.name}).` : ''}\nCena ${itemCost({ kind: 'building', id }, this.app.inGame ? this.me : undefined)} výroby${d.maint ? ` · údržba ${d.maint} zlato za tah` : ' · bez údržby'}`
   }
 
-  private techTip(id: TechId): string {
-    const d = TECHS[id]
-    const un: string[] = []
-    for (const u of UNIT_IDS) if (UNITS[u].tech === id && (!UNITS[u].nation || UNITS[u].nation === this.pickedNation)) un.push(`jednotka ${UNITS[u].name}`)
-    for (const b of BUILDING_IDS) if (BUILDINGS[b].tech === id) un.push(`budova ${buildingName(b, this.pickedNation)} (${buildingDesc(b, this.pickedNation)})`)
-    for (const pr of Object.values(PROJECTS)) if (pr.tech === id) un.push(`projekt města ${pr.name} (${pr.desc})`)
-    for (const i of Object.keys(IMPROVEMENTS) as ImprovementId[]) if (IMPROVEMENTS[i].tech === id) un.push(`vylepšení ${IMPROVEMENTS[i].name}`)
-    const extra: Partial<Record<TechId, string>> = {
-      bronze: 'na mapě se objeví ložiska železa; dělníci mohou mýtit les (jednorázová výroba pro město)', wheel: 'dělníci mohou stavět cesty (pohyb za půl bodu; řeku cesta překlene až se Stavitelstvím)', irrigation: 'farmy u řeky dávají +1 jídlo', calendar: 'kdo dostaví Sluneční chrám a udrží ho, vyhrává misi',
-      construction: 'cesty na vašem území překlenou řeku mostem', tactics: 'dvě stejné jednotky se mohou spojit v šik', armory: 'tři stejné jednotky se mohou spojit ve voj', commerce: 'trhové vsi dávají +1 zlato navíc ve městě spojeném cestou nebo přístavem s hlavním městem',
-      empire: 'každé dokončení přidá +1 zlato za tah v každém městě; další kolo je dražší',
-      fishing: 'nalodění dělníci stavějí loviště na pobřežních polích s rybami',
-      sailing: 'pozemní jednotky se mohou nalodit a plout po pobřežních vodách', navigation: 'naloděné jednotky smějí na oceán a plují rychleji; dvě stejné lodě se mohou spojit ve flotilu',
+  /**
+   * Obsah bubliny technologie: vpravo nahoře cena, pod ní co odemyká – obrázek, jak to vypadá na mapě, jméno a čísla
+   * s ikonami (u staveb rovnou přínos pro vaše města). Slovní popisy patří do encyklopedie a návodu.
+   */
+  private techTipHtml(id: TechId, cost: number, notes: string[]): string {
+    const nat = this.pickedNation, me = this.app.inGame ? this.me : undefined
+    const n = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',')
+    const num = (v: number, icon: string) => `<span class="tv">${v > 0 ? '+' : ''}${n(v)}${ic(icon, 's')}</span>`
+    const row = (pic: string, name: string, vals: string, cls = '') => `<div class="tt-row${cls}"><img class="tt-pic" src="${pic}" alt=""><div><b>${esc(name)}</b>${vals ? `<span class="tt-vals">${vals}</span>` : ''}</div></div>`
+    const rows: string[] = []
+    for (const u of UNIT_IDS) {
+      const d = UNITS[u]
+      if (d.tech !== id || (d.nation && d.nation !== nat)) continue
+      const st = unitStats(me, u)
+      const vals = [d.str ? `<span class="tv">${n(st.str)}${ic('str', 's')}</span>` : '', d.ranged ? `<span class="tv">${n(st.ranged)}${ic('rng', 's')}${d.range}</span>` : '', `<span class="tv">${d.move}${ic('move', 's')}</span>`, `<span class="tv">${itemCost({ kind: 'unit', id: u }, me)}${ic('prod', 's')}</span>`].join('')
+      rows.push(row(unitIconUrl(u, nat), kinUnitName(nat, u), vals))
     }
-    if (extra[id]) un.push(extra[id]!)
-    return `${d.name}|Cena: ${d.cost} bodů vědy${d.req.length ? `\nVyžaduje: ${d.req.map(r => TECHS[r].name).join(', ')}` : ''}\nOdemyká: ${un.join('; ') || d.unlocks}`
+    // Stavby: účinek z pravidel nakreslený ikonami (+2 žaludy → +2 a žalud), cena a údržba.
+    for (const b of techBuildings(id)) {
+      const fx = effectIcons(buildingDesc(b, nat))
+      const vals = [fx ? `<span class="tv">${fx}</span>` : '', `<span class="tv dim">${itemCost({ kind: 'building', id: b }, me)}${ic('prod', 's')}</span>`]
+      if (BUILDINGS[b].maint) vals.push(`<span class="tv dim">−${BUILDINGS[b].maint}${ic('gold', 's')}</span>`)
+      // Bez čísel (kasárna, loděnice, div) krátký popis pod jménem.
+      rows.push(row(`${UI}${buildingIcon(b, nat)}.png`, buildingName(b, nat), vals.join(''), ' bld') + (fx ? '' : `<small class="tt-desc">${esc(buildingDesc(b, nat))}</small>`))
+    }
+    for (const pr of Object.values(PROJECTS)) if (pr.tech === id) rows.push(row(`${UI}ic_${pr.icon === 'gold' ? goldIcon() : pr.icon}.png`, pr.name, `<span class="tv">${ic('prod', 's')}→${ic(pr.icon, 's')}</span>`))
+    for (const i of Object.keys(IMPROVEMENTS) as ImprovementId[]) {
+      const d = IMPROVEMENTS[i]
+      if (d.tech !== id) continue
+      rows.push(row(`${UI}i_${i}.png`, d.name, [d.food ? num(d.food, 'food') : '', d.prod ? num(d.prod, 'prod') : '', d.gold ? num(d.gold, 'gold') : ''].join(''), ' imp'))
+    }
+    // Co technologie mění mimo stavby a jednotky – jen heslovitě, podrobnosti jsou v encyklopedii.
+    const extra: Partial<Record<TechId, string>> = {
+      bronze: 'ložiska železa; mýcení lesa', wheel: 'cesty', irrigation: 'farmy u řeky +1 jídlo', calendar: 'Sluneční chrám vyhrává misi',
+      construction: 'mosty přes řeky', tactics: 'šik ze dvou jednotek', armory: 'voj ze tří jednotek', commerce: 'trhové vsi +1 zlato (s cestou do hlavního města)',
+      empire: '+1 zlato v každém městě za každé dokončení', fishing: 'loviště u ryb',
+      sailing: 'nalodění na pobřežní vodu', navigation: 'plavba po oceánu; flotila ze dvou lodí',
+    }
+    const more = extra[id] ? `<small class="tt-desc">${iconize(esc(extra[id]!))}</small>` : ''
+    // Co technologie hned zlepší ve všech vašich městech dohromady (bez stavění) – třeba Zavlažování.
+    const now = this.app.inGame && !this.me.techs.includes(id) ? techNow(this.s, this.my, id) : {}
+    const nowVals = GAIN_KEYS.filter(k => now[k]).map(k => num(now[k]!, k)).join('')
+    const nowRow = nowVals ? `<div class="tt-now">Hned ve vašich městech: ${nowVals}</div>` : ''
+    return `<span class="tt-cost">${cost}${ic('sci', 's')}</span>${rows.join('')}${more}${nowRow}${notes.join('')}`
   }
 
   get pickedNation(): NationId { return this.app.inGame ? this.me.nation : this.pickNation }
@@ -788,7 +858,7 @@ export class Hud {
       <div class="stat"${tip(`Tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns}|Po posledním tahu rozhodne o vítězi skóre.`)}>${ic('turn')}${Math.min(s.turn, s.maxTurns)}${NB}/${NB}${s.maxTurns}</div>
       ${this.seasonChip()}
       ${this.templeChip()}
-      <div class="stat"${tip('Skóre|Technologie 6 bodů, město 12, obyvatel 4, budova 3, pole území 0,5, dobyté město 20 navíc, síla vojska (3 body za každých 10), splněné vedlejší úkoly 20–25.')}>${ic('star')}${score(s, this.my)}</div>
+      <div class="stat" data-tip="Skóre" data-tiphtml="${this.scoreRows().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}<p class=&quot;tip-note&quot;>${esc(typo('Technologie 6 bodů, město 12, obyvatel 4, budova 3, pole území 0,5, dobyté město 20 navíc, síla vojska (3 body za každých 10), splněné vedlejší úkoly 20–25.'))}</p>">${ic('star')}${score(s, this.my)}</div>
       ${this.netChip()}
       ${this.app.net ? `<button class="tbtn ${this.chatOn ? 'on' : ''}${this.chatUnread ? ' unread' : ''}" data-a="chat"${tip('Chat (Y)|Zprávy mezi hráči této hry.')}>${ic('chat', 's')}${this.chatUnread ? `<b>${this.chatUnread}</b>` : ''}</button><button class="tbtn" data-a="ring"${tip('Zazvonit na ostatní|Ostatním hráčům zazní zvonek a ukáže se, kdo zvoní – hodí se, když se na někoho čeká.')}>${ic('bell', 's')}</button>` : ''}
       <div class="spacer"></div>
@@ -819,20 +889,31 @@ export class Hud {
 
   // ------------------------------------------------------------ chat
 
-  toggleChat(on = !this.chatOn): void {
+  /** `focus` = kurzor do pole zprávy; okno otevřené příchozí zprávou ho nebere, aby hráči nepřerušilo psaní ani klávesy. */
+  toggleChat(on = !this.chatOn, focus = true): void {
     this.chatOn = on && !!this.app.net
     this.chat.classList.toggle('hidden', !this.chatOn)
-    if (this.chatOn) { this.chatUnread = 0; this.drawChat(); this.chat.querySelector<HTMLInputElement>('#chatin')?.focus() }
+    if (this.chatOn) { this.chatUnread = 0; this.drawChat(); if (focus) this.chat.querySelector<HTMLInputElement>('#chatin')?.focus() }
     if (this.app.inGame) this.renderTop()
   }
 
-  /** Nová zpráva (vlastní i cizí). Při zavřeném okně se cizí zpráva ukáže krátce dole a přičte se k nepřečteným. */
+  /** Nová zpráva (vlastní i cizí). Cizí zpráva otevře zavřené okno chatu (bez přesunu kurzoru); divákovi se jen přičte k nepřečteným. */
   addChat(from: number, text: string): void {
     this.chatLog.push({ from, text })
     if (this.chatLog.length > 200) this.chatLog.shift()
     if (this.chatOn) this.drawChat()
+    else if (from !== this.my && this.app.inGame && !this.app.watching) { this.toggleChat(true, false); return }
     else if (from !== this.my) { this.chatUnread += 1; this.toast(`${this.chatName(from)}: ${text}`) }
     if (this.app.inGame) this.renderTop()
+  }
+
+  /** Spoluhráč zvoní: okno s tím, kdo zvoní. Rozdělané okno (diplomacie, město…) ani psaní nepřeruší, pak stačí krátké oznámení. */
+  showRing(from: number): void {
+    const p = this.s.players[from]
+    const who = `${this.chatName(from)}${p ? ` (${NATIONS[p.nation].name})` : ''}`
+    const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+    if (this.modalOpen || typing) { this.toast(`${who} na vás zvoní.`); return }
+    this.open('ring', `${ic('bell')}Zvoní na vás`, `<p style="font-size:21px;line-height:1.3">${esc(`${who} na vás zvoní – nejspíš čeká, až dohrajete tah nebo se ozvete v\u00A0chatu.`)}</p>`, `<button class="btn big" data-a="close">Rozumím</button>`, '560px')
   }
 
   clearChat(): void { this.chatLog = []; this.chatUnread = 0; this.toggleChat(false) }
@@ -929,7 +1010,7 @@ export class Hud {
       if (!civ && mergeTargets(s, u).length) { const n = unitSize(u) + unitSize(mergeTargets(s, u)[0]); acts.push(btn('merge', isNaval(u) ? (n === 3 ? 'Spojit v loďstvo' : 'Spojit ve flotilu') : n === 3 ? 'Spojit ve voj' : 'Spojit v šik', 'J', 'shield', false, `${formationName(n, isNaval(u))}|Jednotka se připojí k sousední stejné jednotce. Vznikne jedna jednotka na jednom poli se silou +${Math.round(((FORMATION[n] ?? 1) - 1) * 100)} %. Životy se zprůměrují, zkušenosti se berou od zkušenější. Žold i suroviny se dál počítají za každou zvlášť. Stojí zbytek tahu.`)) }
       if (!civ && unitSize(u) > 1) { const why = splitBlock(s, u); acts.push(btn('split', 'Rozdělit', '', 'move', !!why, `Rozdělit ${formationName(unitSize(u), isNaval(u)).toLowerCase()}|Jednotky se rozestoupí na volná sousední pole, každá se stejnými životy a zkušenostmi. Jde jen na vlastním území.${why ? `\nNelze: ${why}` : ''}`)) }
       if (!civ && !pillageBlock(s, u)) acts.push(btn('pillage', 'Vyplenit', 'P', 'str', false, `Vyplenit pole|Vylepšení (napodruhé cesta) na tomto poli přestane fungovat, dokud ho nepřítel neopraví. Stojí zbytek tahu a přinese ${PILLAGE_GOLD} zlata. Vypleněný důl či ohrada nedodává surovinu, vypleněná cesta přeruší spojení měst.`))
-      if (!civ && !isNaval(u) && unitsOf(s, this.my).some(o => isCivilian(o) && Math.abs(o.x - u.x) <= 1 && Math.abs(o.y - u.y) <= 1 && !escortBlock(s, u, o))) acts.push(btn('escort', 'Doprovázet', 'G', 'shield', false, 'Doprovod|Jednotka se sváže s vaší civilní jednotkou na stejném nebo sousedním poli: půjde všude s ní a bude ji chránit, dokud jí nedáte jiný rozkaz.'))
+      if (!civ && !isNaval(u) && unitsOf(s, this.my).some(o => slotOf(o) !== 'mil' && Math.abs(o.x - u.x) <= 1 && Math.abs(o.y - u.y) <= 1 && !escortBlock(s, u, o))) acts.push(btn('escort', 'Doprovázet', 'G', 'shield', false, 'Doprovod|Jednotka se sváže s vaší civilní jednotkou nebo strojem (beranidlo, obléhací věž) na stejném nebo sousedním poli: půjde všude s ním a bude ho chránit, dokud jí nedáte jiný rozkaz.'))
       acts.push(btn('sleep', 'Spát', 'Z', 'skip'))
       acts.push(btn('skip', 'Přeskočit', 'X'))
     }
@@ -1032,14 +1113,14 @@ export class Hud {
     }
     const opts = availableBuilds(s, c)
     // Starší jednotky: město umí postavit jejich nástupce (v řetězu přezbrojení), který je ve všem aspoň stejně dobrý
-    // a umí totéž. Zvěd ani kopiník tak nezmizí kvůli jezdci či šermíři – ti jejich úlohu nezastanou.
+    // a umí totéž. Zvěd ani kopiník tak nezmizí kvůli jezdci či šermíři – ti jejich úlohu nezastanou; beranidlo ani kvůli věži.
     const unitOpts = opts.filter(o => o.kind === 'unit')
     const covers = (a: UnitId, b: UnitId): boolean => {
       const x = UNITS[a], y = UNITS[b]
       // Národní jednotka nestárne, takže se mezi starší neschovává.
       if (x.nation) return false
       return y.str >= x.str && (y.ranged ?? 0) >= (x.ranged ?? 0) && (y.range ?? 0) >= (x.range ?? 0) && y.move >= x.move && (y.sight ?? 0) >= (x.sight ?? 0)
-        && !!y.naval === !!x.naval && !!y.civilian === !!x.civilian && (!x.antiMounted || !!y.antiMounted) && (!x.ignoreTerrain || !!y.ignoreTerrain) && (!x.siege || !!y.siege) && (!x.ocean || !!y.ocean)
+        && !!y.naval === !!x.naval && !!y.civilian === !!x.civilian && (!x.antiMounted || !!y.antiMounted) && (!x.ignoreTerrain || !!y.ignoreTerrain) && (!x.siege || !!y.siege) && (!x.ocean || !!y.ocean) && !!x.ram === !!y.ram
     }
     const successors = (id: UnitId, seen = new Set<UnitId>()): UnitId[] => {
       const out: UnitId[] = []
@@ -1073,7 +1154,7 @@ export class Hud {
         <span${tip(`Zlato: ${y.gold} za tah|Hrubý výnos města před odečtením údržby budov a žoldu.`)}>${ic('gold')}${y.gold}</span>
         <span${tip(`Věda: ${y.sci} za tah|1 za každé dva obyvatele, navíc hlavní město, knihovna, univerzita a akademie.`)}>${ic('sci')}${y.sci}</span>
         <span${tip(`Kultura: +${y.culture} za tah|${cs.map(([n, v]) => `${n}: +${v}`).join('\n')}\nNastřádáno ${c.culture}, další pole stojí ${bCost}. Kultura rozšiřuje hranice města pole po poli a sčítá se i národu na tradice.`)}>${ic('culture')}+${y.culture}</span>
-        <span${tip(`Obrana města: ${Math.round(cityStrength(s, c))}|Roste s počtem obyvatel a technologií, hradby dávají +40 %, bašty dalších +25 %, posádka přidá část své síly. Hradby a bašty násobí obranu, jen dokud stojí. Město samo střílí na nepřátele do 2 polí a každý tah si opraví 10 životů obránců i 10 bodů hradeb – ne však v obležení, tedy když u něj stojí aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky.`)}>${ic('shield')}${Math.round(cityStrength(s, c))}</span>
+        <span${tip(`Obrana města: ${Math.round(cityStrength(s, c))}|${defenseRows(s, c)}\n\nRoste s počtem obyvatel a technologií, hradby dávají +40 %, bašty dalších +25 %, jen dokud stojí. ${GARRISON_HELP} Město samo střílí na nepřátele do 2 polí a každý tah si opraví 10 životů obránců i 10 bodů hradeb – ne však v obležení, tedy když u něj stojí aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky.`)}>${ic('shield')}${Math.round(cityStrength(s, c))}</span>
       </div>
       <div class="sub">${ic('food', 's')}<div class="bar food"><i style="width:${Math.min(100, 100 * c.food / need)}%"></i></div>${c.pop >= cap ? `<span style="color:var(--bad)">strop ${cap}: chybí ${lowName(buildingName(c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', this.me.nation))}</span>` : y.foodNet > 0 ? `růst za ${growT}${NB}${turnsWord(growT)}` : y.foodNet < 0 ? '<span style="color:var(--bad)">hladoví!</span>' : 'neroste'}</div>
       ${c.hp < maxHp || wDmg ? `<div class="sub">${ic('hp', 's')}<div class="bar hp low"><i style="width:${100 * c.hp / maxHp}%"></i></div>obránci ${c.hp}${NB}/${NB}${maxHp}${besieged(s, c) ? ' · <span style="color:var(--bad)">v obležení, neopravuje se</span>' : ''}</div>` : ''}
@@ -1427,7 +1508,7 @@ export class Hud {
     if (this.me.visible[i]) {
       const c = cityAt(s, x, y)
       if (isState(c)) html += `<br>${ic(STATE_KINDS[c.state.kind].icon, 's')}${esc(`Městský stát (${STATE_KINDS[c.state.kind].name}) – ${this.stateStanding(c)}`)}`
-      if (c) html += `<br>${ic('shield', 's')}Město ${esc(c.name)} – obrana ${Math.round(cityStrength(s, c))}, obránci ${c.hp}${NB}/${NB}${cityMaxHp(c)}${wallMax(c) ? `, hradby ${cityWalls(c)}${NB}/${NB}${wallMax(c)}` : ''}${besieged(s, c) ? ' · v obležení' : ''}`
+      if (c) html += `<br>${ic('shield', 's')}Město ${esc(c.name)} – obrana ${Math.round(cityStrength(s, c))}${garrisonNote(s, c)}, obránci ${c.hp}${NB}/${NB}${cityMaxHp(c)}${wallMax(c) ? `, hradby ${cityWalls(c)}${NB}/${NB}${wallMax(c)}` : ''}${besieged(s, c) ? ' · v obležení' : ''}`
       for (const u of unitsAt(s, x, y)) {
         // Lišku v záloze neprozradí ani popis pole.
         if (!this.app.scene.unitVisible(u)) continue
@@ -1438,7 +1519,7 @@ export class Hud {
       const sel = this.app.unit
       if (sel) {
         const pv = previewAttack(s, sel, x, y)
-        if (pv) html += `<br><span class="pv">${ic('war', 's')}Útok: ${pv.city ? `${pv.dmgWall ? `hradby −${pv.dmgWall}${pv.dmgDef ? ', ' : ''}` : ''}${pv.dmgDef || !pv.dmgWall ? `obránci −${pv.dmgDef}` : ''}${pv.dmgDef >= pv.defHp && !pv.ranged ? ' (město padne)' : ''}` : `nepřítel −${pv.dmgDef}${pv.dmgDef >= pv.defHp ? ' (zničen)' : ''}`}${pv.ranged ? ', bez odvety' : `, vy −${pv.dmgAtt}${pv.dmgAtt >= pv.attHp ? ' (padnete!)' : ''}`}${pv.river ? ' · přes řeku −20 %' : ''}${pv.needWar >= 0 ? ' · znamená válku' : ''}${pv.flank ? ` · obklíčení +${pv.flank * 10} %` : ''}${pv.support ? ` · obránce má podporu +${pv.support * 10} %` : ''}</span>`
+        if (pv) html += `<br><span class="pv">${ic('war', 's')}Útok: ${pv.city ? `${pv.dmgWall ? `hradby −${pv.dmgWall}${pv.dmgDef ? ', ' : ''}` : ''}${pv.dmgDef || !pv.dmgWall ? `obránci −${pv.dmgDef}` : ''}${pv.dmgDef >= pv.defHp && !pv.ranged ? ' (město padne)' : ''}` : `nepřítel −${pv.dmgDef}${pv.dmgDef >= pv.defHp ? ' (zničen)' : ''}`}${pv.ranged ? ', bez odvety' : `, vy −${pv.dmgAtt}${pv.dmgAtt >= pv.attHp ? ' (padnete!)' : ''}`}${pv.over ? ' · z obléhací věže přes hradby' : pv.ram ? ' · s beranidlem' : ''}${pv.river ? ' · přes řeku −20 %' : ''}${pv.needWar >= 0 ? ' · znamená válku' : ''}${pv.flank ? ` · obklíčení +${pv.flank * 10} %` : ''}${pv.support ? ` · obránce má podporu +${pv.support * 10} %` : ''}</span>`
         else { const why = attackBlock(s, sel, x, y); if (why) html += `<br><span class="nojob">${ic('war', 's')}${esc(why)}</span>` }
       }
     }
@@ -1707,13 +1788,23 @@ export class Hud {
       <h4>Kdo jak stojí</h4>${rows}`, undefined, '560px')
   }
 
+  /** Tabulka „Stav sil“: národ, skóre, města, technologie; známé národy podle skóre, neznámé na konci s otazníky. */
+  scoreRows(): string {
+    const s = this.s
+    const known = (id: number) => id === this.my || this.me.met.includes(id)
+    const rows = s.players.filter(p => p.id !== barbId(s))
+      .sort((a, b) => Number(known(b.id)) - Number(known(a.id)) || (known(a.id) ? score(s, b.id) - score(s, a.id) : 0))
+      .map(p => {
+        const k = known(p.id), n = NATIONS[p.nation]
+        const name = k ? n.name : 'Neznámý národ'
+        return `<tr${p.id === this.my ? ' class="me"' : ''}><td style="color:${k ? n.css : 'var(--muted)'}">${esc(name)}${p.alive ? '' : ' †'}</td><td>${k ? score(s, p.id) : '?'}</td><td>${k ? citiesOf(s, p.id).length : '?'}</td><td>${k ? p.techs.length : '?'}</td></tr>`
+      }).join('')
+    return `<table class="scores"><tr><th>Národ</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`
+  }
+
   showMission(): void {
     const s = this.s
-    const rows = s.players.filter(p => p.id !== barbId(s)).map(p => {
-      const known = p.id === this.my || this.me.met.includes(p.id)
-      const n = NATIONS[p.nation]
-      return `<tr><td style="color:${known ? n.css : 'var(--muted)'}">${known ? n.name : 'Neznámý národ'}${p.alive ? '' : ' †'}</td><td>${known ? score(s, p.id) : '?'}</td><td>${known ? citiesOf(s, p.id).length : '?'}</td><td>${known ? p.techs.length : '?'}</td></tr>`
-    }).join('')
+    const rows = this.scoreRows()
     this.open('mission', `Mise: ${esc(SCENARIOS[s.scenario].name)}`, `${this.goalsHtml()}
       <h4>Milníky věků</h4>
       ${ERAS.slice(1).map((e, k) => {
@@ -1721,7 +1812,7 @@ export class Hud {
         const who = first === undefined ? '' : first === this.my ? ' První jste byli vy – zlatý věk.' : this.me.met.includes(first) ? ` První byli ${NATIONS[s.players[first].nation].name}.` : ' První byl neznámý národ.'
         return `<div class="goal ${this.me.era >= i ? 'done' : ''}">${ic(this.me.era >= i ? 'check' : 'sci')}<div>${esc(`${e.name}: objevte ${e.techs} technologií (máte ${this.me.techs.length}). Odměna ${30 * i} zlata a ${15 * i} kultury; první národ získá zlatý věk na ${GOLDEN_TURNS} tahů.${who}`)}</div></div>`
       }).join('')}
-      <h4>Stav sil</h4><table class="scores"><tr><th>Národ</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>
+      <h4>Stav sil</h4>${rows}
       <p style="color:var(--muted);margin-top:10px">Tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns}.${s.scenario === 'random' ? ` Kód mapy: ${s.seed}.` : ''} Porážka: ztráta všech měst, nebo když Sluneční chrám dostaví a udrží soupeř.</p>`, undefined, '760px')
   }
 
@@ -1738,6 +1829,15 @@ export class Hud {
     const col = (t: TechId) => Math.min(TECHS[t].tier, 7)
     const pos = (t: TechId) => [(col(t) - 1) * (W + GX), (TECHS[t].repeat ? 3 : TECHS[t].row) * (H + GY)]
     const share = Math.round(eurekaShare(p) * 100)
+    const attr = (h: string) => h.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+    // Bublina karty: ikony a čísla; tipy rádce a heuréka jako krátké řádky s ikonou.
+    const techAttrs = (id: TechId, cost: number, rec: boolean, war: boolean, eu: boolean) => {
+      const notes: string[] = []
+      if (rec) notes.push(`<div class="tt-note">${recTipIcon()}Tip rádce</div>`)
+      if (war) notes.push(`<div class="tt-note">${recWarIcon()}Cesta k silnějšímu vojsku</div>`)
+      if (EUREKA[id] && !p.techs.includes(id)) notes.push(`<span class="tip-eu${eu ? ' done' : ''}"><img src="${UI}ic_tip.png" alt=""><b>Heuréka −${share}${NB}%</b>${esc(EUREKA[id]!)}</span>`)
+      return ` data-tip="${attr(TECHS[id].name)}" data-tiphtml="${attr(this.techTipHtml(id, cost, notes))}"`
+    }
     let lines = ''
     let cards = ''
     for (const id of TECH_IDS) {
@@ -1760,9 +1860,10 @@ export class Hud {
       const order = p.research === id ? '1' : qi >= 0 ? String(qi + (p.research ? 2 : 1)) : ''
       // Heuréka: štítek nad levým rohem karty – šedý úkol, nebo zlatá sleva, je-li splněn.
       const hasEu = !!p.eureka?.includes(id)
+      const icons = techIcons(id, p.nation).map(n => ic(n, 's')).join('')
       const eu = EUREKA[id] && !p.techs.includes(id) ? `<span class="eu${hasEu ? ' on' : ''}">${hasEu ? `−${share}${NB}%` : 'heuréka'}</span>` : ''
-      cards += `<div class="tech ${cls}${isRec ? ' rec' : ''}" style="left:${x}px;top:${y}px;width:${W}px"${tip(`${this.techTip(id)}${isRec ? '\nTip rádce: tohle se vaší zemi teď hodí nejvíc.' : ''}${isWarRec ? '\nTip pro válku: tudy vede cesta k silnějšímu vojsku.' : ''}${EUREKA[id] && !p.techs.includes(id) ? `\nHeuréka −${share} %: ${EUREKA[id]}${hasEu ? ' Splněno.' : ''}` : ''}${p.techs.includes(id) ? '' : avail.includes(id) ? '\nKlik: zkoumat hned · Shift + klik: zařadit za dosavadní plán' : `\nKlik: naplánovat cestu sem (${techPath(p, id).map(q => TECHS[q].name).join(' → ')}) · Shift + klik: zařadit za dosavadní plán`}`)} ${p.techs.includes(id) ? '' : `data-a="tech" data-v="${id}"`}>
-        <img class="art" src="${techArtUrl(id, p.nation)}" alt="">${isRec ? recTipIcon() : ''}${isWarRec ? recWarIcon() : ''}${order ? `<i class="ord">${order}</i>` : ''}${eu}<span class="cost">${p.techs.includes(id) ? '✓' : `${cost} · ${left}${NB}t.`}</span><b>${t.name}${t.repeat && p.empire ? ` ${p.empire}×` : ''}</b><small>${esc(t.unlocks)}</small></div>`
+      cards += `<div class="tech ${cls}${isRec ? ' rec' : ''}" style="left:${x}px;top:${y}px;width:${W}px"${techAttrs(id, cost, isRec, isWarRec, hasEu)} ${p.techs.includes(id) ? '' : `data-a="tech" data-v="${id}"`}>
+        <img class="art" src="${techArtUrl(id, p.nation)}" alt="">${isRec ? recTipIcon() : ''}${isWarRec ? recWarIcon() : ''}${order ? `<i class="ord">${order}</i>` : ''}${eu}<span class="cost">${p.techs.includes(id) ? '✓' : `${cost} · ${left}${NB}t.`}</span><b>${t.name}${t.repeat && p.empire ? ` ${p.empire}×` : ''}</b><small>${iconize(esc(t.unlocks))}</small>${icons ? `<span class="yi">${icons}</span>` : ''}</div>`
     }
     const tiers = Math.max(...TECH_IDS.map(col))
     const w = tiers * W + (tiers - 1) * GX, hh = 7 * (H + GY)
@@ -1782,8 +1883,8 @@ export class Hud {
       return `<i class="${mine ? 'me' : ''}" style="left:${barX(count(q))}px;--c:${n.css};top:${mine ? 0 : 4 + (k % 2) * 4}px"${tip(`${n.name}${mine ? ' (vy)' : ''}|${count(q)} technologií, ${ERAS[q.era].name.toLowerCase()}.`)}><img src="${portraitUrl(q.nation)}" alt=""></i>`
     }).join('')
     const bar = `<div class="techbar" style="width:${w}px"${tip(`Postup výzkumu|Kde ve stromu stojíte vy a národy, které znáte.${unknown ? ` Neznámých národů: ${unknown}.` : ''}`)}>${Array.from({ length: tiers }, (_, k) => `<span style="left:${k * (W + GX)}px;width:${W}px"></span>`).join('')}${marks}</div>`
-    this.open('tech', `${ic('sci')}Strom technologií`, `<p style="color:var(--muted)">${esc(`Klik: zkoumat či naplánovat cestu · Shift + klik: zařadit za plán · heuréka: úkol v bublině, −${share} % · věda ${inc.sci} za tah.${p.techQueue.length ? ` Ve frontě: ${p.techQueue.map(q => TECHS[q].name).join(' → ')}.` : ''}`)}${p.progress && !p.research ? esc(` Nastřádáno ${p.progress} bodů.`) : ''}</p>
-      <div class="tree" style="width:${w}px;height:${hh}px"><svg width="${w}" height="${hh}">${lines}</svg>${cards}</div>${bar}`)
+    this.open('tech', `${ic('sci')}Strom technologií`, `<div class="tree" style="width:${w}px;height:${hh}px"><svg width="${w}" height="${hh}">${lines}</svg>${cards}</div>${bar}
+      <p class="tree-help">${esc(`Klik: zkoumat či naplánovat cestu · Shift + klik: zařadit za plán · heuréka: úkol v bublině, −${share} % · věda ${inc.sci} za tah.${p.techQueue.length ? ` Ve frontě: ${p.techQueue.map(q => TECHS[q].name).join(' → ')}.` : ''}${p.progress && !p.research ? ` Nastřádáno ${p.progress} bodů.` : ''}`)}</p>`)
   }
 
   /** Tradice: trvalé výhody za nastřádanou kulturu. */

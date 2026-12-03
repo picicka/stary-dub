@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- role jednotek zvířecího světa: siluety a odznaky
 // Roli má prozradit už obrys postavy, ne jen výstroj. Tyhle pózy sdílejí všechny rody (těla jsou v units.px.js):
 //  – rychlý útočník: čtyřnožec ve skoku s vlajícím pláštěm, vzpřímený na kozlu, sova střemhlav;
-//  – střelec: čtyřnožec stojí na zadních a drží luk nebo kuši;
+//  – střelec: čtyřnožec stojí na zadních a drží to, co hází (balvan, prak, kost, hroudu), nebo luk či kuši;
 //  – bodce: hřbet plný ostnů, u vzpřímených štít s bodci;
 //  – dobývání: široký stroj na kolech, zvíře ho tlačí; sova nese balvan v síti.
 const kinLeg = (kin) => (kin === "sylv" || kin === "khar" ? ["2", "2"] : ["$", "!"])
@@ -50,17 +50,62 @@ const quadFast = (kin, type, phase = 0) => {
 }
 /** Luk v pravé ruce se založeným šípem; `y` je řádek šípu. */
 const kBow = (d, y, x0) => { d.line(16, y - 5, 18, y - 2, "b"); d.v(18, y - 2, y + 2, "b"); d.line(18, y + 2, 16, y + 5, "b"); d.v(16, y - 4, y + 4, "w"); d.h(x0, 18, y, "L"); d.p(19, y, "W"); d.p(19, y - 1, "u") }
-const kCrossbow = (d, y, x0) => { d.h(x0, 18, y, "b"); d.h(x0, 16, y + 1, "B"); d.v(17, y - 4, y + 4, "l"); d.p(16, y - 4, "l"); d.p(16, y + 4, "l"); d.line(16, y - 3, 14, y, "w"); d.line(16, y + 3, 14, y, "w"); d.p(19, y, "W") }
+const kCrossbow = (d, y, x0, bone) => { const [st, dk, bw] = bone ? ["w", "u", "W"] : ["b", "B", "l"]; d.h(x0, 18, y, st); d.h(x0, 16, y + 1, dk); d.v(17, y - 4, y + 4, bw); d.p(16, y - 4, bw); d.p(16, y + 4, bw); d.line(16, y - 3, 14, y, "w"); d.line(16, y + 3, 14, y, "w"); d.p(19, y, "W") }
+// Vrhací výzbroj zvířecích střelců: co mají v tlapě, to při střelbě letí (střely `fx_*` v overlays.px.js, výběr v src/view/shots.ts).
+/** Obrázek z řádků do mřížky; tečka je průhledná. */
+const kStamp = (d, x, y, rows) => rows.forEach((r, j) => [...r].forEach((c, i) => { if (c !== ".") d.p(x + i, y + j, c) }))
+const AMMO = {
+  boulder: ["..tuut.", ".uWWuut", "uWwWuut", "uuWuutT", "tuuutTT", ".tTTTT."],
+  rock: [".uu.", "uWut", "uutT", ".tT."],
+  pebble: ["uW", "tu"],
+  bone: ["ww..ww", "wWwwWw", ".uwwu.", "wWuuWw", "ww..ww"],
+  clod: [".GgG.", "lbblb", "bBbbB", ".BBB."],
+  acorn: ["BbB", "YyY", ".Y."],
+  nut: ["BBB", "lLl", ".l."],
+  shell: [".xLx.", "xLxLx", "LxLxL", ".lLl."],
+}
+/** Prak na holi: hůl v tlapce šikmo vzhůru, na konci šňůra a v kapse náboj. */
+const kStaffSling = (d, ammo, arm) => {
+  d.line(12, 13, 16, 3, "b"); d.line(13, 13, 17, 3, "l"); d.p(12, 11, arm); d.p(13, 11, arm)
+  d.p(17, 2, "b"); d.p(18, 2, "L"); d.p(19, 3, "L")
+  const a = AMMO[ammo]; kStamp(d, 20 - a[0].length, 4, a)
+}
+/** Čtyřnožec napřahuje tlapu za hlavu; `item` drží nad zády. */
+const quadWindup = (d, arm, item, ix, iy) => {
+  d.line(10, 10, 8, 6, arm); d.line(9, 10, 7, 6, arm); d.p(7, 5, arm); d.p(8, 5, arm)
+  kStamp(d, ix, iy, AMMO[item])
+}
 const quadShooter = (kin, type) => {
   const { g, d, arm } = quadRear(kin)
+  const helm = () => { d.h(10, 14, 3, "u"); d.h(9, 15, 4, "t"); d.h(11, 13, 2, "W") }
   if (type === "crossbow") {
-    d.h(10, 14, 3, "u"); d.h(9, 15, 4, "t"); d.h(11, 13, 2, "W")
-    d.line(11, 10, 13, 12, arm); kCrossbow(d, 12, 12)
-  } else {
-    d.v(5, 8, 11, "l"); d.v(6, 8, 11, "b"); d.p(5, 7, "w"); d.p(4, 6, "w"); d.p(6, 7, "w")   // toulec na zádech
-    d.line(11, 10, 15, 11, arm); kBow(d, 11, 12)
-    if (type === "hunter") { d.p(12, 2, "N"); d.p(11, 1, "N"); d.p(10, 1, "M") }
+    helm()
+    if (kin === "sylv") kStaffSling(d, "acorn", arm)                   // Vrhač žaludů
+    else if (kin === "khar") kStaffSling(d, "rock", arm)               // Vrhač kamení
+    else if (kin === "morv") kStaffSling(d, "rock", arm)               // Skalomet
+    else { d.line(11, 10, 13, 12, arm); kCrossbow(d, 12, 12, kin === "tark") }   // vlčí Kostěný střelec: kuše z kosti
+    return joinRows(g)
   }
+  if (type === "archer" && kin === "morv") {
+    // Balvanář: balvan zvednutý oběma tlapami za hlavu, u nohou další kameny
+    d.line(9, 10, 6, 6, arm); d.line(10, 10, 7, 6, arm); d.line(14, 9, 9, 5, arm)
+    kStamp(d, 1, 0, AMMO.boulder)
+    kStamp(d, 15, 17, AMMO.pebble); d.p(18, 18, "t"); d.p(17, 18, "u")
+    return joinRows(g)
+  }
+  if (type === "archer" && kin === "sylv") {
+    // Prakovník: prak roztočený nad hlavou, kámen v kapse, za ním stopa pohybu
+    d.line(9, 10, 7, 5, arm); d.line(10, 10, 8, 5, arm); d.p(7, 4, arm)
+    d.line(7, 3, 5, 1, "B"); d.p(8, 3, "B"); d.p(9, 2, "B")
+    kStamp(d, 3, 0, ["bb", "uW"]); d.p(10, 1, "b"); d.p(11, 1, "u")
+    for (const [x, y] of [[13, 0], [15, 0], [17, 1], [18, 2]]) d.p(x, y, "w")
+    return joinRows(g)
+  }
+  if (type === "archer" && kin === "tark") { quadWindup(d, arm, "bone", 2, 0); for (const y of [9, 11, 13]) { d.p(5, y, "w"); d.p(4, y - 1, "w") } return joinRows(g) }   // Vrhač kostí, kosti v brašně
+  if (type === "archer" && kin === "khar") { quadWindup(d, arm, "clod", 3, 1); return joinRows(g) }   // Vrhač hrud
+  d.v(5, 8, 11, "l"); d.v(6, 8, 11, "b"); d.p(5, 7, "w"); d.p(4, 6, "w"); d.p(6, 7, "w")   // toulec na zádech
+  d.line(11, 10, 15, 11, arm); kBow(d, 11, 12)
+  if (type === "hunter") { d.p(12, 2, "N"); d.p(11, 1, "N"); d.p(10, 1, "M") }
   return joinRows(g)
 }
 /** Čtyřnožec s čenichem u země (průzkum): hlava o čtyři řádky níž, šátek a pírko. */

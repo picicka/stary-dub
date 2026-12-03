@@ -4,7 +4,7 @@ import {
   BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
   TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost,
   type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS } from '../game/data.ts'
-import { REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS, KIN_RULES, SEASON, SEASON_NAMES, SEASON_TEXT, COUNTER, kinSeasons, type Season } from '../game/rules.ts'
+import { GARRISON_SHARE, REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS, KIN_RULES, SEASON, SEASON_NAMES, SEASON_TEXT, COUNTER, kinSeasons, type Season } from '../game/rules.ts'
 import { CITY_WORD, currentWorld, kinUnitName, kinWay, WORLDS } from '../game/world.ts'
 import { unitIconUrl } from '../view/nationArt.ts'
 import { esc, goldIcon, ic, roleRow, tip, UI, portraitUrl } from './hud.ts'
@@ -234,7 +234,7 @@ function landTab(nation: NationId): string {
 
 function rulesTab(nation: NationId): string {
   const walls = BUILDINGS.walls, bastion = BUILDINGS.bastion
-  const engines = list(UNIT_IDS.filter(u => UNITS[u].siege && !UNITS[u].ram && shown(u, nation)).map(unitLink))
+  const engines = list(UNIT_IDS.filter(u => UNITS[u].siege && !UNITS[u].engine && shown(u, nation)).map(unitLink))
   return `
     <h4>Cesty k vítězství</h4><ul>
       <li>${esc(`Dobytí: držte své sídelní město a většinu cizích po ${CONQUEST_TURNS} tahů.`)}</li>
@@ -254,11 +254,14 @@ function rulesTab(nation: NationId): string {
       <li>${esc(`Město má ${TUNE.cityHp} životů, jednou za tah střílí na nepřítele do 2 polí (cíl vyberete v otevřeném městě kliknutím, jinak střílí samo na nejslabšího) a každý tah si ${TUNE.cityHeal} životů opraví. Dobudete ho tak, že mu životy srazíte na nulu a vstoupíte jednotkou pro boj zblízka.`)}</li>
       <li>${esc(`Stavby ${walls.name} a ${bastion.name} přidají městu po ${WALL_HP} bodech hradeb. Dokud hradby stojí, berou rány místo obránců: od pěchoty jen ${Math.round(WALL_MELEE * 100)} % škody (stojí-li u města ${UNITS.ram.name}, plnou), od střelců ${Math.round(WALL_RANGED * 100)} %, od obléhacích strojů plnou. Co hradby nepoberou, projde na obránce. Hradby se opravují stejně jako obránci, ${TUNE.cityHeal} bodů za tah mimo obležení. Dobytému městu zůstanou hradby tak pobořené, jak jsou, a obráncům čtvrtina životů. Zhruba polovina ostatních staveb se při dobývání poškodí: nefungují, dokud je ve výrobě města neopravíte za ${Math.round(REPAIR_COST * 100)} % ceny.`)}</li>
       <li>${buildingLink('walls')}: ${esc(walls.desc)} ${buildingLink('bastion')}: ${esc(bastion.desc)}</li>
-      <li>${esc(`Obklíčení: stojí-li hned u města aspoň ${SIEGE_UNITS} nepřátelské vojenské jednotky, město se neopravuje.`)}</li>
+      <li>${esc(`Obklíčení: stojí-li hned u města aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky (stroje se nepočítají), město se neopravuje.`)}</li>
       <li>${engines}${esc(`: proti městům mají ${num(SIEGE_VS_CITY)}násobný účinek, proti jednotkám jen ${num(SIEGE_VS_UNIT)}násobný. Potřebují doprovod.`)}</li>
-      <li>${unitLink('ram')}${esc(`: do boje nejde. Stojí-li hned u města, má vaše pěchota při útoku na město +${pct(RAM_BONUS)} síly a vaše jednotky hned u města +${pct(RAM_COVER)} obrany proti odvetě i střelbě z hradeb.`)}</li></ul>
+      <li>${unitLink('ram')}${esc(` a `)}${unitLink('tower')}${esc(`: do boje nejdou a jezdí s pěchotou – smějí stát na jednom poli s bojovou jednotkou, která je kryje. Hradby ani nepřítel na krytý stroj nemíří; padne-li krycí jednotka v boji zblízka, vítěz stroj ukořistí.`)}</li>
+      <li>${unitLink('ram')}${esc(`: stojí-li hned u města, má vaše pěchota při útoku na město +${pct(RAM_BONUS)} síly, hradby od ní berou plnou ránu a vaše jednotky hned u města mají +${pct(RAM_COVER)} obrany proti odvetě i střelbě z hradeb.`)}</li>
+      <li>${unitLink('tower')}${esc(`: jednotka na jejím poli hned u města hradby přeleze – rána jde rovnou na obránce, hradby a bašty městu obranu nepřidají a město padne, i když hradby ještě stojí. Proti odvetě se brání o ${pct(RAM_COVER)} lépe.`)}</li>
+      <li>${esc(`Posádka: bojová jednotka ve městě přidá městu ${Math.round(GARRISON_SHARE * 100)} % své základní síly. Sama se nebrání a škodu nebere; když město padne, padne s ním.`)}</li></ul>
     <h4>Boj</h4><ul>
-      <li>${esc('Na jednom poli smí stát jedna vojenská a jedna civilní jednotka.')}</li>
+      <li>${esc('Na jednom poli smí stát jedna bojová jednotka, jeden stroj (beranidlo, obléhací věž) a jedna civilní jednotka.')}</li>
       <li>${esc('V boji zblízka utrpí ztráty obě strany, střelci odvetu nedostanou.')}</li>
       <li>${esc('Obránce má v pahorkatině a v lese +25 %, opevněný dalších +25 %. Útok zblízka přes řeku je o 20 % slabší.')}</li>
       <li>${esc('Jednotka, která se celý tah nehýbe, se léčí; nejrychleji ve městě.')}</li>

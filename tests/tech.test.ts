@@ -154,6 +154,9 @@ test('beranidlo: samo neútočí, pěchotě u města přidává sílu; obklíče
   assert.ok(after > before, `s beranidlem pěchota ubírá víc (${before} → ${after})`)
   assert.ok(RAM_BONUS > 1)
   makeUnit(s, 0, 'warrior', ring[2][0], ring[2][1])
+  // Stroje se do obležení nepočítají: dvě bojové jednotky a beranidlo město neobklíčí, třetí bojová ano.
+  assert.equal(besieged(s, c), SIEGE_UNITS <= 2)
+  makeUnit(s, 0, 'warrior', ring[3][0], ring[3][1])
   assert.equal(besieged(s, c), SIEGE_UNITS <= 3)
 })
 

@@ -6,7 +6,7 @@ import { hexDist } from './hex.ts'
 import { pick } from './rng.ts'
 import { log } from './log.ts'
 import {
-  assignWorkers, availableTechs, besieged, canBuildBuilding, citiesOf, cityAt, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, isNaval, isWater, killUnit, note, noteAll, tilesWithin, unitsAt, updateVisibility,
+  assignWorkers, availableTechs, besieged, slotOf, canBuildBuilding, citiesOf, cityAt, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, isNaval, isWater, killUnit, note, noteAll, tilesWithin, unitsAt, updateVisibility,
 } from './rules.ts'
 import { pruneRoutes } from './trade.ts'
 import { barbId, type City, type CityState, type GameState, type Player, type StateKind, type StateQuest, type Unit } from './types.ts'
@@ -249,11 +249,11 @@ function retreat(s: GameState, c: City): Map<Unit, [number, number]> | null {
   const out = new Map<Unit, [number, number]>()
   const taken = new Set<string>()
   for (const u of unitsAt(s, c.x, c.y)) {
-    const civ = isCivilian(u)
+    const civ = slotOf(u)
     const spot = tilesWithin(s, c.x, c.y, 2).filter(([x, y]) => {
       const t = s.tiles[idx(s, x, y)]
       if ((x === c.x && y === c.y) || !TERRAIN[t.t].passable || isWater(t) || cityAt(s, x, y) || taken.has(`${x},${y},${civ}`)) return false
-      return !unitsAt(s, x, y).some(o => o.owner !== u.owner || isCivilian(o) === civ)
+      return !unitsAt(s, x, y).some(o => o.owner !== u.owner || slotOf(o) === civ)
     }).sort((a, b) => hexDist(a[0], a[1], c.x, c.y) - hexDist(b[0], b[1], c.x, c.y))[0]
     if (!spot) return null
     taken.add(`${spot[0]},${spot[1]},${civ}`)

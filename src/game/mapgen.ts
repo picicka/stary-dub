@@ -851,6 +851,61 @@ function build(seed: number, P: Plan): Scenario | null {
     a.river = (a.river ?? 0) | (1 << d)
     b.river = (b.river ?? 0) | (1 << ((d + 3) % 6))
   }
+  // Řeka vede po hranách, tedy od rohu k rohu. Roh k pole leží mezi hranami k a k+1; hrana k spojuje rohy k−1 a k.
+  // Globální označení rohu (sdíleného třemi poli) je jeho poloha v pixelech.
+  const VX = [[32, 24], [16, 32], [0, 24], [0, 8], [16, 0], [32, 8]]
+  const corner = (x: number, y: number, k: number) => (x * 32 + (y & 1) * 16 + VX[k][0]) * 4096 + y * 24 + VX[k][1]
+  /** Roh na kraji mapy nebo u vody: tady řeka končí. */
+  const wetCorner = (x: number, y: number, k: number) => [k, (k + 1) % 6].some(d => {
+    const [nx, ny] = neighborXY(x, y, d)
+    return nx < 0 || ny < 0 || nx >= W || ny >= H || !TERRAIN[tiles[idx(nx, ny)].t].land
+  })
+  const riverCorners = new Set<number>()
+  const riverTiles = new Set<number>()
+  /**
+   * Jeden tok: pole po poli ve směru `dirAt` vede po hranách pole od rohu, kudy do pole vtekl, k bližšímu rohu
+   * hrany, za kterou leží další pole – každý kus tedy navazuje na předchozí. Do starší řeky se vlévá v nejbližším
+   * jejím rohu. `toWater`: končí u prvního rohu u vody (přítok), jinak teče, dokud další pole není souš (velká řeka).
+   */
+  const flow = (sx: number, sy: number, dirAt: (x: number, y: number) => number, steps: number, toWater: boolean) => {
+    const own: number[] = [], ownTiles: number[] = []
+    let x = sx, y = sy, vin = -1
+    const stop = (k: number) => riverCorners.has(corner(x, y, k)) || (toWater && wetCorner(x, y, k))
+    for (let guard = 0; guard < steps; guard++) {
+      const bd = dirAt(x, y)
+      if (bd < 0) break
+      if (vin < 0) vin = (bd + 2) % 6
+      own.push(corner(x, y, vin))
+      if (stop(vin)) break
+      let k = vin, ended = false
+      const joined = riverTiles.has(idx(x, y))
+      ownTiles.push(idx(x, y))
+      // cíl: roh bd (krokem dolů, hrany vin…bd+1) nebo roh bd−1 (krokem nahoru, hrany vin+1…bd−1)
+      let down = (vin - bd + 6) % 6 <= (bd - 1 - vin + 12) % 6
+      let goal = down ? bd : (bd + 5) % 6
+      if (joined) {
+        // pole už má řeku: dotéct po obvodu k nejbližšímu jejímu rohu
+        let best = 7
+        for (let c = 0; c < 6; c++) {
+          if (!riverCorners.has(corner(x, y, c))) continue
+          const dn = (vin - c + 6) % 6, up = (c - vin + 6) % 6
+          if (Math.min(dn, up) < best) { best = Math.min(dn, up); goal = c; down = dn <= up }
+        }
+      }
+      while (k !== goal) {
+        if (down) { mark(x, y, k); k = (k + 5) % 6 } else { k = (k + 1) % 6; mark(x, y, k) }
+        own.push(corner(x, y, k))
+        if (stop(k)) { ended = true; break }
+      }
+      if (ended || joined) break
+      ;[x, y] = neighborXY(x, y, bd)
+      if (x < 0 || y < 0 || x >= W || y >= H || !TERRAIN[tiles[idx(x, y)].t].land) break
+      // roh bd tohoto pole je v dalším poli rohem bd+2, roh bd−1 rohem bd+3
+      vin = (goal === bd ? bd + 2 : bd + 3) % 6
+    }
+    for (const c of own) riverCorners.add(c)
+    for (const t of ownTiles) riverTiles.add(t)
+  }
   const sources: [number, number][] = []
   const cand: [number, number, number][] = []
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
@@ -868,9 +923,22 @@ function build(seed: number, P: Plan): Scenario | null {
     if (sources.some(o => hexDist(o[0], o[1], x, y) < 8)) continue
     sources.push([x, y])
   }
-  const riverTiles = new Set<number>()
+  const downhill = (x: number, y: number): number => {
+    let bd = -1, bh = 2
+    for (let d = 0; d < 6; d++) {
+      const [nx, ny] = neighborXY(x, y, d)
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+      const ni = idx(nx, ny)
+      if (toSea[ni] !== toSea[idx(x, y)] - 1) continue
+      const h = hash(nx, ny, seed + 91)
+      if (h < bh) { bh = h; bd = d }
+    }
+    return bd
+  }
   // Velká řeka: tok vede pole po poli po zadané čáře od pramene až k moři; menší řeky se do něj vlévají.
   if (P.spine) {
+    // trasa pole po poli; kde vede přes vodu, rozpadne se na úseky po souši
+    const path: [number, number, number][] = []
     let [x, y] = [Math.round(P.spine[0][0]), Math.round(P.spine[0][1])]
     for (let k = 1; k < P.spine.length; k++) {
       const [tx, ty] = P.spine[k]
@@ -884,33 +952,23 @@ function build(seed: number, P: Plan): Scenario | null {
         }
         if (bd < 0) break
         if (tiles[idx(x, y)].t === 'mountain') tiles[idx(x, y)].t = 'hills'
-        riverTiles.add(idx(x, y))
-        mark(x, y, (bd + 1) % 6); mark(x, y, (bd + 2) % 6)
+        path.push([x, y, bd])
         ;[x, y] = neighborXY(x, y, bd)
         if (!TERRAIN[tiles[idx(x, y)].t].land) break
       }
     }
-  }
-  for (const [sx, sy] of sources) {
-    let x = sx, y = sy
-    for (let guard = 0; guard < 30 && toSea[idx(x, y)] > 0; guard++) {
-      let bd = -1, bh = 2
-      for (let d = 0; d < 6; d++) {
-        const [nx, ny] = neighborXY(x, y, d)
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
-        const ni = idx(nx, ny)
-        if (toSea[ni] !== toSea[idx(x, y)] - 1) continue
-        const h = hash(nx, ny, seed + 91)
-        if (h < bh) { bh = h; bd = d }
-      }
-      if (bd < 0) break
-      const joined = riverTiles.has(idx(x, y))
-      riverTiles.add(idx(x, y))
-      mark(x, y, (bd + 1) % 6); mark(x, y, (bd + 2) % 6)
-      if (joined) break
-      ;[x, y] = neighborXY(x, y, bd)
+    for (let i = 0; i < path.length;) {
+      if (!TERRAIN[tiles[idx(path[i][0], path[i][1])].t].land) { i++; continue }
+      let j = i
+      while (j + 1 < path.length && TERRAIN[tiles[idx(path[j + 1][0], path[j + 1][1])].t].land && neighborXY(path[j][0], path[j][1], path[j][2]).join() === path[j + 1].slice(0, 2).join()) j++
+      // poslední úsek za posledním bodem čáry dál stéká nejkratší cestou do moře
+      let at = i
+      const last = j === path.length - 1
+      flow(path[i][0], path[i][1], (x, y) => (at <= j ? path[at++][2] : downhill(x, y)), j - i + 1 + (last ? 30 : 0), false)
+      i = j + 1
     }
   }
+  for (const [sx, sy] of sources) flow(sx, sy, downhill, 30, true)
 
   void elev
   return { W, H, tiles, starts, ruins, camps }

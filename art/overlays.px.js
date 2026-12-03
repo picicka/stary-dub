@@ -82,6 +82,19 @@ res("r_gold", `
   yyxYY.xxyyxYY
   yyyYYxyyYyyYY
   .YYY.yyyYYYY.`)
+// Zvířecí svět: místo zlata Doubrava – starý dub a pod ním žaludy (hra bere `r_<surovina>_b`, když existuje).
+res("r_gold_b", `
+  ...nGgGn.....
+  ..nGgggGGn...
+  .nGgmgGgmGn..
+  .GgmGGggGgGn.
+  .nGGgGmGGGn..
+  ..nnGbGnGn...
+  .....bb......
+  .....bb..BbB.
+  .BbB.bb..yYy.
+  .yYy.bb...Y..
+  ..Y.bBbb.....`)
 res("r_stone", `
   .....ww......
   ....wWWu.....
@@ -207,6 +220,60 @@ sprite("fx_rock", `
   uuttT
   uttTT
   .TTT.`)
+// Zimní spánek medvědů: písmeno „z“ stoupající nad jednotkou.
+sprite("mk_z", `
+  kkkkk
+  kwwwk
+  kkwkk
+  kwkkk
+  kwwwk
+  kkkkk`)
+// Střely zvířecích střelců: co mají na kresbě v tlapě, to letí (výběr v src/view/shots.ts).
+sprite("fx_boulder", `
+  ..tuut.
+  .uWWuut
+  uWwWuut
+  uuWuutT
+  tuuutTT
+  .tTTTT.`)
+sprite("fx_pebble", `
+  uW
+  tu`)
+sprite("fx_bone", `
+  ww...ww
+  wWwwwWw
+  wWuuuWw
+  ww...ww`)
+sprite("fx_clod", `
+  .GgG.
+  lbblb
+  bBbbB
+  .BBB.`)
+sprite("fx_acorn", `
+  BbB
+  YyY
+  .Y.`)
+sprite("fx_nut", `
+  BBB
+  lLl
+  .l.`)
+sprite("fx_shell", `
+  .xLx.
+  xLxLx
+  LxLxL
+  .lLl.`)
+sprite("fx_grain", `
+  yY`)
+sprite("fx_splinter", `
+  LLLLlb`)
+sprite("fx_log", `
+  .bbbbbbLL.
+  blllllLbbL
+  .BBBBBBLL.`)
+sprite("fx_harpoon", `
+  b.......W..
+  bbbbbbbbuWW
+  b.......W..`)
 
 // ---------------------------------------------------------------- roads, rivers, worked-tile markers
 // Edge midpoints (0=E 1=SE 2=SW 3=W 4=NW 5=NE). A road segment runs centre -> midpoint; the line

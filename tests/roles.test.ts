@@ -29,7 +29,7 @@ test('účinnost proti cílům odpovídá síle v boji', () => {
   const spots = ring(2)
   const sample = { foot: 'warrior', spike: 'spearman', fast: 'horseman', bow: 'archer' } as const
   for (const id of UNIT_IDS) {
-    if (UNITS[id].civilian || UNITS[id].naval || UNITS[id].ram) continue
+    if (UNITS[id].civilian || UNITS[id].naval || UNITS[id].engine) continue
     const u = makeUnit(s, 0, id, spots[0][0], spots[0][1]), ranged = !!UNITS[id].ranged
     for (const t of TARGETS) {
       if (t === 'city') { const r = unitStrength(s, u, { ranged, vsCity: true }) / unitStrength(s, u, { ranged }); assert.ok(Math.abs(r * (UNITS[id].siege ? 0.5 : 1) - matchup(id, t)!) < 1e-6, `${id} město`); continue }

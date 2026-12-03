@@ -370,3 +370,14 @@ test('místnost: hráč se dozví svět hry a spojení si píše poznámky do z�
   // Bez zadaného světa platí lidské národy.
   assert.equal(new HostSession({ onLink: () => {}, close: () => {} }, { code: 'ABCDE', name: 'Host', token: 'h', max: 2, info: '', version: '1' }, host, host.ev).lobby().world, 'folk')
 })
+
+test('stav pro spoluhráče nenese okna ostatních hráčů (okno nového věku se po srovnání neukáže znovu)', () => {
+  const s = createGame('aur', 'normal', 'valley', 5, 0, ['khar'])
+  // Hostitel (místo 0) okno hráče 1 nikdy neodklidí; hráč 1 ho u sebe už viděl a smazal.
+  s.popups.push({ pid: 1, title: 'Nový věk: Věk bronzu', text: '' }, { pid: 0, title: 'Moje okno', text: '' })
+  const sent = deserialize(serialize(s, 0))!
+  assert.deepEqual(sent.popups.map(o => o.pid), [0], 'hráč 1 nedostane znovu své staré okno')
+  assert.equal(stateHash(sent), stateHash(s), 'okna nemají vliv na otisk stavu')
+  // Uložená hra okna zachovává všem.
+  assert.equal(deserialize(serialize(s))!.popups.length, 2)
+})

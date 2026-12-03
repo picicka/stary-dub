@@ -66,7 +66,7 @@ export const KIN: Partial<Record<NationId, Kin>> = {
   morv: {
     name: 'Medvědi', adjective: 'medvědí', leader: 'Brtník Kamenný hřbet', title: 'Strážce Bílé skály', fur: 0x6b4a32, furDark: 0x3e2520,
     trait: 'Kamenné základy', traitDesc: 'Stavby jsou o 15 % levnější, kámen dává +1 výrobu a města se brání o 25 % lépe.',
-    way: 'Velikost a zimní spánek', wayDesc: 'Jednotky stojí o polovinu víc a mají o 40 % víc síly. Každých dvacet tahů na tři tahy usnou: sídla nevyrábějí, ale všechno se doléčí a sídla se brání o polovinu lépe.',
+    way: 'Velikost a zimní spánek', wayDesc: 'Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu prospí: sídla nevyrábějí a\u00a0jednotky neútočí, jen se brání; na vlastním území se doléčí a\u00a0sídla se brání o\u00a0polovinu lépe.',
     lore: 'Rozvážní obři z bílých skal. Nespěchají, a když usnou, je lepší je nebudit – kdo to zkusil, už to nikomu neřekl.',
     cities: ['Bílá Skála', 'Brloh', 'Medná', 'Sluj', 'Malinčí', 'Lososov', 'Hřbet', 'Stará Jeskyně'],
   },
@@ -106,7 +106,8 @@ const UNIT_B: Partial<Record<UnitId, Names>> = {
   ballista: ['Vrhač kůlů', 'Dobývá na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.'],
   templar: ['Strážce svitků', 'Stráž místo základní pěchoty: na vlastním území se brání o 25 % lépe.'],
   hunter: ['Stopař', 'Rychlý střelec s delším rozhledem.'],
-  ram: ['Kláda', 'Do boje nejde. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly a vaše jednotky hned u města +50 % obrany.'],
+  ram: ['Kláda', 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která ji kryje. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly, palisády od ní berou plnou ránu a vaše jednotky hned u města mají +50 % obrany.'],
+  tower: ['Posed', 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která z něj vykukuje. Ta při útoku na sousední město přeleze palisády – rána jde rovnou na obránce a palisády městu nepřidají obranu. Proti odvetě i vrhům z palisád se navíc brání o 50 % lépe.'],
   manatarms: ['Pancéřník', 'Pěchota v plném krunýři, nejsilnější v boji zblízka. Vyžaduje křemen. +25 % proti pěchotě s bodci.'],
   knight: ['Kopiník na kozlu', 'Těžký rychlý útočník. Vyžaduje kozly.'],
   trebuchet: ['Velký prak', 'Těžké dobývání na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.'],
@@ -157,7 +158,7 @@ const TECH_B: Partial<Record<TechId, [string, string]>> = {
   astronomy: ['Hvězdopravectví', 'Hvězdná větev'], chivalry: ['Čest hvozdu', 'Kopiník na kozlu'], siegecraft: ['Dobývání', 'Velký prak'], banking: ['Úvěr', 'Žaludnice'],
   calendar: ['Kalendář hvozdu', 'Div: Velký sněm'], empire: ['Správa hvozdu', '+1 žalud ve městech, opakovaně'],
 }
-const RESOURCE_B: Partial<Record<ResourceId, string>> = { horses: 'Kozli', iron: 'Křemen', gold: 'Jantar', wheat: 'Obilí', stone: 'Kámen', fish: 'Ryby', deer: 'Zvěř' }
+const RESOURCE_B: Partial<Record<ResourceId, string>> = { horses: 'Kozli', iron: 'Křemen', gold: 'Doubrava', wheat: 'Obilí', stone: 'Kámen', fish: 'Ryby', deer: 'Zvěř' }
 const IMPROVEMENT_B: Partial<Record<ImprovementId, [string, string]>> = { farm: ['Záhon', 'Založit záhon'], mine: ['Lom', 'Vyhrabat lom'], village: ['Trhová ves', 'Založit trhovou ves'], lumber: ['Dřevárna', 'Postavit dřevárnu'] }
 const NATION_BUILDING_B: Partial<Record<NationId, Names>> = {
   aur: ['Bobří hrad'], khar: ['Kutací sluj'], thal: ['Maják na kůlech'], sylv: ['Posvátný háj'], tark: ['Vůdcovo doupě', 'Nové jednotky jsou veteráni (+15 % síla) a rychlí útočníci tu stojí o čtvrtinu méně.'], zahi: ['Velká spižírna'], morv: ['Kamenná strouha'], lume: ['Svitkovna'],
@@ -265,7 +266,7 @@ const TERMS: [RegExp, string][] = ([
   ['se Stavitelstvím', 's Tesařstvím'], ['Stavitelství', 'Tesařství'], ['s Navigací', 's Hvězdnou plavbou'], ['Navigaci', 'Hvězdnou plavbu'], ['Navigace', 'Hvězdná plavba'],
   ['Plavbou', 'Vorařstvím'], ['Plavb[auy]', 'Vorařství'], ['Loďařství', 'Stavba vorů'], ['se Zavlažováním', 'se Stružkami'], ['Zavlažování přidá', 'Stružky přidají'],
   ['s Kupectvím', 's Výměnným obchodem'], ['objevu Kupectví', 'objevu Výměnného obchodu'], ['objevu Kola', 'objevu Trakaře'], ['objevu Bronzu', 'objevu Bodců'], ['Bronz', 'Bodce'], ['Matematika', 'Počty'],
-  ['kámen a zlato zvyšují', 'kámen a jantar zvyšují'], ['\\+1 zlato', '+1 žalud'],
+  ['kámen a zlato zvyšují', 'kámen a doubrava zvyšují'], ['\\+1 zlato', '+1 žalud'],
   ['zlata', 'žaludů'], ['zlato', 'žaludy'], ['Zlato', 'Žaludy'], ['zlatem', 'žaludy'],
 // Mezera ve výrazu platí i pro pevnou mezeru, kterou má část textů přímo ve zdroji.
 ] as [string, string][]).map(([a, b]) => [new RegExp(`(?<![\\p{L}])${a.replace(/ /g, '[ \u00a0]')}(?![\\p{L}])`, 'gu'), b])
@@ -317,6 +318,7 @@ function buildUnitTerms(): void {
   // Ostatní pády se neskloňují (jména druhů jsou příliš různá), jméno se přistaví ke slovu „jednotka“.
   add('válečníkem a zvědem', `jednotkami ${UNITS.warrior.name} a ${UNITS.scout.name}`); add('Zvědovi', `Jednotce ${UNITS.scout.name}`)
   add('beranidlem', `jednotkou ${UNITS.ram.name}`); add('beranidla', `jednotky ${UNITS.ram.name}`)
+  add('obléhací věže', `jednotky ${UNITS.tower.name}`); add('obléhací věží', `jednotkou ${UNITS.tower.name}`); add('beranidlu', `jednotce ${UNITS.ram.name}`)
   add('katapulty', `jednotky ${UNITS.catapult.name}`)
   for (const id of Object.keys(UNITS) as UnitId[]) { add(FOLK_UNITS[id], UNITS[id].name); add(low(FOLK_UNITS[id]), low(UNITS[id].name)) }
 }

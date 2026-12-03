@@ -319,8 +319,12 @@ export function endTurn(s: GameState, pid = s.cur): void {
 
 // ---------------------------------------------------------------- ukládání
 
-export function serialize(s: GameState): string {
-  return JSON.stringify(s, (k, v) => (k === 'visible' ? [] : v))
+/**
+ * S `seat` (stav pro síťovou hru) zůstanou jen okna čekající na tohoto hráče: okna ostatních si každý
+ * odklízí jen u sebe, takže u hostitele zůstávají viset a po srovnání stavu by se hráči ukázala znovu.
+ */
+export function serialize(s: GameState, seat?: number): string {
+  return JSON.stringify(s, (k, v) => (k === 'visible' ? [] : k === 'popups' && seat !== undefined ? (v as GameState['popups']).filter(o => o.pid === seat) : v))
 }
 
 /** Otisk stavu hry: po stejných příkazech ho mají všichni hráči síťové hry stejný. Okna čekající na hráče se nepočítají, ta si každý odklízí sám. */

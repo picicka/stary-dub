@@ -81,6 +81,43 @@ for (let i = 1; i <= 2; i++) {
     (c) => { const r = c.rng(95 + i); for (let k = 0; k < 4; k++) { const x = 3 + Math.floor(r() * 26), y = 4 + Math.floor(r() * 24); if (c.is(x, y, "e")) { c.px(x, y, "l"); c.px(x + 1, y, "b") } } }))
 }
 
+// Pahorky nad souvislým povrchem: dvě tři kopule se světlem zleva shora, tmavým úpatím a stínem vpravo dole, aby
+// pahorkatina byla vidět i pod jednotkami a lesem. `S` = měřítko (1 obyčejná, 2 jemná grafika 64×64, kreslená zvlášť).
+const HILL_MOUNDS = [
+  [[9, 12, 8, 6.5], [23, 14, 8.5, 6.5], [17, 25, 6, 4]],
+  [[11, 11, 9, 7], [24, 19, 6.5, 5], [6, 21, 5.5, 4]],
+]
+const HILL_RAMP = ["K", "e", "A", "q"]
+const hillArt = (variant, S) => (c) => {
+  const ms = HILL_MOUNDS[variant]
+  // stín na zemi
+  for (const [cx, cy, rx, ry] of ms) for (let y = 0; y < 32 * S; y++) for (let x = 0; x < 32 * S; x++) {
+    const nx = (x / S - cx - 1.6) / (rx * 1.05), ny = (y / S - cy - 0.6) / (ry * 0.75)
+    if (nx * nx + ny * ny <= 1 && y / S > cy - ry * 0.1) c.px(x, y, "#1a142640")
+  }
+  for (const [cx, cy, rx, ry] of ms) {
+    const foot = cy + ry * 0.62
+    for (let y = 0; y < 32 * S; y++) for (let x = 0; x < 32 * S; x++) {
+      const fx = x / S + 0.5 / S, fy = y / S + 0.5 / S
+      const nx = (fx - cx) / rx, ny = (fy - cy) / ry
+      const r2 = nx * nx + ny * ny
+      if (r2 > 1 || fy > foot) continue
+      const z = Math.sqrt(1 - r2)
+      let b = -0.5 * nx - 0.62 * ny + 0.6 * z
+      // drobné zrnění trávy
+      const n = Math.sin(x * 12.9898 + y * 78.233 + variant * 7) * 43758.5453; b += ((n - Math.floor(n)) - 0.5) * 0.18
+      // obrys: tmavý po pravé straně a u úpatí, nahoře vlevo jen světlá hrana
+      const rim = r2 > 0.8 && nx > -0.1, base = fy > foot - 1.2
+      const k = rim || base ? 0 : b > 0.9 ? 3 : b > 0.5 ? 2 : b > 0.12 ? 1 : 0
+      c.px(x, y, HILL_RAMP[k])
+    }
+  }
+}
+for (let i = 1; i <= 2; i++) {
+  sprite("f_hills_" + i, { w: 32, h: 32 }, clip(inHex, hillArt(i - 1, 1)))
+  sprite("fh_hills_" + i, { w: 64, h: 64 }, clip((x, y) => inHex(x >> 1, y >> 1), hillArt(i - 1, 2)))
+}
+
 // water: base + drifting glints
 const water = (name, base, dark, lite, glint, seed) =>
   anim(name, { w: 32, h: 32, frames: 4, fps: 3 }, clip(inHex,

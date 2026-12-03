@@ -41,7 +41,7 @@ Každý druh zdědí vlastnost, jednotku a stavbu svého národa (přejmenovan�
 | **Lišky** | Sylvané | Les nezpomaluje, obrana v lese | **Záloha.** Liščí jednotka v lese není pro soupeře vidět, dokud s ní nesousedí; její první útok z lesa má +50 % síly. |
 | **Vlci** | Tarkové | Rychlá jízda, ohrady +1 jídlo | **Smečka.** Každá sousední vlastní bojová jednotka přidává +15 % síly (nejvýš +45 %). Města nerostou přes osm obyvatel, zato osadníci stojí polovinu. |
 | **Křečci** | Zahirové | Zlato z pouště, výhodnější obchod | **Zásoby.** Neutracené zlato nese každý tah 3 % (nejvýš 15 za tah) a nákup je o pětinu levnější; jejich pole nejdou vyplenit, ale jednotky jsou o desetinu slabší. |
-| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Každých dvacet tahů tři tahy spí: města nevyrábějí, ale všechno se doléčí a města se brání o polovinu lépe. |
+| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu spí: nevyrábějí, neútočí (bránit se smějí), doma se doléčí a sídla se brání o polovinu lépe. |
 | **Sovy** | Lumenové | Věda z knihoven a chrámů, heuréky 50 % | **Křídla.** Soví jednotky přelétají řeky a pobřežní vodu bez zdržení a vidí o pole dál; zblízka jsou o desetinu slabší. |
 
 Co je potřeba hlídat:
@@ -182,7 +182,7 @@ Hotovo:
 | Lišky | V lese je soupeř nevidí, dokud s nimi nesousedí; útok z lesa +30 %. |
 | Vlci | +15 % síly za každou sousední vlastní jednotku (nejvýš +45 %), Stěhovaví za polovinu; sídla potřebují k růstu o čtvrtinu víc jídla. |
 | Křečci | Úrok 3 % z pokladny (nejvýš 15 za tah), nákup o pětinu levnější, pole nejdou vyplenit; jednotky o desetinu slabší. |
-| Medvědi | Jednotky o polovinu dražší a o 40 % silnější. Každých dvacet tahů tři tahy spí: nevyrábějí, vše se doléčí, sídla se brání o polovinu lépe. |
+| Medvědi | Jednotky o polovinu dražší a o 40 % silnější. Celou zimu spí: nevyrábějí, neútočí (bránit se smějí), doma se doléčí a sídla se brání o polovinu lépe. |
 | Sovy | Přelétají řeky i vodu bez zdržení, vidí o pole dál; zblízka o desetinu slabší. |
 
 Oproti návrhu: první sídlo smí stát kdekoli (start si druh nevybírá); bobří hráz nezaplavuje sousední pole; vydry zatím nestavějí sídla na vodě; liščí útok ze zálohy platí pro každý útok z lesa (+30 % místo +50 % jen napoprvé); vlci mají místo stropu osmi obyvatel pomalejší růst. Neviditelnost lišek platí jen pro lidského hráče – počítač je „vidí“.

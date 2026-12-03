@@ -82,7 +82,7 @@ export function chips(sc: MapScene, x: number, y: number, colors: number[], n: n
  * Střela po balistické křivce: `n` střel vyletí krátce po sobě, stoupají do výšky `arc` × vzdálenost a natáčejí se po směru letu.
  * Vrátí se, až dopadne první.
  */
-export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number): Promise<void> {
+export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number, frame: string, n: number, dur: number, arc: number, spin = false): Promise<void> {
   const dist = Math.hypot(tx - fx, ty - fy)
   const h = Math.max(6, dist * arc)
   return new Promise(done => {
@@ -97,7 +97,9 @@ export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number
           const p = tw.getValue() ?? 0
           const x = fx + (tx + ox - fx) * p, y = fy + (ty + oy - fy) * p - 4 * h * p * (1 - p)
           pr.setPosition(x, y)
-          if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
+          // Šíp a harpuna míří špičkou po dráze, kámen, kost či žalud se v letu točí.
+          if (spin) pr.setRotation(p * Math.PI * 3 * (tx < fx ? -1 : 1))
+          else if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
           px = x; py = y
         },
         onComplete: () => { pr.destroy(); if (k === 0) done() },

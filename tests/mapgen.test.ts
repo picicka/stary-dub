@@ -95,18 +95,18 @@ function checkMap(s: Scenario, kind: ScenarioId, opts: MapOptions, label: string
 }
 
 test('mapgen: zpětná shoda – bez nastavení vzniká bit po bitu původní mapa', () => {
-  assert.equal(print(generateScenario(MISSION_SEED, 'valley')), '8a90d1997393e3f1')
-  assert.equal(print(generateScenario(ISLANDS_SEED, 'islands')), '5726caa0c3c5ab31')
-  assert.equal(print(generateScenario(1, 'random')), '54b72030610d9e50')
-  assert.equal(print(generateScenario(4242, 'random')), '11520cba43aa04c2')
-  assert.equal(print(generateScenario(99, 'random')), 'eb2413778af1cffd')
+  assert.equal(print(generateScenario(MISSION_SEED, 'valley')), '9caa96df8e611eb8')
+  assert.equal(print(generateScenario(ISLANDS_SEED, 'islands')), '2c93f99a38d7bfc7')
+  assert.equal(print(generateScenario(1, 'random')), '5906662ce0e7d027')
+  assert.equal(print(generateScenario(4242, 'random')), 'fbaf48d679fa3c92')
+  assert.equal(print(generateScenario(99, 'random')), '3baebff47e6ebe8b')
   // Výchozí seed a druh, malé ruční scénáře pro 2 a 3 národy s výchozími barbary.
-  assert.equal(print(generateScenario()), '8a90d1997393e3f1')
+  assert.equal(print(generateScenario()), '9caa96df8e611eb8')
   for (const players of [2, 3]) {
-    assert.equal(print(generateScenario(MISSION_SEED, 'valley', { players })), '8a90d1997393e3f1')
-    assert.equal(print(generateScenario(ISLANDS_SEED, 'islands', { players })), '5726caa0c3c5ab31')
-    assert.equal(print(generateScenario(MISSION_SEED, 'valley', { players, barbarians: 2 })), '8a90d1997393e3f1')
-    assert.equal(print(generateScenario(undefined, 'islands', { players, barbarians: 2 })), '5726caa0c3c5ab31')
+    assert.equal(print(generateScenario(MISSION_SEED, 'valley', { players })), '9caa96df8e611eb8')
+    assert.equal(print(generateScenario(ISLANDS_SEED, 'islands', { players })), '2c93f99a38d7bfc7')
+    assert.equal(print(generateScenario(MISSION_SEED, 'valley', { players, barbarians: 2 })), '9caa96df8e611eb8')
+    assert.equal(print(generateScenario(undefined, 'islands', { players, barbarians: 2 })), '2c93f99a38d7bfc7')
   }
   assert.deepEqual(mapSize('valley'), { W: 40, H: 26 })
   assert.deepEqual(mapSize('random'), { W: 40, H: 26 })
@@ -230,4 +230,50 @@ test('mapgen: výchozí krajina je jeden kontinent a řek přibývá s plochou',
   }
   const rivers = (players: number) => SEEDS.reduce((n, seed) => n + generateScenario(seed, 'random', { players }).tiles.filter(t => t.river).length, 0)
   assert.ok(rivers(8) > rivers(3) * 1.5, `řeky: ${rivers(3)} pro 3 národy, ${rivers(8)} pro 8`)
+})
+
+/**
+ * Řeky vedou po hranách polí, tedy od rohu k rohu. Vrátí popis chyb: hrana označená jen na jedné straně, nebo
+ * kus řeky, který nedoteče k vodě ani ke kraji mapy (tok se přetrhl a na mapě na sebe nenavazuje).
+ */
+function riverFaults(s: Scenario): string[] {
+  const { W, H, tiles } = s
+  const VX = [[32, 24], [16, 32], [0, 24], [0, 8], [16, 0], [32, 8]] // roh k leží mezi hranami k a k+1
+  const key = (x: number, y: number, k: number) => `${x * 32 + (y & 1) * 16 + VX[k][0]},${y * 24 + VX[k][1]}`
+  const out: string[] = []
+  const adj = new Map<string, string[]>(), wet = new Set<string>(), share = new Map<string, number>()
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = tiles[y * W + x]
+    for (let k = 0; k < 6; k++) { const c = key(x, y, k); share.set(c, (share.get(c) ?? 0) + 1); if (!TERRAIN[t.t].land) wet.add(c) }
+    for (let d = 0; d < 6; d++) {
+      if (!((t.river ?? 0) & (1 << d))) continue
+      const [nx, ny] = neighborXY(x, y, d)
+      const n = nx >= 0 && ny >= 0 && nx < W && ny < H ? tiles[ny * W + nx] : undefined
+      if (!n || !TERRAIN[t.t].land || !TERRAIN[n.t].land || !((n.river ?? 0) & (1 << ((d + 3) % 6)))) out.push(`hrana ${x},${y} směr ${d} bez protějšku`)
+      const a = key(x, y, (d + 5) % 6), b = key(x, y, d)
+      adj.set(a, [...(adj.get(a) ?? []), b]); adj.set(b, [...(adj.get(b) ?? []), a])
+    }
+  }
+  const seen = new Set<string>()
+  for (const v of adj.keys()) {
+    if (seen.has(v)) continue
+    const part = [v]; seen.add(v)
+    for (let i = 0; i < part.length; i++) for (const w of adj.get(part[i])!) if (!seen.has(w)) { seen.add(w); part.push(w) }
+    if (!part.some(c => wet.has(c) || share.get(c)! < 3)) out.push(`kus řeky u ${part[0]} (${part.length} rohů) nedoteče k vodě`)
+  }
+  return out
+}
+
+test('mapgen: řeky na sebe navazují a dotečou k vodě', () => {
+  const kinds: ScenarioId[] = ['valley', 'islands', 'pass', 'river', 'throne']
+  for (const kind of kinds) for (const players of [2, 4, 6, 8]) {
+    const f = riverFaults(generateScenario(undefined, kind, { players }))
+    assert.deepEqual(f, [], `${kind} pro ${players}: ${f.join('; ')}`)
+  }
+  for (let seed = 1; seed <= 40; seed++) for (const landform of LANDFORMS) {
+    const s = generateScenario(seed, 'random', { players: 2 + seed % 7, landform })
+    assert.ok(s.tiles.some(t => t.river), `seed ${seed} ${landform}: žádná řeka`)
+    const f = riverFaults(s)
+    assert.deepEqual(f, [], `seed ${seed} ${landform}: ${f.join('; ')}`)
+  }
 })

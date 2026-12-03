@@ -4,10 +4,10 @@ import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
-  assignWorkers, atWar, attack, availableTechs, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
+  assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
   declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
-  canWork, followAll, hasRoad, hasTech, isEmbarked, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
+  canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
@@ -368,11 +368,74 @@ function aiTrader(s: GameState, p: Player, u: Unit): void {
   }
 }
 
+/**
+ * Nepřátelské bojové jednotky, kterých se civilisté hráče `p` bojí: ve válce i barbaři, bez strojů (ty civilistu
+ * nezajmou). Lidský hráč počítá jen s jednotkami, které vidí – jinak by útěk prozrazoval skryté nepřátele.
+ */
+function foesOf(s: GameState, p: Player): Unit[] {
+  return s.units.filter(o => !isCivilian(o) && !isEngine(o) && atWar(s, p.id, o.owner) && (!p.human || !!p.visible[idx(s, o.x, o.y)]))
+}
+
+/** Dosáhne na pole `i` příští tah některý z nepřátel? Pozemní jednotka do svého pohybu a pole navíc, loď jen na vodu. */
+function endangered(s: GameState, foes: Unit[], i: number): boolean {
+  if (!foes.length) return false
+  const x = i % s.W, y = (i / s.W) | 0, water = isWater(s.tiles[i])
+  return foes.some(o => (water || !isNaval(o)) && hexDist(o.x, o.y, x, y) <= maxMoves(s, o) + 1)
+}
+
+/** Pole, kde je civilista hráče `pid` v bezpečí i s nepřítelem poblíž: vlastní město, nebo vlastní bojová jednotka na tomtéž poli. */
+function guarded(s: GameState, pid: number, i: number): boolean {
+  const x = i % s.W, y = (i / s.W) | 0
+  if (s.cities.some(c => c.owner === pid && c.x === x && c.y === y)) return true
+  return s.units.some(o => o.owner === pid && o.x === x && o.y === y && slotOf(o) === 'mil')
+}
+
+const unsafe = (s: GameState, pid: number, foes: Unit[], i: number): boolean => endangered(s, foes, i) && !guarded(s, pid, i)
+
+/** Kde civilista na cestě k (x, y) letos skončí (podle mapy cest `pm`), je bezpečné? */
+function safeLeg(s: GameState, u: Unit, pm: PathMap, foes: Unit[], x: number, y: number): boolean {
+  if (!foes.length) return true
+  const path = pathTo(s, pm, x, y)
+  if (!path) return true
+  let end = idx(s, u.x, u.y)
+  for (const [px, py] of path) { const j = idx(s, px, py); if (pm.turns[j] > 0) break; if (pm.stop[j]) end = j }
+  return !unsafe(s, u.owner, foes, end)
+}
+
+/**
+ * Ohrožený civilista ustoupí, kam letos dojde: nejradši na nejbližší bezpečné pole (vlastní město, pole s vlastním
+ * vojskem, nebo mimo dosah nepřátel), a když takové není, aspoň co nejdál od nich, blíž k vlastnímu městu.
+ * Vrací true, když se pohnul.
+ */
+function retreat(s: GameState, p: Player, u: Unit, foes: Unit[]): boolean {
+  if (u.moves <= 0) return false
+  const pm = pathMap(s, u, u.moves)
+  const start = idx(s, u.x, u.y), afloat = isWater(s.tiles[start])
+  const home = nearestCity(s, p.id, u.x, u.y)
+  let best = -1, bv = -Infinity
+  for (let i = 0; i < s.tiles.length; i++) {
+    if (pm.dist[i] === Infinity || (i !== start && !pm.stop[i])) continue
+    if (!afloat && isWater(s.tiles[i])) continue
+    const x = i % s.W, y = (i / s.W) | 0
+    const far = Math.min(6, ...foes.map(o => hexDist(o.x, o.y, x, y)))
+    const v = (unsafe(s, p.id, foes, i) ? far * 10 : 1000) - pm.dist[i] * 2 + (guarded(s, p.id, i) ? 3 : 0) - (home ? hexDist(home.x, home.y, x, y) * 0.5 : 0)
+    if (v > bv) { bv = v; best = i }
+  }
+  if (best < 0 || best === start) return false
+  const working = !!u.work
+  moveUnit(s, u, best % s.W, (best / s.W) | 0)
+  u.goto = null
+  if (working && p.human) note(s, p.id, `${UNITS[u.type].name}: nepřítel na dosah, práce přerušena, ústup do bezpečí.`, 'info', u.x, u.y)
+  return true
+}
+
 function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void {
-  // Před nepřítelem dělníci utíkají do města.
-  if (threatNear(s, p.id, u.x, u.y, 2) > 0) {
-    const c = nearestCity(s, p.id, u.x, u.y)
-    if (c && (c.x !== u.x || c.y !== u.y)) { moveUnit(s, u, c.x, c.y); return }
+  // Před nepřítelem, který by příští tah dosáhl na jejich pole, dělníci ustupují do bezpečí (k městu, k vlastnímu
+  // vojsku, z dosahu). Když není kam, aspoň nikam dál nechodí.
+  const foes = foesOf(s, p)
+  if (unsafe(s, p.id, foes, idx(s, u.x, u.y))) {
+    if (!retreat(s, p, u, foes) && !u.work) stopUnit(u)
+    return
   }
   if (u.work) return
   const afloat = isWater(s.tiles[idx(s, u.x, u.y)])
@@ -381,7 +444,7 @@ function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void 
   const pm = pathMap(s, u)
   // Každý druhý dělník dává přednost cestám mezi městy.
   if (!afloat && u.id % 2 === 0 && aiRoad(s, p, u, pm, claimed)) return
-  let best = -1, bv = -Infinity, bestJob: JobId | null = null
+  const picks: { i: number, v: number, job: JobId }[] = []
   for (let i = 0; i < s.tiles.length; i++) {
     const t = s.tiles[i]
     if (t.owner !== p.id || t.special || claimed.has(i)) continue
@@ -393,14 +456,19 @@ function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void 
     // Co se na poli hodí, určuje stejné pravidlo jako rada pro hráče: surovina, oprava, farma či ves podle potřeb města.
     const job = recommendJob(s, i, p.id)
     if (!job) continue
-    if (s.units.some(o => atWar(s, o.owner, p.id) && !isCivilian(o) && hexDist(o.x, o.y, x, y) <= (isWater(t) ? 4 : 2))) continue
+    // Pracuje se jen tam, kam nepřítel příští tah nedosáhne (nebo kde dělníky kryje vlastní vojsko).
+    if (unsafe(s, p.id, foes, i)) continue
     const worked = s.cities.some(c => c.owner === p.id && c.worked.includes(i))
     const v = (t.res ? 6 : 0) + (worked ? 4 : 0) + (job === 'repair' ? 5 : 0) - dist * 1.2
-    if (v > bv) { bv = v; best = i; bestJob = job }
+    picks.push({ i, v, job })
   }
+  // Nejlepší pole, na jehož cestě dělníci letos nezůstanou stát nepříteli na dosah.
+  picks.sort((a, b) => b.v - a.v || a.i - b.i)
+  const pick = picks.find(c => safeLeg(s, u, pm, foes, c.i % s.W, (c.i / s.W) | 0))
+  const best = pick?.i ?? -1, bestJob = pick?.job ?? null
   if (best < 0 || !bestJob) {
     // Na vodě není co dělat: zpátky na nejbližší břeh.
-    if (afloat) { const c = nearestCity(s, p.id, u.x, u.y); if (c) moveUnit(s, u, c.x, c.y) } else aiRoad(s, p, u, pm, claimed)
+    if (afloat) { const c = nearestCity(s, p.id, u.x, u.y); if (c && safeLeg(s, u, pm, foes, c.x, c.y)) moveUnit(s, u, c.x, c.y) } else aiRoad(s, p, u, pm, claimed)
     return
   }
   claimed.add(best)
@@ -416,6 +484,7 @@ function aiRoad(s: GameState, p: Player, u: Unit, pm: PathMap, claimed: Set<numb
   const cities = citiesOf(s, p.id)
   const cap = cities.find(c => c.capital) ?? cities[0]
   if (!cap || cities.length < 2) return false
+  const foes = foesOf(s, p)
   // Od nejbližšího vlastního města, které ještě nemá cestu až do hlavního.
   const from = cities.filter(c => c !== cap).sort((a, b) => hexDist(a.x, a.y, u.x, u.y) - hexDist(b.x, b.y, u.x, u.y))
   for (const c of from) {
@@ -425,7 +494,7 @@ function aiRoad(s: GameState, p: Player, u: Unit, pm: PathMap, claimed: Set<numb
     if (!path || path.length > 14) continue
     const gap = path.find(([x, y]) => {
       const i = idx(s, x, y), t = s.tiles[i]
-      return !hasRoad(s, i) && !isWater(t) && !claimed.has(i) && (t.owner === p.id || t.owner === -1) && pm.dist[i] !== Infinity && threatNear(s, p.id, x, y, 2) === 0
+      return !hasRoad(s, i) && !isWater(t) && !claimed.has(i) && (t.owner === p.id || t.owner === -1) && pm.dist[i] !== Infinity && !unsafe(s, p.id, foes, i) && safeLeg(s, u, pm, foes, x, y)
     })
     if (!gap) continue
     claimed.add(idx(s, gap[0], gap[1]))
@@ -442,12 +511,15 @@ function wantedEngine(s: GameState, p: Player, c: City): UnitId | null {
   const mine = unitsOf(s, p.id).filter(u => !isCivilian(u) && !isNaval(u))
   const queued = citiesOf(s, p.id).filter(o => o.id !== c.id && o.build?.kind === 'unit').map(o => UNITS[(o.build as { id: UnitId }).id])
   const rams = mine.filter(u => UNITS[u.type].ram).length + queued.filter(d => d.ram).length
-  const siege = mine.filter(u => UNITS[u.type].siege && !UNITS[u.type].ram).length + queued.filter(d => d.siege && !d.ram).length
+  const towers = mine.filter(u => UNITS[u.type].tower).length + queued.filter(d => d.tower).length
+  const siege = mine.filter(u => UNITS[u.type].siege && !UNITS[u.type].engine).length + queued.filter(d => d.siege && !d.engine).length
   const melee = mine.filter(u => !UNITS[u.type].ranged && !UNITS[u.type].siege).length
   const can = (id: UnitId) => { const a = unitFor(p.nation, id); return canBuildUnit(s, c, a) ? a : null }
   if (melee >= 2 && siege < Math.max(4, Math.floor(melee * 0.7))) { const k = can('trebuchet') ?? can('catapult'); if (k) return k }
-  // Beranidlo: jedno na výpravu, u větší armády dvě (hradby na ně střílejí).
-  if (melee >= 3 && rams < (melee >= 7 ? 2 : 1)) return can('ram')
+  // Beranidlo: jedno na výpravu (pomáhá všem u města), u větší armády dvě. Jezdí s pěchotou, která ho kryje.
+  if (melee >= 3 && rams < (melee >= 7 ? 2 : 1)) { const k = can('ram'); if (k) return k }
+  // Obléhací věž: pozdější posila, každá pomůže jedné jednotce přes hradby.
+  if (melee >= 4 && towers < (melee >= 7 ? 2 : 1)) return can('tower')
   return null
 }
 
@@ -687,19 +759,24 @@ const cityName = (s: GameState, id: number): string => s.cities.find(c => c.id =
 function punch(s: GameState, units: Unit[], c: City, rounds: number): number {
   const cs = cityStrength(s, c)
   const ram = units.some(u => UNITS[u.type].ram)
+  // Kolik pěšáků může útočit z věže (přes hradby, proti obraně bez hradeb).
+  let towers = units.filter(u => UNITS[u.type].tower).length
+  const csOver = cityStrength(s, c, true)
   // Vrací body, které vojsko městu ubere z hradeb i obránců dohromady; hradby berou od pěchoty a střelců jen díl rány.
   let v = 0, melee = 0, wall = cityWalls(c)
-  const blow = (raw: number, f: number) => {
-    if (wall <= 0) { v += raw; return }
+  const blow = (raw: number, f: number, over = false) => {
+    if (wall <= 0 || over) { v += raw; return }
     const wd = raw * f
     if (wd <= wall) { wall -= wd; v += wd } else { v += wall + raw * (wd - wall) / wd; wall = 0 }
   }
   // Stroje pálí napřed: hradby boří nejlíp.
   for (const u of units.slice().sort((a, b) => Number(!!UNITS[b.type].siege) - Number(!!UNITS[a.type].siege))) {
-    if (UNITS[u.type].ram) continue
+    if (UNITS[u.type].engine) continue
     const ranged = !!UNITS[u.type].ranged
-    const hit = Math.max(4, Math.min(100, 28 * Math.pow(unitStrength(s, u, { ranged, vsCity: true, ram }) / cs, 1.15)))
-    blow(ranged ? hit * rounds : hit * 1.6, wallFactor(ranged, !!UNITS[u.type].siege, ram))
+    const over = !ranged && towers > 0 && wall > 0
+    if (over) towers--
+    const hit = Math.max(4, Math.min(100, 28 * Math.pow(unitStrength(s, u, { ranged, vsCity: true, ram }) / (over ? csOver : cs), 1.15)))
+    blow(ranged ? hit * rounds : hit * 1.6, wallFactor(ranged, !!UNITS[u.type].siege, ram), over)
     if (!ranged) melee++
   }
   // Město se mezitím opravuje – dokud ho pěchota neobklíčí.
@@ -713,7 +790,7 @@ function isWonderSite(c: City): boolean {
 
 /** Umí národ postavit obléhací stroj? */
 function canSiege(s: GameState, p: Player, cities: City[]): boolean {
-  return cities.length > 0 && (['trebuchet', 'catapult', 'ram'] as UnitId[]).some(id => canBuildUnit(s, cities[0], unitFor(p.nation, id)))
+  return cities.length > 0 && (['trebuchet', 'catapult', 'ram', 'tower'] as UnitId[]).some(id => canBuildUnit(s, cities[0], unitFor(p.nation, id)))
 }
 
 /** Vede národ právě slibné obléhání města národa `q`? Pak se mír neuzavírá. */
@@ -861,14 +938,14 @@ function aiMilitary(s: GameState, p: Player): void {
     if (!plan.go) {
       // Vyráží se, až má shromážděné vojsko na město sílu: stroje mu dají čtyři kola palby, pěchota pak zteč.
       const ready = fit.filter(u => !stage || hexDist(u.x, u.y, stage.x, stage.y) <= 3 || dT(u) <= 6)
-      const melee = headcount(ready.filter(u => !UNITS[u.type].ranged && !UNITS[u.type].ram))
+      const melee = headcount(ready.filter(u => !UNITS[u.type].ranged && !UNITS[u.type].engine))
       const power = punch(s, ready, target, 4)
       const waited = s.turn - plan.since
       // Kdo umí stavět stroje, nevyráží bez beranidla (pěchotě přidá sílu) nebo tří střílejících strojů, leda by se čekání protáhlo.
-      const eng = ready.filter(u => UNITS[u.type].siege && !UNITS[u.type].ram).length
+      const eng = ready.filter(u => UNITS[u.type].siege && !UNITS[u.type].engine).length
       // Před válkou se čeká v klidu na plnou sílu; už ve válce se po čase vyráží i s menší.
       const late = !pre && waited > 10
-      const engOk = !canSiege(s, p, cities) || ready.some(u => UNITS[u.type].ram) || eng >= (late ? 1 : 3)
+      const engOk = !canSiege(s, p, cities) || ready.some(u => UNITS[u.type].engine) || eng >= (late ? 1 : 3)
       // Rané výpravy jsou menší: mladé město má slabou obranu a čekat na velké vojsko by trvalo do půlky hry.
       const early = s.turn < EARLY_WAR
       const enough = melee >= (late ? 2 : early ? 4 : 6) && engOk && power >= full * (late ? 0.8 : early ? 1.3 : 1.7)
@@ -885,7 +962,7 @@ function aiMilitary(s: GameState, p: Player): void {
     march = plan.go
     // Zteč: jakmile vojsko u města dokáže hradby srazit do dvou kol, jde pěchota na věc.
     const at = fit.filter(u => dT(u) <= 4)
-    storm = at.some(u => !UNITS[u.type].ranged && !UNITS[u.type].ram) && punch(s, at, target, 2) >= cityTotal(target)
+    storm = at.some(u => !UNITS[u.type].ranged && !UNITS[u.type].engine) && punch(s, at, target, 2) >= cityTotal(target)
     engines = at.some(u => UNITS[u.type].siege)
     // Výprava = kdo už od shromaždiště vyrazil; posily a uzdravení, kteří teprve vycházejí z domova, ji nezdržují.
     const out = stage ? hexDist(stage.x, stage.y, target.x, target.y) : Infinity
@@ -907,8 +984,8 @@ function aiMilitary(s: GameState, p: Player): void {
     if (!plan.go) { delete plan.hit; delete plan.at }
     rally = plan.go && !plan.hit
     // Pěchota nečeká u hradeb donekonečna: když stroje nejsou na cestě, nebo se čeká už čtvrtý tah, jde na zteč i bez nich.
-    const foot = headcount(at.filter(u => !UNITS[u.type].ranged && !UNITS[u.type].ram))
-    const coming = fit.some(u => UNITS[u.type].siege && !UNITS[u.type].ram && dT(u) > UNITS[u.type].range! && dT(u) <= 8)
+    const foot = headcount(at.filter(u => !UNITS[u.type].ranged && !UNITS[u.type].engine))
+    const coming = fit.some(u => UNITS[u.type].siege && !UNITS[u.type].engine && dT(u) > UNITS[u.type].range! && dT(u) <= 8)
     if (!storm && plan.hit && foot >= 3 && (!coming || s.turn - (plan.at ?? s.turn) >= 3)) storm = true
   }
 
@@ -919,9 +996,12 @@ function aiMilitary(s: GameState, p: Player): void {
   // Kdy se raněná jednotka stahuje: neopatrný počítač skoro nikdy, chytrý dřív.
   const flee = brain === 0 ? 20 : brain === 1 ? 40 : 50
   const frost = brain >= 1 && !!seasonOf(s) && (isWinter(s) || seasonAt(s.turn + 1) === 'winter')
+  // Beranidla a věže na pochodu jedou s pěchotou: tahnou se až po ní, aby věděly, kde stojí.
+  const carts: Unit[] = []
   for (const u of field) {
     if (!s.units.includes(u)) continue
     const ud = UNITS[u.type]
+    if (ud.engine && march && target && u.hp >= flee) { carts.push(u); continue }
     const near = nearestCity(s, pid, u.x, u.y)
     // Zraněné jednotky se stahují a léčí. V zimě (a tah před ní) se mimo vlastní území nikdo nevyléčí,
     // takže se odtud raněná jednotka stahuje dřív.
@@ -979,8 +1059,7 @@ function aiMilitary(s: GameState, p: Player): void {
         continue
       }
       if (storm) { approach(s, u, target.x, target.y, 1); if (s.units.includes(u)) tryAttack(s, u, 55); continue }
-      // Beranidlo čeká o pole dál než pěchota, hradby by ho rozstřílely první.
-      approach(s, u, target.x, target.y, ud.ram && brain >= 1 ? 4 : 3)
+      approach(s, u, target.x, target.y, 3)
       if (s.units.includes(u)) tryAttack(s, u, engines ? 0 : 6)
       continue
     }
@@ -1013,6 +1092,24 @@ function aiMilitary(s: GameState, p: Player): void {
       else if (u.moves >= ud.move) u.fortified = true
     }
   }
+  if (target) for (const u of carts) cartMove(s, u, target, fit, brain)
+}
+
+/**
+ * Beranidlo či věž na pochodu: najede na pole k vlastní pěchotě, která ho kryje (přednost má ta nejblíž cíli),
+ * a s ní pak dojede k hradbám. Bez krytí čeká o kus dál, kam hradby nedostřelí.
+ */
+function cartMove(s: GameState, u: Unit, target: City, fit: Unit[], brain: number): void {
+  const dT = (o: Unit) => hexDist(o.x, o.y, target.x, target.y)
+  const free = (o: Unit) => !s.units.some(e => e !== u && e.owner === u.owner && e.x === o.x && e.y === o.y && isEngine(e))
+  const hosts = fit.filter(o => s.units.includes(o) && slotOf(o) === 'mil' && !UNITS[o.type].ranged && !isNaval(o) && !isEmbarked(s, o) && free(o))
+  // Věž má smysl jen u pěšáka hned u hradeb (nebo na cestě k nim); beranidlu stačí být u města.
+  hosts.sort((a, b) => (dT(a) + hexDist(u.x, u.y, a.x, a.y) * 0.5) - (dT(b) + hexDist(u.x, u.y, b.x, b.y) * 0.5) || a.id - b.id)
+  const host = hosts[0]
+  if (host && !(host.x === u.x && host.y === u.y)) moveUnit(s, u, host.x, host.y)
+  if (host && host.x === u.x && host.y === u.y) return
+  // Na krytí nedosáhne: drží se mimo dostřel hradeb.
+  if (s.units.includes(u) && u.moves > 0 && dT(u) > 3) approach(s, u, target.x, target.y, brain >= 1 ? 4 : 3)
 }
 
 /** Lodě: střílejí a útočí na vše v dosahu, stíhají nepřítele u pobřeží, ve válce ostřelují přímořská města, jinak hlídkují doma. */
@@ -1069,6 +1166,9 @@ export function autoUnits(s: GameState, pid = 0): void {
       // Rozdělaná práce jiných dělníků se nedubluje.
       for (const o of unitsOf(s, pid)) if (o !== u && o.type === 'worker' && o.work) claimed.add(idx(s, o.x, o.y))
       aiWorker(s, p, u, claimed)
+      // Automatika plánuje každý tah znovu: cesta k práci se na začátku příštího tahu nedojde naslepo
+      // (mezitím se mohl přiblížit nepřítel), dělníky vede zase až automatika.
+      if (s.units.includes(u) && u.auto) { u.goto = null; delete u.stuck }
     } else if (!explore(s, p, u)) {
       u.auto = false; u.fortified = false
       note(s, pid, `${UNITS[u.type].name}: není už co zkoumat, automatický průzkum končí.`, 'info', u.x, u.y)

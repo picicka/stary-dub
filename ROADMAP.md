@@ -51,7 +51,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 - [ ] **Dobyvatel je nejslabší povaha.** Vyhrává pětkrát méně, než by odpovídalo rovným šancím (poměr 0,2), učenec 1,8krát víc. Dobývá, ale nevyhrává.
 - [ ] **Ostrovní mapy.** Chrám tam rozhoduje 71 partií z 80 a skoro se neválčí. Souvisí s naloděním strojů a s tím, kde počítač shromažďuje vojsko.
 - [ ] **Sluneční chrám se špatně dobývá.** Soupeři ho seberou jen v malé části partií; proč po posílení strojů úspěšnost klesla, jsme nezjišťovali.
-- [ ] **Beranidla umírají po stovkách.** Hradby je rozstřílejí dřív, než dojde na zteč. Zvážit, aby stála na jednom poli s pěchotou.
+- [ ] **Beranidla umírají po stovkách.** Stroje už stojí na jednom poli s pěchotou a hradby na krytý stroj nemíří (viz Hotovo). V 16 partiích útočných povah se staví o čtvrtinu méně beranidel (295 → 211) a stroje 73 % tahů jedou s pěchotou, jenže měst padlo méně (135 → 117) a útoků zblízka na města je méně (1 740 → 1 548). Zjistit proč: stroj se do obležení nepočítá a počítač ho k pěchotě dováží až po jejím tahu.
 - [ ] **Nerovné starty na ručních mapách.** V Údolí vyhrávalo jedno startovní místo výrazně častěji než jiné. Měření je starší než úpravy stromu a obléhání, nejdřív ho zopakovat.
 - [ ] **Kratší hry.** Při 80 a 120 tazích se chrám za 800 prakticky nedá postavit. Buď cenu chrámu odvodit od délky hry, nebo kratší volby zrušit.
 - [ ] **Raná válka.** Před 60. tahem nepadne skoro žádné město, i když beranidlo je dostupné od Bronzu.
@@ -73,7 +73,7 @@ Pravidla hradeb a boje mají automatické testy (`tests/combat.test.ts`) a pro
 - [x] **Městské státy.** Barbarský tábor, který přežije do svého tahu dozrání (60.–84. tah) a neleží blízko města ani na něčím území, se usadí; za hru vzniknou nejvýš čtyři. Stát má jedno z pěti zaměření (výroba, zlato, jídlo, věda, kultura), zadává úkoly a za body vztahu dává přátelům +2 a jedinému spojenci +4. Jde dobýt jako běžné město.
 - [x] **Městské státy: posádka a podrobení.** Jednotky tábora se při usazení stanou posádkou města; po dobytí hráč volí mezi připojením, podrobením (stát odvádí +6, dokud u něj stojí pánova jednotka) a osvobozením cizích poddaných. Ve zvířecím světě krysí jednotky krysáků a veverčí svobodné kmeny. Podrobnosti a zamítnuté varianty v `NAPADY.md`.
 - [ ] **Městské státy – co zbývá.** Úkol „propojit se cestou“ (chce cesty přes cizí území), zapojení spojeneckého státu do války (zatím záměrně ne), vlastní heslo v encyklopedii.
-- [ ] **Obléhací věž** jako pozdější obdoba beranidla.
+- [x] **Obléhací věž** (Inženýrství, ve zvířecím světě posed): jednotka na jejím poli hradby přeleze. Počítač ji staví, ale z věže vede jen 29 z 1 548 útoků zblízka na města – dojede pozdě, nebo k pěšákovi, který pak útočí odjinud.
 - [ ] **Další využití zlata a vědy na konci hry.** Města mají projekty Obchodování (Měna) a Slavnosti (Mystika); chybí projekt na vědu a odbyt pro nahromaděné zlato.
 - [x] **Kmenové vesnice.** Zhruba jedna na 170 polí; první příchozí dostane jeden ze šesti srovnatelných darů (`tests/huts.test.ts`). Nejsou v encyklopedii a do rozehraných uložených her se nedoplní.
 - [x] **Flotily a loďstva.** Lodě se spojují jako šik a voj (Navigace, Loďařství); počítač je spojuje ve válce.
@@ -538,5 +538,16 @@ Dvě samostatné jednotky mají dva útoky a 200 životů. Šik má jeden útok
 - [x] Jeleni se pasou, otáčejí a přecházejí; nad horami občas sněží.
 - [x] Národ hráče, který ze síťové hry odešel, může hostitel předat počítači: ten dohraje tah a vede národ dál, dokud se hráč nevrátí. Vrácený hráč hraje od následujícího tahu.
 - [x] Obtížnost, která mění i chování: lehká (×0,85, počítač bojuje neopatrně a hráči se spíš vyhýbá), střední (×1), těžká (×1,15, míří na vedoucí národ, šetří jednotky, před chrámem staví i bašty) a krutá (totéž s ×1,3). Od střední výš počítač chrám opevní a hlídá a soustředí palbu.
+- [x] Beranidlo a obléhací věž jezdí s pěchotou: na poli smí stát bojová jednotka, stroj a civilista; krytý stroj není terčem hradeb a padne-li krycí jednotka v boji zblízka, vítěz stroj ukořistí (barbaři ho rozbijí). Beranidlo se přezbrojí na věž, ta posádce dovolí přelézt hradby. Stroje se nepočítají do obležení. Obsazená věž a posed ukazují posádku v okně, voják je schovaný uvnitř. Okno města rozepisuje obranu (základ, hradby, tradice, národ, posádka) a náhled útoku říká, kdy jde s beranidlem a kdy z věže (`tests/engines.test.ts`).
 - [x] Hradby jako zvláštní vrstva města: Hradby a Bašty po 100 bodech, pěchota jim ubírá 20 % škody (s beranidlem plnou), střelci 50 %, stroje plnou. Dobytému městu zůstanou hradby pobořené a obráncům čtvrtina životů. Nad městem dva proužky a na začátku tahu zpráva o ztrátách.
 - [x] Ladicí záznam: války, mír, tažení počítače s důvody, boje, města, výzkum a stav národů každých 10 tahů. Ve hře se zapíná v nápovědě (nebo adresou s `?log=1`) a stahuje jako soubor; v simulaci `scripts/strategy.mjs --log složka`.
+- [x] Zvířecí střelci drží a hází to, co slibuje jejich jméno (2. 12. 2026): Balvanář balvan nad hlavou, Skalomet, Vrhač kamení a Vrhač žaludů prak na holi, Prakovník roztočený prak, Vrhač kostí kost, Vrhač hrud hroudu, Vrhač třísek třísky, Vrhač polen poleno nad hlavou, Vrhač mušlí mušli, Harpunář harpunu s lanem, Zrnomet hrst zrní, Lícní střelec plive zrní, Ořechomet ořech. Při střelbě letí stejná věc (`src/view/shots.ts`, střely `fx_*` v `art/overlays.px.js`), kameny a kosti se v letu točí. Luk zůstal sovám, Stopaři a vlčí kuši (z kosti).
+- [x] Medvědí zimní spánek trvá celou zimu (5 tahů): jednotky neútočí, jen se brání a hýbou, nad každou stoupají animovaná „z“; výroba stojí úplně (i projekty a převod na žaludy); doma se doléčí všichni, mimo území jen ti, kdo stáli (2. 12. 2026).
+- [x] Ve zvířecím světě je místo Jantaru Doubrava se starým dubem a žaludy na mapě i v diplomacii.
+- [x] Výzkum: karty technologií mají ikony toho, co odemykají (jídlo, výroba, zlato, věda, kultura, růst, obrana, vojsko, lodě, práce), a bublina spočítá přínos staveb pro vaše města stejnými pravidly jako skutečné výnosy (`src/ui/techGain.ts`).
+- [x] Bublina skóre v horní liště ukazuje tabulku národů seřazenou podle skóre (stejnou jako „Stav sil“ v okně mise).
+- [x] Hra po síti: okno nového věku se spoluhráči neukazuje znovu (stav posílaný spoluhráči nenese cizí okna); nová zpráva v chatu chat rovnou otevře a zazvonění ukáže okno „Zvoní na vás“.
+- [x] Klik na pole s vlastní jednotkou ji vybere, i když je tam návrh práce nebo místo pro město (dělník ani osadníci tam už nevlezou).
+- [x] Dělníci na automatice (i počítače) ustoupí před nepřítelem, který na ně příští tah dosáhne, a práci berou jen na bezpečných polích.
+- [x] Řeky na sebe navazují: tvorba mapy vede řeku z rohu do rohu bez mezer, přítoky dotečou k hlavní řece a velká řeka až k moři (test na 470 mapách).
+- [x] Pahorkatina má na mapě kreslené pahorky se stínem, je poznat i pod jednotkami a lesem.
