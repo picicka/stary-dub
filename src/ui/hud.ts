@@ -7,7 +7,7 @@ import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts
 
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
-import { acornWord, ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
+import { acornWord, ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { GAIN_KEYS, techBuildings, techIcons, techNow } from './techGain.ts'
 import { currentViewer, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
@@ -15,7 +15,7 @@ import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } fro
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 import { routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome } from '../game/trade.ts'
 
@@ -950,7 +950,7 @@ export class Hud {
     }
     // Povýšení a přezbrojení.
     const pend = pendingPromos(u)
-    const promoRow = pend > 0 ? `<div class="promo"><b>${ic('xp', 's')}Povýšení${pend > 1 ? ` (${pend}×)` : ''} – vyberte:</b>${PROMO_IDS.filter(id => !u.promos.includes(id)).map(id => `<button class="btn small" data-a="unit" data-v="promo:${id}" ${u.moves <= 0 ? 'disabled' : ''}${tip(`${PROMOS[id].name}|${PROMOS[id].desc}\nPovýšení vyléčí 25 životů a stojí 1 bod pohybu.${u.moves <= 0 ? `\nNelze: ${PROMO_NO_MOVES}` : ''}`)}>${PROMOS[id].name}</button>`).join('')}</div>` : ''
+    const promoRow = pend > 0 ? `<div class="promo"><b>${ic('xp', 's')}Povýšení${pend > 1 ? ` (${pend}×)` : ''} – vyberte:</b>${promoChoices(u).map(id => { const twice = promoCount(u, id) > 0; return `<button class="btn small" data-a="unit" data-v="promo:${id}" ${u.moves <= 0 ? 'disabled' : ''}${tip(`${PROMOS[id].name}${twice ? ' podruhé' : ''}|${PROMOS[id].desc}${twice ? '\nJednotka ho už má; podruhé se účinek sečte.' : ''}\nPovýšení vyléčí 25 životů a stojí 1 bod pohybu.${u.moves <= 0 ? `\nNelze: ${PROMO_NO_MOVES}` : ''}`)}>${PROMOS[id].name}${twice ? ' II' : ''}</button>` }).join('')}</div>` : ''
     const upT = civ ? null : upgradeTarget(s, u)
     if (upT) {
       const why = upgradeBlock(s, u)
@@ -1268,7 +1268,7 @@ export class Hud {
   /** Značka hodnosti: jeden šíp za každé povýšení. */
   private rankMark(u: Unit): string {
     const n = Math.min(3, u.promos.length)
-    return n ? ` <img class="mk" src="${UI}mk_rank${n}.png" alt=""${tip(`${n}. hodnost|${u.promos.map(x => `${PROMOS[x].name}: ${PROMOS[x].desc}`).join('\n')}`)}>` : ''
+    return n ? ` <img class="mk" src="${UI}mk_rank${n}.png" alt=""${tip(`${n}. hodnost|${[...new Set(u.promos)].map(x => `${PROMOS[x].name}${promoCount(u, x) > 1 ? ' ×2' : ''}: ${PROMOS[x].desc}`).join('\n')}`)}>` : ''
   }
 
   /** Krátký popis toho, co jednotka právě dělá; druhá hodnota = čeká na rozkaz. */

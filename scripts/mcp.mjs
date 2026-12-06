@@ -10,12 +10,12 @@ import { createInterface } from 'node:readline'
 import { createGame, endTurn, serialize, deserialize } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
 import { aiTurn } from '../src/game/ai.ts'
-import { NATIONS, UNITS, BUILDINGS, TERRAIN, TECHS, TRADITIONS, PROMOS, PROMO_IDS, traditionCost } from '../src/game/data.ts'
+import { NATIONS, UNITS, BUILDINGS, TERRAIN, TECHS, TRADITIONS, PROMOS, traditionCost } from '../src/game/data.ts'
 import {
   availableBuilds, availableTechs, cityById, cityYields, citiesOf, drainEvents, idx, inMap, itemCost, itemName, militaryPower, playerIncome,
   previewAttack, reachable, score, tileYield, tilesWithin, unitById, unitsAt, unitsOf,
   seasonOf, seasonLeft, SEASON_NAMES, growthNeed, popCap,
-  buyCost, buyItemCost, buyItemBlock, cityWorkable, isCivilian, openTraditions, pendingPromos, recommendJob, tileJobs, traditionReady, upgradeBlock, upgradeCost, upgradeTarget,
+  buyCost, buyItemCost, buyItemBlock, cityWorkable, isCivilian, openTraditions, pendingPromos, promoCount, promoChoices, recommendJob, tileJobs, traditionReady, upgradeBlock, upgradeCost, upgradeTarget,
 } from '../src/game/rules.ts'
 
 // Na standardní výstup smí jen protokol; cokoli, co by hra vypsala, jde na chybový výstup.
@@ -56,9 +56,9 @@ function unitLine(u) {
   const flags = [u.fortified && 'opevněná', u.sleep && 'spí', u.work && `pracuje: ${u.work}`, u.goto && `cíl ${u.goto}`, u.auto && 'automatika'].filter(Boolean).join(', ')
   let more = ''
   if (u.owner === ME && !isCivilian(u)) {
-    more += ` · zkušenosti ${u.xp}${u.promos.length ? ` · povýšení: ${u.promos.map(x => PROMOS[x].name).join(', ')}` : ''}`
+    more += ` · zkušenosti ${u.xp}${u.promos.length ? ` · povýšení: ${[...new Set(u.promos)].map(x => PROMOS[x].name + (promoCount(u, x) > 1 ? ' ×2' : '')).join(', ')}` : ''}`
     const n = pendingPromos(u)
-    if (n > 0) more += ` · ⚠ ČEKÁ NA POVÝŠENÍ${n > 1 ? ` ×${n}` : ''} (${PROMO_IDS.filter(x => !u.promos.includes(x)).join(' | ')}; stojí 1 pohyb${u.moves <= 0 ? ', letos už pohyb nemá' : ''})`
+    if (n > 0) more += ` · ⚠ ČEKÁ NA POVÝŠENÍ${n > 1 ? ` ×${n}` : ''} (${promoChoices(u).map(x => x + (promoCount(u, x) ? ' (podruhé)' : '')).join(' | ')}; stojí 1 pohyb${u.moves <= 0 ? ', letos už pohyb nemá' : ''})`
     const to = upgradeTarget(s, u)
     if (to) { const why = upgradeBlock(s, u); more += ` · přezbrojení na ${UNITS[to].name} za ${upgradeCost(s, u)} zl.${why ? ` (teď nejde: ${why})` : ' – LZE HNED'}` }
   }

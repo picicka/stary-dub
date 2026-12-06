@@ -214,6 +214,8 @@ export const PROMOS: Record<PromoId, { name: string; desc: string }> = {
   march: { name: 'Pochodník', desc: '+1 pohyb.' },
 }
 export const PROMO_IDS = Object.keys(PROMOS) as PromoId[]
+/** Kolikrát smí jednotka vzít totéž povýšení; účinky se sčítají. */
+export const PROMO_MAX = 2
 /** Zkušenosti potřebné na 1., 2. a 3. povýšení. */
 export const XP_LEVELS = [10, 25, 45]
 

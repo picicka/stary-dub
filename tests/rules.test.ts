@@ -324,7 +324,6 @@ test('povýšení, přezbrojení, obchod a spojenectví', () => {
   assert.equal(pp2(u), 2)
   assert.ok(promoteUnit(s, u, 'march'))
   assert.equal(maxMoves(s, u), 3)
-  assert.ok(!promoteUnit(s, u, 'march'))
   assert.equal(pp2(u), 1)
   // Přezbrojení: bez bronzu nic, s bronzem bodlinář.
   assert.equal(ut2(s, u), null)

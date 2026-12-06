@@ -4,9 +4,10 @@ import { createGame } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
 import { hexDist } from '../src/game/hex.ts'
 import type { GameState, Unit } from '../src/game/types.ts'
+import { UNITS } from '../src/game/data.ts'
 import {
   attack, attackBlock, beginTurn, cityHit, cityMaxHp, cityStrength, cityWalls, declareWar, drainEvents, endPlayerTurn, foundCity, idx, killUnit,
-  lineOfSight, makeUnit, neighbors, previewAttack, tilesWithin, unitStrength, unitsOf, wallMax, FLANK, FORTIFY, HEAL_ENEMY, HURT_MIN, WALL_MELEE, WALL_RANGED,
+  lineOfSight, makeUnit, maxMoves, neighbors, pendingPromos, previewAttack, promoChoices, promoteUnit, tilesWithin, unitStrength, unitsOf, wallMax, FLANK, FORTIFY, HEAL_ENEMY, HURT_MIN, WALL_MELEE, WALL_RANGED,
 } from '../src/game/rules.ts'
 
 /** Hra s městem hráče 0 a rovnou loukou kolem něj; `foe` je první soupeř, se kterým je válka. */
@@ -237,4 +238,21 @@ test('při dobytí se část staveb poškodí a jde levně opravit', async () =>
   R.endPlayerTurn(s, foe)
   assert.ok(c.buildings.includes(b))
   assert.ok(!(c.ruined ?? []).includes(b))
+})
+
+test('povýšení: totéž povýšení jde vzít dvakrát a účinek se sečte, potřetí už ne', () => {
+  const s = createGame('khar', 'normal')
+  const u = unitsOf(s, 0).find(v => v.type === 'warrior')!
+  u.xp = 100
+  const base = unitStrength(s, u, {})
+  assert.ok(promoteUnit(s, u, 'drill'))
+  const once = unitStrength(s, u, {})
+  assert.ok(promoteUnit(s, u, 'drill'), 'podruhé jde')
+  assert.ok(Math.abs((unitStrength(s, u, {}) - base) - 2 * (once - base)) < 0.01, 'druhý Výcvik přidá stejně jako první')
+  assert.ok(once > base)
+  assert.ok(!promoChoices(u).includes('drill'))
+  assert.ok(!promoteUnit(s, u, 'drill'), 'potřetí ne')
+  assert.ok(promoteUnit(s, u, 'march'))
+  assert.equal(maxMoves(s, u), UNITS.warrior.move + 1)
+  assert.equal(pendingPromos(u), 0, 'víc povýšení než úrovní zkušeností nedostane')
 })

@@ -269,7 +269,7 @@ function rulesTab(nation: NationId): string {
       <li>${esc('Plavidla se spojují stejně jako pozemní vojsko: dvě stejná ve flotilu')} (${techLink('navigation')}), ${esc('tři v loďstvo')} (${techLink('shipbuilding')}).</li>
       <li>${esc('Plenění: bojová jednotka na poli nepřítele vyřadí vylepšení, napodruhé stezku, a získá žaludy. Vypleněné pole nefunguje, dokud ho hrabáči neopraví.')}</li></ul>
     <h4>Povýšení</h4>
-    <p>${esc(`Jednotky sbírají bojem zkušenosti. Při ${list(XP_LEVELS.map(String))} bodech si vyberou jedno povýšení. Výběr stojí 1 bod pohybu a vyléčí 25 životů:`)}</p>
+    <p>${esc(`Jednotky sbírají bojem zkušenosti. Při ${list(XP_LEVELS.map(String))} bodech si vyberou jedno povýšení. Totéž povýšení lze vzít nejvýš dvakrát, účinek se pak sečte. Výběr stojí 1 bod pohybu a vyléčí 25 životů:`)}</p>
     <table class="scores ptab">${PROMO_IDS.map(id => `<tr><td><b>${esc(PROMOS[id].name)}</b></td><td>${esc(PROMOS[id].desc)}</td></tr>`).join('')}</table>
     <h4>Tradice</h4>
     <p>${esc(`Kultura měst se sčítá do pokladnice rodu a platí se jí za tradice, trvalé výhody pro celý rod. První stojí ${traditionCost(0)} kultury, druhá ${traditionCost(1)}, třetí ${traditionCost(2)} a každá další víc, takže všechny se za hru stihnout nedají. Tradice jsou ve čtyřech větvích a v každé se postupuje odshora; kdo větev dokončí, získá zlatý věk na ${GOLDEN_TURNS} tahů.`)}</p>

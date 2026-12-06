@@ -8,7 +8,7 @@ import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
+  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
 } from './rules.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
@@ -215,7 +215,7 @@ function run(s: GameState, pid: number, c: Command): Result {
         // Povýšení stojí bod pohybu: jednotka, která už v tahu vyčerpala pohyb, počká na další.
         if (u.moves <= 0) return no(PROMO_NO_MOVES)
         if (pendingPromos(u) <= 0) return no('Jednotka nemá dost zkušeností na další povýšení.')
-        if (u.promos.includes(c.id)) return no('Toto povýšení už jednotka má.')
+        if (!promoChoices(u).includes(c.id)) return no('Toto povýšení už jednotka má dvakrát.')
         if (!promoteUnit(s, u, c.id)) return no()
         u.moves = Math.max(0, u.moves - PROMO_COST)
         return OK

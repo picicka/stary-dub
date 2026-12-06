@@ -1,6 +1,6 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
 import {
-  acornWord, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
+  acornWord, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, PROMO_MAX, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
   PERSONAS, type PersonaId, PROJECTS, type ProjectId } from './data.ts'
 import { hexDist, neighborXY } from './hex.ts'
@@ -144,7 +144,7 @@ export function embarkSpeed(p: Player): number { return (hasTech(p, 'navigation'
 export function maxMoves(s: GameState, u: Unit): number {
   const p = s.players[u.owner]
   if (isEmbarked(s, u)) return embarkSpeed(p)
-  return UNITS[u.type].move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (UNITS[u.type].mounted && p.nation === 'tark' ? 1 : 0) + (isNaval(u) && p.nation === 'thal' ? 1 : 0) + (isNaval(u) && p.traditions.includes('sea') ? 1 : 0)
+  return UNITS[u.type].move + promoCount(u, 'march') + warMove(s, u) + (UNITS[u.type].mounted && p.nation === 'tark' ? 1 : 0) + (isNaval(u) && p.nation === 'thal' ? 1 : 0) + (isNaval(u) && p.traditions.includes('sea') ? 1 : 0)
 }
 
 export function atWar(s: GameState, a: number, b: number): boolean {
@@ -676,7 +676,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
   const start = idx(s, u.x, u.y)
   const pl = s.players[u.owner], naval = isNaval(u), d = UNITS[u.type]
   // Plný pohyb na začátku tahu: na souši podle jednotky, pozemní jednotce na vodě podle umění plavby rodu.
-  const onLand = d.move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (d.mounted && pl.nation === 'tark' ? 1 : 0) + (naval && pl.nation === 'thal' ? 1 : 0) + (naval && pl.traditions.includes('sea') ? 1 : 0)
+  const onLand = d.move + promoCount(u, 'march') + warMove(s, u) + (d.mounted && pl.nation === 'tark' ? 1 : 0) + (naval && pl.nation === 'thal' ? 1 : 0) + (naval && pl.traditions.includes('sea') ? 1 : 0)
   const afloat = embarkSpeed(pl)
   const refill = (i: number): number => (!naval && isOpenWater(s, s.tiles[i]) ? afloat : onLand)
   const m0 = budget ?? u.moves
@@ -781,7 +781,7 @@ export function pathTurns(s: GameState, u: Unit, path: [number, number][]): numb
   let turns = 0, moves = u.moves
   let cur = idx(s, u.x, u.y)
   const pl = s.players[u.owner]
-  const speed = (i: number) => (!isNaval(u) && isOpenWater(s, s.tiles[i]) ? embarkSpeed(pl) : UNITS[u.type].move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (UNITS[u.type].mounted && pl.nation === 'tark' ? 1 : 0) + (isNaval(u) && pl.nation === 'thal' ? 1 : 0) + (isNaval(u) && pl.traditions.includes('sea') ? 1 : 0))
+  const speed = (i: number) => (!isNaval(u) && isOpenWater(s, s.tiles[i]) ? embarkSpeed(pl) : UNITS[u.type].move + promoCount(u, 'march') + warMove(s, u) + (UNITS[u.type].mounted && pl.nation === 'tark' ? 1 : 0) + (isNaval(u) && pl.nation === 'thal' ? 1 : 0) + (isNaval(u) && pl.traditions.includes('sea') ? 1 : 0))
   for (const [x, y] of path) {
     const ni = idx(s, x, y)
     if (moves <= 0) { turns++; moves = speed(cur) }
@@ -2325,7 +2325,7 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
     if (u.type === 'hoplite' && unitSize(u) > 1) m += HOPLITE_FORMATION
   }
   if (nation === 'khar' && t.t === 'hills') m += 0.15
-  if (u.promos.includes(ctx.defending ? 'guard' : 'drill')) m += ctx.defending ? 0.2 : 0.15
+  m += promoCount(u, ctx.defending ? 'guard' : 'drill') * (ctx.defending ? 0.2 : 0.15)
   if (!ctx.defending && s.players[u.owner].traditions.includes('warrior')) m += WAR_TRADITION.attack
   // Útok zblízka přes řeku je těžší.
   if (ctx.river) m -= 0.2
@@ -2570,7 +2570,11 @@ export function attack(s: GameState, u: Unit, x: number, y: number): boolean {
 
 export function xpLevel(u: Unit): number { return XP_LEVELS.filter(x => u.xp >= x).length }
 /** Kolik povýšení si jednotka může vybrat. */
-export function pendingPromos(u: Unit): number { return Math.max(0, Math.min(xpLevel(u), PROMO_IDS.length) - u.promos.length) }
+export function pendingPromos(u: Unit): number { return Math.max(0, Math.min(xpLevel(u), PROMO_IDS.length * PROMO_MAX) - u.promos.length) }
+/** Kolikrát už jednotka dané povýšení má. */
+export function promoCount(u: Unit, id: PromoId): number { return u.promos.filter(x => x === id).length }
+/** Povýšení, která si jednotka ještě smí vybrat (každé nejvýš PROMO_MAX krát). */
+export function promoChoices(u: Unit): PromoId[] { return PROMO_IDS.filter(id => promoCount(u, id) < PROMO_MAX) }
 
 function gainXp(s: GameState, u: Unit, n: number): void {
   if (isCivilian(u) || !s.units.includes(u)) return
@@ -2581,7 +2585,8 @@ function gainXp(s: GameState, u: Unit, n: number): void {
   if (p.human) { noteAct(s, p.id, `${UNITS[u.type].name} získal zkušenosti a čeká na povýšení.`, u.x, u.y, 1, 'good'); return }
   // Soupeři a krysáci volí sami.
   const pref: PromoId[] = UNITS[u.type].ranged ? ['drill', 'march', 'guard', 'medic'] : PERSONAS[p.personality as PersonaId]?.martial ? ['drill', 'guard', 'medic', 'march'] : ['guard', 'drill', 'medic', 'march']
-  while (pendingPromos(u) > 0) promoteUnit(s, u, pref.find(x => !u.promos.includes(x))!)
+  // Napřed každé povýšení jednou, teprve potom podruhé to nejžádanější.
+  while (pendingPromos(u) > 0) promoteUnit(s, u, pref.find(x => !u.promos.includes(x)) ?? pref.find(x => promoCount(u, x) < PROMO_MAX)!)
 }
 
 /** Kolik pohybu stojí hráče výběr povýšení. */
@@ -2589,7 +2594,7 @@ export const PROMO_COST = 1
 export const PROMO_NO_MOVES = 'Povýšení stojí bod pohybu a jednotka už v tomto tahu žádný nemá.'
 
 export function promoteUnit(_s: GameState, u: Unit, id: PromoId): boolean {
-  if (pendingPromos(u) <= 0 || u.promos.includes(id)) return false
+  if (pendingPromos(u) <= 0 || promoCount(u, id) >= PROMO_MAX) return false
   u.promos.push(id)
   u.hp = Math.min(100, u.hp + 25)
   return true
@@ -3304,7 +3309,7 @@ export function endPlayerTurn(s: GameState, pid: number): void {
       const t = s.tiles[idx(s, u.x, u.y)]
       const inCity = !!cityAt(s, u.x, u.y)
       // V zimě se mimo vlastní území nikdo nevyléčí.
-      if (!(isWinter(s) && t.owner !== pid && !inCity)) u.hp = Math.min(100, u.hp + (inCity ? 25 : t.owner === pid ? 15 : t.owner >= 0 && t.owner !== barbId(s) && atWar(s, pid, t.owner) ? HEAL_ENEMY : 10) + (u.promos.includes('medic') ? 10 : 0) + (t.owner !== pid && p.traditions.includes('campaign') ? 10 : 0))
+      if (!(isWinter(s) && t.owner !== pid && !inCity)) u.hp = Math.min(100, u.hp + (inCity ? 25 : t.owner === pid ? 15 : t.owner >= 0 && t.owner !== barbId(s) && atWar(s, pid, t.owner) ? HEAL_ENEMY : 10) + promoCount(u, 'medic') * 10 + (t.owner !== pid && p.traditions.includes('campaign') ? 10 : 0))
     }
     if (u.work) {
       const t = s.tiles[idx(s, u.x, u.y)]
