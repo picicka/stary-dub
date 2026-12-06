@@ -60,7 +60,7 @@ export const PROJECTS: Record<ProjectId, ProjectDef> = {
 export type BuildingId =
   | 'monument' | 'granary' | 'workshop' | 'market' | 'library' | 'walls' | 'barracks'
   | 'temple' | 'aqueduct' | 'academy' | 'court' | 'harbor' | 'bastion' | 'bank' | 'wonder'
-  | 'caravanserai' | 'armory' | 'shipyard' | 'guildhall' | 'university' | 'amphitheater' | 'observatory' | 'sewer'
+  | 'caravanserai' | 'armory' | 'shipyard' | 'guildhall' | 'university' | 'amphitheater' | 'observatory' | 'sewer' | 'mill'
 export type TechId =
   | 'agriculture' | 'husbandry' | 'mining' | 'archery'
   | 'pottery' | 'bronze' | 'writing' | 'wheel' | 'masonry' | 'forestry'
@@ -289,18 +289,19 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   monument: { name: 'Totem', desc: '+2 kultura (rychlejší růst hranic).', cost: 30, maint: 0 },
   granary: { name: 'Zásobárna', desc: '+2 jídlo.', cost: 48, tech: 'pottery', maint: 1 },
   workshop: { name: 'Hrabárna', desc: '+2 výroba.', cost: 60, tech: 'wheel', maint: 1 },
+  mill: { name: 'Vodní mlýnek', desc: '+1 výroba z každého obdělávaného pole u řeky. Jen ve městě u řeky.', cost: 56, tech: 'wheel', maint: 1 },
   market: { name: 'Trh pod lípou', desc: '+2 žaludy a +25 % žaludů města.', cost: 82, tech: 'currency', maint: 0 },
   library: { name: 'Síň svitků', desc: '+3 věda.', cost: 58, tech: 'writing', maint: 1 },
   walls: { name: 'Palisády', desc: 'Palisády se 100 body, které berou rány místo obránců, a +40 % obrana města, dokud stojí.', cost: 50, tech: 'masonry', maint: 0 },
   barracks: { name: 'Cvičiště', desc: 'Nové jednotky jsou veteráni (+15 % síla).', cost: 65, tech: 'tactics', maint: 1 },
   temple: { name: 'Svatyně', desc: '+3 kultura, +1 žalud.', cost: 70, tech: 'mysticism', maint: 0 },
-  aqueduct: { name: 'Strouha', desc: 'Město smí růst přes 6 obyvatel. Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
+  aqueduct: { name: 'Strouha', desc: 'Město smí růst přes 6 obyvatel (u řeky přes 8) až do 12. Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
   academy: { name: 'Sovinec', desc: '+3 věda a +15 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
   court: { name: 'Sněmovní pařez', desc: '+4 žaludy.', cost: 105, tech: 'law', maint: 0 },
   harbor: { name: 'Přístaviště', desc: '+1 jídlo z každého obdělávaného vodního pole a +2 žaludy. Jen v pobřežním městě.', cost: 54, tech: 'sailing', maint: 1 },
   bastion: { name: 'Trnitý val', desc: 'Dalších 100 bodů palisád a +25 % obrana města. Vyžaduje palisády.', cost: 150, tech: 'engineering', maint: 1 },
   bank: { name: 'Žaludnice', desc: '+3 žaludy a +20 % žaludů města.', cost: 194, tech: 'banking', maint: 0 },
-  caravanserai: { name: 'Hospoda u stezky', desc: '+3 žaludy, je-li město spojené stezkou nebo přístavištěm s hlavním městem. Rod smí mít o jednu obchodní stezku víc.', cost: 105, tech: 'commerce', maint: 0 },
+  caravanserai: { name: 'Hospoda u stezky', desc: '+3 žaludy, je-li město spojené stezkou, řekou nebo přístavištěm s hlavním městem. Rod smí mít o jednu obchodní stezku víc.', cost: 105, tech: 'commerce', maint: 0 },
   armory: { name: 'Zbrojná nora', desc: 'Nové bojové jednotky začínají s 10 zkušenostmi.', cost: 120, tech: 'armory', maint: 1 },
   shipyard: { name: 'Vorárna', desc: 'Plavidla se tu stavějí o polovinu rychleji. Jen v pobřežním městě.', cost: 114, tech: 'shipbuilding', maint: 1 },
   guildhall: { name: 'Řemeslné doupě', desc: '+2 výroba a +1 výroba za každé 4 obyvatele.', cost: 172, tech: 'guilds', maint: 1 },
@@ -377,7 +378,7 @@ export const NATION_BUILDING: Partial<Record<NationId, NationBuildingDef>> = {
   sylv: { base: 'monument', name: 'Posvátný háj', desc: '+3 kultura a +1 jídlo.', culture: 1, food: 1 },
   tark: { base: 'barracks', name: 'Vůdcovo doupě', desc: 'Nové jednotky jsou veteráni (+15 % síla) a rychlí útočníci tu stojí o čtvrtinu méně.', mountedDiscount: 0.25 },
   zahi: { base: 'market', name: 'Velká spižírna', desc: '+4 žaludy a +25 % žaludů města.', gold: 2 },
-  morv: { base: 'aqueduct', name: 'Kamenná strouha', desc: 'Město smí růst přes 6 obyvatel. Po růstu zůstane městu 40 % zásob jídla; +2 výroba.', prod: 2 },
+  morv: { base: 'aqueduct', name: 'Kamenná strouha', desc: 'Město smí růst přes 6 obyvatel (u řeky přes 8) až do 12. Po růstu zůstane městu 40 % zásob jídla; +2 výroba.', prod: 2 },
   lume: { base: 'library', name: 'Svitkovna', desc: '+4 věda a +1 kultura.', sci: 1, culture: 1 },
 }
 /** Rodová stavba, je-li `id` právě ta, kterou rod nahrazuje. */
@@ -405,7 +406,7 @@ export const TECHS: Record<TechId, TechDef> = {
   archery: { name: 'Praky', tier: 1, row: 3, cost: C[1], req: [], unlocks: 'Prakovník' },
   sailing: { name: 'Vorařství', tier: 1, row: 4, cost: C[1], req: [], unlocks: 'Vor, přístaviště, plavba' },
   pottery: { name: 'Proutí a hlína', tier: 2, row: 0, cost: C[2], req: ['agriculture'], unlocks: 'Zásobárna' },
-  wheel: { name: 'Trakař', tier: 2, row: 1, cost: C[2], req: ['husbandry'], unlocks: 'Hrabárna, stezky' },
+  wheel: { name: 'Trakař', tier: 2, row: 1, cost: C[2], req: ['husbandry'], unlocks: 'Hrabárna, Vodní mlýnek, stezky' },
   bronze: { name: 'Bodce', tier: 2, row: 2, cost: C[2], req: ['mining'], unlocks: 'Bodlinář, kláda, mýcení lesa' },
   masonry: { name: 'Kůly', tier: 2, row: 3, cost: C[2], req: ['mining'], unlocks: 'Palisády' },
   forestry: { name: 'Okus', tier: 2, row: 4, cost: C[2], req: ['archery'], unlocks: 'Dřevárny' },
@@ -510,8 +511,8 @@ export interface PersonaDef {
 
 const R_BUILDER: TechId[] = ['agriculture', 'pottery', 'mining', 'husbandry', 'archery', 'writing', 'bronze', 'wheel', 'mysticism', 'masonry', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire']
 const R_WAR: TechId[] = ['mining', 'bronze', 'archery', 'agriculture', 'husbandry', 'wheel', 'iron', 'tactics', 'pottery', 'writing', 'currency', 'math', 'armory', 'riding', 'masonry', 'construction', 'steel', 'engineering', 'siegecraft', 'chivalry', 'sailing', 'forestry', 'fishing', 'navigation', 'mysticism', 'irrigation', 'philosophy', 'law', 'commerce', 'education', 'guilds', 'banking', 'shipbuilding', 'astronomy', 'architecture', 'calendar', 'empire']
-const B_BUILDER: BuildingId[] = ['monument', 'granary', 'library', 'workshop', 'temple', 'market', 'academy', 'harbor', 'aqueduct', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'bank', 'walls', 'barracks', 'shipyard', 'armory', 'bastion']
-const B_WAR: BuildingId[] = ['monument', 'granary', 'barracks', 'workshop', 'library', 'walls', 'armory', 'market', 'temple', 'aqueduct', 'academy', 'guildhall', 'court', 'bastion', 'university', 'caravanserai', 'sewer', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard']
+const B_BUILDER: BuildingId[] = ['monument', 'granary', 'library', 'workshop', 'mill', 'temple', 'market', 'academy', 'harbor', 'aqueduct', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'bank', 'walls', 'barracks', 'shipyard', 'armory', 'bastion']
+const B_WAR: BuildingId[] = ['monument', 'granary', 'barracks', 'workshop', 'mill', 'library', 'walls', 'armory', 'market', 'temple', 'aqueduct', 'academy', 'guildhall', 'court', 'bastion', 'university', 'caravanserai', 'sewer', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard']
 
 export const PERSONAS: Record<PersonaId, PersonaDef> = {
   // Dobyvatel: brzy zbrojí a napadá slabší sousedy.
@@ -531,7 +532,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   expansionist: {
     name: 'Rozpínavý', desc: 'Rozpínavý rod: zakládá město za městem a zabírá volnou zemi.', label: 'neúnavný zakladatel',
     research: ['agriculture', 'pottery', 'husbandry', 'mining', 'wheel', 'archery', 'bronze', 'writing', 'masonry', 'currency', 'forestry', 'sailing', 'fishing', 'irrigation', 'construction', 'math', 'commerce', 'mysticism', 'iron', 'law', 'philosophy', 'guilds', 'banking', 'riding', 'tactics', 'navigation', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'armory', 'steel', 'shipbuilding', 'chivalry', 'siegecraft', 'empire'],
-    build: ['granary', 'monument', 'workshop', 'market', 'library', 'walls', 'court', 'aqueduct', 'caravanserai', 'guildhall', 'bank', 'temple', 'harbor', 'sewer', 'university', 'barracks', 'academy', 'amphitheater', 'observatory', 'shipyard', 'armory', 'bastion'],
+    build: ['granary', 'monument', 'workshop', 'mill', 'market', 'library', 'walls', 'court', 'aqueduct', 'caravanserai', 'guildhall', 'bank', 'temple', 'harbor', 'sewer', 'university', 'barracks', 'academy', 'amphitheater', 'observatory', 'shipyard', 'armory', 'bastion'],
     martial: false, cities: 8, settleUntil: 100, armyBase: 2, armyPace: 30, alwaysArm: true, wonderInWar: false, wallsAlways: false,
     reserve: 70, marchAt: 4, warFrom: 45, warMil: 5, warRatio: 1.6, warChance: 0.12, dogpile: 0, peaceRatio: 1.0, peaceAfter: 20,
   },
@@ -539,7 +540,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   scholar: {
     name: 'Učenec', desc: 'Rod učenců: žene vědu a kulturu, vojsko drží malé.', label: 'zahloubaný učenec',
     research: ['agriculture', 'pottery', 'writing', 'mysticism', 'mining', 'philosophy', 'husbandry', 'wheel', 'currency', 'math', 'education', 'masonry', 'construction', 'engineering', 'astronomy', 'architecture', 'calendar', 'archery', 'bronze', 'law', 'commerce', 'guilds', 'banking', 'irrigation', 'forestry', 'sailing', 'fishing', 'iron', 'tactics', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire'],
-    build: ['library', 'monument', 'granary', 'temple', 'academy', 'workshop', 'university', 'market', 'aqueduct', 'observatory', 'amphitheater', 'walls', 'court', 'guildhall', 'sewer', 'caravanserai', 'bank', 'harbor', 'barracks', 'shipyard', 'armory', 'bastion'],
+    build: ['library', 'monument', 'granary', 'temple', 'academy', 'workshop', 'mill', 'university', 'market', 'aqueduct', 'observatory', 'amphitheater', 'walls', 'court', 'guildhall', 'sewer', 'caravanserai', 'bank', 'harbor', 'barracks', 'shipyard', 'armory', 'bastion'],
     martial: false, cities: 4, settleUntil: 70, armyBase: 1, armyPace: 45, alwaysArm: false, wonderInWar: true, wallsAlways: false,
     reserve: 80, marchAt: 5, warFrom: 70, warMil: 6, warRatio: 2.5, warChance: 0.05, dogpile: 0, peaceRatio: 1.1, peaceAfter: 16,
   },
@@ -547,7 +548,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   opportunist: {
     name: 'Vypočítavý', desc: 'Vypočítavý rod: udeří, když soupeř válčí jinde, a z prohrané války rychle couvne.', label: 'vypočítavý soused',
     research: ['mining', 'agriculture', 'archery', 'pottery', 'bronze', 'husbandry', 'writing', 'wheel', 'currency', 'math', 'iron', 'masonry', 'riding', 'tactics', 'armory', 'steel', 'mysticism', 'law', 'commerce', 'guilds', 'banking', 'chivalry', 'sailing', 'forestry', 'construction', 'engineering', 'siegecraft', 'philosophy', 'education', 'fishing', 'navigation', 'irrigation', 'astronomy', 'architecture', 'calendar', 'shipbuilding', 'empire'],
-    build: ['monument', 'granary', 'workshop', 'barracks', 'market', 'library', 'walls', 'temple', 'court', 'caravanserai', 'guildhall', 'bank', 'armory', 'aqueduct', 'academy', 'university', 'sewer', 'bastion', 'observatory', 'amphitheater', 'harbor', 'shipyard'],
+    build: ['monument', 'granary', 'workshop', 'mill', 'barracks', 'market', 'library', 'walls', 'temple', 'court', 'caravanserai', 'guildhall', 'bank', 'armory', 'aqueduct', 'academy', 'university', 'sewer', 'bastion', 'observatory', 'amphitheater', 'harbor', 'shipyard'],
     martial: true, cities: 5, settleUntil: 85, armyBase: 2, armyPace: 24, alwaysArm: true, wonderInWar: false, wallsAlways: false,
     reserve: 70, marchAt: 3, warFrom: 40, warMil: 4, warRatio: 1.7, warChance: 0.1, dogpile: 0.3, peaceRatio: 1.15, peaceAfter: 14,
   },
@@ -555,7 +556,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   defender: {
     name: 'Obránce', desc: 'Rod obránců: válku nezačíná, ale jeho města stojí za palisádami.', label: 'ostražitý obránce',
     research: ['mining', 'agriculture', 'archery', 'masonry', 'pottery', 'bronze', 'husbandry', 'writing', 'wheel', 'construction', 'currency', 'math', 'engineering', 'iron', 'mysticism', 'tactics', 'armory', 'steel', 'philosophy', 'forestry', 'irrigation', 'law', 'education', 'astronomy', 'architecture', 'calendar', 'siegecraft', 'commerce', 'guilds', 'banking', 'riding', 'chivalry', 'sailing', 'fishing', 'navigation', 'shipbuilding', 'empire'],
-    build: ['monument', 'walls', 'granary', 'workshop', 'barracks', 'library', 'bastion', 'armory', 'temple', 'market', 'aqueduct', 'guildhall', 'court', 'academy', 'university', 'sewer', 'caravanserai', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard'],
+    build: ['monument', 'walls', 'granary', 'workshop', 'mill', 'barracks', 'library', 'bastion', 'armory', 'temple', 'market', 'aqueduct', 'guildhall', 'court', 'academy', 'university', 'sewer', 'caravanserai', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard'],
     martial: false, cities: 5, settleUntil: 85, armyBase: 3, armyPace: 30, alwaysArm: true, wonderInWar: true, wallsAlways: true,
     reserve: 80, marchAt: 6, warFrom: 9999, warMil: 99, warRatio: 99, warChance: 0, dogpile: 0, peaceRatio: 1.2, peaceAfter: 12,
   },

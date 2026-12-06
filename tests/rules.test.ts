@@ -646,17 +646,17 @@ test('hranice: město zabírá pole po jednom, nejdřív suroviny, a hráč mů�
 test('velikost měst: strop bez strouhy a stoky, kultura za obyvatele, města dál od sebe', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
-  assert.equal(popCap(c), 6)
+  assert.equal(popCap(s, c), 6)
   c.pop = 6; c.food = 9999
   endTurn(s)
   assert.equal(c.pop, 6, 'bez strouhy město přes strop neroste')
   c.buildings.push('aqueduct')
-  assert.equal(popCap(c), 12)
+  assert.equal(popCap(s, c), 12)
   c.food = 9999
   endTurn(s)
   assert.equal(c.pop, 7)
   c.buildings.push('sewer')
-  assert.equal(popCap(c), Infinity)
+  assert.equal(popCap(s, c), Infinity)
   // +1 kultura za každé 4 obyvatele.
   c.pop = 3
   const base = cityYields(s, c).culture

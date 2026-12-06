@@ -293,6 +293,7 @@ export function cityYields(s: GameState, c: City): CityYields {
   for (const i of c.worked) {
     const y = tileYield(s, i, c.owner); food += y.food; prod += y.prod; gold += y.gold
     if (has('harbor') && isWater(s.tiles[i])) food += 1
+    if (has('mill') && s.tiles[i].river && TERRAIN[s.tiles[i].t].land) prod += RIVER_CITY.millProd
   }
   let sci = Math.ceil(c.pop * SCI.perPop)
   // Výhody od svobodných kmenů se sbíhají v hlavním městě.
@@ -365,8 +366,16 @@ export const CITY_GAP = 5
 export const POP_CAP = [6, 12]
 
 /** Kolik obyvatel město nejvýš uživí se svými stavbami. */
-export function popCap(c: City): number {
-  return !c.buildings.includes('aqueduct') ? POP_CAP[0] : !c.buildings.includes('sewer') ? POP_CAP[1] : Infinity
+/** Řeka u sídla: sladká voda zvedá strop obyvatel bez strouhy a mlýnek dá výrobu za každé obdělávané pole u řeky. */
+export const RIVER_CITY = { cap: 2, millProd: 1 }
+
+/** Stojí sídlo na poli, kolem kterého teče řeka (sladká voda)? */
+export function freshWater(s: GameState, c: { x: number; y: number }): boolean {
+  return !!s.tiles[idx(s, c.x, c.y)].river
+}
+
+export function popCap(s: GameState, c: City): number {
+  return !c.buildings.includes('aqueduct') ? POP_CAP[0] + (freshWater(s, c) ? RIVER_CITY.cap : 0) : !c.buildings.includes('sewer') ? POP_CAP[1] : Infinity
 }
 
 /** Kolik kultury stojí další pole města. */
@@ -1637,6 +1646,7 @@ export function canBuildBuilding(s: GameState, c: City, id: BuildingId): boolean
   // Poškozenou stavbu opraví i ten, kdo by ji sám postavit neuměl.
   if (d.tech && !hasTech(p, d.tech) && !c.ruined?.includes(id)) return false
   if ((id === 'harbor' || id === 'shipyard') && !isCoastal(s, c.x, c.y)) return false
+  if (id === 'mill' && !freshWater(s, c)) return false
   if (id === 'bastion' && !c.buildings.includes('walls')) return false
   if (id === 'sewer' && !c.buildings.includes('aqueduct')) return false
   if (id === 'wonder') {
@@ -1876,7 +1886,7 @@ function processCity(s: GameState, c: City): void {
   // Jídlo a růst.
   c.food += y.foodNet
   const need = growthNeed(s, c)
-  if (c.food >= need && c.pop >= popCap(c)) {
+  if (c.food >= need && c.pop >= popCap(s, c)) {
     // Město narazilo na strop: zásoby zůstanou plné a čeká se na strouhu či stoku.
     c.food = need
     // Připomíná se jednou za pět tahů, dokud stavba chybí.
@@ -2161,7 +2171,22 @@ export function pillage(s: GameState, u: Unit): boolean {
   return true
 }
 
-/** Přepočítá, která města jsou spojená s hlavním městem svého rodu: po cestách, nebo přístavištěm na přístaviště. */
+/**
+ * Vede mezi sousedními poli `i` a `n` táž řeka? Buď teče přímo mezi nimi, nebo podél jednoho z nich k rohu,
+ * který obě pole sdílejí (pak leží na stejném břehu za sebou).
+ */
+function alongRiver(s: GameState, i: number, n: number): boolean {
+  if (!s.tiles[i].river || !s.tiles[n].river) return false
+  if (riverBetween(s, i, n)) return true
+  const ni = neighbors(s, i % s.W, (i / s.W) | 0).map(([x, y]) => idx(s, x, y))
+  for (const [x, y] of neighbors(s, n % s.W, (n / s.W) | 0)) {
+    const k = idx(s, x, y)
+    if (ni.includes(k) && (riverBetween(s, i, k) || riverBetween(s, n, k))) return true
+  }
+  return false
+}
+
+/** Přepočítá, která města jsou spojená s hlavním městem svého rodu: po cestách, po řece, nebo přístavištěm na přístaviště. */
 export function updateLinks(s: GameState): void {
   const road = new Uint8Array(s.tiles.length)
   for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].road && !s.tiles[i].roadRuin) road[i] = 1
@@ -2177,7 +2202,14 @@ export function updateLinks(s: GameState): void {
       seen[stack[0]] = 1
       while (stack.length) {
         const i = stack.pop()!
-        for (const [nx, ny] of neighbors(s, i % s.W, (i / s.W) | 0)) { const n = idx(s, nx, ny); if (road[n] && !seen[n]) { seen[n] = 1; stack.push(n) } }
+        // Po stezce, nebo po řece: břehy téže řeky se spojí navzájem a se stezkou či sídlem hned vedle břehu.
+        const ri = !!s.tiles[i].river && TERRAIN[s.tiles[i].t].land
+        for (const [nx, ny] of neighbors(s, i % s.W, (i / s.W) | 0)) {
+          const n = idx(s, nx, ny)
+          if (seen[n]) continue
+          const rn = !!s.tiles[n].river && TERRAIN[s.tiles[n].t].land
+          if ((road[n] && road[i]) || (road[i] && rn) || (ri && road[n]) || alongRiver(s, i, n)) { seen[n] = 1; stack.push(n) }
+        }
       }
     }
     spread(cap)

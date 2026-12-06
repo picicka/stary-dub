@@ -208,7 +208,7 @@ function landTab(nation: NationId): string {
     <h4>Krajina</h4>
     <table class="scores ptab"><tr><th>Pole</th><th>Výnos</th><th>Obrana</th><th></th></tr>${terrain}
       <tr><td><b>Les</b></td><td><span class="ps">${ic('prod', 's')}+1</span></td><td>+25 %</td><td>${esc('Roste na loukách, pláních i pahorkatině. Jídlo pole sníží nejvýš na 1, krok sem stojí 2 body pohybu.')}</td></tr>
-      <tr><td><b>Řeka</b></td><td><span class="ps">${ic('gold', 's')}+1</span></td><td>–</td><td>${esc('Teče po hranách polí. Přechod stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší; stezka na obou březích je lávkou až s Tesařstvím.')} ${esc(`Na jaře je rozvodněná a brod stojí o ${SEASON.flood} bod pohybu víc, v zimě zamrzne: přejde se bez zdržení a útok přes ni slabší není.`)}</td></tr>
+      <tr><td><b>Řeka</b></td><td><span class="ps">${ic('gold', 's')}+1</span></td><td>–</td><td>${esc('Teče po hranách polí. Přechod stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší; stezka na obou březích je lávkou až s Tesařstvím. Spojuje s hlavním městem jako stezka sídla na svých březích i hned vedle nich. Sídlo u řeky má sladkou vodu: bez strouhy roste do 8 obyvatel místo 6 a smí postavit Vodní mlýnek.')} ${esc(`Na jaře je rozvodněná a brod stojí o ${SEASON.flood} bod pohybu víc, v zimě zamrzne: přejde se bez zdržení a útok přes ni slabší není.`)}</td></tr>
     </table>
     <h4>Suroviny</h4>
     <table class="scores ptab"><tr><th>Surovina</th><th>Výnos</th><th></th></tr>${resources}</table>

@@ -24,7 +24,7 @@ Obecné jméno je to, co ukazují tabulky, MCP a encyklopedie bez hráče; ve h
 | horseman / knight | Běžec / Kopiník na kozlu | Peřejník / Hrázný |
 | catapult / trebuchet / ram / tower | Vrhač šišek / Velký prak / Kláda / Posed | Kácič / Stromolam / Podhryz / Posed |
 | galley / trireme | Vor / Velký vor | Plť / Plovoucí hráz |
-| monument / granary / workshop | Totem / Zásobárna / Hrabárna | |
+| monument / granary / workshop / mill | Totem / Zásobárna / Hrabárna / Vodní mlýnek | |
 | library / academy / university / observatory | Síň svitků / Sovinec / Vysoká síň / Hvězdná větev | |
 | market / bank / court / caravanserai | Trh pod lípou / Žaludnice / Sněmovní pařez / Hospoda u stezky | |
 | walls / bastion / barracks / armory | Palisády / Trnitý val / Cvičiště / Zbrojná nora | |

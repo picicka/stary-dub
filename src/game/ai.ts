@@ -296,6 +296,8 @@ export function siteScore(s: GameState, pid: number, x: number, y: number): numb
   for (const [tx, ty] of tilesWithin(s, x, y, 3)) if (s.tiles[idx(s, tx, ty)].special === 'camp' && (!p.human || p.explored[idx(s, tx, ty)])) v -= 7
   // Přístaviště se hodí: plavidla, přístavní budova, obchod po moři.
   if (isCoastal(s, x, y)) v += seafarer(s, s.players[pid]) ? 12 : 4
+  // Sídlo u řeky: sladká voda (vyšší strop obyvatel), vodní mlýnek a spojení po řece.
+  if (t.river) v += 5
   return v
 }
 
@@ -589,6 +591,8 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
     for (const b of order) {
       if (!canBuildBuilding(s, c, b)) continue
       if ((b === 'walls' || b === 'bastion') && !war && threat === 0 && !k.wallsAlways) continue
+      // Mlýnek se vyplatí, až město obdělává aspoň dvě pole u řeky.
+      if (b === 'mill' && c.worked.filter(i => s.tiles[i].river && TERRAIN[s.tiles[i].t].land).length < 2) continue
       if (BUILDINGS[b].maint > 0 && playerIncome(s, p.id).gold < 0 && p.gold < 30) continue
       return b
     }
@@ -628,7 +632,7 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   if (behind && calm) { const b = nextBuilding(); if (b) { setB(b); return } }
   if ((war || k.alwaysArm || holds) && mil < armyTarget) { if (setU(bestMilitary(s, p, c, false))) return }
   // Město pod stropem obyvatel potřebuje strouhu či stoku dřív než cokoli jiného.
-  if (c.pop >= popCap(c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
+  if (c.pop >= popCap(s, c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
   { const b = nextBuilding(); if (b) { setB(b); return } }
   if (mil < armyTarget * 1.3 && playerIncome(s, p.id).gold > 1) { if (setU(bestMilitary(s, p, c, false))) return }
   // Není co stavět: město obchoduje, pokud už rod zná Měnu (stejný výnos jako nečinné město, jen je to vidět).
@@ -1386,7 +1390,7 @@ function seaRaid(s: GameState): void {
 /** Stavby, kterým dává přednost město se zvoleným zaměřením (v tomto pořadí). */
 const FOCUS_BUILD: Record<string, BuildingId[]> = {
   food: ['granary', 'harbor', 'aqueduct', 'sewer'],
-  prod: ['workshop', 'guildhall'],
+  prod: ['workshop', 'mill', 'guildhall'],
   gold: ['market', 'harbor', 'court', 'caravanserai', 'bank'],
 }
 
@@ -1420,7 +1424,7 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
     if (out.kind === 'unit' && out.id === 'settler' && c.pop < 3) out = null
   }
   // Zaměření města: je-li rada obyčejná stavba (ne div, palisády ani strouhu u stropu obyvatel), dostane přednost stavba, která zaměření slouží.
-  if (out?.kind === 'building' && c.focus && !['wonder', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
+  if (out?.kind === 'building' && c.focus && !['wonder', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(s, c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
     const f = FOCUS_BUILD[c.focus]?.find(b => canBuildBuilding(s, c, b))
     if (f) out = { kind: 'building', id: f }
   }
@@ -1429,7 +1433,7 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
 
 /** Stavba, kterou by klidný stavitel zařadil jako další: nejdřív strouhu či stoky u stropu obyvatel, pak podle jeho pořadí. */
 function calmBuilding(s: GameState, p: Player, c: City): BuildItem | null {
-  if (c.pop >= popCap(c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) return { kind: 'building', id: b }
+  if (c.pop >= popCap(s, c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) return { kind: 'building', id: b }
   const war = p.war.some(w => w !== barbId(s))
   for (const b of PERSONAS.builder.build) {
     if (!canBuildBuilding(s, c, b)) continue
@@ -1457,7 +1461,7 @@ export function adviseTech(s: GameState, p: Player, mode: 'peace' | 'war' = 'pea
   // Město na stropu obyvatel potřebuje strouhu (Tesařství), později stoku (Inženýrství).
   const cities = citiesOf(s, p.id)
   for (const [b, tech] of [['aqueduct', 'construction'], ['sewer', 'engineering']] as [BuildingId, TechId][]) {
-    if (p.techs.includes(tech) || !cities.some(c => c.pop >= popCap(c) && !c.buildings.includes(b) && (b === 'aqueduct' || c.buildings.includes('aqueduct')))) continue
+    if (p.techs.includes(tech) || !cities.some(c => c.pop >= popCap(s, c) && !c.buildings.includes(b) && (b === 'aqueduct' || c.buildings.includes('aqueduct')))) continue
     const path = (x: TechId): TechId | null => avail.includes(x) ? x : TECHS[x].req.map(path).find(Boolean) ?? null
     const step = path(tech)
     if (step) return step

@@ -95,9 +95,9 @@ function landLine(c) {
   todo.sort((a, b) => b.rank - a.rank)
   return `${c.name}: vylepšeno ${done} polí${todo.length ? ` · chybí: ${todo.slice(0, 8).map(o => o.text).join('; ')}${todo.length > 8 ? ` … (+${todo.length - 8})` : ''}` : ' · nic dalšího rádce nedoporučuje'}`
 }
-/** Co městu chybí k dalšímu růstu, když narazilo na strop obyvatel (6 bez strouhy, 12 bez stoky), jinak ''. */
+/** Co městu chybí k dalšímu růstu, když narazilo na strop obyvatel (6 bez strouhy, u řeky 8; 12 bez stoky), jinak ''. */
 function growthStop(c) {
-  if (c.pop < popCap(c)) return ''
+  if (c.pop < popCap(s, c)) return ''
   const id = c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', d = BUILDINGS[id], p = s.players[c.owner]
   const can = availableBuilds(s, c).some(it => it.kind === 'building' && it.id === id)
   const queued = [c.build, ...c.queue].some(it => it?.kind === 'building' && it.id === id)
@@ -105,7 +105,7 @@ function growthStop(c) {
 }
 function growthText(c, y) {
   const stop = growthStop(c)
-  if (stop) return ` ⚠ NEROSTE (strop ${popCap(c)}), potřebuje: ${stop}`
+  if (stop) return ` ⚠ NEROSTE (strop ${popCap(s, c)}), potřebuje: ${stop}`
   const need = growthNeed(s, c)
   return y.foodNet > 0 ? ` (růst za ${Math.max(1, Math.ceil((need - c.food) / y.foodNet))} t., zásoby ${c.food}/${need})` : y.foodNet < 0 ? ` ⚠ HLADOVÍ (zásoby ${c.food}/${need})` : ` (neroste: jídlo +0, zásoby ${c.food}/${need})`
 }
@@ -210,9 +210,9 @@ const TOOLS = [
       difficulty: { type: 'string', enum: ['easy', 'normal', 'hard', 'brutal'], description: 'Výchozí normal.' },
       scenario: { type: 'string', enum: ['valley', 'islands', 'random'], description: 'Mapa (výchozí valley).' },
       seed: { type: 'number', description: 'Semínko mapy a náhody; stejné semínko = stejná partie.' },
-      nations: { type: 'number', description: 'Počet rodů ve hře, 2–8 (výchozí 3).' },
+      nations: { type: 'number', description: 'Počet rodů ve hře, 2–8 (výchozí 3). Soupeři hrají každý podle povahy svého rodu jako ve hře z rozhraní.' },
     } },
-    run: a => { s = createGame(a.nation ?? 'aur', a.difficulty ?? 'normal', a.scenario ?? 'valley', a.seed, 0, [], { nations: a.nations }); fresh(); return summary() } },
+    run: a => { s = createGame(a.nation ?? 'aur', a.difficulty ?? 'normal', a.scenario ?? 'valley', a.seed, 0, [], { nations: a.nations ?? 3 }); fresh(); return summary() } },
   { name: 'state', description: 'Přehled partie z pohledu hráče 0: zdroje, města, jednotky, soupeři a co čeká na rozhodnutí.',
     inputSchema: { type: 'object', properties: {} }, run: () => { need(); return summary() } },
   { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"totem"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"trade","unit":7,"city":12} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',

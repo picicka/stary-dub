@@ -320,7 +320,7 @@ export class Hud {
     // Co technologie mění mimo stavby a jednotky – jen heslovitě, podrobnosti jsou v encyklopedii.
     const extra: Partial<Record<TechId, string>> = {
       bronze: 'ložiska křemene; mýcení lesa', wheel: 'cesty', irrigation: 'záhony u řeky +1 jídlo', calendar: 'Velký sněm vyhrává misi',
-      construction: 'mosty přes řeky', tactics: 'šik ze dvou jednotek', armory: 'voj ze tří jednotek', commerce: 'trhové vsi +1 žalud (se stezkou do hlavního města)',
+      construction: 'mosty přes řeky', tactics: 'šik ze dvou jednotek', armory: 'voj ze tří jednotek', commerce: 'trhové vsi +1 žalud (se stezkou či řekou do hlavního města)',
       empire: '+1 žalud v každém městě za každé dokončení', fishing: 'loviště u ryb',
       sailing: 'nalodění na pobřežní vodu', navigation: 'plavba po oceánu; flotila ze dvou plavidel',
     }
@@ -1024,7 +1024,7 @@ export class Hud {
     const bCost = borderCost(s, c), bOpts = borderOptions(s, c), bNext = borderTarget(s, c)
     const cultT = Math.max(1, Math.ceil((bCost - c.culture) / Math.max(1, y.culture)))
     const manual = c.border === 'manual'
-    const cap = popCap(c)
+    const cap = popCap(s, c)
     // Koupě rovnou ze seznamu: tlačítko s cenou, neaktivní s důvodem v nápovědě.
     const buyBtn = (it: BuildItem) => {
       if (it.kind === 'building' && it.id === 'wonder') return ''
@@ -1386,7 +1386,7 @@ export class Hud {
       }
       // Město na stropu obyvatel: výrazná značka, dokud se potřebná stavba aspoň nestaví.
       let capped = ''
-      if (c.owner === this.my && !isState(c) && c.pop >= popCap(c)) {
+      if (c.owner === this.my && !isState(c) && c.pop >= popCap(s, c)) {
         const need: BuildingId = c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct'
         const needName = buildingName(need, this.me.nation)
         const coming = [c.build, ...c.queue].some(q => q?.kind === 'building' && q.id === need)
@@ -1508,7 +1508,7 @@ export class Hud {
           if (s.tiles[k].res && resourceVisible(this.me, s.tiles[k].res!)) res++
         }
         const word = sc >= 58 ? 'výborné' : sc >= 50 ? 'dobré' : sc >= 42 ? 'průměrné' : 'slabé'
-        const extras = [isCoastal(s, x, y) ? 'u moře (plavidla, přístaviště)' : '', t.river ? 'u řeky' : '', t.t === 'hills' ? 'na pahorku (lepší obrana)' : ''].filter(Boolean).join(', ')
+        const extras = [isCoastal(s, x, y) ? 'u moře (plavidla, přístaviště)' : '', t.river ? 'u řeky (sladká voda: strop 8 obyvatel, mlýnek, spojení po řece)' : '', t.t === 'hills' ? 'na pahorku (lepší obrana)' : ''].filter(Boolean).join(', ')
         html += `<br><span class="${sc >= 50 ? 'job' : 'nojob'}">${ic('flag', 's')}Město zde: ${word} · ${ic('food', 's')}${food} ${ic('prod', 's')}${prod} · surovin ${res}</span>${extras ? `<br><span class="job">${esc(extras[0].toUpperCase() + extras.slice(1))}</span>` : ''}`
         if (this.app.sites.has(i) && !(sel.x === x && sel.y === y)) html += '<br><span class="job">Klikněte: stěhovaví sem dojdou a založí město</span>'
       }

@@ -677,6 +677,17 @@ bicon("b_n_lume", (c) => {
   c.line(12, 10, 15, 5, "w"); c.px(15, 4, "r"); c.px(12, 11, "E")
   c.rect(2, 8, 2, 4, "z"); c.px(2, 7, "y"); c.px(3, 6, "x"); c.px(2, 6, "a")
 })
+bicon("b_mill", (c) => {
+  c.rect(0, 15, 18, 3, "i"); c.hline(0, 16, 18, "o"); c.hline(0, 17, 18, "O"); c.px(3, 15, "v"); c.px(14, 15, "v")     // potok
+  c.rect(9, 7, 8, 8, "l"); c.vline(16, 7, 8, "b"); c.hline(9, 7, 8, "L")                                          // mlýnek
+  c.poly([8, 7, 13, 2, 18, 7], "B"); c.line(8, 7, 13, 2, "b"); c.px(13, 2, "E")                                   // střecha z kůry
+  c.rect(12, 10, 2, 5, "E"); c.px(15, 9, "E")                                                                   // dvířka, okénko
+  c.ellipse(5, 10, 5, 5, "b"); c.ellipse(5, 10, 4, 4, "i"); c.ellipse(5, 10, 3, 3, "l")                         // kolo
+  c.hline(1, 10, 9, "B"); c.vline(5, 6, 9, "B"); c.line(2, 7, 8, 13, "B"); c.line(2, 13, 8, 7, "B")             // loukotě
+  c.rect(4, 9, 3, 3, "L"); c.px(5, 10, "E")                                                                     // náboj
+  for (const [x, y] of [[5, 4], [11, 10], [5, 16], [0, 10], [1, 6], [9, 6], [1, 14], [9, 14]]) c.px(x, y, "L")   // lopatky
+  c.px(1, 15, "w"); c.px(9, 15, "w"); c.px(10, 14, "v")                                                         // šplouchanec
+})
 bicon("b_harbor", (c) => {
   c.rect(0, 14, 18, 4, "i"); c.rect(7, 11, 11, 3, "i"); c.hline(0, 16, 18, "o"); c.hline(0, 17, 18, "O")       // water
   c.rect(9, 8, 9, 3, "B"); c.hline(9, 8, 9, "l"); c.hline(10, 10, 7, "E"); c.px(9, 10, "i"); c.px(17, 10, "i"); c.px(9, 9, "b") // moored boat
