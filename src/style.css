@@ -126,7 +126,8 @@ kbd { font-family: var(--font); font-size: 16px; background: #0008; color: #ffe;
 .modalbox li { margin-bottom: 4px; }
 .modalbox h4 { color: var(--gold); margin: 12px 0 4px; font-size: 22px; font-weight: 600; }
 
-.tree { position: relative; }
+/* Horní okraj nechává místo štítkům s cenou a heurékou, které sedí nad kartami první řady. */
+.tree { position: relative; margin-top: 20px; }
 .modalbox:has(.tree) { max-width: min(1300px, 96vw); }
 .tree svg { position: absolute; inset: 0; pointer-events: none; }
 .tech { position: absolute; width: 196px; height: 68px; background: #0f1530; border: 2px solid var(--line); padding: 3px 7px; font-size: 19px; line-height: 1.15; cursor: default; }
@@ -302,7 +303,7 @@ button[data-tip], .build[data-tip], .tech.avail[data-tip], [data-a][data-tip] { 
 .tech.far { cursor: pointer; }
 .tech.far:hover { border-color: var(--sci); color: var(--text); }
 .tech.queued { border-color: var(--gold); border-style: dashed; color: var(--text); background: #1c2444; }
-.tech .ord { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; background: var(--gold); color: #2a1a08; font-style: normal; font-family: var(--head); font-size: 14px; display: flex; align-items: center; justify-content: center; border: 2px solid #0b1020; }
+.tech .ord { flex: none; width: 22px; height: 22px; background: var(--gold); color: #2a1a08; font-style: normal; font-family: var(--head); font-size: 14px; display: flex; align-items: center; justify-content: center; border: 2px solid #0b1020; }
 #topbar .research { min-width: 230px; }
 /* na užších oknech zůstanou v liště jen ikony tlačítek (popis je v bublině) */
 @media (max-width: 1560px) { #topbar .tbtn .lbl { display: none; } }
@@ -716,7 +717,9 @@ body.fine .rtag img.rb, body.fine .rec-ic { image-rendering: auto; }
 .role .mu.up { color: var(--good); }
 .role .mu.down { color: var(--bad); }
 /* Ikony toho, co technologie přinese (výnosy staveb, jednotky, práce dělníků), v pravém dolním rohu karty. */
-.tech .yi { position: absolute; right: 3px; bottom: 2px; display: flex; gap: 1px; padding: 1px 2px; background: #0b1024d9; border-radius: 2px; }
+/* Pravý dolní roh karty: ikony zisků a vedle nich pořadí ve frontě výzkumu, aby se nepřekrývaly. */
+.tech .br { position: absolute; right: 3px; bottom: 2px; display: flex; align-items: flex-end; gap: 3px; }
+.tech .yi { display: flex; gap: 1px; padding: 1px 2px; background: #0b1024d9; border-radius: 2px; }
 .tech .yi .ic { width: 15px; height: 15px; margin: 0; }
 /* Bublina technologie: cena vpravo nahoře, řádky s obrázkem a čísly s ikonami. */
 #tooltip .tt-cost { position: absolute; top: 6px; right: 10px; color: var(--sci); font-family: var(--head); font-size: 17px; }

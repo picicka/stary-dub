@@ -1863,7 +1863,7 @@ export class Hud {
       const icons = techIcons(id, p.nation).map(n => ic(n, 's')).join('')
       const eu = EUREKA[id] && !p.techs.includes(id) ? `<span class="eu${hasEu ? ' on' : ''}">${hasEu ? `−${share}${NB}%` : 'heuréka'}</span>` : ''
       cards += `<div class="tech ${cls}${isRec ? ' rec' : ''}" style="left:${x}px;top:${y}px;width:${W}px"${techAttrs(id, cost, isRec, isWarRec, hasEu)} ${p.techs.includes(id) ? '' : `data-a="tech" data-v="${id}"`}>
-        <img class="art" src="${techArtUrl(id, p.nation)}" alt="">${isRec ? recTipIcon() : ''}${isWarRec ? recWarIcon() : ''}${order ? `<i class="ord">${order}</i>` : ''}${eu}<span class="cost">${p.techs.includes(id) ? '✓' : `${cost} · ${left}${NB}t.`}</span><b>${t.name}${t.repeat && p.empire ? ` ${p.empire}×` : ''}</b><small>${iconize(esc(t.unlocks))}</small>${icons ? `<span class="yi">${icons}</span>` : ''}</div>`
+        <img class="art" src="${techArtUrl(id, p.nation)}" alt="">${isRec ? recTipIcon() : ''}${isWarRec ? recWarIcon() : ''}${eu}<span class="cost">${p.techs.includes(id) ? '✓' : `${cost} · ${left}${NB}t.`}</span><b>${t.name}${t.repeat && p.empire ? ` ${p.empire}×` : ''}</b><small>${iconize(esc(t.unlocks))}</small>${icons || order ? `<span class="br">${icons ? `<span class="yi">${icons}</span>` : ''}${order ? `<i class="ord">${order}</i>` : ''}</span>` : ''}</div>`
     }
     const tiers = Math.max(...TECH_IDS.map(col))
     const w = tiers * W + (tiers - 1) * GX, hh = 7 * (H + GY)
