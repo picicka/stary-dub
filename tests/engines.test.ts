@@ -8,7 +8,7 @@ import {
   swapBlock, towerAt, neighbors, unitsOf, upgradeTarget, wallMax, escortBlock, GARRISON_SHARE,
 } from '../src/game/rules.ts'
 
-/** Dva národy ve válce, město národa 1 bez jednotek a seznam suchých polí hned kolem něj. */
+/** Dva rody ve válce, město rodu 1 bez jednotek a seznam suchých polí hned kolem něj. */
 function siege(): { s: GameState; c: City; ring: [number, number][] } {
   const s = createGame('aur', 'normal', 'valley', 7, 0, [], { nations: 2 })
   for (const pid of [0, 1]) foundCity(s, unitsOf(s, pid).find(u => u.type === 'settler')!)
@@ -27,13 +27,13 @@ function siege(): { s: GameState; c: City; ring: [number, number][] } {
   return { s, c, ring }
 }
 
-test('beranidlo a věž stojí na jednom poli s bojovou jednotkou, dva stroje ani dvě bojové ne', () => {
+test('kláda a věž stojí na jednom poli s bojovou jednotkou, dva stroje ani dvě bojové ne', () => {
   const { s, ring } = siege()
   const [a, b] = ring
   const w = makeUnit(s, 0, 'warrior', a[0], a[1])
   const ram = makeUnit(s, 0, 'ram', b[0], b[1])
   ram.moves = 2
-  assert.ok(moveUnit(s, ram, a[0], a[1]), 'beranidlo vjede k válečníkovi')
+  assert.ok(moveUnit(s, ram, a[0], a[1]), 'kláda vjede k válečníkovi')
   assert.equal(ram.x, a[0]); assert.equal(ram.y, a[1])
   assert.equal(militaryAt(s, a[0], a[1]), w, 'na poli se počítá bojová jednotka, ne stroj')
   // Druhý stroj ani druhá bojová jednotka se na pole nevejdou.
@@ -43,7 +43,7 @@ test('beranidlo a věž stojí na jednom poli s bojovou jednotkou, dva stroje an
   const w2 = makeUnit(s, 0, 'warrior', ring[2][0], ring[2][1]); w2.moves = 2
   moveUnit(s, w2, a[0], a[1])
   assert.notDeepEqual([w2.x, w2.y], a, 'dvě bojové jednotky na jednom poli ne')
-  // Válečník a beranidlo na jednom poli si nemají co prohazovat, se strojem vedle ano.
+  // Rváč a kláda na jednom poli si nemají co prohazovat, se strojem vedle ano.
   assert.ok(swapBlock(s, w, ram))
   // Bojová jednotka smí stroj doprovázet.
   const t2 = makeUnit(s, 0, 'tower', w2.x, w2.y)
@@ -51,7 +51,7 @@ test('beranidlo a věž stojí na jednom poli s bojovou jednotkou, dva stroje an
   assert.ok(escortBlock(s, w2, w), 'bojovou jednotku doprovázet nejde')
 })
 
-test('hradby nemíří na stroj krytý pěchotou; osamělý stroj je terčem', () => {
+test('palisády nemíří na stroj krytý pěchotou; osamělý stroj je terčem', () => {
   const { s, c, ring } = siege()
   const [a, b] = ring
   makeUnit(s, 0, 'warrior', a[0], a[1])
@@ -60,10 +60,10 @@ test('hradby nemíří na stroj krytý pěchotou; osamělý stroj je terčem', (
   const lone = makeUnit(s, 0, 'ram', b[0], b[1])
   assert.ok(cityTargets(s, c).includes(lone), 'osamělý stroj ano')
   for (let i = 0; i < 4; i++) { c.fired = false; cityShoot(s, c, covered) }
-  assert.ok(s.units.includes(covered), 'krytý stroj přežije palbu z hradeb')
+  assert.ok(s.units.includes(covered), 'krytý stroj přežije palbu z palisád')
 })
 
-test('obléhací věž: jednotka na jejím poli přeleze hradby a bije rovnou do obránců', () => {
+test('posed: jednotka na jejím poli přeleze palisády a bije rovnou do obránců', () => {
   const { s, c, ring } = siege()
   c.buildings.push('walls', 'bastion')
   c.pop = 6
@@ -75,18 +75,18 @@ test('obléhací věž: jednotka na jejím poli přeleze hradby a bije rovnou do
   assert.ok(towerAt(s, w, c))
   const over = previewAttack(s, w, c.x, c.y)!
   assert.ok(over.over)
-  assert.equal(over.dmgWall, 0, 'hradby zůstanou stát')
+  assert.equal(over.dmgWall, 0, 'palisády zůstanou stát')
   assert.ok(over.dmgDef > (plain.dmgWall ?? 0), `rána z věže jde do obránců a je silnější (${over.dmgDef})`)
   assert.ok(over.dmgAtt < plain.dmgAtt, 'věž kryje proti odvetě')
-  assert.ok(cityStrength(s, c, true) < cityStrength(s, c), 'hradby a bašty obranu nezvýší')
-  // Město padne, i když hradby ještě stojí.
+  assert.ok(cityStrength(s, c, true) < cityStrength(s, c), 'palisády a trnitý val obranu nezvýší')
+  // Město padne, i když palisády ještě stojí.
   c.hp = 1
   const walls = cityWalls(c)
   w.moves = 2; w.attacked = false
   assert.ok(attack(s, w, c.x, c.y))
-  assert.equal(c.owner, 0, 'město dobyto přes hradby')
+  assert.equal(c.owner, 0, 'město dobyto přes palisády')
   assert.equal(walls, wallMax(c))
-  // Střelec na poli s věží hradby nepřelézá.
+  // Střelec na poli s věží palisády nepřelézá.
   const { s: s2, c: c2, ring: r2 } = siege()
   c2.buildings.push('walls')
   const bow = makeUnit(s2, 0, 'archer', r2[0][0], r2[0][1])
@@ -94,11 +94,11 @@ test('obléhací věž: jednotka na jejím poli přeleze hradby a bije rovnou do
   assert.equal(towerAt(s2, bow, c2), false)
 })
 
-test('padne-li jednotka, která stroj kryla, vítěz zblízka stroj ukořistí; barbaři ho rozbijí', () => {
+test('padne-li jednotka, která stroj kryla, vítěz zblízka stroj ukořistí; krysáci ho rozbijí', () => {
   for (const barb of [false, true]) {
     const { s, ring } = siege()
     const [a] = ring
-    // Obránce s beranidlem stojí na poli a, útočník vedle něj.
+    // Obránce s jednotkou Kláda stojí na poli a, útočník vedle něj.
     const { c } = { c: citiesOf(s, 1)[0] }
     const free = neighbors(s, a[0], a[1]).find(([x, y]) => !(x === c.x && y === c.y) && !s.cities.some(o => o.x === x && o.y === y))!
     const def = makeUnit(s, 0, 'warrior', a[0], a[1])
@@ -112,12 +112,12 @@ test('padne-li jednotka, která stroj kryla, vítěz zblízka stroj ukořistí; 
     assert.equal(previewAttack(s, foe, a[0], a[1])!.target, def, 'cílem je obránce, ne stroj')
     assert.ok(attack(s, foe, a[0], a[1]))
     assert.ok(!s.units.includes(def))
-    if (barb) assert.ok(!s.units.includes(ram), 'barbaři stroj rozbijí')
+    if (barb) assert.ok(!s.units.includes(ram), 'krysáci stroj rozbijí')
     else { assert.ok(s.units.includes(ram)); assert.equal(ram.owner, 1, 'stroj ukořistěn'); assert.equal(foe.x, a[0]) }
   }
 })
 
-test('beranidlo se přezbrojí na věž; rozpis obrany města odpovídá síle a ukazuje posádku', () => {
+test('kláda se přezbrojí na věž; rozpis obrany města odpovídá síle a ukazuje posádku', () => {
   const { s, c, ring } = siege()
   const ram = makeUnit(s, 0, 'ram', ring[0][0], ring[0][1])
   assert.equal(upgradeTarget(s, ram), null)

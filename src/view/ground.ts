@@ -229,7 +229,7 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   }
 
   // Roční období: hotová krajina se přebarví celá najednou, takže terénní vlny, stíny i drobná kresba zůstanou
-  // a jen změní kabát – na jaře svěží zeleň plná květů, na podzim zlato a rez se spadaným listím, v zimě sníh
+  // a jen změní kabát – na jaře svěží zeleň plná květů, na podzim žaludy a rez se spadaným listím, v zimě sníh
   // s modrými stíny, ze kterého místy trčí zmrzlá tráva.
   if (season && season !== 'summer') {
     const lum = (col: number): number => ((col & 255) * 0.3 + ((col >> 8) & 255) * 0.59 + ((col >> 16) & 255) * 0.11)

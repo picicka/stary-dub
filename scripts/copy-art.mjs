@@ -6,9 +6,9 @@ const out = 'art/out', dst = 'public/assets'
 mkdirSync(join(dst, 'ui'), { recursive: true })
 cpSync(join(out, 'atlas.png'), join(dst, 'atlas.png'))
 cpSync(join(out, 'atlas.json'), join(dst, 'atlas.json'))
-for (const f of ['title_bg.png', 'title_fg.png', 'title_b_fg.png']) if (existsSync(join(out, 'scenes', f))) cpSync(join(out, 'scenes', f), join(dst, f))
+for (const f of ['title_bg.png', 'title_b_fg.png']) if (existsSync(join(out, 'scenes', f))) cpSync(join(out, 'scenes', f), join(dst, f))
 // Jemná podoba úvodní obrazovky vzniká převodem scény (art/hd2.px.js) jako obyčejný obrázek.
-for (const t of ['title_fg', 'title_b_fg']) if (existsSync(join(out, 'sprites', `h2_${t}.png`))) cpSync(join(out, 'sprites', `h2_${t}.png`), join(dst, `${t}2.png`))
+for (const t of ['title_b_fg']) if (existsSync(join(out, 'sprites', `h2_${t}.png`))) cpSync(join(out, 'sprites', `h2_${t}.png`), join(dst, `${t}2.png`))
 let n = 0
 const made = new Set()
 for (const f of readdirSync(join(out, 'sprites'))) {
@@ -26,7 +26,7 @@ for (const f of made) {
   else writeFileSync(join(dst, 'ui2', f), fineCopy(readFileSync(join(dst, 'ui', f))))
 }
 for (const f of readdirSync(join(dst, 'ui2'))) if (!made.has(f)) rmSync(join(dst, 'ui2', f))
-// Jednotky a města existují jen jednou se zástupnými barvami (barvy národů dosazuje hra za běhu,
+// Jednotky a města existují jen jednou se zástupnými barvami (barvy rodů dosazuje hra za běhu,
 // viz src/view/nationArt.ts). Zastaralé kopie (dřívější přebarvené varianty, smazané typy) uklidíme.
 let gone = 0
 for (const f of readdirSync(join(dst, 'ui'))) {

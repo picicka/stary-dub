@@ -1,6 +1,6 @@
-// Měření: jak často barbaři vyrazí na jednotku, která jde kolem jejich tábora.
+// Měření: jak často krysáci vyrazí na jednotku, která jde kolem jejich brlohu.
 // Hra se nechá dohrát počítači do zvoleného tahu, pak se ke každému táboru zkusmo postaví cizí jednotka
-// ve vzdálenosti 1–3 pole a tři kola obchází tábor. Počítá se, jak často byla napadena a v jaké síle tábor byl.
+// ve vzdálenosti 1–3 pole a tři kola obchází brloh. Počítá se, jak často byla napadena a v jaké síle brloh byl.
 //   node scripts/barb-probe.mjs [počet semínek] [tahy, např. 12,30]
 import { createGame, endTurn, serialize, deserialize } from '../src/game/state.ts'
 import { aiTurn } from '../src/game/ai.ts'
@@ -52,6 +52,6 @@ for (const diff of Object.keys(DIFFICULTY)) {
       }
     }
   }
-  console.log(`\n${diff}: táborů ${camp.n}, se stráží ${(camp.guard / camp.n * 100).toFixed(0)} %, nájezdníků na tábor ${(camp.raiders / camp.n).toFixed(2)}`)
+  console.log(`\n${diff}: táborů ${camp.n}, se stráží ${(camp.guard / camp.n * 100).toFixed(0)} %, nájezdníků na brloh ${(camp.raiders / camp.n).toFixed(2)}`)
   for (const stop of TURNS) for (const type of TYPES) console.log(`  T${stop} ${type.padEnd(9)} ` + [1, 2, 3].map(d => { const v = stat[`T${stop} ${type} d${d}`]; return v ? `d${d} ${String(Math.round(v[0] / v[1] * 100)).padStart(3)} % (${v[1]})` : `d${d} –`.padEnd(14) }).join('   '))
 }

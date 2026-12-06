@@ -22,7 +22,7 @@ test('obtížnost: čtyři stupně, výhoda i chytrost rostou', () => {
   assert.equal(DIFFICULTY.hard.brain, DIFFICULTY.brutal.brain, 'krutá přidává jen násobič')
 })
 
-/** Počítač s jedním vyspělým městem, které může začít Sluneční chrám. Vrací, co si město vybralo. */
+/** Počítač s jedním vyspělým městem, které může začít Velký sněm. Vrací, co si město vybralo. */
 function wonderChoice(level: Difficulty): string {
   const s = createGame('aur', level)
   const p = s.players[1]
@@ -45,7 +45,7 @@ function wonderChoice(level: Difficulty): string {
   return [...seen].join(',')
 }
 
-test('obtížnost: před chrámem staví počítač hradby, chytrý i bašty, neopatrný nic', () => {
+test('obtížnost: před sněmem staví počítač palisády, chytrý i trnitý val, neopatrný nic', () => {
   assert.equal(wonderChoice('easy'), 'wonder')
   assert.equal(wonderChoice('normal'), 'walls,wonder')
   assert.equal(wonderChoice('hard'), 'walls,bastion,wonder')
@@ -59,15 +59,15 @@ test('obtížnost: na každém stupni odehrají počítače 40 kol bez chyby', (
   }
 })
 
-test('obtížnost: barbaři jsou s každým stupněm útočnější', () => {
+test('obtížnost: krysáci jsou s každým stupněm útočnější', () => {
   for (let i = 1; i < LEVELS.length; i++) {
     const a = DIFFICULTY[LEVELS[i - 1]].barb, b = DIFFICULTY[LEVELS[i]].barb
     assert.ok(b.every <= a.every && b.reach >= a.reach && b.alarm >= a.alarm && b.pack >= a.pack && b.bold >= a.bold && b.tough >= a.tough, LEVELS[i])
   }
-  assert.equal(DIFFICULTY.easy.barb.alarm, 0, 'na lehké tábor poplach nevyhlašuje')
+  assert.equal(DIFFICULTY.easy.barb.alarm, 0, 'na lehké brloh poplach nevyhlašuje')
 })
 
-/** Tábor jen se stráží, dvě pole od něj projde cizí válečník. Vrací, zda tábor během dvou kol vyslal nájezdníka. */
+/** Tábor jen se stráží, dvě pole od něj projde cizí rváč. Vrací, zda brloh během dvou kol vyslal nájezdníka. */
 function alarmRaised(level: Difficulty): boolean {
   const s = createGame('aur', level)
   const barb = barbId(s)

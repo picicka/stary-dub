@@ -67,7 +67,7 @@ function checkMap(s: Scenario, kind: ScenarioId, opts: MapOptions, label: string
   assert.equal(s.H, H, `${label}: výška`)
   assert.equal(s.tiles.length, W * H, `${label}: počet polí`)
   const at = (x: number, y: number) => s.tiles[y * W + x]
-  assert.ok(s.starts.length >= opts.players, `${label}: startů je ${s.starts.length}, národů ${opts.players}`)
+  assert.ok(s.starts.length >= opts.players, `${label}: startů je ${s.starts.length}, rodů ${opts.players}`)
   assert.ok(minStartGap(s) >= 8, `${label}: starty jsou příliš blízko (${minStartGap(s)})`)
   for (const [sx, sy] of s.starts) {
     const tl = at(sx, sy)
@@ -76,21 +76,21 @@ function checkMap(s: Scenario, kind: ScenarioId, opts: MapOptions, label: string
     assert.ok(room >= 15, `${label}: start ${sx},${sy} má kolem sebe jen ${room} polí pevniny`)
     const has = (res: string, r: number) => within(s, sx, sy, r).some(([x, y]) => at(x, y).res === res)
     assert.ok(has('wheat', 2), `${label}: start ${sx},${sy} nemá obilí do 2 polí`)
-    assert.ok(has('horses', 3), `${label}: start ${sx},${sy} nemá koně do 3 polí`)
-    assert.ok(has('iron', 3), `${label}: start ${sx},${sy} nemá železo do 3 polí`)
-    assert.ok(hexDist(sx, sy, s.ruins[0], s.ruins[1]) >= 5, `${label}: ruiny jsou moc blízko startu ${sx},${sy}`)
+    assert.ok(has('horses', 3), `${label}: start ${sx},${sy} nemá kozli do 3 polí`)
+    assert.ok(has('iron', 3), `${label}: start ${sx},${sy} nemá křemen do 3 polí`)
+    assert.ok(hexDist(sx, sy, s.ruins[0], s.ruins[1]) >= 5, `${label}: trosky jsou moc blízko startu ${sx},${sy}`)
   }
-  // Právě jedny ruiny, na pevnině a tam, kde je scénář hlásí.
+  // Právě jedny trosky, na pevnině a tam, kde je scénář hlásí.
   const ruins = s.tiles.map((t, i) => (t.special === 'ruins' ? i : -1)).filter(i => i >= 0)
-  assert.deepEqual(ruins, [s.ruins[1] * W + s.ruins[0]], `${label}: ruiny`)
-  assert.ok(TERRAIN[at(s.ruins[0], s.ruins[1]).t].passable, `${label}: ruiny nejsou na průchozí pevnině`)
-  // Tábory: na průchozí pevnině, dál od startů a ruin, a souhlasí s poli na mapě.
+  assert.deepEqual(ruins, [s.ruins[1] * W + s.ruins[0]], `${label}: trosky`)
+  assert.ok(TERRAIN[at(s.ruins[0], s.ruins[1]).t].passable, `${label}: trosky nejsou na průchozí pevnině`)
+  // Tábory: na průchozí pevnině, dál od startů a trosek, a souhlasí s poli na mapě.
   assert.equal(s.tiles.filter(t => t.special === 'camp').length, s.camps.length, `${label}: počet polí s táborem`)
   for (const [cx, cy] of s.camps) {
-    assert.equal(at(cx, cy).special, 'camp', `${label}: tábor ${cx},${cy}`)
-    assert.ok(TERRAIN[at(cx, cy).t].passable, `${label}: tábor ${cx},${cy} není na průchozí pevnině`)
-    for (const [sx, sy] of s.starts) assert.ok(hexDist(sx, sy, cx, cy) >= 6, `${label}: tábor ${cx},${cy} je moc blízko startu ${sx},${sy}`)
-    assert.ok(hexDist(s.ruins[0], s.ruins[1], cx, cy) >= 3, `${label}: tábor ${cx},${cy} je moc blízko ruin`)
+    assert.equal(at(cx, cy).special, 'camp', `${label}: brloh ${cx},${cy}`)
+    assert.ok(TERRAIN[at(cx, cy).t].passable, `${label}: brloh ${cx},${cy} není na průchozí pevnině`)
+    for (const [sx, sy] of s.starts) assert.ok(hexDist(sx, sy, cx, cy) >= 6, `${label}: brloh ${cx},${cy} je moc blízko startu ${sx},${sy}`)
+    assert.ok(hexDist(s.ruins[0], s.ruins[1], cx, cy) >= 3, `${label}: brloh ${cx},${cy} je moc blízko trosek`)
   }
 }
 
@@ -100,7 +100,7 @@ test('mapgen: zpětná shoda – bez nastavení vzniká bit po bitu původní ma
   assert.equal(print(generateScenario(1, 'random')), '5906662ce0e7d027')
   assert.equal(print(generateScenario(4242, 'random')), 'fbaf48d679fa3c92')
   assert.equal(print(generateScenario(99, 'random')), '3baebff47e6ebe8b')
-  // Výchozí seed a druh, malé ruční scénáře pro 2 a 3 národy s výchozími barbary.
+  // Výchozí seed a druh, malé ruční scénáře pro 2 a 3 rody s výchozími krysáky.
   assert.equal(print(generateScenario()), '9caa96df8e611eb8')
   for (const players of [2, 3]) {
     assert.equal(print(generateScenario(MISSION_SEED, 'valley', { players })), '9caa96df8e611eb8')
@@ -112,7 +112,7 @@ test('mapgen: zpětná shoda – bez nastavení vzniká bit po bitu původní ma
   assert.deepEqual(mapSize('random'), { W: 40, H: 26 })
 })
 
-test('mapgen: velikosti map podle počtu národů', () => {
+test('mapgen: velikosti map podle počtu rodů', () => {
   assert.deepEqual(TIERS, [[2, 3], [4, 5], [6, 8]])
   assert.deepEqual(PLAYERS.map(tierOf), [0, 0, 1, 1, 2, 2, 2])
   assert.equal(VALLEY_SEEDS[0], MISSION_SEED)
@@ -144,29 +144,29 @@ test('mapgen: ruční scénáře ve třech velikostech', () => {
       if (kind === 'valley') assert.equal(new Set(areas).size, 1, `${label}: starty nejsou propojené po souši`)
       else {
         assert.equal(new Set(areas).size, areas.length, `${label}: dva starty na jednom ostrově`)
-        assert.ok(!areas.includes(landAreas(s)[s.ruins[1] * s.W + s.ruins[0]]), `${label}: ruiny na domovském ostrově`)
+        assert.ok(!areas.includes(landAreas(s)[s.ruins[1] * s.W + s.ruins[0]]), `${label}: trosky na domovském ostrově`)
       }
       // Výchozí seed je pevný seed dané velikosti; stejné zadání dává stejnou mapu.
       assert.equal(print(generateScenario(undefined, kind, { players })), print(s), `${label}: výchozí seed`)
       assert.equal(print(generateScenario(seeds[tier], kind, { players })), print(s), `${label}: determinismus`)
-      // Barbaři mění jen tábory: 0 žádné, 1 polovina, 2 dva na start, 3 víc.
+      // Krysáci mění jen brlohy: 0 žádné, 1 polovina, 2 dva na start, 3 víc.
       const base = startCount[tier] * 2
       const counts = BARBARIANS.map(barbarians => {
         const b = generateScenario(seeds[tier], kind, { players, barbarians })
-        checkMap(b, kind, { players, barbarians }, `${label}/barbaři ${barbarians}`)
+        checkMap(b, kind, { players, barbarians }, `${label}/krysáci ${barbarians}`)
         assert.deepEqual(b.starts, s.starts)
         assert.deepEqual(b.ruins, s.ruins)
         b.tiles.forEach((t, i) => {
           const o = s.tiles[i]
-          assert.ok(t.t === o.t && t.res === o.res && t.river === o.river && t.variant === o.variant, `${label}: barbaři ${barbarians} změnili terén`)
+          assert.ok(t.t === o.t && t.res === o.res && t.river === o.river && t.variant === o.variant, `${label}: krysáci ${barbarians} změnili terén`)
           if (t.special !== 'camp' && o.special !== 'camp') assert.ok(t.forest === o.forest && t.special === o.special)
         })
         return b.camps.length
       })
-      assert.equal(counts[0], 0, `${label}: tábory při 0`)
-      assert.equal(counts[1], base / 2, `${label}: tábory při 1`)
-      assert.equal(counts[2], base, `${label}: tábory při 2`)
-      assert.ok(counts[3] > counts[2] && counts[3] <= base * 1.5, `${label}: tábory při 3 (${counts[3]})`)
+      assert.equal(counts[0], 0, `${label}: brlohy při 0`)
+      assert.equal(counts[1], base / 2, `${label}: brlohy při 1`)
+      assert.equal(counts[2], base, `${label}: brlohy při 2`)
+      assert.ok(counts[3] > counts[2] && counts[3] <= base * 1.5, `${label}: brlohy při 3 (${counts[3]})`)
     }
   }
 })
@@ -183,7 +183,7 @@ test('mapgen: ruční scénáře snesou i jiný seed', () => {
 for (const landform of LANDFORMS) {
   test(`mapgen: náhodná mapa – ${landform}`, () => {
     for (const size of SIZES) for (const players of PLAYERS) for (const seed of SEEDS) {
-      const label = `random/${landform}/velikost ${size}/${players} národů/seed ${seed}`
+      const label = `random/${landform}/velikost ${size}/${players} rodů/seed ${seed}`
       const opts: MapOptions = { players, landform, size }
       const s = generateScenario(seed, 'random', opts)
       checkMap(s, 'random', opts, label)
@@ -202,24 +202,24 @@ for (const landform of LANDFORMS) {
       // Tábory: žádné při 0, s nastavením jich přibývá, odstupy mezi sebou aspoň 6 polí.
       const counts = BARBARIANS.map(barbarians => {
         const b = generateScenario(seed, 'random', { ...opts, barbarians })
-        checkMap(b, 'random', { ...opts, barbarians }, `${label}/barbaři ${barbarians}`)
-        assert.deepEqual(b.starts, s.starts, `${label}: barbaři ${barbarians} změnili starty`)
+        checkMap(b, 'random', { ...opts, barbarians }, `${label}/krysáci ${barbarians}`)
+        assert.deepEqual(b.starts, s.starts, `${label}: krysáci ${barbarians} změnili starty`)
         for (let i = 0; i < b.camps.length; i++) {
-          for (const [sx, sy] of b.starts) assert.ok(hexDist(sx, sy, b.camps[i][0], b.camps[i][1]) > 6, `${label}: tábor do 6 polí od startu`)
-          for (let j = 0; j < i; j++) assert.ok(hexDist(b.camps[i][0], b.camps[i][1], b.camps[j][0], b.camps[j][1]) >= 6, `${label}: tábory moc blízko sebe`)
+          for (const [sx, sy] of b.starts) assert.ok(hexDist(sx, sy, b.camps[i][0], b.camps[i][1]) > 6, `${label}: brloh do 6 polí od startu`)
+          for (let j = 0; j < i; j++) assert.ok(hexDist(b.camps[i][0], b.camps[i][1], b.camps[j][0], b.camps[j][1]) >= 6, `${label}: brlohy moc blízko sebe`)
         }
         return b.camps.length
       })
-      assert.equal(counts[0], 0, `${label}: tábory při 0`)
-      assert.equal(s.camps.length, counts[2], `${label}: výchozí barbaři`)
-      assert.ok(counts[1] >= 1 && counts[1] <= counts[2] && counts[2] <= counts[3], `${label}: tábory ${counts}`)
-      assert.ok(counts[2] <= players * 2 && counts[3] <= players * 3, `${label}: tábory ${counts}`)
+      assert.equal(counts[0], 0, `${label}: brlohy při 0`)
+      assert.equal(s.camps.length, counts[2], `${label}: výchozí krysáci`)
+      assert.ok(counts[1] >= 1 && counts[1] <= counts[2] && counts[2] <= counts[3], `${label}: brlohy ${counts}`)
+      assert.ok(counts[2] <= players * 2 && counts[3] <= players * 3, `${label}: brlohy ${counts}`)
       // Na těsném souostroví (menší mapa) se víc táborů na ostrůvky nevejde; jinde jich musí přibývat.
       if (!(landform === 'islands' && size === -1)) {
-        assert.equal(counts[1], players, `${label}: tábory při 1`)
-        assert.ok(counts[3] > counts[1], `${label}: tábory ${counts}`)
+        assert.equal(counts[1], players, `${label}: brlohy při 1`)
+        assert.ok(counts[3] > counts[1], `${label}: brlohy ${counts}`)
       }
-      if (landform !== 'islands' && size >= 0) assert.equal(counts[2], players * 2, `${label}: tábory při 2`)
+      if (landform !== 'islands' && size >= 0) assert.equal(counts[2], players * 2, `${label}: brlohy při 2`)
     }
   })
 }
@@ -229,7 +229,7 @@ test('mapgen: výchozí krajina je jeden kontinent a řek přibývá s plochou',
     assert.equal(print(generateScenario(seed, 'random', { players: 6 })), print(generateScenario(seed, 'random', { players: 6, landform: 'continent', size: 0, barbarians: 2 })))
   }
   const rivers = (players: number) => SEEDS.reduce((n, seed) => n + generateScenario(seed, 'random', { players }).tiles.filter(t => t.river).length, 0)
-  assert.ok(rivers(8) > rivers(3) * 1.5, `řeky: ${rivers(3)} pro 3 národy, ${rivers(8)} pro 8`)
+  assert.ok(rivers(8) > rivers(3) * 1.5, `řeky: ${rivers(3)} pro 3 rody, ${rivers(8)} pro 8`)
 })
 
 /**

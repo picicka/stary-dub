@@ -2,7 +2,7 @@
 
 Hexová tahová 4× strategie v pixel artu, která běží v prohlížeči. Lidé z kraje odešli a osm zvířecích rodů se pře o Starý dub uprostřed hvozdu. Originální hra s vlastními pravidly, rody i grafikou.
 
-Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-trun`), který měl lidský i zvířecí svět. Tady zůstal jen zvířecí; pravidla mají stejné jádro, ale vlastní pravidla rodů a roční období platí vždy. V kódu proto zůstala původní lidská id a jména v `src/game/data.ts`, která `src/game/world.ts` při načtení přepíše zvířecími (viz `ZVIRATA.md`).
+Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-trun`), který měl lidský i zvířecí svět. Tady zůstal jen zvířecí; pravidla mají stejné jádro, ale vlastní pravidla rodů a roční období platí vždy. Vnitřní id (`aur`, `warrior`, `aqueduct`…) zůstala ze Starého trůnu; jména a texty jsou zvířecí přímo v kódu a převodní tabulka id je v `TAHAK.md`.
 
 ## Co ve hře je
 
@@ -18,7 +18,7 @@ Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-tru
 - Lodě a nalodění, povyšování jednotek, spojování stejných jednotek v šik a voj.
 - Diplomacie: válka a mír, obchod se surovinami, spojenectví.
 - Tři cesty k vítězství: dobytí (většina cizích sídel držená 5 tahů), Velký sněm dostavěný a udržený 15 tahů, nebo nejvyšší skóre po posledním tahu.
-- Česky, s návodem, encyklopedií (jednotky, stavby, výzkum, rody, pole, pravidla, klávesy), bublinovou nápovědou, automatickým ukládáním, zvuky a hudbou.
+- Česky, s návodem, encyklopedií (jednotky, stavby, výzkum, rody, pole, pravidla, klávesy), bublinovou nápovědou, automatickým ukládáním, zvuky a hudbou.
 
 ## Spuštění
 
@@ -47,7 +47,7 @@ Pak otevřete adresu, kterou Vite vypíše.
 ## Stavba
 
 - `src/game/` – pravidla hry bez závislosti na vykreslování; jdou spustit i v Node.
-- `src/net/` – hra po síti: `session.ts` je protokol (místnost, přeposílání příkazů, kontrola shody stavu, návrat po výpadku), `transport.ts` spojení přes PeerJS, `ice.ts` si od Workeru v `worker/turn.js` (Cloudflare, nastavení ve `wrangler.toml`) vyžádá dočasný přístup k TURN serveru pro sítě, které přímé spojení nepustí (adresa s `?net=relay` ho vynutí). Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; táhne-li víc hráčů zároveň a příkazy se sejdou, hráč si stav přepočítá v hostitelově pořadí. Při neshodě pošle hostitel svůj stav. Seznámení prohlížečů jde přes veřejný server PeerJS, hra sama už teče napřímo. Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče (na zkoušení).
+- `src/net/` – hra po síti: `session.ts` je protokol (místnost, přeposílání příkazů, kontrola shody stavu, návrat po výpadku), `transport.ts` spojení přes PeerJS, `ice.ts` si od Workeru v `worker/turn.js` (Cloudflare, nastavení ve `wrangler.toml`) vyžádá dočasný přístup k TURN serveru pro sítě, které přímé spojení nepustí (adresa s `?net=relay` ho vynutí). Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; táhne-li víc hráčů zároveň a příkazy se sejdou, hráč si stav přepočítá v hostitelově pořadí. Při neshodě pošle hostitel svůj stav. Seznámení prohlížečů jde přes veřejný server PeerJS, hra sama už teče napřímo. Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče (na zkoušení).
 - `src/view/MapScene.ts` – mapa v Phaseru 4.
 - `src/ui/hud.ts` – rozhraní v HTML nad plátnem.
 - `art/` – zdroje pixel artu, výstup je v `public/assets/`.

@@ -40,7 +40,7 @@ export interface HostEnd {
 export interface Member { name: string; nation: NationId; online: boolean; host: boolean }
 
 /** Místnost, jak ji vidí jeden hráč (`you` = jeho pořadí, zároveň číslo hráče ve hře). */
-export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Národy soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
+export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Rody soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
 
 /** Co síťová vrstva potřebuje od hry. */
 export interface NetGame {
@@ -62,7 +62,7 @@ export interface NetGame {
 }
 
 export interface NetEvents {
-  /** Změnila se místnost (hráči, národy, kdo je připojen). */
+  /** Změnila se místnost (hráči, rody, kdo je připojen). */
   lobby(l: Lobby): void
   /** Krátká zpráva pro hráče (někdo se připojil, spojení vypadlo…). */
   status(text: string): void
@@ -133,7 +133,7 @@ export class HostSession {
     this.announce()
   }
 
-  /** První národ, který nemá žádný hráč ani počítač (hledá se od `from`). */
+  /** První rod, který nemá žádný hráč ani počítač (hledá se od `from`). */
   private freeNation(from = 0): NationId | undefined {
     for (let k = 0; k < PLAYABLE.length; k++) {
       const n = PLAYABLE[(from + k) % PLAYABLE.length]
@@ -156,7 +156,7 @@ export class HostSession {
     this.announce()
   }
 
-  /** Dá soupeři další volný národ v pořadí. */
+  /** Dá soupeři další volný rod v pořadí. */
   cycleBot(i: number): void {
     if (this.started || i < 0 || i >= this.bots.length) return
     const n = this.freeNation(PLAYABLE.indexOf(this.bots[i]) + 1)

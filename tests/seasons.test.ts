@@ -93,7 +93,7 @@ test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržen
   assert.equal(previewAttack(s, u, foe.x, foe.y)!.river, false)
 })
 
-test('led: zamrzlé pobřeží unese pozemní jednotky bez Plavby, jdou po něm plnou rychlostí a bojují jako na souši', () => {
+test('led: zamrzlé pobřeží unese pozemní jednotky bez Vorařství, jdou po něm plnou rychlostí a bojují jako na souši', () => {
   for (const nation of ['thal', 'lume', 'tark'] as NationId[]) {
     const { s, p } = beasts(nation)
     p.techs = p.techs.filter(t => t !== 'sailing')
@@ -122,7 +122,7 @@ test('led: zamrzlé pobřeží unese pozemní jednotky bez Plavby, jdou po něm 
     assert.ok(previewAttack(s, u, foe.x, foe.y), `${nation}: z ledu jde útočit`)
     foe.moves = 2
     assert.ok(previewAttack(s, foe, u.x, u.y), `${nation}: na jednotku na ledu jde útočit ze břehu`)
-    // Jaro: led roztaje, jednotka je na voru a smí po pobřežní vodě dál i bez Plavby.
+    // Jaro: led roztaje, jednotka je na voru a smí po pobřežní vodě dál i bez Vorařství.
     s.turn = 28
     assert.equal(seasonOf(s), 'spring')
     assert.equal(isEmbarked(s, u), true)

@@ -59,7 +59,7 @@ for (const [name, set] of VARIANTS) {
   const caps = ok.flatMap(r => r.captures), winCaps = caps.filter(c => c.t >= 20 && c.t % 20 < wl)
   stats.push({
     name, games: res.length, err: res.length - ok.length, by,
-    turn: avg(ok.map(r => r.turn)), temple: ok.filter(r => r.kind === 'chrám').length / ok.length, conquest: ok.filter(r => r.kind === 'dobytí').length / ok.length,
+    turn: avg(ok.map(r => r.turn)), temple: ok.filter(r => r.kind === 'sněm').length / ok.length, conquest: ok.filter(r => r.kind === 'dobytí').length / ok.length,
     wars: avg(ok.map(r => r.wars.length)), caps: avg(ok.map(r => r.captures.length)), dead: avg(ok.map(r => r.players.filter(p => !p.alive).length)),
     pop: avg(rows.map(x => x.p.pop)), score: avg(rows.map(x => x.p.score)), techs: avg(rows.map(x => x.p.techs)),
     winCap: caps.length ? winCaps.length / caps.length : NaN, winShare: wl / 20,
@@ -79,5 +79,5 @@ console.log(`\n=== DRUHY: ø skóre / ø obyvatel ===`)
 console.log(pad('', 34) + K.map(k => lp(k, 12)).join(''))
 for (const st of stats) console.log(pad(st.name, 34) + K.map(k => lp(`${f(avg((st.by[k] ?? []).map(x => x.p.score)), 0)}/${f(avg((st.by[k] ?? []).map(x => x.p.pop)), 0)}`, 12)).join(''))
 console.log(`\n=== PRŮBĚH ===`)
-console.log(pad('', 34) + ['her', 'chyb', 'ø konec', 'chrám', 'dobytí', 'ø válek', 'ø dobytí', 'ø vyhl.', 'ø obyv.', 'ø skóre', 'ø tech', 'náskok', 'dobytí v zimě (zima v roce)'].map(h => lp(h, 9)).join(''))
+console.log(pad('', 34) + ['her', 'chyb', 'ø konec', 'sněm', 'dobytí', 'ø válek', 'ø dobytí', 'ø vyhl.', 'ø obyv.', 'ø skóre', 'ø tech', 'náskok', 'dobytí v zimě (zima v roce)'].map(h => lp(h, 9)).join(''))
 for (const st of stats) console.log(pad(st.name, 34) + [st.games, st.err, f(st.turn, 0), f(st.temple * 100, 0) + ' %', f(st.conquest * 100, 0) + ' %', f(st.wars, 1), f(st.caps, 1), f(st.dead, 2), f(st.pop, 1), f(st.score, 0), f(st.techs, 1), f(st.runaway * 100, 0) + ' %', `${f(st.winCap * 100, 0)} % (${f(st.winShare * 100, 0)} %)`].map(v => lp(v, 9)).join(''))

@@ -85,7 +85,7 @@ function room(max = 3) {
   return { host, hs, join, joinIn, start, links, same, all }
 }
 
-/** Hráč na tahu založí město (má-li osadníky), nastaví výzkum a ukončí tah. */
+/** Hráč na tahu založí město (má-li stěhovavé), nastaví výzkum a ukončí tah. */
 function playTurn(g: Seat) {
   const s = g.s!
   const settler = s.units.find(u => u.owner === g.seat && u.type === 'settler')
@@ -100,17 +100,17 @@ test('kód místnosti', () => {
   assert.equal(cleanCode(' ab-cd e9 '), 'ABCDE')
 })
 
-test('místnost: připojení, výběr národa, plná hra, jiná verze', async () => {
+test('místnost: připojení, výběr rodu, plná hra, jiná verze', async () => {
   const r = room(2)
   const a = r.join('Anna')
   await a.cs.open()
   await until(() => r.hs.lobby().members.length === 2 && a.g.lobby?.members.length === 2, 'Anna v místnosti')
   assert.equal(a.g.lobby!.you, 1)
   assert.notEqual(a.g.lobby!.members[1].nation, a.g.lobby!.members[0].nation)
-  // Obsazený národ vybrat nejde, volný ano (zprávy jdou po jednom spojení v pořadí, druhá volba tedy přijde po první).
+  // Obsazený rod vybrat nejde, volný ano (zprávy jdou po jednom spojení v pořadí, druhá volba tedy přijde po první).
   a.cs.pick(r.hs.lobby().members[0].nation)
   a.cs.pick('lume')
-  await until(() => r.hs.lobby().members[1].nation === 'lume' && a.g.lobby!.members[1].nation === 'lume', 'volba národa')
+  await until(() => r.hs.lobby().members[1].nation === 'lume' && a.g.lobby!.members[1].nation === 'lume', 'volba rodu')
   assert.notEqual(r.hs.lobby().members[1].nation, r.hs.lobby().members[0].nation)
   const b = r.join('Bob')
   await b.cs.open()
@@ -219,7 +219,7 @@ test('souběžné tahy po síti: hráči táhnou zároveň a stav se shodne i p�
   for (const g of seats) assert.ok(g.cmd({ t: 'found', unit: settler(g).id }).ok, `hráč ${g.seat} založil město`)
   await until(() => r.same() && r.hs.idle, 'shoda po souběžném založení měst')
   assert.equal(r.host.s!.cities.length, 3)
-  // Pár kol s pohybem zvědů (odhalování mapy, ruiny, barbaři) a konci tahů v různém pořadí.
+  // Pár kol s pohybem zvědů (odhalování mapy, trosky, krysáci) a konci tahů v různém pořadí.
   for (let round = 0; round < 6; round++) {
     for (const g of seats) {
       const u = scout(g)
@@ -251,22 +251,22 @@ test('souběžné tahy po síti: hostitel táhne, zatímco cizí příkaz čeká
   assert.equal(a.g.loads, 1, 'bez opravy celým stavem')
 })
 
-test('místnost: hostitel přidá soupeře vedené počítačem, ti zaberou místo i národ', async () => {
+test('místnost: hostitel přidá soupeře vedené počítačem, ti zaberou místo i rod', async () => {
   const r = room(3)
   const a = await r.joinIn('Anna')
   r.hs.addBot()
   await until(() => a.g.lobby?.bots.length === 1, 'soupeř je vidět i u hráče')
   const bot = r.hs.lobby().bots[0]
-  assert.ok(!r.hs.lobby().members.some(m => m.nation === bot), 'soupeř má volný národ')
-  // Národ soupeře si hráč vzít nemůže; hostitel soupeři národ změní a pak to jde.
+  assert.ok(!r.hs.lobby().members.some(m => m.nation === bot), 'soupeř má volný rod')
+  // Rod soupeře si hráč vzít nemůže; hostitel soupeři rod změní a pak to jde.
   const mine = a.g.lobby!.members[1].nation
   a.cs.pick(bot)
   await tick(40)
-  assert.equal(r.hs.lobby().members[1].nation, mine, 'národ soupeře vzít nejde')
+  assert.equal(r.hs.lobby().members[1].nation, mine, 'rod soupeře vzít nejde')
   r.hs.cycleBot(0)
-  await until(() => a.g.lobby!.bots[0] !== bot, 'změna národa soupeře')
+  await until(() => a.g.lobby!.bots[0] !== bot, 'změna rodu soupeře')
   a.cs.pick(bot)
-  await until(() => r.hs.lobby().members[1].nation === bot, 'uvolněný národ už vzít jde')
+  await until(() => r.hs.lobby().members[1].nation === bot, 'uvolněný rod už vzít jde')
   assert.ok(![bot, r.hs.lobby().members[0].nation].includes(r.hs.lobby().bots[0]))
   // Místnost pro tři je plná: dva lidé a jeden počítač.
   r.hs.addBot()
@@ -314,7 +314,7 @@ test('odešlého hráče převezme počítač; po návratu hraje od dalšího ko
   // Anna zavře hru (sama se nevrací).
   a.cs.close()
   await until(() => !r.hs.online(1) && b.g.lobby!.members[1].online === false, 'výpadek')
-  // Anna je na tahu a není tu: hostitel její národ předá počítači.
+  // Anna je na tahu a není tu: hostitel její rod předá počítači.
   const s = r.host.s!
   assert.equal(s.cur, 1)
   assert.ok(exec(s, 1, { t: 'away' }).ok)

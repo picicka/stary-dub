@@ -25,7 +25,7 @@ Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se o
 | Ruiny Starého trůnu | Opuštěná lidská ves |
 | Barbaři, piráti | Krysí tlupy, krysí vory |
 | Barbarský tábor | Krysí doupě |
-| Městský stát | Svobodný kmen veverek: osada v dubovém pařezu, na stráži veverky |
+| Městský stát | Svobodný kmen veverek: osada v dubovém pařezu, na stráži veverky |
 | Kmenová vesnice | Poustevna starého zvířete |
 | Trůnní město (scénář) | Dubová tvrz se strážci |
 
@@ -82,7 +82,7 @@ Slova „tradice“ a „kultura“ zůstávají (jsou to pojmy pravidel jako v
 
 - **Žádné jméno dvakrát.** Jednotky, stavby, technologie, tradice, větve, povahy, vylepšení, věky a vlastnosti druhů se navzájem nekryjí (hlídá to test). Proto povaha Výbojný (dřív Rváč jako jednotka), stavba Vorárna (dřív Vorařství jako technologie) a technologie Válečný šik (dřív Smečková taktika vedle vlčí Smečky).
 - **Žádné lidské jméno pro jinou věc.** Zvířecí technologie se nesmí jmenovat jako jiná lidská: Stavitelství (lidsky mosty) je zvířecky Tesařství, bývalé zvířecí „Stavitelství“ je Zemní práce.
-- **Běžící text mluví zvířecky.** Nápověda, hlášky a encyklopedie se převádějí slovníkem ve `world.ts` (hradby → palisády, cesta → stezka, most → lávka, koně → kozli, železo → křemen, důl → lom, farma → záhon, pila → dřevárna, samotný chrám → sněm). Náhrada drží rod a číslo, kde to jde; proto jsou Palisády v množném čísle.
+- **Běžící text mluví zvířecky.** Od 6. 12. 2026 jsou texty zvířecí přímo v kódu; dřív je převáděl slovník ve `world.ts` (hradby → palisády, cesta → stezka, most → lávka, koně → kozli, železo → křemen, důl → lom, farma → záhon, pila → dřevárna, samotný chrám → sněm). Náhrada drží rod a číslo, kde to jde; proto jsou Palisády v množném čísle.
 - **Dělníci a osadníci** se v textu jmenují podle druhu hráče ve všech pádech (Hlodáči, Kutáči, Poutníci…), ostatní jednotky jen v prvním pádě.
 - **Věky:** Věk úsvitu, Věk bodců, Věk ostří, Věk sněmů, Věk krunýřů. Úkoly k heurékám mají vlastní zvířecí znění.
 
@@ -160,7 +160,7 @@ Vzhled: krajina se s obdobím přemaluje celá (`paintGround` v `src/view/groun
 
 Hotovo:
 
-- Volba světa v nové hře; hra si svět pamatuje i v uložené partii (`src/game/world.ts`).
+- ~~Volba světa v nové hře~~ (od 6. 12. 2026 je hra jen zvířecí).
 - Osm druhů se jmény, vůdci, sídly a příběhem; krysáci místo barbarů a svobodné kmeny místo městských států.
 - Přejmenované všechny jednotky, stavby, technologie, suroviny a národní stavby; slovník výrazů pro texty z pravidel.
 - **Vlastní slovo pro sídlo** podle druhu hráče: hradiště (bobři), sklepení (jezevci), kotviště (vydry), nořiště (lišky), ležení (vlci), skladiště (křečci), zimoviště (medvědi), hnízdo (sovy); krysáci mají smetiště, svobodné kmeny sídlo. Všechna slova jsou středního rodu jako „město“, aby ve větách seděla shoda. Hráč vidí své slovo i u cizích sídel.

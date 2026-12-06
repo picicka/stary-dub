@@ -64,7 +64,7 @@ test('cesta na více tahů: nepřítel o dvě pole dál vojáka nezastaví, hned
   const { s, c } = field()
   const barb = s.players.length - 1
   const u = makeUnit(s, 0, 'warrior', c.x + 1, c.y)
-  // Barbar stojí dvě pole stranou od přímé cesty.
+  // Krysák stojí dvě pole stranou od přímé cesty.
   const far = makeUnit(s, barb, 'warrior', c.x + 3, c.y + 2)
   far.fortified = true
   exec(s, 0, { t: 'move', unit: u.id, x: c.x + 8, y: c.y })
@@ -72,14 +72,14 @@ test('cesta na více tahů: nepřítel o dvě pole dál vojáka nezastaví, hned
   turn(s, [far.id])
   assert.ok(u.goto || (u.x === c.x + 8), 'rozkaz trvá i s nepřítelem o dvě pole dál')
   assert.ok(u.x > start, 'a jednotka jde dál')
-  // Teď se barbar objeví hned vedle: cesta se přeruší a přijde zpráva.
+  // Teď se krysák objeví hned vedle: cesta se přeruší a přijde zpráva.
   for (const o of [...s.units]) if (o.owner === barb) killUnit(s, o)
   const near = makeUnit(s, barb, 'warrior', u.x + 1, u.y)
   if (hexDist(near.x, near.y, u.x, u.y) !== 1) return
   exec(s, 0, { t: 'move', unit: u.id, x: c.x + 8, y: c.y + 3 })
   const notes = s.notes.length
   exec(s, 0, { t: 'endTurn' })
-  if (!s.units.includes(u)) return // barbar mezitím jednotku zabil – to tenhle test neřeší
+  if (!s.units.includes(u)) return // krysák mezitím jednotku zabil – to tenhle test neřeší
   assert.equal(u.goto, null, 'nepřítel hned vedle cestu přeruší')
   assert.ok(s.notes.slice(notes).some(n => n.pid === 0 && n.text.includes('přerušil cestu')), 'hráč se dozví proč')
 })
@@ -89,7 +89,7 @@ import { pathMap, pathTo, pathTurns } from '../src/game/rules.ts'
 
 test('hledání cesty: bere cestu, která ušetří tah, i když stojí víc bodů pohybu', () => {
   const { s, c } = field()
-  // Dvě cesty z A do B. Horní: čtyři pole louka–les–louka–les (součet 6 bodů, ale válečník se dvěma body pohybu ji
+  // Dvě cesty z A do B. Horní: čtyři pole louka–les–louka–les (součet 6 bodů, ale rváč se dvěma body pohybu ji
   // ujde za 2 tahy, protože do lesa vstoupí se zbytkem pohybu). Dolní oklika: pět luk (5 bodů, 3 tahy).
   // Všude jinde jsou hory, aby jiná cesta nebyla.
   const y = c.y + 4, x0 = c.x - 2

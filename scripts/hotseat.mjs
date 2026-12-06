@@ -39,7 +39,7 @@ await page.keyboard.press('Enter'); await page.waitForTimeout(700)
 out.p1 = await st()
 await page.screenshot({ path: `${dir}/7-p1.png` })
 await page.keyboard.press('b'); await page.waitForTimeout(900); await page.keyboard.press('Escape')
-// Hráč 1 vyhlásí válku hráči 0 a nabídne mír (přes okno diplomacie se národy musí znát).
+// Hráč 1 vyhlásí válku hráči 0 a nabídne mír (přes okno diplomacie se rody musí znát).
 await page.evaluate(() => { const s = window.app.state; s.players[0].met.push(1); s.players[1].met.push(0) })
 await page.click('[data-a="diplo"]'); await page.waitForTimeout(200)
 await page.screenshot({ path: `${dir}/8-diplo.png` })

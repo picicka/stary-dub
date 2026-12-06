@@ -40,14 +40,14 @@ test('ke Slunečnímu kalendáři vede učenecká a stavitelská větev, ne cel�
   const { p } = game()
   p.techs = []
   const path = techPath(p, 'calendar')
-  for (const t of ['masonry', 'construction', 'math', 'engineering', 'philosophy', 'education', 'astronomy', 'architecture'] as TechId[]) assert.ok(path.includes(t), `cesta vede přes ${t}`)
-  for (const t of ['steel', 'chivalry', 'siegecraft', 'banking', 'navigation', 'iron'] as TechId[]) assert.ok(!path.includes(t), `cesta nevede přes ${t}`)
+  for (const t of ['masonry', 'construction', 'math', 'engineering', 'philosophy', 'education', 'astronomy', 'architecture'] as TechId[]) assert.ok(path.includes(t), `stezka vede přes ${t}`)
+  for (const t of ['steel', 'chivalry', 'siegecraft', 'banking', 'navigation', 'iron'] as TechId[]) assert.ok(!path.includes(t), `stezka nevede přes ${t}`)
   const cost = path.reduce((a, t) => a + TECHS[t].cost, 0)
-  assert.ok(cost > 2000 && cost < 3200, `cesta k chrámu stojí ${cost} bodů`)
+  assert.ok(cost > 2000 && cost < 3200, `stezka k sněmu stojí ${cost} bodů`)
   assert.equal(BUILDINGS.wonder.tech, 'calendar')
 })
 
-test('Správa říše: jde zkoumat opakovaně, zdražuje a přidává zlato každému městu', () => {
+test('Správa hvozdu: jde zkoumat opakovaně, zdražuje a přidává žaludy každému městu', () => {
   const { s, p, c } = game()
   p.techs = TECH_IDS.filter(t => !TECHS[t].repeat)
   assert.deepEqual(availableTechs(p), ['empire'])
@@ -70,7 +70,7 @@ test('povahy počítače mají v plánu výzkumu každou technologii právě jed
   }
 })
 
-test('bašty vyžadují hradby a zesilují město', () => {
+test('trnitý val vyžadují palisády a zesilují město', () => {
   const { s, p, c } = game()
   p.techs.push('engineering')
   assert.equal(canBuildBuilding(s, c, 'bastion'), false)
@@ -78,12 +78,12 @@ test('bašty vyžadují hradby a zesilují město', () => {
   assert.equal(canBuildBuilding(s, c, 'bastion'), true)
   const before = cityStrength(s, c), hp = cityMaxHp(c), walls = wallMax(c)
   c.buildings.push('bastion')
-  assert.ok(cityStrength(s, c) > before * 1.15, 'bašty přidávají obranu (posádka se nenásobí)')
+  assert.ok(cityStrength(s, c) > before * 1.15, 'trnitý val přidávají obranu (posádka se nenásobí)')
   assert.equal(cityMaxHp(c), hp, 'životy obránců se nemění')
-  assert.equal(wallMax(c), walls + 100, 'bašty přidají 100 bodů hradeb')
+  assert.equal(wallMax(c), walls + 100, 'trnitý val přidají 100 bodů palisád')
 })
 
-test('banka přidává zlato', () => {
+test('banka přidává žaludy', () => {
   const { s, c } = game()
   const before = cityYields(s, c).gold
   c.buildings.push('bank')
@@ -93,7 +93,7 @@ test('banka přidává zlato', () => {
 test('přezbrojení vede k novým jednotkám', () => {
   const { s, p, c } = game()
   p.techs.push('iron', 'steel', 'riding', 'chivalry', 'math', 'siegecraft')
-  // Zdroj železa a koní na území města.
+  // Zdroj křemene a koní na území města.
   let n = 0
   for (let i = 0; i < s.tiles.length && n < 2; i++) {
     const t = s.tiles[i]
@@ -107,7 +107,7 @@ test('přezbrojení vede k novým jednotkám', () => {
   assert.equal(upgradeTarget(s, mk('horseman')), 'knight')
 })
 
-test('Sluneční chrám: vítězí až ten, kdo jeho město udrží; dobytím přechází na dobyvatele', () => {
+test('Velký sněm: vítězí až ten, kdo jeho město udrží; dobytím přechází na dobyvatele', () => {
   const { s, c } = game()
   c.buildings.push('wonder'); s.mission.wonderBy = 0; s.mission.wonderSince = s.turn
   checkVictory(s)
@@ -115,7 +115,7 @@ test('Sluneční chrám: vítězí až ten, kdo jeho město udrží; dobytím p�
   assert.equal(wonderLeft(s), WONDER_TURNS)
   s.turn += WONDER_TURNS - 1; checkVictory(s)
   assert.equal(s.over, null, 'tah před koncem odpočtu se ještě nevyhrává')
-  // Město padne soupeři: chrám je jeho a odpočet začíná znovu.
+  // Město padne soupeři: sněm je jeho a odpočet začíná znovu.
   makeUnit(s, 0, 'settler', c.x, c.y)
   c.owner = 1; checkVictory(s)
   assert.equal(s.mission.wonderBy, 1)
@@ -127,7 +127,7 @@ test('Sluneční chrám: vítězí až ten, kdo jeho město udrží; dobytím p�
   assert.equal(over?.won, false)
 })
 
-test('beranidlo: samo neútočí, pěchotě u města přidává sílu; obklíčené město se neopravuje', () => {
+test('kláda: samo neútočí, pěchotě u města přidává sílu; obklíčené město se neopravuje', () => {
   const s = createGame('aur', 'normal', 'valley', 7, 0, [], { nations: 2 })
   for (const pid of [0, 1]) foundCity(s, unitsOf(s, pid).find(u => u.type === 'settler')!)
   const c = citiesOf(s, 1)[0]
@@ -148,19 +148,19 @@ test('beranidlo: samo neútočí, pěchotě u města přidává sílu; obklíče
   const hurtBefore = previewAttack(s, w, c.x, c.y)!.dmgAtt
   assert.equal(besieged(s, c), false)
   const ram = makeUnit(s, 0, 'ram', ring[1][0], ring[1][1])
-  assert.equal(previewAttack(s, ram, c.x, c.y), null, 'beranidlo samo neútočí')
+  assert.equal(previewAttack(s, ram, c.x, c.y), null, 'kláda samo neútočí')
   const after = previewAttack(s, w, c.x, c.y)!.dmgDef
-  assert.ok(previewAttack(s, w, c.x, c.y)!.dmgAtt < hurtBefore, 'beranidlo kryje: odveta města je slabší')
-  assert.ok(after > before, `s beranidlem pěchota ubírá víc (${before} → ${after})`)
+  assert.ok(previewAttack(s, w, c.x, c.y)!.dmgAtt < hurtBefore, 'kláda kryje: odveta města je slabší')
+  assert.ok(after > before, `s jednotkou Kláda pěchota ubírá víc (${before} → ${after})`)
   assert.ok(RAM_BONUS > 1)
   makeUnit(s, 0, 'warrior', ring[2][0], ring[2][1])
-  // Stroje se do obležení nepočítají: dvě bojové jednotky a beranidlo město neobklíčí, třetí bojová ano.
+  // Stroje se do obležení nepočítají: dvě bojové jednotky a kláda město neobklíčí, třetí bojová ano.
   assert.equal(besieged(s, c), SIEGE_UNITS <= 2)
   makeUnit(s, 0, 'warrior', ring[3][0], ring[3][1])
   assert.equal(besieged(s, c), SIEGE_UNITS <= 3)
 })
 
-test('obléhací stroj: proti městu trojnásobná síla, proti jednotkám poloviční', () => {
+test('dobývací stroj: proti městu trojnásobná síla, proti jednotkám poloviční', () => {
   const { s, c } = game()
   const cat = makeUnit(s, 0, 'catapult', c.x, c.y)
   const base = unitStrength(s, cat, { ranged: true, vsCity: false, defending: true })

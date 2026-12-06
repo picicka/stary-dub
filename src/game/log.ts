@@ -24,7 +24,7 @@ export function log(s: GameState, pid: number, k: string, text: string | (() => 
 }
 
 /**
- * Řádek mimo pravidla hry (síťové spojení): nemá národ a smí vzniknout i před začátkem partie.
+ * Řádek mimo pravidla hry (síťové spojení): nemá rod a smí vzniknout i před začátkem partie.
  * `turn` = tah, ve kterém se to stalo; mimo hru 0.
  */
 export function logNote(k: string, text: string, turn = 0): void {
@@ -36,10 +36,10 @@ export function logNote(k: string, text: string, turn = 0): void {
 /** Řádky jednoho druhu jako text – čitelné i bez rozehrané partie. */
 export function logNotes(k: string): string[] { return buf.filter(e => e.k === k).map(e => e.text) }
 
-/** Záznam jako text: jeden řádek na událost, čitelný bez hry. Volitelně jen některé druhy nebo jeden národ. */
+/** Záznam jako text: jeden řádek na událost, čitelný bez hry. Volitelně jen některé druhy nebo jeden rod. */
 export function logText(s: GameState, only?: { kinds?: string[]; pid?: number }): string {
-  const name = (pid: number) => (pid < 0 ? '–' : pid === s.players.length - 1 ? 'Barbaři' : `${NATIONS[s.players[pid]?.nation]?.name ?? '?'}#${pid}`)
-  const head = `Starý dub – ladicí záznam. Tah ${s.turn}, národy: ${s.players.slice(0, -1).map(p => `${name(p.id)} (${p.human ? 'hráč' : p.personality}${p.alive ? '' : ', vyřazen'})`).join(', ')}.`
+  const name = (pid: number) => (pid < 0 ? '–' : pid === s.players.length - 1 ? 'Krysáci' : `${NATIONS[s.players[pid]?.nation]?.name ?? '?'}#${pid}`)
+  const head = `Starý dub – ladicí záznam. Tah ${s.turn}, rody: ${s.players.slice(0, -1).map(p => `${name(p.id)} (${p.human ? 'hráč' : p.personality}${p.alive ? '' : ', vyřazen'})`).join(', ')}.`
   const rows = buf.filter(e => (!only?.kinds || only.kinds.includes(e.k)) && (only?.pid === undefined || e.pid === only.pid))
   return [head, ...rows.map(e => `t${String(e.t).padStart(3, '0')}  ${name(e.pid).padEnd(14)} ${e.k.padEnd(8)} ${e.text}`)].join('\n') + '\n'
 }

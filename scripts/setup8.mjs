@@ -1,4 +1,4 @@
-// Ověření zakládání hry pro víc národů: volby mapy, výběr z osmi národů, hra a diplomacie v osmi.
+// Ověření zakládání hry pro víc rodů: volby mapy, výběr z osmi rodů, hra a diplomacie v osmi.
 import { chromium } from 'playwright'
 const url = process.argv[2] || 'http://localhost:5199'
 const dir = process.argv[3] || '/tmp/civ-mp'
@@ -34,7 +34,7 @@ if (process.argv[5] !== 'nogame') {
   const t0 = Date.now()
   for (let k = 0; k < 12; k++) { await page.keyboard.press('Shift+Enter'); await page.waitForFunction(() => !window.app.busy, null, { timeout: 60000 }); await page.waitForTimeout(150); if (await page.evaluate(() => window.app.hud.modalOpen)) await page.keyboard.press('Escape') }
   out.msPerTurn = Math.round((Date.now() - t0) / 12)
-  // Odkryjeme mapu a seznámíme národy, ať je vidět celá země a diplomacie se všemi.
+  // Odkryjeme mapu a seznámíme rody, ať je vidět celá země a diplomacie se všemi.
   await page.evaluate(() => { const a = window.app, s = a.state; for (let i = 0; i < s.tiles.length; i++) { s.players[0].explored[i] = 1; s.players[0].visible[i] = 1 } for (const p of s.players) if (p.id && p.id < s.players.length - 1 && !s.players[0].met.includes(p.id)) { s.players[0].met.push(p.id); p.met.push(0) } a.scene.syncAll(); a.refresh() })
   await page.click('[data-a="zoom"][data-v="-1"]'); await page.click('[data-a="zoom"][data-v="-1"]'); await page.waitForTimeout(500)
   await page.screenshot({ path: `${dir}/s4-map.png` })

@@ -6,7 +6,7 @@ export const A = 'atlas'
 export const D_FOG = 100000
 
 /**
- * Barva hranice na vodě: národ, jehož barva s mořem splývá (modrá, tyrkysová), tam má hranici výrazně zesvětlenou.
+ * Barva hranice na vodě: rod, jehož barva s mořem splývá (modrá, tyrkysová), tam má hranici výrazně zesvětlenou.
  */
 export function seaBorder(col: number): number {
   const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]

@@ -15,10 +15,10 @@ const SAVE_KEY = 'stary-dub-save-v' + SAVE_VERSION
 
 export const START_TECH: Record<NationId, TechId> = { aur: 'agriculture', khar: 'mining', thal: 'agriculture', sylv: 'archery', tark: 'husbandry', zahi: 'agriculture', morv: 'mining', lume: 'agriculture', barb: 'mining', free: 'mining' }
 
-/** `slots` = počet hráčů včetně barbarů (délka polí vztahů). */
+/** `slots` = počet hráčů včetně krysáků (délka polí vztahů). */
 function makePlayer(id: number, nation: NationId, human: boolean, personality: Player['personality'], slots: number): Player {
   const zeros = () => new Array<number>(slots).fill(0)
-  // Povaha určuje výchozí vztah k ostatním: výbojný národ začíná nedůvěřivě, mírumilovný vstřícněji.
+  // Povaha určuje výchozí vztah k ostatním: výbojný rod začíná nedůvěřivě, mírumilovný vstřícněji.
   const base = attitudeBase(personality)
   return {
     id, nation, human, alive: true, gold: nation === 'thal' ? 60 : 30, research: null, techQueue: [], progress: 0, techs: nation !== 'barb' ? (nation === 'thal' ? [START_TECH[nation], 'sailing'] : [START_TECH[nation]]) : [],
@@ -26,7 +26,7 @@ function makePlayer(id: number, nation: NationId, human: boolean, personality: P
   }
 }
 
-/** Soupeři: jeden výbojný a jeden stavitel z národů, které si hráč nevybral. */
+/** Soupeři: jeden výbojný a jeden stavitel z rodů, které si hráč nevybral. */
 export function pickRivals(nation: NationId): [NationId, NationId] {
   const rest = PLAYABLE.filter(n => n !== nation)
   const aggr = (['khar', 'sylv'] as NationId[]).find(n => rest.includes(n))!
@@ -37,21 +37,21 @@ export function pickRivals(nation: NationId): [NationId, NationId] {
 /** Nejvýš tolik lidských hráčů se vejde do jedné hry. */
 export const MAX_HUMANS = MAX_NATIONS
 
-/** Nastavení nové hry nad rámec národa, obtížnosti a scénáře. */
+/** Nastavení nové hry nad rámec rodu, obtížnosti a scénáře. */
 export interface GameOptions {
-  /** Počet národů ve hře včetně lidí (2–8). Bez udání tři, nebo tolik, kolik je lidí. */
+  /** Počet rodů ve hře včetně lidí (2–8). Bez udání tři, nebo tolik, kolik je lidí. */
   nations?: number
-  /** Nastavení mapy (typ krajiny, velikost, barbaři). */
+  /** Nastavení mapy (typ krajiny, velikost, krysáci). */
   map?: Omit<MapOptions, 'players'>
   /** Délka hry v tazích. */
   maxTurns?: number
   /** Souběžné tahy hráčů, kteří se ještě nepotkali (síťová hra). */
   simul?: boolean
-  /** Národy soupeřů vedených počítačem vybrané předem; zbylá místa se dolosují. */
+  /** Rody soupeřů vedených počítačem vybrané předem; zbylá místa se dolosují. */
   rivals?: NationId[]
 }
 
-/** Národy soupeřů řízených počítačem: vylosují se ze zbylých, střídavě výbojný a stavitel, dokud je z čeho brát. */
+/** Rody soupeřů řízených počítačem: vylosují se ze zbylých, střídavě výbojný a stavitel, dokud je z čeho brát. */
 function drawRivals(taken: NationId[], count: number, seed: number): NationId[] {
   const R: RngHolder = { rng: seed * 17 + 3 }
   const rest = PLAYABLE.filter(n => !taken.includes(n))
@@ -66,24 +66,24 @@ function drawRivals(taken: NationId[], count: number, seed: number): NationId[] 
 }
 
 /**
- * Založí hru. `others` jsou národy dalších lidských hráčů (hra více hráčů); zbylá místa do počtu národů obsadí soupeři řízení počítačem.
- * Lidští hráči mají id 0, 1, … a táhnou v tomto pořadí, po nich soupeři a nakonec barbaři (poslední v seznamu).
+ * Založí hru. `others` jsou rody dalších lidských hráčů (hra více hráčů); zbylá místa do počtu rodů obsadí soupeři řízení počítačem.
+ * Lidští hráči mají id 0, 1, … a táhnou v tomto pořadí, po nich soupeři a nakonec krysáci (poslední v seznamu).
  */
 export function createGame(nation: NationId, difficulty: Difficulty, scenario: ScenarioId = 'valley', seedIn?: number, startSlot = 0, others: NationId[] = [], opts: GameOptions = {}): GameState {
   const humans = [nation, ...others].slice(0, MAX_HUMANS)
-  if (new Set(humans).size !== humans.length) throw new Error('Každý hráč musí mít jiný národ.')
-  // Scénář s pevným počtem národů (Souboj v průsmyku) nastavení přebíjí.
+  if (new Set(humans).size !== humans.length) throw new Error('Každý hráč musí mít jiný rod.')
+  // Scénář s pevným počtem rodů (Souboj v průsmyku) nastavení přebíjí.
   const fixedN = SCENARIOS[scenario].nations
-  if (fixedN && humans.length > fixedN) throw new Error(`Scénář ${SCENARIOS[scenario].name} je pro ${fixedN} národy.`)
+  if (fixedN && humans.length > fixedN) throw new Error(`Scénář ${SCENARIOS[scenario].name} je pro ${fixedN} rody.`)
   const total = fixedN ?? Math.max(humans.length, Math.min(MAX_NATIONS, opts.nations ?? 3))
-  if (total < 2) throw new Error('Ve hře musí být aspoň dva národy.')
+  if (total < 2) throw new Error('Ve hře musí být aspoň dva rody.')
   // Bez nastavení zůstává mapa i sestava soupeřů přesně jako v misi pro jednoho hráče.
   const custom = opts.nations !== undefined || opts.map !== undefined || !!fixedN
   // Ruční scénáře mají pro každou velikost vlastní pevný kód mapy; náhodná země pokaždé jiný.
   const tier = custom ? tierOf(total) : 0
   const seed = seedIn ?? (scenario === 'random' ? 1 + Math.floor(Math.random() * 999983) : handSeed(scenario, tier))
   const sc = generateScenario(seed, scenario, custom ? { ...opts.map, players: total } : undefined)
-  if (sc.starts.length < total) throw new Error(`Mapa má jen ${sc.starts.length} startovních míst, národů je ${total}.`)
+  if (sc.starts.length < total) throw new Error(`Mapa má jen ${sc.starts.length} startovních míst, rodů je ${total}.`)
   placeHuts(sc, seed)
   const slots = total + 1
   const players = humans.map((n, i) => makePlayer(i, n, true, 'human', slots))
@@ -94,7 +94,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   }
   else if (humans.length === 1) rivals = pickRivals(nation)
   else {
-    // Třetí u stolu: výbojný soused, pokud je takový národ volný.
+    // Třetí u stolu: výbojný soused, pokud je takový rod volný.
     const rest = PLAYABLE.filter(n => !humans.includes(n))
     rivals = total > humans.length ? [(['khar', 'sylv'] as NationId[]).find(n => rest.includes(n)) ?? rest[0]] : []
   }
@@ -115,7 +115,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     // Startovní místa se mezi hráči protáčejí: hráč `pid` dostane místo o `startSlot` dál.
     const [sx, sy] = sc.starts[(pid + startSlot) % sc.starts.length]
     makeUnit(s, pid, 'settler', sx, sy)
-    // Národ s vlastní obdobou jednotky začíná rovnou s ní (Lumenové s chrámovou stráží místo válečníka).
+    // Rod s vlastní obdobou jednotky začíná rovnou s ní (sovy se strážcem svitků místo rváče).
     const nation = players[pid].nation
     makeUnit(s, pid, unitFor(nation, 'warrior'), sx, sy)
     const a = freeNear(sx, sy)
@@ -126,8 +126,8 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     const u = makeUnit(s, BARB, 'warrior', cx, cy)
     u.home = idx(s, cx, cy); u.fortified = true
   }
-  // Trůnní město: na místě ruin stojí opevněné město staré říše se Slunečním chrámem a posádkou. Patří strážcům (hráči barbarů),
-  // takže nikdo nevítězí, dokud ho některý národ nedobude; pak platí běžný odpočet Slunečního chrámu.
+  // Dubová tvrz: na místě trosek stojí opevněné město starého hvozdu se Velkým sněmem a posádkou. Patří strážcům (hráči krysáků),
+  // takže nikdo nevítězí, dokud ho některý rod nedobude; pak platí běžný odpočet Velkého sněmu.
   if (SCENARIOS[scenario].throne) {
     const [tx, ty] = sc.ruins
     const founder = makeUnit(s, BARB, 'settler', tx, ty)
@@ -143,11 +143,11 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   if (scenario === 'islands') for (const p of players) if (p.id !== BARB && !p.techs.includes('sailing')) p.techs.push('sailing')
   if (opts.simul && humans.length > 1) { s.simul = true; s.done = []; s.groups = turnGroups(s); s.begun = players.filter(p => p.human).map(p => p.id) }
   for (const p of players) updateVisibility(s, p.id)
-  noteAll(s, `Vítejte: ${SCENARIOS[scenario].name}. Založte první město – vyberte osadníky a zvolte „Založit město“.`, 'info')
+  noteAll(s, `Vítejte: ${SCENARIOS[scenario].name}. Založte první město – vyberte stěhovavé a zvolte „Založit město“.`, 'info')
   return s
 }
 
-/** Odehrají všichni soupeři vedení počítačem a barbaři a začne nový tah. Samotné stačí na hru bez lidí (simulace). */
+/** Odehrají všichni soupeři vedení počítačem a krysáci a začne nový tah. Samotné stačí na hru bez lidí (simulace). */
 export function aiRound(s: GameState): void {
   for (const p of s.players) {
     if (s.over) break
@@ -172,7 +172,7 @@ export function aiRound(s: GameState): void {
     p.human = true; p.personality = 'human'
     delete p.away; delete p.back; delete p.sat
     updateVisibility(s, p.id)
-    note(s, p.id, 'Jste zpět ve hře. Za váš národ mezitím hrál počítač.', 'info')
+    note(s, p.id, 'Jste zpět ve hře. Za váš rod mezitím hrál počítač.', 'info')
   }
   checkVictory(s)
 }
@@ -253,7 +253,7 @@ export function settle(s: GameState): void {
     for (const p of s.players) {
       if (s.groups[p.id] < 0) continue
       const fresh = s.players.filter(q => q.id !== p.id && s.groups![q.id] === s.groups![p.id] && old[q.id] !== old[p.id])
-      if (fresh.length) note(s, p.id, `Znáte se s národem ${fresh.map(q => NATIONS[q.nation].name).join(', ')}: od tohoto tahu táhnete po řadě, ne zároveň.`, 'info')
+      if (fresh.length) note(s, p.id, `Znáte se s rodem ${fresh.map(q => NATIONS[q.nation].name).join(', ')}: od tohoto tahu táhnete po řadě, ne zároveň.`, 'info')
     }
   }
   for (const p of s.players) if (p.human) updateVisibility(s, p.id)
@@ -280,7 +280,7 @@ export function resumeTurn(s: GameState, pid: number): boolean {
 
 /**
  * Ukončí tah hráče (bez udání toho, kdo je na řadě). Je-li ve hře další lidský hráč, přijde na řadu on;
- * po posledním odehrají soupeři a barbaři a začne nový tah.
+ * po posledním odehrají soupeři a krysáci a začne nový tah.
  */
 export function endTurn(s: GameState, pid = s.cur): void {
   if (s.over) return
@@ -348,7 +348,7 @@ export function deserialize(json: string): GameState | null {
       c.queue ??= []
       // Starší hry rozšiřovaly hranice po okruzích: počet zabraných polí se dopočítá a nastřádaná kultura začíná od nuly.
       if (c.grown === undefined) { c.grown = Math.max(0, s.tiles.filter(t => t.city === c.id).length - 7); c.culture = 0 }
-      // Starší uložené hry měly hradby přičtené k životům města.
+      // Starší uložené hry měly palisády přičtené k životům města.
       if (c.hp > TUNE.cityHp) c.hp = TUNE.cityHp
     }
     for (const u of s.units) { u.way ??= []; u.auto ??= false; u.todo ??= null; u.roadTo ??= null; u.xp ??= 0; u.promos ??= []; u.sea ??= false }

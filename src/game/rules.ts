@@ -1,6 +1,6 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
 import {
-  ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
+  acornWord, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
   PERSONAS, type PersonaId, PROJECTS, type ProjectId } from './data.ts'
 import { hexDist, neighborXY } from './hex.ts'
@@ -75,24 +75,24 @@ export function tilesWithin(s: GameState, x: number, y: number, r: number): [num
 // ---------------------------------------------------------------- dotazy
 
 export const isCivilian = (u: Unit): boolean => !!UNITS[u.type].civilian
-/** Beranidlo a věž: samy neútočí a jezdí s pěchotou. */
+/** Kláda a věž: samy neútočí a jezdí s pěchotou. */
 export const isEngine = (u: Unit): boolean => !!UNITS[u.type].engine
 /**
- * Místo na poli. Na jedno pole se vejde od každého druhu jedna vlastní jednotka: civilista, stroj (beranidlo, věž)
+ * Místo na poli. Na jedno pole se vejde od každého druhu jedna vlastní jednotka: civilista, stroj (kláda, věž)
  * a bojová jednotka, která je kryje.
  */
 export type Slot = 'civ' | 'eng' | 'mil'
 export const slotOf = (u: Unit): Slot => (isCivilian(u) ? 'civ' : isEngine(u) ? 'eng' : 'mil')
 export function unitsAt(s: GameState, x: number, y: number): Unit[] { return s.units.filter(u => u.x === x && u.y === y) }
-/** Vojenská jednotka na poli: bojová, a když tam žádná nestojí, stroj (osamělé beranidlo či věž se dá napadnout). */
+/** Vojenská jednotka na poli: bojová, a když tam žádná nestojí, stroj (osamělé kláda či věž se dá napadnout). */
 export function militaryAt(s: GameState, x: number, y: number): Unit | undefined {
   let eng: Unit | undefined
   for (const u of s.units) if (u.x === x && u.y === y && !isCivilian(u)) { if (!isEngine(u)) return u; eng ??= u }
   return eng
 }
-/** Stroj (beranidlo, věž) na poli. */
+/** Stroj (kláda, věž) na poli. */
 export function engineAt(s: GameState, x: number, y: number): Unit | undefined { return s.units.find(u => u.x === x && u.y === y && isEngine(u)) }
-/** Stroj kryje vlastní bojová jednotka na stejném poli: hradby ani soupeř na něj nemíří, dokud ona stojí. */
+/** Stroj kryje vlastní bojová jednotka na stejném poli: palisády ani soupeř na něj nemíří, dokud ona stojí. */
 export function engineCovered(s: GameState, u: Unit): boolean {
   return isEngine(u) && s.units.some(o => o.owner === u.owner && o.x === u.x && o.y === u.y && slotOf(o) === 'mil')
 }
@@ -114,19 +114,19 @@ export function isOpenWater(s: GameState, t: Tile): boolean { return isWater(t) 
 export function isEmbarked(s: GameState, u: Unit): boolean { return !isNaval(u) && isOpenWater(s, s.tiles[idx(s, u.x, u.y)]) }
 export function isCoastal(s: GameState, x: number, y: number): boolean { return neighbors(s, x, y).some(n => isWater(s.tiles[idx(s, n[0], n[1])])) }
 
-/** Smí jednotka na dané pole (bez ohledu na obsazení)? Naloďovat se umí jen hráč; soupeři vodu nechávají lodím. */
+/** Smí jednotka na dané pole (bez ohledu na obsazení)? Naloďovat se umí jen hráč; soupeři vodu nechávají plavidlům. */
 export function canEnterTile(s: GameState, u: Unit, t: Tile): boolean {
   const d = UNITS[u.type]
   if (isWater(t)) {
     if (d.naval) return t.t === 'coast' || !!d.ocean
-    // Po ledu přejde každý, i bez Plavby a i jednotky počítače; jen těžké stroje by se probořily.
+    // Po ledu přejde každý, i bez Vorařství a i jednotky počítače; jen těžké stroje by se probořily.
     if (isIce(s, t)) return !d.siege
     const p = s.players[u.owner]
     // Koho na pobřežní vodě zastihlo tání, pluje po ní dál, i když se jinak naloďovat neumí.
     const adrift = t.t === 'coast' && isWater(s.tiles[idx(s, u.x, u.y)])
     if (!p.human && !u.sea && !adrift) return false
     if (u.owner === barbId(s)) return t.t === 'coast'
-    // Vydry a bobři plavou a sovy létají: na pobřežní vodu smějí i bez Plavby.
+    // Vydry a bobři plavou a sovy létají: na pobřežní vodu smějí i bez Vorařství.
     if (t.t === 'coast' && (adrift || kin(p, 'thal') || kin(p, 'lume') || kin(p, 'aur'))) return true
     return hasTech(p, t.t === 'coast' ? 'sailing' : 'navigation')
   }
@@ -217,7 +217,7 @@ export function tileYield(s: GameState, i: number, pid: number): Yields {
   if (t.imp && !t.ruin) {
     const im = IMPROVEMENTS[t.imp]
     food += im.food; prod += im.prod; gold += im.gold
-    // Zavlažování pomáhá jen farmám u řeky; pile řeka plaví dřevo; ves vynáší víc ve městě spojeném s hlavním.
+    // Zavlažování pomáhá jen záhonům u řeky; pile řeka plaví dřevo; ves vynáší víc ve městě spojeném s hlavním.
     if (t.imp === 'farm') {
       if (nation === 'aur') food += 1; if (hasTech(p, 'irrigation') && t.river) food += 1; if (t.river && kin(p, 'aur')) food += KIN_RULES.damFood
       // Roční období: na podzim sklizeň, v zimě pole skoro nerodí – kromě křeččích zásob a bobřích hrází.
@@ -275,7 +275,7 @@ export function assignWorkers(s: GameState, c: City): void {
   free.sort((a, b) => score(b) - score(a))
   c.worked = free.slice(0, c.pop)
   if (!c.focus || c.focus === 'food') return
-  // Zaměření na výrobu či zlato nesmí město vyhladovět: nejhladovější pole se mění za nejúrodnější volná.
+  // Zaměření na výrobu či žaludy nesmí město vyhladovět: nejhladovější pole se mění za nejúrodnější volná.
   const food = (i: number) => tileYield(s, i, c.owner).food
   for (let n = 0; n < c.pop && cityYields(s, c).foodNet < 0; n++) {
     const out = [...c.worked].sort((a, b) => food(a) - food(b) || score(a) - score(b))[0]
@@ -295,7 +295,7 @@ export function cityYields(s: GameState, c: City): CityYields {
     if (has('harbor') && isWater(s.tiles[i])) food += 1
   }
   let sci = Math.ceil(c.pop * SCI.perPop)
-  // Výhody od městských států se sbíhají v hlavním městě.
+  // Výhody od svobodných kmenů se sbíhají v hlavním městě.
   const sb = c.capital ? stateBonus(s, c.owner) : null
   const culture = cultureSources(c, p, s.turn, sb?.culture ?? 0).reduce((a, x) => a + x[1], 0)
   if (c.capital) { prod += 1; gold += 2; sci += 2 }
@@ -314,7 +314,7 @@ export function cityYields(s: GameState, c: City): CityYields {
   if (has('guildhall')) prod += 2 + Math.floor(c.pop / 4)
   if (has('caravanserai') && c.linked) gold += 3
   gold += p.empire ?? 0
-  // Národní stavba přidává něco navíc k běžné, kterou nahrazuje.
+  // Rodová stavba přidává něco navíc k běžné, kterou nahrazuje.
   const nb = NATION_BUILDING[p.nation]
   if (nb && has(nb.base)) { food += nb.food ?? 0; prod += nb.prod ?? 0; gold += nb.gold ?? 0; sci += nb.sci ?? 0 }
   if (has('library')) sci += SCI.library
@@ -330,7 +330,7 @@ export function cityYields(s: GameState, c: City): CityYields {
     const m = DIFFICULTY[s.difficulty].aiMult
     prod = Math.max(1, Math.round(prod * m)); sci = Math.max(1, Math.round(sci * m)); food = Math.round(food * (0.5 + m / 2))
   }
-  // Běžící projekt mění část výroby na zlato nebo kulturu.
+  // Běžící projekt mění část výroby na žaludy nebo kulturu.
   const pj = asleep(s, c.owner) ? { gold: 0, culture: 0 } : projectYield(c, prod)
   return { food, prod, gold: gold + pj.gold, sci, culture: culture + pj.culture, foodNet: food - c.pop * 2 }
 }
@@ -348,8 +348,8 @@ export function cultureSources(c: City, p?: Player, turn = 0, states = 0): [stri
   if (c.buildings.includes('amphitheater')) out.push([BUILDINGS.amphitheater.name, 4])
   if (p?.nation === 'lume') { const n = Number(c.buildings.includes('library')) + Number(c.buildings.includes('temple')); if (n) out.push([NATIONS.lume.trait, n]) }
   { const nb = p ? NATION_BUILDING[p.nation] : undefined; if (nb?.culture && c.buildings.includes(nb.base)) out.push([nb.name, nb.culture]) }
-  if (c.buildings.includes('wonder')) out.push(['Sluneční chrám', 4])
-  if (states) out.push(['Městské státy', states])
+  if (c.buildings.includes('wonder')) out.push(['Velký sněm', 4])
+  if (states) out.push(['Svobodné kmeny', states])
   return out
 }
 
@@ -361,7 +361,7 @@ export const BORDER_BASE = 8
 export const BORDER_STEP = 2
 /** Nejmenší vzdálenost dvou měst. */
 export const CITY_GAP = 5
-/** Strop obyvatel: bez akvaduktu, s akvaduktem bez kanalizace. */
+/** Strop obyvatel: bez strouhy, s strouhou bez stoky. */
 export const POP_CAP = [6, 12]
 
 /** Kolik obyvatel město nejvýš uživí se svými stavbami. */
@@ -415,7 +415,7 @@ function claimTile(s: GameState, c: City, i: number): void {
   c.radius = Math.max(c.radius, hexDist(c.x, c.y, i % s.W, (i / s.W) | 0))
   if (s.players[c.owner].human && t.res && RESOURCES[t.res].strategic && resourceVisible(s.players[c.owner], t.res)) {
     const need = unitsNeeding(s, c.owner, t.res)
-    note(s, c.owner, `${c.name} zabralo pole se surovinou ${RESOURCES[t.res].name.toLowerCase()}. ${need.length ? `Pošlete tam dělníky postavit ${RESOURCES[t.res].improvement === 'mine' ? 'důl' : 'ohradu'} – pak půjde stavět: ${need.join(', ')}.` : ''}`, 'good', i % s.W, (i / s.W) | 0)
+    note(s, c.owner, `${c.name} zabralo pole se surovinou ${RESOURCES[t.res].name.toLowerCase()}. ${need.length ? `Pošlete tam hrabáče postavit ${RESOURCES[t.res].improvement === 'mine' ? 'lom' : 'ohradu'} – pak půjde stavět: ${need.join(', ')}.` : ''}`, 'good', i % s.W, (i / s.W) | 0)
   }
 }
 
@@ -473,7 +473,7 @@ export function claimTiles(s: GameState, c: City): void {
     if (s.players[c.owner].human && t.res && RESOURCES[t.res].strategic && resourceVisible(s.players[c.owner], t.res) && !cityAt(s, x, y)) {
       const imp = RESOURCES[t.res].improvement
       const need = unitsNeeding(s, c.owner, t.res)
-      note(s, c.owner, `Na území města ${c.name} je surovina ${RESOURCES[t.res].name.toLowerCase()}. ${need.length ? `Pošlete tam dělníky postavit ${imp === 'mine' ? 'důl' : 'ohradu'} – pak půjde stavět: ${need.join(', ')}.` : `Vaše vojsko ji nepotřebuje, ale s vylepšením (${imp === 'mine' ? 'důl' : 'ohrada'}) ji můžete prodávat v Diplomacii.`}`, 'good', x, y)
+      note(s, c.owner, `Na území města ${c.name} je surovina ${RESOURCES[t.res].name.toLowerCase()}. ${need.length ? `Pošlete tam hrabáče postavit ${imp === 'mine' ? 'lom' : 'ohradu'} – pak půjde stavět: ${need.join(', ')}.` : `Vaše vojsko ji nepotřebuje, ale s vylepšením (${imp === 'mine' ? 'lom' : 'ohrada'}) ji můžete prodávat v Diplomacii.`}`, 'good', x, y)
     }
   }
 }
@@ -527,7 +527,7 @@ export function updateVisibility(s: GameState, pid: number): void {
       if (cap) see(cap.x, cap.y, EMBASSY_SIGHT)
     }
   }
-  // Setkání s jinými národy.
+  // Setkání s jinými rody.
   if (pid !== barbId(s)) {
     for (const u of s.units) if (u.owner !== pid && u.owner !== barbId(s) && p.visible[idx(s, u.x, u.y)]) meet(s, pid, u.owner)
     for (const c of s.cities) if (c.owner !== pid && !c.state && p.visible[idx(s, c.x, c.y)]) meet(s, pid, c.owner)
@@ -539,8 +539,8 @@ function meet(s: GameState, a: number, b: number): void {
   const pa = s.players[a], pb = s.players[b]
   if (pa.met.includes(b)) return
   pa.met.push(b); pb.met.push(a)
-  note(s, a, `Setkali jste se s národem ${NATIONS[pb.nation].name}. Vládne mu ${NATIONS[pb.nation].leader}.`, 'info')
-  note(s, b, `Setkali jste se s národem ${NATIONS[pa.nation].name}. Vládne mu ${NATIONS[pa.nation].leader}.`, 'info')
+  note(s, a, `Setkali jste se s rodem ${NATIONS[pb.nation].name}. Vládne mu ${NATIONS[pb.nation].leader}.`, 'info')
+  note(s, b, `Setkali jste se s rodem ${NATIONS[pa.nation].name}. Vládne mu ${NATIONS[pa.nation].leader}.`, 'info')
   if (atWar(s, a, b)) return
   // Výměna pohledu na města: dva počítače si je ukážou, když k sobě nejsou nedůvěřiví; počítač ji člověku nabídne sám.
   if (!pa.human && !pb.human) { if ((pa.attitude[b] ?? 0) >= 0 && (pb.attitude[a] ?? 0) >= 0) exchangeView(s, a, b) }
@@ -556,7 +556,7 @@ export function hasRoad(s: GameState, i: number): boolean {
   return (!!s.tiles[i].road && !s.tiles[i].roadRuin) || s.cities.some(c => c.y * s.W + c.x === i)
 }
 
-/** Stojí mezi dvěma poli s cestou most? Umí ho národ se Stavitelstvím, kterému aspoň jedno z polí patří. */
+/** Stojí mezi dvěma poli s cestou lávka? Umí ho rod s Tesařstvím, kterému aspoň jedno z polí patří. */
 export function bridged(s: GameState, from: number, to: number): boolean {
   for (const i of [from, to]) { const o = s.tiles[i].owner; if (o >= 0 && o !== barbId(s) && hasTech(s.players[o], ROAD.bridgeTech)) return true }
   return false
@@ -596,7 +596,7 @@ function blockLevel(s: GameState, u: Unit, x: number, y: number, occ: Map<number
   const t = s.tiles[i]
   if (!canEnterTile(s, u, t) || closedBorder(s, u, i) >= 0) return 2
   const city = s.cities.find(c => c.x === x && c.y === y)
-  // Do cizího města se nevstupuje; do městského státu ani barbaři, kterým formálně patří.
+  // Do cizího města se nevstupuje; do svobodného kmene ani krysáci, kterým formálně patří.
   if (city && (city.owner !== u.owner || city.state)) return 2
   const here = occ.get(i)
   if (!here) return 0
@@ -666,7 +666,7 @@ export function pathMap(s: GameState, u: Unit, budget?: number, fogFor?: Player,
   const occ = occupancy(s)
   const start = idx(s, u.x, u.y)
   const pl = s.players[u.owner], naval = isNaval(u), d = UNITS[u.type]
-  // Plný pohyb na začátku tahu: na souši podle jednotky, pozemní jednotce na vodě podle umění plavby národa.
+  // Plný pohyb na začátku tahu: na souši podle jednotky, pozemní jednotce na vodě podle umění plavby rodu.
   const onLand = d.move + (u.promos.includes('march') ? 1 : 0) + warMove(s, u) + (d.mounted && pl.nation === 'tark' ? 1 : 0) + (naval && pl.nation === 'thal' ? 1 : 0) + (naval && pl.traditions.includes('sea') ? 1 : 0)
   const afloat = embarkSpeed(pl)
   const refill = (i: number): number => (!naval && isOpenWater(s, s.tiles[i]) ? afloat : onLand)
@@ -841,7 +841,7 @@ export function moveUnit(s: GameState, u: Unit, tx: number, ty: number, detour =
     // Jinak (cesta opravdu neprůchodná, nebo čekání nepomohlo) se rozkaz ruší – a hráč se to dozví.
     const todo = u.todo
     stopUnit(u); delete u.stuck
-    if (p.human) note(s, u.owner, todo ? 'Dělníci se na místo práce nedostali, cesta je zablokovaná.' : `${UNITS[u.type].name}: cesta k cíli je zablokovaná, jednotka čeká na nový rozkaz.`, 'info', u.x, u.y)
+    if (p.human) note(s, u.owner, todo ? 'Hrabáči se na místo práce nedostali, cesta je zablokovaná.' : `${UNITS[u.type].name}: cesta k cíli je zablokovaná, jednotka čeká na nový rozkaz.`, 'info', u.x, u.y)
     return false
   }
   delete u.stuck
@@ -898,14 +898,14 @@ export function swapUnits(s: GameState, u: Unit, o: Unit): boolean {
   return true
 }
 
-/** Dělníci po příchodu na místo začnou s naplánovanou prací. */
+/** Hrabáči po příchodu na místo začnou s naplánovanou prací. */
 function doTodo(s: GameState, u: Unit): void {
   if (u.tradeTo !== undefined && s.units.includes(u)) {
-    // Kupec došel k městu a založí obchodní cestu.
+    // Krosnář došel k městu a založí obchodní cestu.
     const to = cityById(s, u.tradeTo)
     delete u.tradeTo
     const err = tradeBlock(s, u, to)
-    if (err) noteAct(s, u.owner, `${UNITS[u.type].name} dorazil, ale obchodní cestu založit nejde. ${err}`, u.x, u.y, 1, 'bad')
+    if (err) noteAct(s, u.owner, `${UNITS[u.type].name} dorazil, ale obchodní stezku založit nejde. ${err}`, u.x, u.y, 1, 'bad')
     else establishRoute(s, u, to!)
     return
   }
@@ -913,11 +913,11 @@ function doTodo(s: GameState, u: Unit): void {
   if (!job || !s.units.includes(u)) return
   u.todo = null
   if (job === 'found') {
-    // Osadníci došli na vybrané místo a usadí se.
-    if (!foundCity(s, u)) noteAct(s, u.owner, 'Osadníci dorazili, ale město tu už založit nejde. Vyberte jim jiné místo.', u.x, u.y, 1, 'bad')
+    // Stěhovaví došli na vybrané místo a usadí se.
+    if (!foundCity(s, u)) noteAct(s, u.owner, 'Stěhovaví dorazili, ale město tu už založit nejde. Vyberte jim jiné místo.', u.x, u.y, 1, 'bad')
     return
   }
-  if (!startWork(s, u, job)) note(s, u.owner, 'Dělníci dorazili, ale naplánovanou práci už tu provést nejde.', 'info', u.x, u.y)
+  if (!startWork(s, u, job)) note(s, u.owner, 'Hrabáči dorazili, ale naplánovanou práci už tu provést nejde.', 'info', u.x, u.y)
 }
 
 /** Po dosažení cíle pokračuje k dalšímu bodu fronty. */
@@ -929,15 +929,15 @@ function nextWaypoint(s: GameState, u: Unit): boolean {
   return false
 }
 
-/** Důsledky vstupu na pole: zajetí civilistů, ruiny, barbarský tábor. */
+/** Důsledky vstupu na pole: zajetí civilistů, trosky, krysí brloh. */
 function arrive(s: GameState, u: Unit): void {
   const t = s.tiles[idx(s, u.x, u.y)]
   if (!isCivilian(u)) {
     for (const o of unitsAt(s, u.x, u.y)) {
       if (o.owner !== u.owner && isCivilian(o)) {
         if (o.type === 'worker' && u.owner !== barbId(s)) {
-          note(s, o.owner, 'Vaši dělníci byli zajati!', 'bad', o.x, o.y)
-          note(s, u.owner, 'Zajali jste nepřátelské dělníky.', 'good', o.x, o.y)
+          note(s, o.owner, 'Vaši hrabáči byli zajati!', 'bad', o.x, o.y)
+          note(s, u.owner, 'Zajali jste nepřátelské hrabáče.', 'good', o.x, o.y)
           o.owner = u.owner; clearOrders(o); stopUnit(o); o.auto = false; o.sea = false; o.moves = 0
         } else {
           note(s, o.owner, `${UNITS[o.type].name}: jednotka byla zničena nepřítelem.`, 'bad', o.x, o.y)
@@ -950,17 +950,17 @@ function arrive(s: GameState, u: Unit): void {
       const pl = s.players[u.owner]
       pl.gold += 35
       for (const b of s.units) if (b.owner === barbId(s) && b.home === idx(s, u.x, u.y)) b.home = -1
-      note(s, u.owner, 'Barbarský tábor vypálen! Kořist: 35 zlata.', 'good', u.x, u.y)
+      note(s, u.owner, 'Krysí brloh vypálen! Kořist: 35 žaludů.', 'good', u.x, u.y)
       emit({ e: 'sound', id: 'camp' })
       s.mission.campsDestroyed++
-      // Vedlejší úkol si plní každý hráč sám: počítají se jen tábory, které vypálil on.
+      // Vedlejší úkol si plní každý hráč sám: počítají se jen brlohy, které vypálil on.
       pl.camps = (pl.camps ?? 0) + 1
       questCamp(s, u.owner, idx(s, u.x, u.y))
       if (pl.human) {
         if (pl.camps >= 2 && !pl.questCamps) {
           pl.questCamps = true
           pl.gold += 60
-          note(s, pl.id, 'Vedlejší úkol splněn: kraj je bezpečnější. Odměna 60 zlata.', 'good')
+          note(s, pl.id, 'Vedlejší úkol splněn: kraj je bezpečnější. Odměna 60 žaludů.', 'good')
         }
       }
     }
@@ -974,23 +974,23 @@ function arrive(s: GameState, u: Unit): void {
     const tech = cheapestTech(pl)
     if (tech) grantTech(s, pl, tech)
     if (pl.human) { s.mission.questRuins = true; emit({ e: 'sound', id: 'quest' }) }
-    note(s, pl.id, `V ruinách Starého trůnu jste našli zlato (50) a staré svitky${tech ? ` – objevena technologie ${TECHS[tech].name}` : ''}.`, 'good', u.x, u.y)
-    noteAll(s, `${NATIONS[pl.nation].name} vyplenili ruiny Starého trůnu dřív než vy.`, 'bad', u.x, u.y, { [pl.id]: null })
+    note(s, pl.id, `V troskách lidské vsi jste našli žaludy (50) a staré svitky${tech ? ` – objevena technologie ${TECHS[tech].name}` : ''}.`, 'good', u.x, u.y)
+    noteAll(s, `${NATIONS[pl.nation].name} vyplenili trosky lidské vsi dřív než vy.`, 'bad', u.x, u.y, { [pl.id]: null })
   }
 }
 
-/** Co kmenová vesnice dává; všechny dary mají být zhruba stejně cenné, aby o rané hře nerozhodovalo štěstí. */
+/** Co poustevna dává; všechny dary mají být zhruba stejně cenné, aby o rané hře nerozhodovalo štěstí. */
 export const HUT = { gold: 40, culture: 18, science: 0.3, food: 12, xp: 8, reveal: 5 }
 
 /**
- * Dar kmenové vesnice prvnímu příchozímu: zlato, kultura, pokrok ve výzkumu, zásoby pro nejbližší město,
+ * Dar kmenové vesnice prvnímu příchozímu: žaludy, kultura, pokrok ve výzkumu, zásoby pro nejbližší město,
  * zkušenost pro jednotku, nebo znalost okolí. Losuje se jen z darů, které mají pro příchozího smysl.
  */
 function hutGift(s: GameState, u: Unit): void {
   const p = s.players[u.owner]
   const city = citiesOf(s, p.id).filter(c => hexDist(c.x, c.y, u.x, u.y) <= 10).sort((a, b) => hexDist(a.x, a.y, u.x, u.y) - hexDist(b.x, b.y, u.x, u.y))[0]
   const gifts: (() => string)[] = [
-    () => { p.gold += HUT.gold; return `darovali vám ${HUT.gold} zlata` },
+    () => { p.gold += HUT.gold; return `darovali vám ${HUT.gold} žaludů` },
     () => { p.culture += HUT.culture; return `naučili vás své písně a příběhy (+${HUT.culture} kultury)` },
     () => {
       for (const [x, y] of tilesWithin(s, u.x, u.y, HUT.reveal)) p.explored[idx(s, x, y)] = 1
@@ -1006,8 +1006,8 @@ function hutGift(s: GameState, u: Unit): void {
   if (!isCivilian(u)) gifts.push(() => { u.hp = 100; gainXp(s, u, HUT.xp); return `ošetřili a vycvičili vaši jednotku ${UNITS[u.type].name} (plné životy, +${HUT.xp} zkušeností)` })
   const what = gifts[Math.floor(rand(s) * gifts.length)]()
   if (p.human) emit({ e: 'sound', id: 'quest' })
-  note(s, p.id, `Kmenová vesnice vás přijala: ${what}.`, 'good', u.x, u.y)
-  log(s, p.id, 'vesnice', () => `kmenová vesnice na ${u.x},${u.y}: ${what}`)
+  note(s, p.id, `Poustevníci vás přijali: ${what}.`, 'good', u.x, u.y)
+  log(s, p.id, 'vesnice', () => `poustevna na ${u.x},${u.y}: ${what}`)
 }
 
 // ---------------------------------------------------------------- technologie
@@ -1020,7 +1020,7 @@ export function uniqueScale(p: Player | undefined, type: UnitId): number {
   const born = d.tech ? Math.min(ERAS.length - 1, TECHS[d.tech].tier - 1) : 0
   return 1 + UNIQUE_SCALE * Math.max(0, p.era - born)
 }
-/** Síla a střelba druhu jednotky v rukou daného národa (národní jednotky sílí s věkem). */
+/** Síla a střelba druhu jednotky v rukou daného rodu (národní jednotky sílí s věkem). */
 export function unitStats(p: Player | undefined, type: UnitId): { str: number; ranged: number } {
   const d = UNITS[type], k = uniqueScale(p, type)
   return { str: Math.round(d.str * k * 10) / 10, ranged: Math.round((d.ranged ?? 0) * k * 10) / 10 }
@@ -1028,7 +1028,7 @@ export function unitStats(p: Player | undefined, type: UnitId): { str: number; r
 
 // ---------------------------------------------------------------- zvířecí svět: čím druhy hrají jinak (viz ZVIRATA.md)
 
-/** Je hráč ve zvířecím světě druhem, který odpovídá danému národu? (Bobři = aur, jezevci = khar, vydry = thal, lišky = sylv, vlci = tark, křečci = zahi, medvědi = morv, sovy = lume.) */
+/** Je hráč ve zvířecím světě druhem, který odpovídá danému rodu? (Bobři = aur, jezevci = khar, vydry = thal, lišky = sylv, vlci = tark, křečci = zahi, medvědi = morv, sovy = lume.) */
 export function kin(p: Player | undefined, nation: NationId): boolean { return TUNE.kin && !!p && p.nation === nation }
 /** Čísla zvířecích pravidel na jednom místě, ať se dají ladit. */
 export const KIN_RULES = {
@@ -1049,7 +1049,7 @@ export const KIN_RULES = {
 }
 /** Spí právě medvědi zimním spánkem? Spí celou zimu (od 20. tahu prvních pět tahů každé dvacítky). */
 export function bearsAsleep(s: GameState): boolean { return seasonAt(s.turn) === 'winter' }
-/** Spí národ zimním spánkem? Medvědi v zimě neútočí (bránit se smějí) a jejich sídla nevyrábějí. */
+/** Spí rod zimním spánkem? Medvědi v zimě neútočí (bránit se smějí) a jejich sídla nevyrábějí. */
 export function asleep(s: GameState, pid: number): boolean { return kin(s.players[pid], 'morv') && bearsAsleep(s) }
 export const SLEEP_ATTACK = 'Medvědi spí zimním spánkem: útočit začnou až na jaře, bránit se ale můžou.'
 
@@ -1221,10 +1221,10 @@ export function kinSiteBlock(s: GameState, pid: number, x: number, y: number): s
   return null
 }
 
-/** O jaký díl heuréka národu zlevňuje technologii. */
+/** O jaký díl heuréka rodu zlevňuje technologii. */
 export function eurekaShare(p: Player): number { return p.nation === EUREKA_BONUS.nation ? EUREKA_BONUS.share : EUREKA_SHARE }
 
-/** Má národ splněný úkol heuréky dané technologie? */
+/** Má rod splněný úkol heuréky dané technologie? */
 export function eurekaMet(s: GameState, p: Player, t: TechId): boolean {
   const cities = citiesOf(s, p.id)
   const tiles = (f: (x: Tile) => boolean) => { let n = 0; for (const x of s.tiles) if (x.owner === p.id && f(x)) n++; return n }
@@ -1271,7 +1271,7 @@ export function eurekaMet(s: GameState, p: Player, t: TechId): boolean {
   }
 }
 
-/** Projde heuréky národu: nově splněné úkoly zlevní své technologie (i už rozpracovanou). Volá se každý tah. */
+/** Projde heuréky rodu: nově splněné úkoly zlevní své technologie (i už rozpracovanou). Volá se každý tah. */
 export function checkEurekas(s: GameState, p: Player): void {
   if (!p.alive || p.id === barbId(s)) return
   for (const t of TECH_IDS) {
@@ -1327,12 +1327,12 @@ export function grantTech(s: GameState, p: Player, t: TechId): void {
   if (p.id === barbId(s)) return
   if (p.human) {
     // Která vojska teď půjde přezbrojit.
-    // Nově viditelné suroviny (železo po objevu bronzu).
+    // Nově viditelné suroviny (křemen po objevu bronzu).
     for (const r of Object.keys(RESOURCES) as ResourceId[]) {
       if (RESOURCES[r].tech !== t) continue
       const mine: number[] = []
       for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].res === r && s.tiles[i].owner === p.id) mine.push(i)
-      note(s, p.id, `Na mapě se objevila ložiska: ${RESOURCES[r].name.toLowerCase()}. ${mine.length ? `Na vašem území: ${mine.length} – postavte na nich důl.` : 'Na vašem území žádné není; hledejte je v okolí, založte u nich město, nebo surovinu kupte v Diplomacii.'}`, 'good', mine.length ? mine[0] % s.W : undefined, mine.length ? (mine[0] / s.W) | 0 : undefined)
+      note(s, p.id, `Na mapě se objevila ložiska: ${RESOURCES[r].name.toLowerCase()}. ${mine.length ? `Na vašem území: ${mine.length} – postavte na nich lom.` : 'Na vašem území žádné není; hledejte je v okolí, založte u nich město, nebo surovinu kupte v Diplomacii.'}`, 'good', mine.length ? mine[0] % s.W : undefined, mine.length ? (mine[0] / s.W) | 0 : undefined)
     }
     const up = new Set<string>()
     for (const u of unitsOf(s, p.id)) { const to = upgradeTarget(s, u); if (to && UNITS[to].tech === t) up.add(`${UNITS[u.type].name} → ${UNITS[to].name}`) }
@@ -1348,7 +1348,7 @@ export function grantTech(s: GameState, p: Player, t: TechId): void {
   const name = ERAS[e].name
   if (p.human) {
     emit({ e: 'sound', id: 'quest' })
-    s.popups.push({ pid: p.id, title: `Nový věk: ${name}`, text: `Váš lid vstoupil do nového věku. Milník přináší ${gold} zlata a ${cult} bodů kultury.${first ? ` Jste v něm první ze všech národů – nastává zlatý věk: po ${GOLDEN_TURNS} tahů dává každé vaše město +1 výrobu, +1 zlato a +1 kulturu.` : ` Jiný národ vás ale předběhl, zlatý věk připadl jemu.`}` })
+    s.popups.push({ pid: p.id, title: `Nový věk: ${name}`, text: `Váš rod vstoupil do nového věku. Milník přináší ${gold} žaludů a ${cult} bodů kultury.${first ? ` Jste v něm první ze všech rodů – nastává zlatý věk: po ${GOLDEN_TURNS} tahů dává každé vaše město +1 výrobu, +1 žalud a +1 kulturu.` : ` Jiný rod vás ale předběhl, zlatý věk připadl jemu.`}` })
     note(s, p.id, `Nový věk: ${name}.${first ? ' Zlatý věk!' : ''}`, 'good')
   }
   noteAll(s, `${NATIONS[p.nation].name} vstoupili do nového věku: ${name}${first ? ' (jako první – mají zlatý věk)' : ''}.`, 'info', undefined, undefined, { [p.id]: null }, h => h.met.includes(p.id))
@@ -1393,7 +1393,7 @@ export function planResearch(p: Player, t: TechId, append = false): boolean {
 
 export function eraOf(p: Player): number { return ERAS.filter(e => p.techs.length >= e.techs).length - 1 }
 
-/** Může si národ vybrat další tradici? */
+/** Může si rod vybrat další tradici? */
 export function traditionReady(p: Player): boolean {
   return p.traditions.length < TRADITION_IDS.length && p.culture >= traditionCost(p.traditions.length)
 }
@@ -1403,10 +1403,10 @@ export function openTraditions(p: Player): TraditionId[] {
   return BRANCH_IDS.map(b => branchOf(b).find(t => !p.traditions.includes(t))).filter((t): t is TraditionId => !!t)
 }
 
-/** Má národ celou větev? */
+/** Má rod celou větev? */
 export const branchDone = (p: Player, b: BranchId): boolean => branchOf(b).every(t => p.traditions.includes(t))
 
-/** Která tradice se národu právě hodí nejvíc (volba soupeřů i tip pro hráče): ve válce a výbojným bojové, jinak hospodářské. */
+/** Která tradice se rodu právě hodí nejvíc (volba soupeřů i tip pro hráče): ve válce a výbojným bojové, jinak hospodářské. */
 export function traditionAdvice(p: Player, mode?: 'peace' | 'war'): TraditionId | null {
   // Hráč dostává obě rady zvlášť (`mode`); počítač volí podle své povahy.
   const martial = mode ? mode === 'war' : (PERSONAS[p.personality as PersonaId]?.martial ?? false) || (p.human && p.war.length > 0)
@@ -1419,7 +1419,7 @@ export function traditionAdvice(p: Player, mode?: 'peace' | 'war'): TraditionId 
   return (own ? [...own, ...pref] : pref).find(x => open.includes(x)) ?? null
 }
 
-/** Domobrana: město dostane zdarma pěší posádku – kopiníka, zná-li národ Bronz, jinak válečníka (či jejich národní obdobu). */
+/** Domobrana: město dostane zdarma pěší posádku – kopiníka, zná-li rod Bodce, jinak válečníka (či jejich národní obdobu). */
 function militiaGarrison(s: GameState, c: City): void {
   const p = s.players[c.owner]
   const spot = spawnSpot(s, c, 'mil')
@@ -1446,32 +1446,32 @@ export function adoptTradition(s: GameState, p: Player, id: TraditionId): boolea
 
 // ---------------------------------------------------------------- města
 
-/** Životy obránců města. Hradby jsou zvláštní vrstva navíc (viz `wallMax`). */
+/** Životy obránců města. Palisády jsou zvláštní vrstva navíc (viz `wallMax`). */
 export function cityMaxHp(_c: City): number { return TUNE.cityHp }
-/** Body hradeb za stavbu Hradby a za Bašty. */
+/** Body palisád za stavbu Palisády a za Bašty. */
 export const WALL_HP = 100
-/** Jaký díl běžné škody berou stojící hradby: od pěchoty, od střelců a od obléhacích strojů. S beranidlem u města má pěchota plnou. */
+/** Jaký díl běžné škody berou stojící palisády: od pěchoty, od střelců a od dobývacích strojů. S jednotkou Kláda u města má pěchota plnou. */
 export const WALL_MELEE = 0.2
 export const WALL_RANGED = 0.5
 export const WALL_SIEGE = 1
-/** Kolikrát stojící hradby a bašty násobí obranu města. */
+/** Kolikrát stojící palisády a trnitý val násobí obranu města. */
 export const WALL_DEFENSE = 1.4
 export const BASTION_DEFENSE = 1.25
 /** Kolik životů obránců zůstane městu po dobytí (díl plného stavu). */
 export const CAPTURE_HP = 0.25
 export function wallMax(c: City): number { return (c.buildings.includes('walls') ? WALL_HP : 0) + (c.buildings.includes('bastion') ? WALL_HP : 0) }
-/** Obránci a hradby dohromady: kolik městu zbývá a kolik má v plném stavu. */
+/** Obránci a palisády dohromady: kolik městu zbývá a kolik má v plném stavu. */
 export function cityTotal(c: City): number { return c.hp + cityWalls(c) }
 export function cityFull(c: City): number { return cityMaxHp(c) + wallMax(c) }
-/** Kolik bodů hradeb městu právě zbývá. */
+/** Kolik bodů palisád městu právě zbývá. */
 export function cityWalls(c: City): number { return Math.max(0, wallMax(c) - (c.wallDmg ?? 0)) }
 /** Díl škody, kterou hradbám způsobí daný útok. */
 export function wallFactor(ranged: boolean, siege: boolean, ram: boolean): number {
   return ranged ? (siege ? WALL_SIEGE : WALL_RANGED) : ram ? 1 : WALL_MELEE
 }
 /**
- * Rozdělí škodu `raw` mezi hradby a obránce: dokud hradby stojí, berou ránu ony (zmenšenou podle útočníka);
- * co hradby nepoberou, projde na obránce. Kdo hradby přelézá (`overWalls`), bije rovnou do obránců.
+ * Rozdělí škodu `raw` mezi palisády a obránce: dokud palisády stojí, berou ránu ony (zmenšenou podle útočníka);
+ * co palisády nepoberou, projde na obránce. Kdo palisády přelézá (`overWalls`), bije rovnou do obránců.
  */
 export function cityHit(c: City, raw: number, factor: number, overWalls = false): { wall: number; hp: number } {
   const w = cityWalls(c)
@@ -1487,7 +1487,7 @@ function avgTechs(s: GameState): number {
 }
 
 /**
- * Obrana města. `overWalls`: útočník hradby přelézá (z obléhací věže), takže mu hradby a bašty obranu nezvyšují.
+ * Obrana města. `overWalls`: útočník palisády přelézá (z jednotky Posed), takže mu palisády a trnitý val obranu nezvyšují.
  */
 export function cityStrength(s: GameState, c: City, overWalls = false): number {
   return cityDefense(s, c, overWalls).total
@@ -1496,16 +1496,16 @@ export function cityStrength(s: GameState, c: City, overWalls = false): number {
 /** Jedna položka rozpisu obrany města: násobek (`mul`), nebo přičtená síla (`add`). */
 export interface DefensePart { label: string; mul?: number; add?: number }
 /**
- * Obrana města rozepsaná po položkách, jak ji vidí hráč: základ z obyvatel a technologií, násobky (hradby, bašty,
- * Domobrana, národ) a přičtená posádka. `cityStrength` z ní bere součet, takže rozpis a boj nemohou nesouhlasit.
+ * Obrana města rozepsaná po položkách, jak ji vidí hráč: základ z obyvatel a technologií, násobky (palisády, trnitý val,
+ * Domobrana, rod) a přičtená posádka. `cityStrength` z ní bere součet, takže rozpis a boj nemohou nesouhlasit.
  */
 export function cityDefense(s: GameState, c: City, overWalls = false): { base: number; pop: number; tech: number; parts: DefensePart[]; total: number; garrison: Unit | null } {
-  // Městský stát drží krok s dobou: počítá se mu průměrná vyspělost národů.
+  // Svobodný kmen drží krok s dobou: počítá se mu průměrná vyspělost rodů.
   const techs = c.state || c.throne ? avgTechs(s) : s.players[c.owner].techs.length
   const pop = c.pop * 0.9, tech = techs * 0.15
   const base = 7 + pop + tech
   const parts: DefensePart[] = []
-  // Hradby a bašty násobí obranu, jen dokud aspoň zčásti stojí.
+  // Palisády a trnitý val násobí obranu, jen dokud aspoň zčásti stojí.
   if (cityWalls(c) > 0 && !overWalls) {
     if (c.buildings.includes('walls')) parts.push({ label: buildingName('walls', s.players[c.owner].nation), mul: WALL_DEFENSE })
     if (c.buildings.includes('bastion')) parts.push({ label: buildingName('bastion', s.players[c.owner].nation), mul: BASTION_DEFENSE })
@@ -1517,9 +1517,9 @@ export function cityDefense(s: GameState, c: City, overWalls = false): { base: n
   // Posádka: bojová jednotka ve městě přidá díl své síly (stroje ani civilisté ne).
   const g = s.units.find(u => u.x === c.x && u.y === c.y && u.owner === c.owner && slotOf(u) === 'mil') ?? null
   if (g) parts.push({ label: `posádka: ${UNITS[g.type].name}`, add: UNITS[g.type].str * GARRISON_SHARE })
-  // Městský stát hájí posádka z bývalého tábora.
+  // Svobodný kmen hájí posádka z bývalého brlohu.
   const guard = guardStrength(c)
-  if (guard) parts.push({ label: 'stráž městského státu', add: guard })
+  if (guard) parts.push({ label: 'stráž svobodného kmene', add: guard })
   let total = base
   for (const q of parts) if (q.mul) total *= q.mul
   for (const q of parts) if (q.add) total += q.add
@@ -1529,7 +1529,7 @@ export function cityDefense(s: GameState, c: City, overWalls = false): { base: n
 export const GARRISON_SHARE = 0.3
 
 export function canFoundCity(s: GameState, u: Unit): string | null {
-  if (u.type !== 'settler') return 'Město zakládají jen osadníci.'
+  if (u.type !== 'settler') return 'Město zakládají jen stěhovaví.'
   return foundBlock(s, u.owner, u.x, u.y)
 }
 
@@ -1537,7 +1537,7 @@ export function canFoundCity(s: GameState, u: Unit): string | null {
 export function foundBlock(s: GameState, pid: number, x: number, y: number): string | null {
   const t = s.tiles[idx(s, x, y)]
   if (!TERRAIN[t.t].passable) return 'Zde město stát nemůže.'
-  if (t.owner !== -1 && t.owner !== pid) return 'Toto území patří jinému národu.'
+  if (t.owner !== -1 && t.owner !== pid) return 'Toto území patří jinému rodu.'
   if (t.special) return 'Zde město stát nemůže.'
   for (const c of s.cities) if (hexDist(c.x, c.y, x, y) < CITY_GAP) return `Příliš blízko jiného města (nejméně ${CITY_GAP - 1} pole mezi městy).`
   return kinSiteBlock(s, pid, x, y)
@@ -1570,7 +1570,7 @@ export function foundCity(s: GameState, u: Unit): City | null {
     if (!p.questCities && citiesOf(s, p.id).length >= 3) {
       p.questCities = true
       p.gold += 60
-      note(s, p.id, 'Vedlejší úkol splněn: tři města pod vaší vládou. Odměna 60 zlata.', 'good')
+      note(s, p.id, 'Vedlejší úkol splněn: tři města pod vaší vládou. Odměna 60 žaludů.', 'good')
       emit({ e: 'sound', id: 'quest' })
     }
   }
@@ -1578,7 +1578,7 @@ export function foundCity(s: GameState, u: Unit): City | null {
   return c
 }
 
-/** Cena položky ve výrobě; s hráčem `p` včetně slevy jeho národa (Morvané stavějí budovy o 15 % levněji). */
+/** Cena položky ve výrobě; s hráčem `p` včetně slevy jeho rodu (Morvané stavějí budovy o 15 % levněji). */
 /** Jaký díl ceny stojí oprava stavby poškozené při dobytí města a s jakou pravděpodobností se stavba poškodí. */
 export const REPAIR_COST = 0.35
 export const CAPTURE_RUIN = 0.5
@@ -1604,7 +1604,7 @@ export function itemCost(it: BuildItem, p?: Player, c?: City): number {
   return isRuined(c, it) ? Math.ceil(full * REPAIR_COST) : full
 }
 export function itemName(it: BuildItem, nation?: NationId): string { return it.kind === 'unit' ? UNITS[it.id].name : it.kind === 'project' ? PROJECTS[it.id].name : buildingName(it.id, nation) }
-/** Kolik zlata nebo kultury za tah městu dává projekt, který právě běží (jinak 0). */
+/** Kolik žaludů nebo kultury za tah městu dává projekt, který právě běží (jinak 0). */
 export function projectYield(c: City, prod: number): { gold: number; culture: number } {
   const pr = c.build?.kind === 'project' ? PROJECTS[c.build.id] : null
   const n = pr ? Math.floor(prod * pr.rate) : 0
@@ -1619,12 +1619,12 @@ export function canBuildUnit(s: GameState, c: City, id: UnitId, held = false): b
   const d = UNITS[id]
   const p = s.players[c.owner]
   if (d.nation && d.nation !== p.nation) return false
-  // Běžná jednotka, kterou národ nahrazuje unikátní, není dostupná.
+  // Běžná jednotka, kterou rod nahrazuje unikátní, není dostupná.
   if (UNIT_IDS.some(o => UNITS[o].replaces === id && UNITS[o].nation === p.nation)) return false
   if (d.tech && !hasTech(p, d.tech)) return false
   if (d.needs && resourceFree(s, c.owner, d.needs) < (held ? 0 : 1)) return false
   if (id === 'settler' && c.pop < 2) return false
-  // Kupec jen tehdy, když pro jeho cestu zbývá místo.
+  // Krosnář jen tehdy, když pro jeho cestu zbývá místo.
   if (id === 'trader' && routeFree(s, c.owner) < 1) return false
   if (d.naval && !isCoastal(s, c.x, c.y)) return false
   return true
@@ -1666,8 +1666,8 @@ export function unitBlockReason(s: GameState, c: City, id: UnitId): string | nul
   if (d.needs && !hasResource(s, c.owner, d.needs)) return `Vyžaduje surovinu ${RESOURCES[d.needs].name} (s vylepšením ve vašem území)`
   if (d.needs && resourceFree(s, c.owner, d.needs) <= 0) return `Zdroje suroviny ${RESOURCES[d.needs].name.toLowerCase()} jsou vytížené (${resourceUsed(s, c.owner, d.needs)} / ${resourceCap(s, c.owner, d.needs)} jednotek včetně rozestavěných a zařazených ve frontě). Každý zdroj uživí ${UNITS_PER_SOURCE} jednotky – získejte další ložisko`
   if (id === 'settler' && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele'
-  if (id === 'trader' && routeFree(s, c.owner) < 1) return `Všechny obchodní cesty jsou obsazené (${routeSlots(s, c.owner)}); další přidá stavba ${BUILDINGS[TRADE.slotBuilding].name}`
-  if (d.naval && !isCoastal(s, c.x, c.y)) return 'Lodě lze stavět jen v pobřežním městě'
+  if (id === 'trader' && routeFree(s, c.owner) < 1) return `Všechny obchodní stezky jsou obsazené (${routeSlots(s, c.owner)}); další přidá stavba ${BUILDINGS[TRADE.slotBuilding].name}`
+  if (d.naval && !isCoastal(s, c.x, c.y)) return 'Plavidla lze stavět jen v pobřežním městě'
   return null
 }
 
@@ -1766,7 +1766,7 @@ export function buyItemCost(s: GameState, c: City, it: BuildItem): number {
 /** Proč položku nejde hned koupit, nebo null. */
 export function buyItemBlock(s: GameState, c: City, it: BuildItem): string | null {
   if (it.kind === 'project') return 'Projekt se nekupuje, běží průběžně.'
-  if (it.kind === 'building' && it.id === 'wonder') return 'Sluneční chrám koupit nelze.'
+  if (it.kind === 'building' && it.id === 'wonder') return 'Velký sněm koupit nelze.'
   if (!stillValid(s, c, it)) return 'Tuto položku teď město stavět nemůže.'
   if (it.kind === 'unit') {
     if (it.id === 'settler' && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele.'
@@ -1774,7 +1774,7 @@ export function buyItemBlock(s: GameState, c: City, it: BuildItem): string | nul
   }
   const cost = buyItemCost(s, c, it)
   if (cost <= 0) return 'Položka je už zaplacená výrobou.'
-  if (s.players[c.owner].gold < cost) return `Chybí zlato: stojí ${cost}, máte ${s.players[c.owner].gold}.`
+  if (s.players[c.owner].gold < cost) return `Chybí žaludy: stojí ${cost}, máte ${s.players[c.owner].gold}.`
   return null
 }
 
@@ -1832,7 +1832,7 @@ function completeBuild(s: GameState, c: City): boolean {
     const u = makeUnit(s, c.owner, it.id, spot[0], spot[1], c.buildings.includes('barracks') && !civ)
     u.moves = 0
     if (it.id === 'trader') u.origin = c.id
-    // Thalasské lodě vyplouvají se zkušenou posádkou.
+    // Thalasské plavidla vyplouvají se zkušenou posádkou.
     if (UNITS[it.id].naval && s.players[c.owner].nation === 'thal') gainXp(s, u, 10)
     if (!civ && s.players[c.owner].traditions.includes('warrior')) u.xp += 5
     if (!civ && c.buildings.includes('armory')) u.xp += 10
@@ -1853,11 +1853,11 @@ function completeBuild(s: GameState, c: City): boolean {
     if (it.id === 'wonder') {
       s.mission.wonderBy = c.owner
       s.mission.wonderSince = s.turn
-      // O chrámu se dozví celý svět: kdo jeho stavitele dosud neznal, teď ho zná (a může mu vyhlásit válku).
+      // O sněmu se dozví celý svět: kdo jeho stavitele dosud neznal, teď ho zná (a může mu vyhlásit válku).
       for (const o of s.players) if (o.id !== c.owner && o.id !== barbId(s) && o.alive) meet(s, c.owner, o.id)
-      noteAll(s, `${NATIONS[s.players[c.owner].nation].name} dostavěli Sluneční chrám ve městě ${c.name}! Udrží-li město ${WONDER_TURNS} tahů, zvítězí. Kdo město dobude, získá chrám pro sebe.`, 'war', c.x, c.y, { [c.owner]: `Sluneční chrám stojí! Udržte ${c.name} ${WONDER_TURNS} tahů a zvítězíte. Soupeři se ho pokusí dobýt.` })
+      noteAll(s, `${NATIONS[s.players[c.owner].nation].name} dostavěli Velký sněm ve městě ${c.name}! Udrží-li město ${WONDER_TURNS} tahů, zvítězí. Kdo město dobude, získá sněm pro sebe.`, 'war', c.x, c.y, { [c.owner]: `Velký sněm stojí! Udržte ${c.name} ${WONDER_TURNS} tahů a zvítězíte. Soupeři se ho pokusí dobýt.` })
       // Ostatním lidským hráčům to nestačí napsat mezi zprávy: dostanou okno.
-      for (const o of s.players) if (o.human && o.alive && o.id !== c.owner) s.popups.push({ pid: o.id, title: 'Sluneční chrám stojí', text: '', wonder: { by: c.owner } })
+      for (const o of s.players) if (o.human && o.alive && o.id !== c.owner) s.popups.push({ pid: o.id, title: 'Velký sněm stojí', text: '', wonder: { by: c.owner } })
       for (const o of s.cities) {
         o.queue = o.queue.filter(q => !(q.kind === 'building' && q.id === 'wonder'))
         if (o.build?.kind === 'building' && o.build.id === 'wonder') o.build = nextQueued(s, o)
@@ -1877,7 +1877,7 @@ function processCity(s: GameState, c: City): void {
   c.food += y.foodNet
   const need = growthNeed(s, c)
   if (c.food >= need && c.pop >= popCap(c)) {
-    // Město narazilo na strop: zásoby zůstanou plné a čeká se na akvadukt či kanalizaci.
+    // Město narazilo na strop: zásoby zůstanou plné a čeká se na strouhu či stoku.
     c.food = need
     // Připomíná se jednou za pět tahů, dokud stavba chybí.
     if (p.human) noteAct(s, c.owner, `${c.name} dál neporoste: s ${c.pop} obyvateli potřebuje stavbu ${buildingName(c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', p.nation)}.`, c.x, c.y, 5)
@@ -1897,7 +1897,7 @@ function processCity(s: GameState, c: City): void {
   if (c.build) {
     // Položka mohla mezitím přestat být dostupná (div dokončil někdo jiný).
     if (!stillValid(s, c, c.build, true)) {
-      // Hráč se dozví, že výroba skončila a proč (třeba vypleněný důl nebo konec obchodu se surovinou).
+      // Hráč se dozví, že výroba skončila a proč (třeba vypleněný lom nebo konec obchodu se surovinou).
       const it = c.build
       if (s.players[c.owner].human && it.kind === 'unit') {
         const d = UNITS[it.id]
@@ -1907,18 +1907,18 @@ function processCity(s: GameState, c: City): void {
     }
   }
   if (c.build?.kind === 'project') {
-    // Projekt výrobu nestřádá: mění ji průběžně na zlato nebo kulturu (započítáno ve výnosech města, viz cityYields).
+    // Projekt výrobu nestřádá: mění ji průběžně na žaludy nebo kulturu (započítáno ve výnosech města, viz cityYields).
   } else if (c.build) {
-    // Loděnice staví lodě o polovinu rychleji.
+    // Loděnice staví plavidla o polovinu rychleji.
     const ship = c.build.kind === 'unit' && UNITS[c.build.id].naval && c.buildings.includes('shipyard')
     // Medvědi v zimním spánku nevyrábějí.
     if (!asleep(s, c.owner)) c.prod += ship ? Math.round(y.prod * 1.5) : y.prod
     if (c.prod >= itemCost(c.build, p, c)) completeBuild(s, c)
   } else if (!asleep(s, c.owner)) {
-    // Bez zadání se výroba mění na zlato (medvědům v zimním spánku ne).
+    // Bez zadání se výroba mění na žaludy (medvědům v zimním spánku ne).
     p.gold += Math.floor(y.prod / 2)
   }
-  // Opravy a střelba z hradeb.
+  // Opravy a střelba z palisád.
   if (!besieged(s, c)) {
     c.hp = Math.min(cityMaxHp(c), c.hp + TUNE.cityHeal)
     if (c.wallDmg) c.wallDmg = Math.max(0, c.wallDmg - TUNE.cityHeal)
@@ -1928,17 +1928,17 @@ function processCity(s: GameState, c: City): void {
   delete c.fired
 }
 
-/** Je hráč `pid` nepřítelem města? Městský stát má za nepřátele jen ty, kdo na něj zaútočili. */
+/** Je hráč `pid` nepřítelem města? Svobodný kmen má za nepřátele jen ty, kdo na něj zaútočili. */
 export function cityFoe(s: GameState, c: City, pid: number): boolean {
   return c.state ? pid !== c.owner && stateHostile(s, c, pid) : atWar(s, c.owner, pid)
 }
 
-/** Nepřátelské vojenské jednotky v dostřelu hradeb (2 pole). Stroj krytý pěchotou na stejném poli cílem není. */
+/** Nepřátelské vojenské jednotky v dostřelu palisád (2 pole). Stroj krytý pěchotou na stejném poli cílem není. */
 export function cityTargets(s: GameState, c: City): Unit[] {
   return s.units.filter(u => !isCivilian(u) && !engineCovered(s, u) && cityFoe(s, c, u.owner) && hexDist(c.x, c.y, u.x, u.y) <= 2)
 }
 
-/** Výstřel z hradeb: na zvolený cíl, jinak na nejslabší jednotku v dostřelu. Vrací true, pokud město vystřelilo. */
+/** Výstřel z palisád: na zvolený cíl, jinak na nejslabší jednotku v dostřelu. Vrací true, pokud město vystřelilo. */
 export function cityShoot(s: GameState, c: City, pick?: Unit): boolean {
   const all = cityTargets(s, c)
   let target: Unit | null = pick && all.includes(pick) ? pick : null
@@ -1946,19 +1946,19 @@ export function cityShoot(s: GameState, c: City, pick?: Unit): boolean {
   if (!target) return false
   const a = cityStrength(s, c) * 0.62
   const d = unitStrength(s, target, { defending: true }) * ramCover(s, target, c)
-  // Ani obléhací stroj nepadne jedinou salvou z hradeb.
+  // Ani dobývací stroj nepadne jedinou salvou z palisád.
   const dmg = Math.min(45, damage(s, a, d))
   target.hp -= dmg
   emit({ e: 'cityShot', from: [c.x, c.y], to: [target.x, target.y], dmg })
   if (target.hp <= 0) {
-    note(s, target.owner, `${UNITS[target.type].name} padl pod hradbami města ${c.name}.`, 'bad', target.x, target.y)
+    note(s, target.owner, `${UNITS[target.type].name} padl pod palisádami města ${c.name}.`, 'bad', target.x, target.y)
     note(s, c.owner, `${c.name} zničilo nepřátelskou jednotku (${UNITS[target.type].name}).`, 'good', target.x, target.y)
     killUnit(s, target)
   }
   return true
 }
 
-// ---------------------------------------------------------------- dělníci
+// ---------------------------------------------------------------- hrabáči
 
 /** Funguje vylepšení na poli (stojí a není vypleněné)? */
 export const impWorks = (t: Tile): boolean => !!t.imp && !t.ruin
@@ -1993,7 +1993,7 @@ export function improvementsFor(_s: GameState, t: Tile, p: Player): ImprovementI
   return impOptions(t, p).filter(c => hasTech(p, IMPROVEMENTS[c].tech) && t.imp !== c)
 }
 
-/** Název a rozkaz práce dělníků. */
+/** Název a rozkaz práce hrabáčů. */
 export function jobInfo(job: JobId): { name: string; verb: string } {
   return job === 'road' ? ROAD : job === 'clear' ? CLEAR : job === 'repair' ? REPAIR : IMPROVEMENTS[job]
 }
@@ -2001,7 +2001,7 @@ export function jobInfo(job: JobId): { name: string; verb: string } {
 /** Kolik tahů trvá cesta na daném poli. */
 export function roadTurns(t: Tile): number { return t.forest || t.t === 'hills' ? ROAD.rough : ROAD.turns }
 
-/** O kolik vylepšení změní výnos pole (včetně řeky, národa a spojení města). */
+/** O kolik vylepšení změní výnos pole (včetně řeky, rodu a spojení města). */
 function impGain(s: GameState, i: number, pid: number, c: ImprovementId): Yields {
   const t = s.tiles[i]
   const keep = { imp: t.imp, ruin: t.ruin }
@@ -2013,11 +2013,11 @@ function impGain(s: GameState, i: number, pid: number, c: ImprovementId): Yields
   return { food: b.food - a.food, prod: b.prod - a.prod, gold: b.gold - a.gold }
 }
 
-const gainText = (y: Yields): string => [y.food ? `${y.food > 0 ? '+' : '−'}${Math.abs(y.food)} jídlo` : '', y.prod ? `${y.prod > 0 ? '+' : '−'}${Math.abs(y.prod)} výroba` : '', y.gold ? `${y.gold > 0 ? '+' : '−'}${Math.abs(y.gold)} zlato` : ''].filter(Boolean).join(', ')
+const gainText = (y: Yields): string => [y.food ? `${y.food > 0 ? '+' : '−'}${Math.abs(y.food)} jídlo` : '', y.prod ? `${y.prod > 0 ? '+' : '−'}${Math.abs(y.prod)} výroba` : '', y.gold ? `${y.gold > 0 ? '+' : '−'}${Math.abs(y.gold)} ${acornWord(y.gold)}` : ''].filter(Boolean).join(', ')
 
 export interface TileJob { job: JobId; name: string; effect: string; turns: number; ok: boolean; why: string }
 
-/** Co mohou dělníci hráče `pid` na poli dělat a proč případně ne (pro nápovědu a rozkazy na dálku). */
+/** Co mohou hrabáči hráče `pid` na poli dělat a proč případně ne (pro nápovědu a rozkazy na dálku). */
 export function tileJobs(s: GameState, i: number, pid: number): TileJob[] {
   const t = s.tiles[i], p = s.players[pid]
   const out: TileJob[] = []
@@ -2029,7 +2029,7 @@ export function tileJobs(s: GameState, i: number, pid: number): TileJob[] {
     out.push({ job: 'repair', name: `${REPAIR.name}: ${IMPROVEMENTS[t.imp].name.toLowerCase()}`, effect: 'vypleněné vylepšení zase začne fungovat', turns: left('repair', Math.ceil(IMPROVEMENTS[t.imp].turns / 2)), ok: !mine, why: mine })
   } else if (t.road && t.roadRuin) {
     const whyR = t.owner !== pid && t.owner !== -1 ? 'cizí území' : ''
-    out.push({ job: 'repair', name: `${REPAIR.name}: cesta`, effect: 'vypleněná cesta zase zrychlí pohyb a spojí města', turns: left('repair', Math.ceil(roadTurns(t) / 2)), ok: !whyR, why: whyR })
+    out.push({ job: 'repair', name: `${REPAIR.name}: stezka`, effect: 'vypleněná stezka zase zrychlí pohyb a spojí města', turns: left('repair', Math.ceil(roadTurns(t) / 2)), ok: !whyR, why: whyR })
   }
   for (const c of impOptions(t, p)) {
     const d = IMPROVEMENTS[c]
@@ -2044,11 +2044,11 @@ export function tileJobs(s: GameState, i: number, pid: number): TileJob[] {
   if (t.forest) {
     const why = mine || (!hasTech(p, CLEAR.tech) ? `chybí technologie ${TECHS[CLEAR.tech].name}` : '')
     const c = cityById(s, t.city)
-    out.push({ job: 'clear', name: CLEAR.name, effect: `jednorázově +${CLEAR.prod} výroby${c ? ` pro město ${c.name}` : ''}, les zmizí${t.imp === 'lumber' ? ' i s pilou' : ''}`, turns: left('clear', CLEAR.turns), ok: !why, why })
+    out.push({ job: 'clear', name: CLEAR.name, effect: `jednorázově +${CLEAR.prod} výroby${c ? ` pro město ${c.name}` : ''}, les zmizí${t.imp === 'lumber' ? ' i s dřevárnou' : ''}`, turns: left('clear', CLEAR.turns), ok: !why, why })
   }
   if (!(t.road && t.roadRuin)) {
     const whyR = t.road ? 'už stojí' : t.owner !== pid && t.owner !== -1 ? 'cizí území' : !hasTech(p, ROAD.tech) ? `chybí technologie ${TECHS[ROAD.tech].name}` : ''
-    out.push({ job: 'road', name: ROAD.name, effect: `pohyb po cestě stojí půl bodu; řeku překlene most až se Stavitelstvím`, turns: left('road', roadTurns(t)), ok: !whyR, why: whyR })
+    out.push({ job: 'road', name: ROAD.name, effect: `pohyb po stezce stojí půl bodu; řeku překlene lávka až s Tesařstvím`, turns: left('road', roadTurns(t)), ok: !whyR, why: whyR })
   }
   return out
 }
@@ -2067,13 +2067,13 @@ export function recommendJob(s: GameState, i: number, pid: number): JobId | null
   const c = cityById(s, t.city)
   if (t.forest) {
     if (opts.includes('lumber')) return 'lumber'
-    // Bez Dřevařství se mýtí jen tam, kde je lesa nadbytek a není u řeky (tam jednou bude pila silnější).
+    // Bez Dřevařství se mýtí jen tam, kde je lesa nadbytek a není u řeky (tam jednou bude dřevárna silnější).
     if (!hasTech(p, CLEAR.tech) || p.nation === 'sylv' || t.river || !c) return null
     return s.tiles.filter(o => o.city === c.id && o.forest).length > 4 ? 'clear' : null
   }
   if (!opts.length) return null
   if (opts.length === 1) return opts[0]
-  // Farma, nebo ves: podle zaměření města, jinak podle toho, jestli město roste.
+  // Záhon, nebo ves: podle zaměření města, jinak podle toho, jestli město roste.
   if (c?.focus === 'gold') return 'village'
   if (c?.focus === 'food' || !c) return 'farm'
   if (t.river && hasTech(p, 'irrigation')) return 'farm'
@@ -2100,7 +2100,7 @@ export function startWork(s: GameState, u: Unit, job: JobId): boolean {
   return true
 }
 
-/** Dokončí práci dělníků na poli. */
+/** Dokončí práci hrabáčů na poli. */
 function finishWork(s: GameState, u: Unit, job: JobId): void {
   const t = s.tiles[idx(s, u.x, u.y)], pid = u.owner, p = s.players[pid]
   const c = cityById(s, t.city)
@@ -2130,14 +2130,14 @@ export function pillageBlock(s: GameState, u: Unit): string | null {
   if (cityAt(s, u.x, u.y)) return 'Ve městě se neplení.'
   // Nepřátelskou obchodní cestu lze přepadnout kdekoli na její trase.
   if (routeToRaid(s, u)) return u.moves <= 0 ? 'Jednotka už v tomto tahu nemá pohyb.' : null
-  if (t.owner < 0 || t.owner === u.owner || !atWar(s, u.owner, t.owner)) return 'Plenit lze jen na území národa, se kterým válčíte.'
+  if (t.owner < 0 || t.owner === u.owner || !atWar(s, u.owner, t.owner)) return 'Plenit lze jen na území rodu, se kterým válčíte.'
   if (kin(s.players[t.owner], 'zahi')) return 'Křeččí pole vyplenit nejdou: zásoby mají pod zemí.'
   if (!impWorks(t) && !(t.road && !t.roadRuin)) return 'Není tu co plenit.'
   if (u.moves <= 0) return 'Jednotka už v tomto tahu nemá pohyb.'
   return null
 }
 
-/** Vyplení pole: nejdřív vylepšení, podruhé cestu. Stojí zbytek tahu a přinese zlato. */
+/** Vyplení pole: nejdřív vylepšení, podruhé cestu. Stojí zbytek tahu a přinese žaludy. */
 export function pillage(s: GameState, u: Unit): boolean {
   if (pillageBlock(s, u)) return false
   // Přednost má obchodní cesta: kořist je větší a pole zůstane celé.
@@ -2152,16 +2152,16 @@ export function pillage(s: GameState, u: Unit): boolean {
   const loot = PILLAGE_GOLD * (raid ? 2 : 1)
   if (u.owner !== barbId(s)) s.players[u.owner].gold += loot
   if (raid) u.hp = Math.min(100, u.hp + 15)
-  const who = u.owner === barbId(s) ? 'Barbaři' : NATIONS[s.players[u.owner].nation].name
-  note(s, owner, `${who} vyplenili pole: ${what} nefunguje, dokud ji dělníci neopraví.`, 'bad', u.x, u.y)
-  note(s, u.owner, `Vypleněno: ${what}. Kořist ${loot} zlata.`, 'good', u.x, u.y)
+  const who = u.owner === barbId(s) ? 'Krysáci' : NATIONS[s.players[u.owner].nation].name
+  note(s, owner, `${who} vyplenili pole: ${what} nefunguje, dokud ji hrabáči neopraví.`, 'bad', u.x, u.y)
+  note(s, u.owner, `Vypleněno: ${what}. Kořist ${loot} žaludů.`, 'good', u.x, u.y)
   updateLinks(s)
   const c = cityById(s, t.city)
   if (c) assignWorkers(s, c)
   return true
 }
 
-/** Přepočítá, která města jsou spojená s hlavním městem svého národa: po cestách, nebo přístavem na přístav. */
+/** Přepočítá, která města jsou spojená s hlavním městem svého rodu: po cestách, nebo přístavištěm na přístaviště. */
 export function updateLinks(s: GameState): void {
   const road = new Uint8Array(s.tiles.length)
   for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].road && !s.tiles[i].roadRuin) road[i] = 1
@@ -2184,24 +2184,24 @@ export function updateLinks(s: GameState): void {
     for (let again = true; again;) {
       again = false
       const linked = cs.filter(c => seen[idx(s, c.x, c.y)])
-      // Přístavy jsou spojené po moři, jakmile je přístav i v některém už spojeném městě.
+      // Přístavy jsou spojené po moři, jakmile je přístaviště i v některém už spojeném městě.
       if (linked.some(c => c.buildings.includes('harbor'))) for (const c of cs) if (!seen[idx(s, c.x, c.y)] && c.buildings.includes('harbor')) { spread(c); again = true }
     }
     for (const c of cs) if (seen[idx(s, c.x, c.y)]) c.linked = true
   }
 }
 
-/** Stavba cesty na dálku: dělníci postaví cestu na poli, kde stojí, a pak popojdou na další pole trasy. */
+/** Stavba cesty na dálku: hrabáči postaví cestu na poli, kde stojí, a pak popojdou na další pole trasy. */
 export function roadStep(s: GameState, u: Unit): void {
   const goal = u.roadTo
   if (!goal || u.work || !s.units.includes(u)) return
   for (let guard = 0; guard < 3; guard++) {
     if (canWork(s, u, 'road')) { startWork(s, u, 'road'); u.roadTo = goal; return }
-    if (u.x === goal[0] && u.y === goal[1]) { u.roadTo = null; note(s, u.owner, 'Dělníci dokončili cestu.', 'good', u.x, u.y); return }
+    if (u.x === goal[0] && u.y === goal[1]) { u.roadTo = null; note(s, u.owner, 'Hrabáči dokončili stezku.', 'good', u.x, u.y); return }
     if (u.moves <= 0) return
     const p = s.players[u.owner]
     const path = pathTo(s, pathMap(s, u, undefined, p.human ? p : undefined), goal[0], goal[1])
-    if (!path) { u.roadTo = null; note(s, u.owner, 'Dělníci se k cíli cesty nedostanou, stavba cesty končí.', 'info', u.x, u.y); return }
+    if (!path) { u.roadTo = null; note(s, u.owner, 'Hrabáči se k cíli stezky nedostanou, stavba stezky končí.', 'info', u.x, u.y); return }
     const next = path.find(([x, y]) => tileJobs(s, idx(s, x, y), u.owner).some(j => j.job === 'road' && j.ok)) ?? goal
     const was = idx(s, u.x, u.y)
     moveUnit(s, u, next[0], next[1])
@@ -2213,33 +2213,33 @@ export function roadStep(s: GameState, u: Unit): void {
 
 // ---------------------------------------------------------------- boj
 
-export interface StrengthCtx { defending?: boolean; ranged?: boolean; vs?: Unit | null; vsCity?: boolean; river?: boolean; /** U města stojí vlastní beranidlo. */ ram?: boolean ; /** Obklíčení nebo podpora (díl síly navíc). */ bonus?: number }
+export interface StrengthCtx { defending?: boolean; ranged?: boolean; vs?: Unit | null; vsCity?: boolean; river?: boolean; /** U města stojí vlastní kláda. */ ram?: boolean ; /** Obklíčení nebo podpora (díl síly navíc). */ bonus?: number }
 
-/** Kolikrát beranidlo násobí sílu pěchoty při útoku na město. */
+/** Kolikrát kláda násobí sílu pěchoty při útoku na město. */
 export const RAM_BONUS = 1.5
-/** Kolikrát beranidlo násobí obranu jednotek hned u města proti odvetě a střelbě z hradeb. */
+/** Kolikrát kláda násobí obranu jednotek hned u města proti odvetě a střelbě z palisád. */
 export const RAM_COVER = 1.5
-/** Střílející obléhací stroje: násobek síly proti městům a proti jednotkám. */
+/** Střílející dobývací stroje: násobek síly proti městům a proti jednotkám. */
 export const SIEGE_VS_CITY = 3
 export const SIEGE_VS_UNIT = 0.5
 
-/** Kryje jednotku u města `c` vlastní beranidlo u města, nebo věž na jejím poli? Vrací násobek její obrany proti městu. */
+/** Kryje jednotku u města `c` vlastní kláda u města, nebo věž na jejím poli? Vrací násobek její obrany proti městu. */
 export function ramCover(s: GameState, u: Unit, c: City): number {
   return !isEngine(u) && hexDist(u.x, u.y, c.x, c.y) === 1 && (ramAt(s, c, u.owner) || towerAt(s, u, c)) ? RAM_COVER : 1
 }
-/** Stojí jednotka `u` hned u města `c` na poli s vlastní obléhací věží? Pak při útoku na ně přeleze hradby. */
+/** Stojí jednotka `u` hned u města `c` na poli s vlastní jednotkou Posed? Pak při útoku na ně přeleze palisády. */
 export function towerAt(s: GameState, u: Unit, c: City): boolean {
   return slotOf(u) === 'mil' && !UNITS[u.type].ranged && hexDist(u.x, u.y, c.x, c.y) === 1 && s.units.some(o => o.owner === u.owner && o.x === u.x && o.y === u.y && !!UNITS[o.type].tower)
 }
 /** Kolik nepřátelských jednotek hned u města stačí, aby bylo v obležení a přestalo se opravovat. */
 export const SIEGE_UNITS = 3
 
-/** Stojí hned u města beranidlo hráče `pid`? */
+/** Stojí hned u města kláda hráče `pid`? */
 export function ramAt(s: GameState, c: City, pid: number): boolean {
   return s.units.some(u => u.owner === pid && UNITS[u.type].ram && hexDist(u.x, u.y, c.x, c.y) === 1)
 }
 
-/** Město v obležení: hned u něj stojí aspoň SIEGE_UNITS bojových jednotek národů, se kterými válčí (stroje se nepočítají). Takové město se neopravuje. */
+/** Město v obležení: hned u něj stojí aspoň SIEGE_UNITS bojových jednotek rodů, se kterými válčí (stroje se nepočítají). Takové město se neopravuje. */
 export function besieged(s: GameState, c: City): boolean {
   let n = 0
   for (const u of s.units) if (slotOf(u) === 'mil' && hexDist(u.x, u.y, c.x, c.y) === 1 && cityFoe(s, c, u.owner) && ++n >= SIEGE_UNITS) return true
@@ -2254,11 +2254,11 @@ export const FORTIFY = 0.25
 /** Obklíčení a podpora: bonus za každou další vlastní jednotku u cíle, resp. vedle obránce. Odemyká je Válečnictví. */
 export const FLANK = 0.1
 export const FLANK_TECH: TechId = 'tactics'
-/** Protiváhy: těžká pěchota proti kopiníkům, jízda proti střelcům a strojům. */
+/** Protiváhy: těžká pěchota proti pěchotě s bodci, rychlí útočníci proti střelcům a strojům. */
 export const COUNTER = 0.25
-/** Bodce a kopí proti jízdě. */
+/** Bodce a kopí proti rychlým útočníkům. */
 export const ANTI_MOUNTED = 0.5
-/** Střelci proti městům a jízda zblízka proti městům. */
+/** Střelci proti městům a rychlí útočníci zblízka proti městům. */
 export const SHOT_VS_CITY = 0.7
 export const MOUNTED_VS_CITY = 0.75
 /** Bonus k síle jednotky `d` proti jednotce `vs` podle protivah. */
@@ -2287,7 +2287,7 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
     if (t.forest) m += nation === 'sylv' ? 0.5 : 0.25
     // Opevnění platí, až když se jednotka opravdu zakopala (viz rozkaz Opevnit).
     if (u.fortified && !u.fortWait) m += FORTIFY
-    // Chrámová stráž brání domov.
+    // Strážce svitků brání domov.
     if (u.type === 'templar' && t.owner === u.owner) m += 0.25
     // Spojení hoplíté jsou pověstná odolná falanga.
     if (u.type === 'hoplite' && unitSize(u) > 1) m += HOPLITE_FORMATION
@@ -2300,7 +2300,7 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
   if (ctx.vs) m += counterBonus(d, UNITS[ctx.vs.type])
   if (ctx.bonus) m += ctx.bonus
   if (ctx.vsCity && ctx.ranged) m *= d.siege ? SIEGE_VS_CITY : SHOT_VS_CITY
-  // Stroje jsou stavěné na hradby; do pohyblivých jednotek se trefují špatně.
+  // Stroje jsou stavěné na palisády; do pohyblivých jednotek se trefují špatně.
   if (!ctx.vsCity && ctx.ranged && d.siege && !ctx.defending) m *= SIEGE_VS_UNIT
   if (ctx.vsCity && d.mounted && !ctx.ranged) m *= MOUNTED_VS_CITY
   if (ctx.vsCity && ctx.ram && !ctx.ranged) m *= RAM_BONUS
@@ -2326,11 +2326,11 @@ function damage(s: GameState, a: number, d: number): number {
   return Math.round(damageExpected(a, d) * (0.85 + rand(s) * 0.3))
 }
 
-export interface AttackPreview { ranged: boolean; city: City | null; target: Unit | null; /** Kolik jednotek útočníkovi pomáhá obklíčením a kolik obránce podporuje. */ flank?: number; support?: number; dmgDef: number; /** Útok na město: kolik z rány vezmou hradby (`dmgDef` je pak škoda obráncům). */ dmgWall?: number; /** Útok na město s beranidlem u města, resp. z obléhací věže (přes hradby). */ ram?: boolean; over?: boolean; dmgAtt: number; defHp: number; attHp: number; needWar: number; river: boolean }
+export interface AttackPreview { ranged: boolean; city: City | null; target: Unit | null; /** Kolik jednotek útočníkovi pomáhá obklíčením a kolik obránce podporuje. */ flank?: number; support?: number; dmgDef: number; /** Útok na město: kolik z rány vezmou palisády (`dmgDef` je pak škoda obráncům). */ dmgWall?: number; /** Útok na město s jednotkou Kláda u města, resp. z jednotky Posed (přes palisády). */ ram?: boolean; over?: boolean; dmgAtt: number; defHp: number; attHp: number; needWar: number; river: boolean }
 
 /**
- * Stojí na sousedním poli civilní jednotka národa, se kterým je mír, a `u` by ji po vyhlášení války zajala?
- * Vrací číslo toho národa, jinak -1.
+ * Stojí na sousedním poli civilní jednotka rodu, se kterým je mír, a `u` by ji po vyhlášení války zajala?
+ * Vrací číslo toho rodu, jinak -1.
  */
 export function captureNeedsWar(s: GameState, u: Unit, x: number, y: number): number {
   if (isCivilian(u) || u.moves <= 0 || isEmbarked(s, u) || hexDist(u.x, u.y, x, y) !== 1) return -1
@@ -2383,7 +2383,7 @@ export function attackBlock(s: GameState, u: Unit, x: number, y: number): string
   if (u.attacked) return 'Jednotka už v tomto tahu útočila.'
   if (u.moves <= 0) return 'Jednotka už nemá pohyb.'
   if (d.ranged) {
-    if (d.siege && u.moved) return 'Obléhací stroj se v tomto tahu přesouval – střílet může až v příštím.'
+    if (d.siege && u.moved) return 'Dobývací stroj se v tomto tahu přesouval – střílet může až v příštím.'
     if (d.range! < 3 && !lineOfSight(s, u.x, u.y, x, y)) return 'Ve výhledu překáží les, pahorkatina nebo hory. Střílet jde ze sousedního pole, nebo z pahorkatiny.'
     return null
   }
@@ -2401,7 +2401,7 @@ export function canCharge(s: GameState, u: Unit, x: number, y: number): boolean 
   return u.moves >= maxMoves(s, u) || u.moves >= meleeCost(s, u, x, y)
 }
 
-const lname = (s: GameState, pid: number): string => (pid === barbId(s) ? 'Barbaři' : `${NATIONS[s.players[pid].nation].name}#${pid}`)
+const lname = (s: GameState, pid: number): string => (pid === barbId(s) ? 'Krysáci' : `${NATIONS[s.players[pid].nation].name}#${pid}`)
 
 /** Lze zaútočit na pole? Vrací náhled (očekávané ztráty), nebo null. */
 export function previewAttack(s: GameState, u: Unit, x: number, y: number): AttackPreview | null {
@@ -2422,7 +2422,7 @@ export function previewAttack(s: GameState, u: Unit, x: number, y: number): Atta
   if (ranged && d.siege && u.moved) return null
   if (ranged && d.range! < 3 && !lineOfSight(s, u.x, u.y, x, y)) return null
   if (!ranged && !canCharge(s, u, x, y)) return null
-  // Městský stát: útok je možný kdykoli, ale kdo s ním není v nepřátelství, musí ho potvrdit (jako vyhlášení války).
+  // Svobodný kmen: útok je možný kdykoli, ale kdo s ním není v nepřátelství, musí ho potvrdit (jako vyhlášení války).
   const needWar = city?.state && city.owner !== u.owner ? (stateHostile(s, city, u.owner) ? -1 : foe) : atWar(s, u.owner, foe) ? -1 : foe
   const river = !ranged && !isWinter(s) && riverBetween(s, idx(s, u.x, u.y), idx(s, x, y))
   if (city && city.owner !== u.owner) {
@@ -2439,7 +2439,7 @@ export function previewAttack(s: GameState, u: Unit, x: number, y: number): Atta
   return { flank, support, ranged, city: null, target, dmgDef: Math.round(damageExpected(a, ds)), dmgAtt: ranged ? 0 : Math.round(damageExpected(ds, a)), defHp: target.hp, attHp: u.hp, needWar, river }
 }
 
-/** Vítěz boje zblízka ukořistí stroj, který zůstal na poli bez krytí. Barbaři stroje nepoužívají, rozbijí ho. */
+/** Vítěz boje zblízka ukořistí stroj, který zůstal na poli bez krytí. Krysáci stroje nepoužívají, rozbijí ho. */
 function seizeEngine(s: GameState, by: Unit, e: Unit): void {
   const name = UNITS[e.type].name
   for (const o of s.units) if (o.escort === e.id) delete o.escort
@@ -2482,7 +2482,7 @@ export function attack(s: GameState, u: Unit, x: number, y: number): boolean {
     dmgDef = hit.wall + hit.hp
     u.hp -= dmgAtt
     emit({ e: 'attack', unit: u.id, owner: u.owner, from, to: [x, y], ranged: pv.ranged, dmgDef, dmgAtt, city: true, siege: !!d.siege, kind: u.type })
-    log(s, u.owner, 'boj', () => `${UNITS[u.type].name}${unitSize(u) > 1 ? ` ×${unitSize(u)}` : ''} (síla ${Math.round(a * 10) / 10}) → město ${c.name} (${lname(s, c.owner)}, obrana ${Math.round(cs * 10) / 10}${pv.over ? ', z věže přes hradby' : pv.ram ? ', s beranidlem' : ''}): hradby −${hit.wall}, obránci −${hit.hp}; zbývá ${Math.max(0, c.hp)} + ${cityWalls(c)}; útočník −${dmgAtt}${u.hp <= 0 ? ' (padl)' : ''}`)
+    log(s, u.owner, 'boj', () => `${UNITS[u.type].name}${unitSize(u) > 1 ? ` ×${unitSize(u)}` : ''} (síla ${Math.round(a * 10) / 10}) → město ${c.name} (${lname(s, c.owner)}, obrana ${Math.round(cs * 10) / 10}${pv.over ? ', z věže přes palisády' : pv.ram ? ', s jednotkou Kláda' : ''}): palisády −${hit.wall}, obránci −${hit.hp}; zbývá ${Math.max(0, c.hp)} + ${cityWalls(c)}; útočník −${dmgAtt}${u.hp <= 0 ? ' (padl)' : ''}`)
     gainXp(s, u, pv.ranged ? 2 : 4)
     if (u.hp <= 0) {
       note(s, u.owner, `${UNITS[u.type].name} padl při útoku na ${c.name}.`, 'bad', x, y)
@@ -2516,7 +2516,7 @@ export function attack(s: GameState, u: Unit, x: number, y: number): boolean {
     killUnit(s, t)
     s.players[u.owner].kills = (s.players[u.owner].kills ?? 0) + 1
     if (!pv.ranged && !cityAt(s, x, y) && u.hp > 0) {
-      // Vítěz postoupí na dobyté pole. Stroj, který padlý kryl, tam zůstal sám: vítěz ho ukořistí (barbaři rozbijí).
+      // Vítěz postoupí na dobyté pole. Stroj, který padlý kryl, tam zůstal sám: vítěz ho ukořistí (krysáci rozbijí).
       const left = unitsAt(s, x, y).filter(o => !isCivilian(o))
       if (left.every(o => isEngine(o) && o.owner !== u.owner)) {
         for (const e of left) seizeEngine(s, u, e)
@@ -2547,7 +2547,7 @@ function gainXp(s: GameState, u: Unit, n: number): void {
   if (pendingPromos(u) <= before) return
   const p = s.players[u.owner]
   if (p.human) { noteAct(s, p.id, `${UNITS[u.type].name} získal zkušenosti a čeká na povýšení.`, u.x, u.y, 1, 'good'); return }
-  // Soupeři a barbaři volí sami.
+  // Soupeři a krysáci volí sami.
   const pref: PromoId[] = UNITS[u.type].ranged ? ['drill', 'march', 'guard', 'medic'] : PERSONAS[p.personality as PersonaId]?.martial ? ['drill', 'guard', 'medic', 'march'] : ['guard', 'drill', 'medic', 'march']
   while (pendingPromos(u) > 0) promoteUnit(s, u, pref.find(x => !u.promos.includes(x))!)
 }
@@ -2566,7 +2566,7 @@ export function promoteUnit(_s: GameState, u: Unit, id: PromoId): boolean {
 /** Na co lze jednotku přezbrojit (podle technologií a surovin), nebo null. */
 export function upgradeTarget(s: GameState, u: Unit): UnitId | null {
   const p = s.players[u.owner]
-  // Národní jednotka nestárne (sílí s věkem), takže se nepřezbrojuje.
+  // Rodová jednotka nestárne (sílí s věkem), takže se nepřezbrojuje.
   if (UNITS[u.type].nation === p.nation) return null
   for (const base of UNITS[u.type].upgrade ?? []) {
     const id = unitFor(p.nation, base)
@@ -2589,7 +2589,7 @@ export function upgradeBlock(s: GameState, u: Unit): string | null {
   if (!upgradeTarget(s, u)) return 'Není na co přezbrojit.'
   if (s.tiles[idx(s, u.x, u.y)].owner !== u.owner) return 'Přezbrojit lze jen na vlastním území.'
   if (u.moves <= 0) return 'Jednotka už tento tah nemá pohyb.'
-  if (s.players[u.owner].gold < upgradeCost(s, u)) return 'Nemáte dost zlata.'
+  if (s.players[u.owner].gold < upgradeCost(s, u)) return 'Nemáte dost žaludů.'
   return null
 }
 
@@ -2616,26 +2616,26 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   // Posádka i civilisté ve městě padnou.
   for (const o of unitsAt(s, c.x, c.y)) if (o.owner === old) killUnit(s, o)
   if (by.owner === barbId(s)) {
-    // Barbaři města nedrží – vyplení je.
+    // Krysáci města nedrží – vyplení je.
     c.hp = Math.floor(cityMaxHp(c) / 2)
     c.wallDmg = wallMax(c)
     c.pop = Math.max(1, c.pop - 1)
     const loot = Math.min(oldP.gold, 40)
     oldP.gold -= loot
     assignWorkers(s, c)
-    note(s, old, `Barbaři vyplenili ${c.name}! Ztratili jste ${loot} zlata a část obyvatel.`, 'bad', c.x, c.y)
+    note(s, old, `Krysáci vyplenili ${c.name}! Ztratili jste ${loot} žaludů a část obyvatel.`, 'bad', c.x, c.y)
     return
   }
   const wasState = !!c.state
   stateCaptured(s, c, by.owner)
   c.owner = by.owner
   c.pop = Math.max(1, c.pop - 1)
-  // Obráncům zbude čtvrtina; hradby a bašty zůstávají stát tak pobořené, jak je útok nechal.
+  // Obráncům zbude čtvrtina; palisády a trnitý val zůstávají stát tak pobořené, jak je útok nechal.
   c.hp = Math.floor(cityMaxHp(c) * CAPTURE_HP)
   c.build = null; c.queue = []; c.prod = 0; c.food = 0
   delete c.seen
   // Při dobývání vezme část staveb za své: stojí dál, ale nefungují, dokud je nový majitel neopraví.
-  // Hradby a bašty mají vlastní poškození, Sluneční chrám zůstává vždy celý.
+  // Palisády a trnitý val mají vlastní poškození, Velký sněm zůstává vždy celý.
   const hit = c.buildings.filter(b => b !== 'walls' && b !== 'bastion' && b !== 'wonder' && rand(s) < CAPTURE_RUIN)
   if (hit.length) {
     c.buildings = c.buildings.filter(b => !hit.includes(b))
@@ -2657,13 +2657,13 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   emit({ e: 'capture', city: c.id, x: c.x, y: c.y, by: by.owner })
   const loot = Math.min(oldP.gold, 30 + c.pop * 8)
   oldP.gold -= loot; newP.gold += loot
-  note(s, by.owner, `Dobyli jste město ${c.name}! Kořist: ${loot} zlata.`, 'good', c.x, c.y)
+  note(s, by.owner, `Dobyli jste město ${c.name}! Kořist: ${loot} žaludů.`, 'good', c.x, c.y)
   note(s, old, `Ztratili jste město ${c.name}!`, 'bad', c.x, c.y)
-  noteAll(s, `${NATIONS[newP.nation].name} dobyli ${wasState ? `městský stát ${c.name}` : `město ${c.name} (${NATIONS[oldP.nation].name})`}.`, 'war', c.x, c.y, { [old]: null, [by.owner]: null })
+  noteAll(s, `${NATIONS[newP.nation].name} dobyli ${wasState ? `svobodný kmen ${c.name}` : `město ${c.name} (${NATIONS[oldP.nation].name})`}.`, 'war', c.x, c.y, { [old]: null, [by.owner]: null })
   pruneRoutes(s)
   updateVisibility(s, by.owner); updateVisibility(s, old)
   checkElimination(s, old)
-  // Padlý městský stát: počítač rozhodne hned, člověk dostane na výběr.
+  // Padlý svobodný kmen: počítač rozhodne hned, člověk dostane na výběr.
   stateFallen(s, c)
   checkVictory(s)
 }
@@ -2678,7 +2678,7 @@ function checkElimination(s: GameState, pid: number): void {
   for (const o of s.players) { o.war = o.war.filter(w => w !== pid) }
   p.war = []
   s.offers = s.offers.filter(o => o.from !== pid && o.to !== pid)
-  noteAll(s, `Národ ${NATIONS[p.nation].name} byl vyhlazen.`, 'war')
+  noteAll(s, `Rod ${NATIONS[p.nation].name} byl vyhlazen.`, 'war')
 }
 
 // ---------------------------------------------------------------- diplomacie
@@ -2686,8 +2686,8 @@ function checkElimination(s: GameState, pid: number): void {
 export function declareWar(s: GameState, a: number, b: number): void {
   if (a === b || atWar(s, a, b)) return
   const pa = s.players[a], pb = s.players[b]
-  log(s, a, 'válka', () => `vyhlášena národu ${lname(s, b)}`)
-  log(s, b, 'válka', () => `vyhlásil ji národ ${lname(s, a)}`)
+  log(s, a, 'válka', () => `vyhlášena rodu ${lname(s, b)}`)
+  log(s, b, 'válka', () => `vyhlásil ji rod ${lname(s, a)}`)
   pa.war.push(b); pb.war.push(a)
   pa.lastWarTurn = s.turn; pb.lastWarTurn = s.turn
   s.offers = s.offers.filter(o => !(o.from === a && o.to === b) && !(o.from === b && o.to === a))
@@ -2702,24 +2702,24 @@ export function declareWar(s: GameState, a: number, b: number): void {
     if (s.turn < (q.pactUntil[b] ?? 0) || (q.attitude[b] ?? 0) >= 40) { shiftAttitude(s, q.id, a, ATT.friendWar); log(s, q.id, 'vztah', () => `${lname(s, a)} napadli našeho přítele ${lname(s, b)} (${ATT.friendWar})`) }
   }
   if (!pa.met.includes(b)) { pa.met.push(b); pb.met.push(a) }
-  noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku národu ${NATIONS[pb.nation].name}.`, 'war', undefined, undefined, {
+  noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku rodu ${NATIONS[pb.nation].name}.`, 'war', undefined, undefined, {
     [b]: `${NATIONS[pa.nation].name} vám vyhlásili válku!`,
-    [a]: `Vyhlásili jste válku národu ${NATIONS[pb.nation].name}.`,
+    [a]: `Vyhlásili jste válku rodu ${NATIONS[pb.nation].name}.`,
   })
   emit({ e: 'sound', id: 'war' })
 }
 
 export function makePeace(s: GameState, a: number, b: number): void {
   const pa = s.players[a], pb = s.players[b]
-  log(s, a, 'mír', () => `uzavřen s národem ${lname(s, b)}`)
-  log(s, b, 'mír', () => `uzavřen s národem ${lname(s, a)} (na jeho návrh)`)
+  log(s, a, 'mír', () => `uzavřen s rodem ${lname(s, b)}`)
+  log(s, b, 'mír', () => `uzavřen s rodem ${lname(s, a)} (na jeho návrh)`)
   pa.war = pa.war.filter(w => w !== b); pb.war = pb.war.filter(w => w !== a)
   pa.peaceUntil[b] = s.turn + 12; pb.peaceUntil[a] = s.turn + 12
   s.offers = s.offers.filter(o => !(o.kind !== 'ally' && ((o.from === a && o.to === b) || (o.from === b && o.to === a))))
   shiftAttitude(s, b, a, ATT.peace); shiftAttitude(s, a, b, ATT.peace)
   noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} uzavřeli mír.`, 'info', undefined, undefined, {
-    [a]: `Uzavřeli jste mír s národem ${NATIONS[pb.nation].name}.`,
-    [b]: `Uzavřeli jste mír s národem ${NATIONS[pa.nation].name}.`,
+    [a]: `Uzavřeli jste mír s rodem ${NATIONS[pb.nation].name}.`,
+    [b]: `Uzavřeli jste mír s rodem ${NATIONS[pa.nation].name}.`,
   })
 }
 
@@ -2748,7 +2748,7 @@ export function embassyWord(): { nom: string; acc: string; gen: string; made: st
 }
 
 export function hasEmbassy(s: GameState, a: number, b: number): boolean { return !!s.players[a]?.embassy?.[b] }
-/** Platí mezi národy spojenectví (pakt kterékoli strany)? */
+/** Platí mezi rody spojenectví (pakt kterékoli strany)? */
 export function allied(s: GameState, a: number, b: number): boolean {
   const pa = s.players[a], pb = s.players[b]
   return !!pa && !!pb && a !== b && (s.turn < (pa.pactUntil[b] ?? 0) || s.turn < (pb.pactUntil[a] ?? 0))
@@ -2760,16 +2760,16 @@ export function openEmbassy(s: GameState, a: number, b: number): void {
   pa.gold -= EMBASSY_COST; pb.gold -= EMBASSY_COST
   pa.embassy[b] = 1; pb.embassy[a] = 1
   shiftAttitude(s, a, b, EMBASSY_ATT); shiftAttitude(s, b, a, EMBASSY_ATT)
-  log(s, a, 'vztah', () => `vyslanectví s národem ${lname(s, b)}`)
-  log(s, b, 'vztah', () => `vyslanectví s národem ${lname(s, a)}`)
+  log(s, a, 'vztah', () => `vyslanectví s rodem ${lname(s, b)}`)
+  log(s, b, 'vztah', () => `vyslanectví s rodem ${lname(s, a)}`)
   noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} si zřídili vyslanectví.`, 'info', undefined, undefined, {
-    [a]: `${w.nom} s národem ${NATIONS[pb.nation].name} ${w.made} (−${EMBASSY_COST} zlata). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
-    [b]: `${w.nom} s národem ${NATIONS[pa.nation].name} ${w.made} (−${EMBASSY_COST} zlata). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
+    [a]: `${w.nom} s rodem ${NATIONS[pb.nation].name} ${w.made} (−${EMBASSY_COST} žaludů). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
+    [b]: `${w.nom} s rodem ${NATIONS[pa.nation].name} ${w.made} (−${EMBASSY_COST} žaludů). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
   })
   updateVisibility(s, a); updateVisibility(s, b)
 }
 
-/** Zruší vyslanectví mezi dvěma národy; `why` dostanou obě strany do zpráv. Ruší se s ním i otevřené hranice. */
+/** Zruší vyslanectví mezi dvěma rody; `why` dostanou obě strany do zpráv. Ruší se s ním i otevřené hranice. */
 export function closeEmbassy(s: GameState, a: number, b: number, why: string): void {
   const pa = s.players[a], pb = s.players[b]
   pa.embassy[b] = 0; pb.embassy[a] = 0
@@ -2777,7 +2777,7 @@ export function closeEmbassy(s: GameState, a: number, b: number, why: string): v
   note(s, a, why, 'bad'); note(s, b, why, 'bad')
 }
 
-/** Výměna pohledu: oba národy uvidí města toho druhého a jejich okolí (jednorázově, jako prozkoumané). */
+/** Výměna pohledu: oba rody uvidí města toho druhého a jejich okolí (jednorázově, jako prozkoumané). */
 export function exchangeView(s: GameState, a: number, b: number): void {
   const pa = s.players[a], pb = s.players[b]
   for (const [me, they] of [[pa, pb], [pb, pa]]) {
@@ -2787,14 +2787,14 @@ export function exchangeView(s: GameState, a: number, b: number): void {
   }
   pa.viewed[b] = 1; pb.viewed[a] = 1
   shiftAttitude(s, a, b, VIEW_ATT); shiftAttitude(s, b, a, VIEW_ATT)
-  log(s, a, 'vztah', () => `výměna pohledu na města s národem ${lname(s, b)}`)
-  log(s, b, 'vztah', () => `výměna pohledu na města s národem ${lname(s, a)}`)
-  note(s, a, `Výměna pohledu s národem ${NATIONS[pb.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
-  note(s, b, `Výměna pohledu s národem ${NATIONS[pa.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
+  log(s, a, 'vztah', () => `výměna pohledu na města s rodem ${lname(s, b)}`)
+  log(s, b, 'vztah', () => `výměna pohledu na města s rodem ${lname(s, a)}`)
+  note(s, a, `Výměna pohledu s rodem ${NATIONS[pb.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
+  note(s, b, `Výměna pohledu s rodem ${NATIONS[pa.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
   emit({ e: 'sound', id: 'quest' })
 }
 
-/** Výchozí vztah národu s danou povahou k ostatním; k němu se vztah časem vrací. */
+/** Výchozí vztah rodu s danou povahou k ostatním; k němu se vztah časem vrací. */
 export function attitudeBase(personality: Player['personality']): number {
   if (personality === 'human' || personality === 'barbarian') return 0
   const k = PERSONAS[personality as PersonaId]
@@ -2803,7 +2803,7 @@ export function attitudeBase(personality: Player['personality']): number {
 }
 
 /**
- * Změní vztah národu `who` k národu `to`. Lidský hráč ani barbaři vztahy v bodech nemají.
+ * Změní vztah rodu `who` k rodu `to`. Lidský hráč ani krysáci vztahy v bodech nemají.
  * Výbojné povahy si dobré skutky pamatují méně: kladná změna se jim krátí na tři čtvrtiny.
  */
 export function shiftAttitude(s: GameState, who: number, to: number, by: number): void {
@@ -2814,7 +2814,7 @@ export function shiftAttitude(s: GameState, who: number, to: number, by: number)
   p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + d))
 }
 
-/** Platí mezi dvěma národy smlouva o otevřených hranicích (nebo spojenectví, které hranice otevírá samo)? */
+/** Platí mezi dvěma rody smlouva o otevřených hranicích (nebo spojenectví, které hranice otevírá samo)? */
 export function openBorders(s: GameState, a: number, b: number): boolean {
   const pa = s.players[a], pb = s.players[b]
   if (!pa || !pb) return false
@@ -2822,8 +2822,8 @@ export function openBorders(s: GameState, a: number, b: number): boolean {
 }
 
 /**
- * Smí jednotka vstoupit na pole podle hranic? Na území cizího národa se v míru vstupuje jen s otevřenými hranicemi.
- * Civilní jednotky (osadníci, dělníci, kupci) a zvědové projdou vždy; území barbarů a městských států je volné.
+ * Smí jednotka vstoupit na pole podle hranic? Na území cizího rodu se v míru vstupuje jen s otevřenými hranicemi.
+ * Civilní jednotky (stěhovaví, hrabáči, kupci) a zvědové projdou vždy; území krysáků a svobodných kmenů je volné.
  * Vrací majitele zavřeného území, nebo -1.
  */
 export function closedBorder(s: GameState, u: Unit, i: number): number {
@@ -2834,15 +2834,15 @@ export function closedBorder(s: GameState, u: Unit, i: number): number {
   return o
 }
 
-/** Uzavře smlouvu o otevřených hranicích mezi dvěma národy. */
+/** Uzavře smlouvu o otevřených hranicích mezi dvěma rody. */
 export function signOpenBorders(s: GameState, a: number, b: number): void {
   const until = s.turn + OPEN_TURNS
   s.players[a].openUntil[b] = until; s.players[b].openUntil[a] = until
-  log(s, a, 'hranice', () => `otevřené s národem ${lname(s, b)} do tahu ${until}`)
-  log(s, b, 'hranice', () => `otevřené s národem ${lname(s, a)} do tahu ${until}`)
+  log(s, a, 'hranice', () => `otevřené s rodem ${lname(s, b)} do tahu ${until}`)
+  log(s, b, 'hranice', () => `otevřené s rodem ${lname(s, a)} do tahu ${until}`)
   noteAll(s, `${NATIONS[s.players[a].nation].name} a ${NATIONS[s.players[b].nation].name} si otevřeli hranice.`, 'info', undefined, undefined, {
-    [a]: `Hranice s národem ${NATIONS[s.players[b].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
-    [b]: `Hranice s národem ${NATIONS[s.players[a].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
+    [a]: `Hranice s rodem ${NATIONS[s.players[b].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
+    [b]: `Hranice s rodem ${NATIONS[s.players[a].nation].name} jsou otevřené na ${OPEN_TURNS} tahů.`,
   })
 }
 
@@ -2881,10 +2881,10 @@ export function evictUnits(s: GameState, pid: number): void {
   }
   if (!out.size) return
   updateVisibility(s, pid)
-  if (s.players[pid].human) note(s, pid, `Vaše vojsko opustilo území národa ${[...out].map(o => NATIONS[s.players[o].nation].name).join(', ')}: hranice jsou zavřené. Projít smíte po smlouvě o otevřených hranicích nebo ve válce.`, 'info')
+  if (s.players[pid].human) note(s, pid, `Vaše vojsko opustilo území rodu ${[...out].map(o => NATIONS[s.players[o].nation].name).join(', ')}: hranice jsou zavřené. Projít smíte po smlouvě o otevřených hranicích nebo ve válce.`, 'info')
 }
 
-/** Postih ve vztazích za cizí vojsko u hranic národa `pid` (za každý jeho tah). */
+/** Postih ve vztazích za cizí vojsko u hranic rodu `pid` (za každý jeho tah). */
 function borderTension(s: GameState, pid: number): void {
   const p = s.players[pid]
   if (p.human || pid === barbId(s)) return
@@ -2901,7 +2901,7 @@ function borderTension(s: GameState, pid: number): void {
   for (const [o, n] of count) if (n >= ATT.borderUnits) shiftAttitude(s, pid, o, ATT.border)
 }
 
-/** Město založené těsně u cizího národa zhorší jeho vztah k zakladateli. */
+/** Město založené těsně u cizího rodu zhorší jeho vztah k zakladateli. */
 function settleTension(s: GameState, c: City): void {
   const hit = new Set<number>()
   for (const o of s.cities) if (o.owner !== c.owner && !o.state && o.owner !== barbId(s) && hexDist(o.x, o.y, c.x, c.y) <= ATT.settleDist) hit.add(o.owner)
@@ -2911,19 +2911,19 @@ function settleTension(s: GameState, c: City): void {
   }
 }
 
-/** Vztahy po tahu národa: návrat k výchozímu vztahu podle povahy, obchod je zlepšuje, vojsko u hranic kazí, konec smluv. */
+/** Vztahy po tahu rodu: návrat k výchozímu vztahu podle povahy, obchod je zlepšuje, vojsko u hranic kazí, konec smluv. */
 function tickRelations(s: GameState, pid: number): void {
   const p = s.players[pid]
   for (const q of s.players) {
     if (q.id === pid || q.id === barbId(s)) continue
     if (p.openUntil[q.id] === s.turn) {
-      note(s, pid, `Smlouva o otevřených hranicích s národem ${NATIONS[q.nation].name} skončila.`, 'info')
-      log(s, pid, 'hranice', () => `smlouva s národem ${lname(s, q.id)} skončila`)
+      note(s, pid, `Smlouva o otevřených hranicích s rodem ${NATIONS[q.nation].name} skončila.`, 'info')
+      log(s, pid, 'hranice', () => `smlouva s rodem ${lname(s, q.id)} skončila`)
     }
   }
   if (p.human) return
   for (const q of s.players) if (q.id !== pid && hasEmbassy(s, pid, q.id) && (p.attitude[q.id] ?? 0) <= EMBASSY_EXPEL) {
-    log(s, pid, 'vztah', () => `vyhoštěno vyslanectví národa ${lname(s, q.id)} (vztah ${p.attitude[q.id]})`)
+    log(s, pid, 'vztah', () => `vyhoštěno vyslanectví rodu ${lname(s, q.id)} (vztah ${p.attitude[q.id]})`)
     closeEmbassy(s, pid, q.id, `${NATIONS[p.nation].name} ${embassyWord().expelled} ${embassyWord().acc}: vztah klesl příliš nízko.`)
   }
   borderTension(s, pid)
@@ -2952,27 +2952,27 @@ export const unitSize = (u: Unit): number => u.size ?? 1
 export const FORMATION = [1, 1, 1.5, 1.9]
 /** O kolik líp se brání šik či voj hoplítů. */
 export const HOPLITE_FORMATION = 0.25
-/** Jméno spojení: u pozemních jednotek šik a voj, u lodí (`naval`) flotila a loďstvo. */
+/** Jméno spojení: u pozemních jednotek šik a voj, u plavidel (`naval`) flotila a loďstvo. */
 export const formationName = (n: number, naval = false): string => n === 3 ? (naval ? 'Loďstvo' : 'Voj') : n === 2 ? (naval ? 'Flotila' : 'Šik') : ''
 /** Počet jednotek včetně těch spojených (pro žold, suroviny a velikost vojska). */
 export const headcount = (units: Unit[]): number => units.reduce((a, u) => a + unitSize(u), 0)
 
 function mergeable(u: Unit): boolean {
   const d = UNITS[u.type]
-  // Spojují se i lodě (flotila a loďstvo); stroje, beranidla, zvědi a civilisté ne.
+  // Spojují se i plavidla (flotila a loďstvo); stroje, jednotky Kláda, zvědi a civilisté ne.
   return !d.civilian && !d.siege && !d.engine && u.type !== 'scout'
 }
 
 /** Proč se jednotka `u` nemůže připojit k jednotce `to`, nebo null. */
 export function mergeBlock(s: GameState, u: Unit, to: Unit): string | null {
   if (u === to || u.owner !== to.owner) return 'Spojit lze jen dvě vlastní jednotky.'
-  if (!mergeable(u) || !mergeable(to)) return 'Spojovat se smí jen pěchota, jízda, střelci a lodě.'
+  if (!mergeable(u) || !mergeable(to)) return 'Spojovat se smí jen pěchota, rychlí útočníci, střelci a plavidla.'
   if (u.type !== to.type) return 'Spojit lze jen jednotky stejného druhu.'
   if (hexDist(u.x, u.y, to.x, to.y) !== 1) return 'Jednotky musí stát vedle sebe.'
   if (isEmbarked(s, u) || isEmbarked(s, to)) return 'Na vodě se spojit nelze.'
   const n = unitSize(u) + unitSize(to)
-  if (n > 3) return isNaval(u) ? 'V loďstvu mohou být nejvýš tři lodě.' : 'Ve voji mohou být nejvýš tři jednotky.'
-  // Lodě se učí plout pohromadě s mořeplaveckými technologiemi téhož stupně, jako má pozemní vojsko.
+  if (n > 3) return isNaval(u) ? 'V loďstvu mohou být nejvýš tři plavidla.' : 'Ve voji mohou být nejvýš tři jednotky.'
+  // Plavidla se učí plout pohromadě s mořeplaveckými technologiemi téhož stupně, jako má pozemní vojsko.
   const naval = isNaval(u)
   const need: TechId = naval ? (n === 3 ? 'shipbuilding' : 'navigation') : n === 3 ? 'armory' : 'tactics'
   if (!hasTech(s.players[u.owner], need)) return `${formationName(n, naval)} vyžaduje technologii ${TECHS[need].name}.`
@@ -3005,7 +3005,7 @@ export function mergeUnits(s: GameState, u: Unit, to: Unit): boolean {
 function splitSpots(s: GameState, u: Unit): [number, number][] {
   return neighbors(s, u.x, u.y).filter(([x, y]) => {
     const t = s.tiles[idx(s, x, y)]
-    // Loď se rozestupuje po vodě, kam smí plout; pozemní jednotka po průchozí souši.
+    // Plavidlo se rozestupuje po vodě, kam smí plout; pozemní jednotka po průchozí souši.
     if (isNaval(u) ? !canEnterTile(s, u, t) : !TERRAIN[t.t].passable) return false
     if (t.owner !== u.owner && t.owner !== -1) return false
     const c = cityAt(s, x, y)
@@ -3017,7 +3017,7 @@ function splitSpots(s: GameState, u: Unit): [number, number][] {
 /** Proč šik či voj nejde rozdělit, nebo null. */
 export function splitBlock(s: GameState, u: Unit): string | null {
   if (unitSize(u) < 2) return 'Jednotka není spojená.'
-  // Lodě se smějí rozdělit i na volném moři, které nikomu nepatří.
+  // Plavidla se smějí rozdělit i na volném moři, které nikomu nepatří.
   const owner = s.tiles[idx(s, u.x, u.y)].owner
   if (owner !== u.owner && !(isNaval(u) && owner === -1)) return 'Rozdělit lze jen na vlastním území.'
   if (isEmbarked(s, u)) return 'Na vodě se rozdělit nelze.'
@@ -3059,7 +3059,7 @@ export function score(s: GameState, pid: number): number {
 }
 
 /**
- * Posádka Trůnního města (scénář Trůnní město), dokud patří strážcům: jedna jednotka ve městě a dvě až čtyři kolem něj.
+ * Posádka Dubové tvrze (scénář Dubová tvrz), dokud patří strážcům: jedna jednotka ve městě a dvě až čtyři kolem něj.
  * Chybějící se doplní, slabší se přezbrojí podle toho, jak daleko je svět – město tak nejde vzít ani hned na začátku, ani zadarmo později.
  */
 export function throneGuards(s: GameState): void {
@@ -3084,18 +3084,18 @@ export function throneGuards(s: GameState): void {
       u.home = idx(s, x, y); u.fortified = true; u.moves = 0; have++
     }
   }
-  log(s, barb, 'stav', () => `stráž Trůnního města: ${have} jednotek (${UNITS[type].name})`)
+  log(s, barb, 'stav', () => `stráž Dubové tvrze: ${have} jednotek (${UNITS[type].name})`)
 }
 
 /** Kolik tahů je třeba držet většinu cizích sídel k vítězství dobytím. */
 export const CONQUEST_TURNS = 5
-/** Kolik tahů je třeba udržet město se Slunečním chrámem. */
+/** Kolik tahů je třeba udržet město se Velkým sněmem. */
 export const WONDER_TURNS = 15
-/** Město, kde stojí Sluneční chrám. */
+/** Město, kde stojí Velký sněm. */
 export function wonderCity(s: GameState): City | null { return s.cities.find(c => c.buildings.includes('wonder')) ?? null }
-/** Kolik tahů zbývá držiteli chrámu do vítězství (null = chrám nestojí). */
+/** Kolik tahů zbývá držiteli sněmu do vítězství (null = sněm nestojí). */
 export function wonderLeft(s: GameState): number | null {
-  // Dokud chrám drží strážci Trůnního města (hráč barbarů), žádný odpočet neběží.
+  // Dokud sněm drží strážci Dubové tvrze (hráč krysáků), žádný odpočet neběží.
   return s.mission.wonderBy >= 0 && s.mission.wonderBy !== barbId(s) ? Math.max(0, WONDER_TURNS - (s.turn - (s.mission.wonderSince ?? s.turn))) : null
 }
 
@@ -3118,7 +3118,7 @@ function conquered(s: GameState, w: Player): void {
   const sc = SCENARIOS[s.scenario], name = NATIONS[w.nation].name
   s.over = w.human
     ? { won: true, winner: w.id, kind: 'conquest', title: 'Vítězství – dobytí', text: `Sídla vašich soupeřů padla. ${sc.name} má jediného vládce a ${name} píší jeho zákony.`, other: `Sídla soupeřů padla. ${sc.name} má jediného vládce a zákony tu píší ${name}.` }
-    : { won: false, winner: w.id, kind: 'defeat', title: 'Porážka', text: `Sídla národů padla. ${sc.name} má jediného vládce a zákony tu píší ${name}.` }
+    : { won: false, winner: w.id, kind: 'defeat', title: 'Porážka', text: `Sídla rodů padla. ${sc.name} má jediného vládce a zákony tu píší ${name}.` }
 }
 
 export function checkVictory(s: GameState): void {
@@ -3126,40 +3126,40 @@ export function checkVictory(s: GameState): void {
   const majors = s.players.filter(p => p.id !== barbId(s))
   const sc = SCENARIOS[s.scenario]
   const nm = (p: Player) => NATIONS[p.nation].name
-  // Div: kdo dostaví Sluneční chrám a udrží jeho město WONDER_TURNS tahů, vyhrává. Dobytím města přechází chrám na dobyvatele.
+  // Div: kdo dostaví Velký sněm a udrží jeho město WONDER_TURNS tahů, vyhrává. Dobytím města přechází sněm na dobyvatele.
   const temple = s.mission.wonderBy >= 0 ? wonderCity(s) : null
   if (s.mission.wonderBy >= 0 && !temple) { s.mission.wonderBy = -1; delete s.mission.wonderSince }
   if (temple && temple.owner !== s.mission.wonderBy) {
     const was = s.players[s.mission.wonderBy], now = s.players[temple.owner]
     s.mission.wonderBy = now.id; s.mission.wonderSince = s.turn
-    for (const o of s.players) if (o.human && o.alive && o.id !== now.id) s.popups.push({ pid: o.id, title: 'Sluneční chrám změnil pána', text: '', wonder: { by: now.id, taken: true } })
-    noteAll(s, `${nm(now)} dobyli ${temple.name} a zmocnili se Slunečního chrámu! Udrží-li město ${WONDER_TURNS} tahů, zvítězí.`, 'war', temple.x, temple.y, { [now.id]: `Sluneční chrám je váš! Udržte ${temple.name} ${WONDER_TURNS} tahů a zvítězíte.`, [was.id]: `Přišli jste o ${temple.name} i o Sluneční chrám. Získejte město zpět, než ${nm(now)} zvítězí.` })
+    for (const o of s.players) if (o.human && o.alive && o.id !== now.id) s.popups.push({ pid: o.id, title: 'Velký sněm změnil pána', text: '', wonder: { by: now.id, taken: true } })
+    noteAll(s, `${nm(now)} dobyli ${temple.name} a zmocnili se Velkého sněmu! Udrží-li město ${WONDER_TURNS} tahů, zvítězí.`, 'war', temple.x, temple.y, { [now.id]: `Velký sněm je váš! Udržte ${temple.name} ${WONDER_TURNS} tahů a zvítězíte.`, [was.id]: `Přišli jste o ${temple.name} i o Velký sněm. Získejte město zpět, než ${nm(now)} zvítězí.` })
   }
-  // Strážci Trůnního města nevítězí: odpočet začne, až město dobude některý národ.
+  // Strážci Dubové tvrze nevítězí: odpočet začne, až město dobude některý rod.
   const guarded = s.mission.wonderBy === barbId(s)
   if (guarded) delete s.mission.wonderSince
   if (temple && !guarded && s.mission.wonderSince === undefined) s.mission.wonderSince = s.turn
   if (temple && !guarded && s.turn - s.mission.wonderSince! >= WONDER_TURNS) {
     const w = s.players[s.mission.wonderBy]
-    const lost = `${nm(w)} udrželi Sluneční chrám ${WONDER_TURNS} tahů. Kraj se klaní jinému trůnu.`
+    const lost = `${nm(w)} udrželi Velký sněm ${WONDER_TURNS} tahů. Kraj se klaní jinému rodu.`
     s.over = w.human
-      ? { won: true, winner: w.id, kind: 'wonder', title: 'Vítězství – Sluneční chrám', text: `${sc.over} se rozzářil Sluneční chrám. Poutníci ze všech krajů se klaní vaší moudrosti a ${nm(w)} vejdou do dějin jako dědicové staré říše.`, other: lost }
+      ? { won: true, winner: w.id, kind: 'wonder', title: 'Vítězství – Velký sněm', text: `${sc.over} se rozzářil Velký sněm. Poutníci ze všech krajů se klaní vaší moudrosti a ${nm(w)} vejdou do dějin jako dědicové starého hvozdu.`, other: lost }
       : { won: false, winner: w.id, kind: 'defeat', title: 'Porážka', text: lost }
     s.over.how = 'wonder'
     return
   }
-  // Lidský hráč bez měst i osadníků vypadává; hra končí, když nezbývá žádný.
+  // Lidský hráč bez měst i stěhovavých vypadává; hra končí, když nezbývá žádný.
   for (const h of majors) if (h.human) checkElimination(s, h.id)
   const alive = humans(s)
   // (Hra bez lidí – simulace počítač proti počítači – tímhle nekončí.)
   if (!alive.length && majors.some(p => p.human)) {
-    s.over = { won: false, winner: -1, kind: 'defeat', title: 'Porážka', text: 'Vaše poslední město padlo. Kronikáři o vašem lidu napíší jen krátkou poznámku.' }
+    s.over = { won: false, winner: -1, kind: 'defeat', title: 'Porážka', text: 'Vaše poslední město padlo. Kronikáři o vašem rodu napíší jen krátkou poznámku.' }
     return
   }
-  // Poslední národ na mapě vítězí hned.
+  // Poslední rod na mapě vítězí hned.
   const standing = majors.filter(p => p.alive)
   if (standing.length === 1 && s.cities.some(c => c.owner === standing[0].id)) { conquered(s, standing[0]); s.over!.how = 'conquest'; return }
-  // Dobytí: národ drží vlastní sídlo a nadpoloviční většinu cizích sídelních měst po CONQUEST_TURNS tahů.
+  // Dobytí: rod drží vlastní sídlo a nadpoloviční většinu cizích sídelních měst po CONQUEST_TURNS tahů.
   const holder = majors.find(p => p.alive && holdsMajority(s, p.id))
   if (!holder) {
     if (s.conquest) noteAll(s, `${nm(s.players[s.conquest.by])} přišli o většinu sídelních měst. Odpočet dobytí končí.`, 'info', undefined, undefined, { [s.conquest.by]: 'Přišli jste o většinu sídelních měst. Odpočet dobytí končí.' })
@@ -3172,9 +3172,9 @@ export function checkVictory(s: GameState): void {
     // Sláva: nejvyšší skóre; při shodě má přednost lidský hráč.
     const rank = majors.filter(p => p.alive).map(r => ({ r, v: score(s, r.id) })).sort((a, b) => b.v - a.v || Number(b.r.human) - Number(a.r.human) || a.r.id - b.r.id)
     const top = rank[0], next = rank[1]
-    const lost = (v: number) => `Čas vypršel. ${nm(top.r)} vás zastínili (skóre ${top.v} proti vašim ${v}) a Starý trůn připadl jim.`
+    const lost = (v: number) => `Čas vypršel. ${nm(top.r)} vás zastínili (skóre ${top.v} proti vašim ${v}) a Starý dub připadl jim.`
     if (top.r.human) {
-      s.over = { won: true, winner: top.r.id, kind: 'score', title: 'Vítězství – nejslavnější říše', text: `Po ${s.maxTurns} letech soupeření je váš lid nejmocnější ${sc.inPlace} (skóre ${top.v}${next ? ` proti ${next.v}` : ''}). Rada starších vám svěřuje Starý trůn.`, other: `Čas vypršel. ${nm(top.r)} vás zastínili (skóre ${top.v}) a Starý trůn připadl jim.` }
+      s.over = { won: true, winner: top.r.id, kind: 'score', title: 'Vítězství – nejslavnější rod', text: `Po ${s.maxTurns} letech soupeření je váš rod nejmocnější ${sc.inPlace} (skóre ${top.v}${next ? ` proti ${next.v}` : ''}). Rada starších vám svěřuje Starý dub.`, other: `Čas vypršel. ${nm(top.r)} vás zastínili (skóre ${top.v}) a Starý dub připadl jim.` }
     } else {
       s.over = { won: false, winner: top.r.id, kind: 'defeat', title: 'Porážka', text: lost(Math.max(...alive.map(h => score(s, h.id)))) }
     }
@@ -3203,7 +3203,7 @@ export function beginTurn(s: GameState, pid: number): void {
     const lost = (c.seen ?? 0) - cityTotal(c)
     if (lost > 0 && s.players[pid].human) {
       const w = cityWalls(c), wm = wallMax(c)
-      note(s, pid, `${c.name} bylo napadeno a ztratilo ${lost} bodů obrany. Obránci ${c.hp} / ${cityMaxHp(c)}${wm ? `, hradby ${w} / ${wm}` : ''}.`, 'bad', c.x, c.y)
+      note(s, pid, `${c.name} bylo napadeno a ztratilo ${lost} bodů obrany. Obránci ${c.hp} / ${cityMaxHp(c)}${wm ? `, palisády ${w} / ${wm}` : ''}.`, 'bad', c.x, c.y)
     }
     delete c.seen
   }
@@ -3216,7 +3216,7 @@ export function beginTurn(s: GameState, pid: number): void {
       if (u.sleep && enemySeen(s, u, 2)) { u.sleep = false; note(s, pid, `${UNITS[u.type].name} se probudil: nepřítel je na dohled.`, 'info', u.x, u.y) }
       if (!u.goto || u.escort !== undefined) continue
       // Nepřítel cestu přeruší, ať hráč rozhodne sám – ale jen ten, kterého hráč vidí, a u vojenské jednotky až
-      // když stojí hned vedle (kolem stráže barbarského tábora o dvě pole dál má jít dál). Hráč se o tom dozví.
+      // když stojí hned vedle (kolem stráže krysího brlohu o dvě pole dál má jít dál). Hráč se o tom dozví.
       if (enemySeen(s, u, isCivilian(u) ? 2 : 1)) {
         stopUnit(u); delete u.stuck
         note(s, pid, `${UNITS[u.type].name} přerušil cestu: nepřítel je ${isCivilian(u) ? 'na dohled' : 'hned vedle'}.`, 'info', u.x, u.y)
@@ -3227,7 +3227,7 @@ export function beginTurn(s: GameState, pid: number): void {
     // Kdo čekal na uvolnění cesty, zkusí to znovu teď, když se ostatní pohnuli.
     retryStuck(s, pid, true)
     for (const u of unitsOf(s, pid)) if (u.roadTo && !u.work) {
-      if (enemySeen(s, u, 2)) { stopUnit(u); note(s, pid, 'Dělníci přerušili stavbu cesty: nepřítel je na dohled.', 'info', u.x, u.y) }
+      if (enemySeen(s, u, 2)) { stopUnit(u); note(s, pid, 'Hrabáči přerušili stavbu stezky: nepřítel je na dohled.', 'info', u.x, u.y) }
       else roadStep(s, u)
     }
     followAll(s, pid)
@@ -3238,7 +3238,7 @@ export function enemyNear(s: GameState, u: Unit, r: number): boolean {
   return s.units.some(o => o.owner !== u.owner && !isCivilian(o) && atWar(s, u.owner, o.owner) && hexDist(u.x, u.y, o.x, o.y) <= r)
 }
 
-/** Léčení za tah na území národa, se kterým jednotka válčí. */
+/** Léčení za tah na území rodu, se kterým jednotka válčí. */
 export const HEAL_ENEMY = 5
 
 /** Stojí do `r` polí od jednotky nepřátelská bojová jednotka, kterou její majitel vidí? */
@@ -3247,7 +3247,7 @@ export function enemySeen(s: GameState, u: Unit, r: number): boolean {
   return s.units.some(o => o.owner !== u.owner && !isCivilian(o) && atWar(s, u.owner, o.owner) && hexDist(u.x, u.y, o.x, o.y) <= r && !!vis[idx(s, o.x, o.y)])
 }
 
-/** Konec tahu hráče: léčení, práce dělníků, města, výzkum, pokladna. */
+/** Konec tahu hráče: léčení, práce hrabáčů, města, výzkum, pokladna. */
 export function endPlayerTurn(s: GameState, pid: number): void {
   const p = s.players[pid]
   if (!p.alive) return
@@ -3282,7 +3282,7 @@ export function endPlayerTurn(s: GameState, pid: number): void {
     }
   }
   for (const c of citiesOf(s, pid)) c.seen = cityTotal(c)
-  if (s.turn % 10 === 0 && pid !== barbId(s)) log(s, pid, 'stav', () => { const cs = citiesOf(s, pid), mil = unitsOf(s, pid).filter(u => !isCivilian(u)); return `měst ${cs.length}, obyvatel ${cs.reduce((n, c) => n + c.pop, 0)}, vojsko ${headcount(mil)} (strojů ${mil.filter(u => UNITS[u.type].siege).length}), zlato ${p.gold}, technologií ${p.techs.length}, tradic ${p.traditions.length}, skóre ${score(s, pid)}${p.war.filter(w => w !== barbId(s)).length ? `, válčí s: ${p.war.filter(w => w !== barbId(s)).map(w => lname(s, w)).join(', ')}` : ''}` })
+  if (s.turn % 10 === 0 && pid !== barbId(s)) log(s, pid, 'stav', () => { const cs = citiesOf(s, pid), mil = unitsOf(s, pid).filter(u => !isCivilian(u)); return `měst ${cs.length}, obyvatel ${cs.reduce((n, c) => n + c.pop, 0)}, vojsko ${headcount(mil)} (strojů ${mil.filter(u => UNITS[u.type].siege).length}), žaludy ${p.gold}, technologií ${p.techs.length}, tradic ${p.traditions.length}, skóre ${score(s, pid)}${p.war.filter(w => w !== barbId(s)).length ? `, válčí s: ${p.war.filter(w => w !== barbId(s)).map(w => lname(s, w)).join(', ')}` : ''}` })
   if (pid === barbId(s)) return
   pruneRoutes(s)
   // Obchodní smlouvy: vyprší časem, nebo když prodávající o surovinu přijde.
@@ -3306,7 +3306,7 @@ export function endPlayerTurn(s: GameState, pid: number): void {
     // Prázdná pokladna brzdí vědu.
     sci = Math.max(0, sci + p.gold)
     p.gold = 0
-    noteAct(s, pid, 'Pokladna je prázdná! Schodek brzdí výzkum – stavte tržiště nebo rozpusťte část vojska.', undefined, undefined, 1, 'bad')
+    noteAct(s, pid, 'Pokladna je prázdná! Schodek brzdí výzkum – stavte trh pod lípou nebo rozpusťte část vojska.', undefined, undefined, 1, 'bad')
   }
   checkEurekas(s, p)
   if (p.research) {

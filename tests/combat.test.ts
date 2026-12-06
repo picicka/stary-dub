@@ -24,24 +24,24 @@ function field() {
 }
 const put = (s: GameState, owner: number, type: Parameters<typeof makeUnit>[2], [x, y]: number[]): Unit => makeUnit(s, owner, type, x, y)
 
-test('hradby berou rány místo obránců: pěchota pětinu, střelci polovinu, stroje vše', () => {
+test('palisády berou rány místo obránců: pěchota pětinu, střelci polovinu, stroje vše', () => {
   const { c } = field()
   assert.equal(cityMaxHp(c), 200)
-  assert.deepEqual(cityHit(c, 40, WALL_MELEE), { wall: 0, hp: 40 }, 'bez hradeb jde vše na obránce')
+  assert.deepEqual(cityHit(c, 40, WALL_MELEE), { wall: 0, hp: 40 }, 'bez palisád jde vše na obránce')
   c.buildings.push('walls')
   assert.equal(wallMax(c), 100)
   assert.deepEqual(cityHit(c, 40, WALL_MELEE), { wall: 8, hp: 0 })
   assert.deepEqual(cityHit(c, 40, WALL_RANGED), { wall: 20, hp: 0 })
   assert.deepEqual(cityHit(c, 40, 1), { wall: 40, hp: 0 })
   c.wallDmg = 90
-  assert.deepEqual(cityHit(c, 40, 1), { wall: 10, hp: 30 }, 'co hradby nepoberou, projde na obránce')
+  assert.deepEqual(cityHit(c, 40, 1), { wall: 10, hp: 30 }, 'co palisády nepoberou, projde na obránce')
   const strong = cityStrength(field().s, c)
   c.wallDmg = 100
   assert.equal(cityWalls(c), 0)
-  assert.ok(cityStrength(field().s, c) < strong, 'zbořené hradby obranu nenásobí')
+  assert.ok(cityStrength(field().s, c) < strong, 'zbořené palisády obranu nenásobí')
 })
 
-test('dobyté město si nechá stavbu hradeb a obráncům zbude čtvrtina', () => {
+test('dobyté město si nechá stavbu palisád a obráncům zbude čtvrtina', () => {
   const { s, c, foe, ring } = field()
   c.buildings.push('walls')
   c.wallDmg = 100; c.hp = 1
@@ -51,7 +51,7 @@ test('dobyté město si nechá stavbu hradeb a obráncům zbude čtvrtina', () =
   assert.equal(c.owner, foe)
   assert.equal(c.hp, 50)
   assert.ok(c.buildings.includes('walls'))
-  assert.equal(cityWalls(c), 0, 'hradby zůstanou pobořené')
+  assert.equal(cityWalls(c), 0, 'palisády zůstanou pobořené')
 })
 
 test('zpráva o ztrátách města na začátku tahu', () => {
@@ -83,7 +83,7 @@ test('opevnění: hned jen bez útoku a se zbylým pohybem, jinak od příštíh
   void e
 })
 
-test('obléhací stroj nestřílí v tahu, kdy se přesunul', () => {
+test('dobývací stroj nestřílí v tahu, kdy se přesunul', () => {
   const { s, foe, ring } = field()
   const [x, y] = ring(3)[0]
   const cat = put(s, 0, 'catapult', [x, y])
@@ -142,7 +142,7 @@ test('obklíčení a podpora po Válečnictví', () => {
   void FLANK
 })
 
-test('protiváhy: šermíř proti kopiníkovi, jízda proti střelcům', () => {
+test('protiváhy: drápník proti kopiníkovi, rychlí útočníci proti střelcům', () => {
   const { s, foe, ring } = field()
   const sw = put(s, 0, 'swordsman', ring(2)[0]), hm = put(s, 0, 'horseman', ring(2)[2])
   const sp = put(s, foe, 'spearman', ring(3)[5]), ar = put(s, foe, 'archer', ring(3)[8]), wa = put(s, foe, 'warrior', ring(3)[11])
@@ -225,7 +225,7 @@ test('při dobytí se část staveb poškodí a jde levně opravit', async () =>
   assert.equal(c.owner, foe)
   const ruined = c.ruined ?? []
   assert.ok(ruined.length >= 1 && ruined.length <= 5, `poškozeno ${ruined.length} ze 6`)
-  assert.ok(c.buildings.includes('walls') && !ruined.includes('walls'), 'hradby se neruší')
+  assert.ok(c.buildings.includes('walls') && !ruined.includes('walls'), 'palisády se neruší')
   assert.equal(c.buildings.length + ruined.length, 7, 'žádná stavba nezmizela')
   const b = ruined[0], it = { kind: 'building' as const, id: b }
   const p = s.players[foe]

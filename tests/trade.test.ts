@@ -22,7 +22,7 @@ function field(seed = 7) {
   return { s, a, b }
 }
 
-/** Kupec hráče 0 z města `from`, postavený hned vedle města `to`. */
+/** Krosnář hráče 0 z města `from`, postavený hned vedle města `to`. */
 function traderAt(s: GameState, from: { id: number }, to: { x: number; y: number }): Unit {
   const [x, y] = neighborXY(to.x, to.y, 0)
   const u = makeUnit(s, 0, 'trader', x, y)
@@ -30,14 +30,14 @@ function traderAt(s: GameState, from: { id: number }, to: { x: number; y: number
   return u
 }
 
-test('obchodní cesta: kupec ji u cizího města založí, zanikne a oběma stranám přibude zlato', () => {
+test('obchodní stezka: krosnář ji u cizího města založí, zanikne a oběma stranám přibude žaludy', () => {
   const { s, a, b } = field()
   const before = [playerIncome(s, 0).gold, playerIncome(s, 1).gold]
   const u = traderAt(s, a, b)
   assert.equal(tradeBlock(s, u, b), null)
   assert.ok(tradeTargets(s, u).some(t => t.city.id === b.id))
   const r = establishRoute(s, u, b)!
-  assert.ok(r && !s.units.includes(u), 'kupec zanikl')
+  assert.ok(r && !s.units.includes(u), 'krosnář zanikl')
   assert.equal(r.path[0], idx(s, a.x, a.y)); assert.equal(r.path[r.path.length - 1], idx(s, b.x, b.y))
   const y = routeYield(s, r)
   assert.ok(y.gold >= TRADE.base + TRADE.foreign, `výnos ${y.gold}`)
@@ -47,7 +47,7 @@ test('obchodní cesta: kupec ji u cizího města založí, zanikne a oběma stra
   assert.equal(routesBetween(s, 0, 1), 1)
 })
 
-test('obchodní cesta: suroviny, které výchozí město nemá, výnos zvyšují', () => {
+test('obchodní stezka: suroviny, které výchozí město nemá, výnos zvyšují', () => {
   const { s, a, b } = field()
   const base = routeYield(s, establishRoute(s, traderAt(s, a, b), b)!).gold
   const t = s.tiles.find(x => x.city === b.id && idx(s, b.x, b.y) !== s.tiles.indexOf(x))!
@@ -58,26 +58,26 @@ test('obchodní cesta: suroviny, které výchozí město nemá, výnos zvyšují
   assert.equal(routeYield(s, s.routes[0]).gold, base)
 })
 
-test('obchodní cesta: počet cest omezuje karavanseraj a kupec na cestě si místo drží', () => {
+test('obchodní stezka: počet stezek omezuje karavanseraj a krosnář na stezce si místo drží', () => {
   const { s, a, b } = field()
   assert.equal(routeSlots(s, 0), TRADE.slots)
   assert.ok(canBuildUnit(s, a, 'trader'))
   const u = traderAt(s, a, b)
   assert.equal(routeFree(s, 0), 0)
-  assert.ok(!canBuildUnit(s, a, 'trader'), 'druhého kupce bez volné cesty stavět nejde')
+  assert.ok(!canBuildUnit(s, a, 'trader'), 'druhého kupce bez volné stezky stavět nejde')
   establishRoute(s, u, b)
   assert.ok(!canBuildUnit(s, a, 'trader'))
   a.buildings.push('caravanserai')
   assert.equal(routeSlots(s, 0), TRADE.slots + 1)
   assert.ok(canBuildUnit(s, a, 'trader'))
   // Druhá cesta mezi stejnými městy nejde.
-  assert.match(tradeBlock(s, traderAt(s, a, b), b) ?? '', /už vaše obchodní cesta vede/)
+  assert.match(tradeBlock(s, traderAt(s, a, b), b) ?? '', /už vaše obchodní stezka vede/)
   // Bez Měny žádné cesty.
   s.players[0].techs = s.players[0].techs.filter(t => t !== 'currency')
   assert.equal(routeSlots(s, 0), 0)
 })
 
-test('obchodní cesta: do vlastního výchozího města a k nepříteli vést nejde', () => {
+test('obchodní stezka: do vlastního výchozího města a k nepříteli vést nejde', () => {
   const { s, a, b } = field()
   const home = makeUnit(s, 0, 'trader', a.x, a.y); home.origin = a.id
   assert.match(tradeBlock(s, home, a) ?? '', /musí vést do jiného/)
@@ -86,7 +86,7 @@ test('obchodní cesta: do vlastního výchozího města a k nepříteli vést ne
   assert.match(tradeBlock(s, u, b) ?? '', /válčíte/)
 })
 
-test('obchodní cesta: válka ji zruší', () => {
+test('obchodní stezka: válka ji zruší', () => {
   const { s, a, b } = field()
   establishRoute(s, traderAt(s, a, b), b)
   const inc = playerIncome(s, 0).gold
@@ -94,10 +94,10 @@ test('obchodní cesta: válka ji zruší', () => {
   assert.ok(atWar(s, 0, 1))
   assert.equal(s.routes.length, 0)
   assert.ok(playerIncome(s, 0).gold < inc)
-  assert.ok(s.notes.some(n => n.pid === 0 && /Obchodní cesta .* zanikla/.test(n.text)))
+  assert.ok(s.notes.some(n => n.pid === 0 && /Obchodní stezka .* zanikla/.test(n.text)))
 })
 
-test('obchodní cesta: nepřítel ji na trase přepadne, odnese kořist a cesta na čas nevynáší', () => {
+test('obchodní stezka: nepřítel ji na trase přepadne, odnese kořist a stezka na čas nevynáší', () => {
   const { s, a, b } = field()
   const r = establishRoute(s, traderAt(s, a, b), b)!
   const full = routeYield(s, r).gold
@@ -120,7 +120,7 @@ test('obchodní cesta: nepřítel ji na trase přepadne, odnese kořist a cesta 
   assert.equal(routeYield(s, r).gold, full)
 })
 
-test('obchodní cesta: příkazem kupec k městu dojde a cestu založí sám', () => {
+test('obchodní stezka: příkazem krosnář k městu dojde a stezku založí sám', () => {
   const { s, a, b } = field()
   const u = makeUnit(s, 0, 'trader', a.x, a.y); u.origin = a.id
   assert.ok(routePath(s, 0, a, b), 'trasa existuje')
@@ -132,14 +132,14 @@ test('obchodní cesta: příkazem kupec k městu dojde a cestu založí sám', (
     for (const o of [...s.units]) if (o.owner !== 0) killUnit(s, o)
     exec(s, 0, { t: 'endTurn' })
   }
-  assert.equal(routesOf(s, 0).length, 1, `kupec došel (vzdálenost ${hexDist(a.x, a.y, b.x, b.y)})`)
+  assert.equal(routesOf(s, 0).length, 1, `krosnář došel (vzdálenost ${hexDist(a.x, a.y, b.x, b.y)})`)
   assert.equal(routesOf(s, 0)[0].to, b.id)
   // A hráč ji smí zase zrušit.
   assert.ok(exec(s, 0, { t: 'unroute', from: a.id, to: b.id }).ok)
   assert.equal(s.routes.length, 0)
 })
 
-test('obchodní cesta: vodní trasa v zimě stojí', () => {
+test('obchodní stezka: vodní trasa v zimě stojí', () => {
   const { s, a, b } = field()
   const r = establishRoute(s, traderAt(s, a, b), b)!
   {

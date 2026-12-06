@@ -1,4 +1,4 @@
-// Obchodní cesty na mapě: tečkovaná trasa od města k městu a kupec, který po ní chodí tam a zpět.
+// Obchodní cesty na mapě: tečkovaná trasa od města k městu a krosnář, který po ní chodí tam a zpět.
 // Je to jen výjev – jednotka to není, nedá se vybrat ani napadnout (přepadá se sama trasa).
 import Phaser from 'phaser'
 import type { MapScene } from './MapScene.ts'
@@ -57,7 +57,7 @@ export function moveWalkers(sc: MapScene, dt: number): void {
   const s = sc.host.state, me = s.players[sc.host.me]
   const tex = sc.textures.get(A)
   for (const w of v.walkers) {
-    // Délky úseků trasy; kupec jde tam a zpět.
+    // Délky úseků trasy; krosnář jde tam a zpět.
     let total = 0
     const seg: number[] = []
     for (let k = 0; k + 1 < w.pts.length; k++) { const d = Math.hypot(w.pts[k + 1][0] - w.pts[k][0], w.pts[k + 1][1] - w.pts[k][1]); seg.push(d); total += d }
@@ -69,7 +69,7 @@ export function moveWalkers(sc: MapScene, dt: number): void {
     const f = seg[k] ? Math.min(1, pos / seg[k]) : 0
     const x = w.pts[k][0] + (w.pts[k + 1][0] - w.pts[k][0]) * f, y = w.pts[k][1] + (w.pts[k + 1][1] - w.pts[k][1]) * f
     const tile = w.tiles[f < 0.5 ? k : k + 1]
-    // U města kupec mizí v bráně.
+    // U města krosnář mizí v bráně.
     const inCity = (k === 0 && f < 0.5) || (k === seg.length - 1 && f >= 0.5)
     const dir = (w.pts[k + 1][0] - w.pts[k][0]) * (back ? -1 : 1)
     const step = Math.floor(v.t / STEP_MS) % 4

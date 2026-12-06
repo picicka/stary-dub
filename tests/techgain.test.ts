@@ -15,7 +15,7 @@ test('výzkum: co technologie hned přidá vašim městům, bez stavění', () =
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   const p = s.players[0], n = p.techs.length
   assert.deepEqual(techNow(s, 0, 'writing'), {}, 'knihovnu je třeba postavit')
-  assert.equal(techNow(s, 0, 'empire').gold, 1, 'Správa říše: +1 zlato v jediném městě')
+  assert.equal(techNow(s, 0, 'empire').gold, 1, 'Správa hvozdu: +1 žalud v jediném městě')
   assert.equal(p.techs.length, n, 'technologie se po výpočtu odebere')
   assert.equal(p.empire ?? 0, 0)
   void citiesOf

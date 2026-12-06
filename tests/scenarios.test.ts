@@ -47,7 +47,7 @@ test('Souboj v průsmyku: dva starty, hřeben mezi nimi a průchod po souši', (
   let mountains = 0
   for (let y = 0; y < sc.H; y++) for (let x = 13; x <= 18; x++) if (sc.tiles[y * sc.W + x].t === 'mountain') mountains++
   assert.ok(mountains >= 8, `hřeben má ${mountains} horských polí`)
-  // Ruiny leží uprostřed, stejně daleko od obou.
+  // Trosky leží uprostřed, stejně daleko od obou.
   assert.ok(Math.abs(hexDist(a[0], a[1], sc.ruins[0], sc.ruins[1]) - hexDist(b[0], b[1], sc.ruins[0], sc.ruins[1])) <= 1)
   assert.equal(sc.tiles[sc.ruins[1] * sc.W + sc.ruins[0]].special, 'ruins')
   // Obě údolí jsou zhruba stejně velká: úrodných polí do čtyř polí od startu se neliší o víc než čtvrtinu.
@@ -55,11 +55,11 @@ test('Souboj v průsmyku: dva starty, hřeben mezi nimi a průchod po souši', (
   assert.ok(Math.min(good(a), good(b)) / Math.max(good(a), good(b)) >= 0.75, `úrodná pole ${good(a)} a ${good(b)}`)
 })
 
-test('Souboj v průsmyku: hra je vždy pro dva národy a trvá sto tahů', () => {
+test('Souboj v průsmyku: hra je vždy pro dva rody a trvá sto tahů', () => {
   const s = createGame('khar', 'normal', 'pass')
   assert.equal(s.players.length - 1, 2)
   assert.equal(s.maxTurns, 100)
-  assert.equal(createGame('khar', 'normal', 'pass', undefined, 0, [], { nations: 6 }).players.length - 1, 2, 'nastavení počtu národů scénář přebije')
+  assert.equal(createGame('khar', 'normal', 'pass', undefined, 0, [], { nations: 6 }).players.length - 1, 2, 'nastavení počtu rodů scénář přebije')
   assert.equal(createGame('khar', 'normal', 'pass', undefined, 0, [], { maxTurns: 160 }).maxTurns, 160, 'délku si hráč změnit může')
   assert.throws(() => createGame('khar', 'normal', 'pass', undefined, 0, ['aur', 'thal']))
 })
@@ -86,7 +86,7 @@ test('Velká řeka: řeka protéká celou mapou, úrodná je jen niva a všechny
   }
 })
 
-test('Trůnní město: uprostřed stojí opevněné město strážců se Slunečním chrámem a posádkou', () => {
+test('Dubová tvrz: uprostřed stojí opevněné město strážců se Velkým sněmem a posádkou', () => {
   const s = createGame('aur', 'normal', 'throne')
   const barb = barbId(s)
   const c = s.cities.find(o => o.throne)!
@@ -94,17 +94,17 @@ test('Trůnní město: uprostřed stojí opevněné město strážců se Sluneč
   assert.equal(c.owner, barb)
   assert.equal(c.name, THRONE_NAME)
   assert.ok(c.buildings.includes('wonder') && c.buildings.includes('walls') && c.buildings.includes('bastion'))
-  assert.equal(c.seat, -1, 'není sídelním městem žádného národa')
+  assert.equal(c.seat, -1, 'není sídelním městem žádného rodu')
   assert.equal(s.mission.wonderBy, barb)
-  assert.equal(cityTotal(c), 400, '200 životů a 200 bodů hradeb s baštami')
+  assert.equal(cityTotal(c), 400, '200 životů a 200 bodů palisád s baštami')
   assert.ok(unitsAt(s, c.x, c.y).some(u => u.owner === barb), 've městě je posádka')
   assert.ok(unitsOf(s, barb).filter(u => hexDist(u.x, u.y, c.x, c.y) <= 1).length >= 3, 'kolem města stojí stráže')
-  assert.ok(!s.tiles.some(t => t.special === 'ruins'), 'ruiny tu nejsou')
-  // Raný útok nemá šanci: město je mnohem silnější než válečník.
+  assert.ok(!s.tiles.some(t => t.special === 'ruins'), 'trosky tu nejsou')
+  // Raný útok nemá šanci: město je mnohem silnější než rváč.
   assert.ok(cityStrength(s, c) > 20)
 })
 
-test('Trůnní město: strážci nevítězí, vlastní chrám postavit nejde a posádka se doplňuje', () => {
+test('Dubová tvrz: strážci nevítězí, vlastní sněm postavit nejde a posádka se doplňuje', () => {
   const s = createGame('aur', 'normal', 'throne')
   const barb = barbId(s)
   const c = s.cities.find(o => o.throne)!
@@ -114,7 +114,7 @@ test('Trůnní město: strážci nevítězí, vlastní chrám postavit nejde a p
   assert.equal(s.over, null)
   const mine = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   s.players[0].techs.push('calendar')
-  assert.ok(!canBuildBuilding(s, mine, 'wonder'), 'Sluneční chrám tu už stojí')
+  assert.ok(!canBuildBuilding(s, mine, 'wonder'), 'Velký sněm tu už stojí')
   // Pobitá stráž se při doplnění vrátí.
   s.units = s.units.filter(u => u.owner !== barb || hexDist(u.x, u.y, c.x, c.y) > 1)
   throneGuards(s)
@@ -122,7 +122,7 @@ test('Trůnní město: strážci nevítězí, vlastní chrám postavit nejde a p
   assert.ok(THRONE_REFILL > 0)
 })
 
-test('Trůnní město: kdo město dobude a udrží, vyhrává; ztratí-li ho, odpočet začne novému pánu', () => {
+test('Dubová tvrz: kdo město dobude a udrží, vyhrává; ztratí-li ho, odpočet začne novému pánu', () => {
   const s = createGame('aur', 'normal', 'throne')
   const c = s.cities.find(o => o.throne)!
   s.turn = 80
@@ -141,12 +141,12 @@ test('Trůnní město: kdo město dobude a udrží, vyhrává; ztratí-li ho, od
   assert.ok(s.over && s.over.winner === 0 && s.over.how === 'wonder')
 })
 
-test('nové scénáře: počítač odehraje čtyřicet tahů bez chyby a každý národ založí město', () => {
+test('nové scénáře: počítač odehraje čtyřicet tahů bez chyby a každý rod založí město', () => {
   for (const [scen, nations] of [['pass', 2], ['river', 5], ['throne', 3]] as const) {
     const s = createGame('lume', 'normal', scen, undefined, 0, [], { nations })
     for (const p of s.players) p.human = false
     while (!s.over && s.turn <= 40) { aiRound(s); drainEvents() }
-    for (let pid = 0; pid < barbId(s); pid++) assert.ok(citiesOf(s, pid).length >= 1, `${scen}: národ ${pid} má město`)
+    for (let pid = 0; pid < barbId(s); pid++) assert.ok(citiesOf(s, pid).length >= 1, `${scen}: rod ${pid} má město`)
     if (scen === 'throne') assert.equal(s.cities.find(o => o.throne)!.owner, barbId(s), 'trůnní město za čtyřicet tahů nepadne')
   }
 })

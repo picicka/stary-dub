@@ -11,14 +11,14 @@ export const ROLES: Record<RoleId, { folk: string; beast: string; use: string }>
   scout: { folk: 'Průzkum', beast: 'Průzkum', use: 'Odkrývá mapu, terén ho nezpomaluje. Na boj je slabý.' },
   foot: { folk: 'Pěchota', beast: 'Pěchota', use: 'Drží pole a dobývá města zblízka.' },
   heavy: { folk: 'Těžká pěchota', beast: 'Těžká pěchota', use: 'Útočí zblízka, láme pěchotu, která brání proti rychlým útočníkům.' },
-  spike: { folk: 'Pěchota proti jízdě', beast: 'Bodce', use: 'Brání ostatní před rychlými útočníky.' },
+  spike: { folk: 'Pěchota proti rychlým útočníkům', beast: 'Bodce', use: 'Brání ostatní před rychlými útočníky.' },
   bow: { folk: 'Střelec', beast: 'Střelec', use: 'Střílí z dálky a nedostává odvetu. Zblízka se ubrání špatně.' },
-  fast: { folk: 'Jízda', beast: 'Rychlý útočník', use: 'Dojde daleko a loví střelce a dobývací stroje. Na města se nehodí.' },
+  fast: { folk: 'Rychlí útočníci', beast: 'Rychlý útočník', use: 'Dojde daleko a loví střelce a dobývací stroje. Na města se nehodí.' },
   fastbow: { folk: 'Jízdní střelec', beast: 'Rychlý střelec', use: 'Přijede, vystřelí bez odvety a uteče. Kdo poráží rychlé útočníky, porazí i jeho.' },
   siege: { folk: 'Obléhání', beast: 'Dobývání', use: 'Boří města z dálky. Po přesunu v témže tahu nestřílí a potřebuje doprovod.' },
   ram: { folk: 'Zteč', beast: 'Zteč', use: 'Sám neútočí a jezdí s pěchotou na jednom poli; u města jí pomáhá při útoku na ně.' },
   ship: { folk: 'Válečná loď', beast: 'Plavidlo', use: 'Bojuje zblízka, jen na vodě.' },
-  shipbow: { folk: 'Loď se střelci', beast: 'Plavidlo se střelci', use: 'Střílí z vody, i na břeh a na města.' },
+  shipbow: { folk: 'Plavidlo se střelci', beast: 'Plavidlo se střelci', use: 'Střílí z vody, i na břeh a na města.' },
 }
 
 /** Role jednotky, u civilních null. */
@@ -42,7 +42,7 @@ const SAMPLE: Record<Exclude<Target, 'city'>, UnitId> = { foot: 'warrior', spike
 
 /**
  * Násobek útoku jednotky proti skupině cílů – jen z protivah, bez síly, terénu a povýšení: 1 = běžný účinek.
- * Null = jednotka na takový cíl neútočí (beranidlo; loď pro boj zblízka bojuje jen s loděmi).
+ * Null = jednotka na takový cíl neútočí (kláda; loď pro boj zblízka bojuje jen s plavidly).
  */
 export function matchup(type: UnitId, target: Target): number | null {
   const d: UnitDef = UNITS[type]

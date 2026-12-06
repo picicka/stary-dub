@@ -1,10 +1,10 @@
-// Pohyb jednotek na mapě: práce dělníků s nářadím, krok při chůzi, prach a brázda za jednotkou, střely.
+// Pohyb jednotek na mapě: práce hrabáčů s nářadím, krok při chůzi, prach a brázda za jednotkou, střely.
 import type { MapScene, UnitView } from './MapScene.ts'
 import { A, D_FOG } from './mapData.ts'
 
 /**
- * Animace práce dělníků podle toho, co stavějí: krumpáč (důl), motyka (farma), kladivo (ohrada),
- * pila (pila v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
+ * Animace práce hrabáčů podle toho, co stavějí: krumpáč (lom), motyka (záhon), kladivo (ohrada),
+ * dřevárna (dřevárna v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
  */
 export function animateWork(sc: MapScene, v: UnitView, job: string | null): void {
   if (job === (v.job ?? null)) return
@@ -41,7 +41,7 @@ export function animateWork(sc: MapScene, v: UnitView, job: string | null): void
         ang = t < 0.75 ? (k < 0.55 ? lerp(88, 30, ease(k / 0.55)) : lerp(30, 88, ((k - 0.55) / 0.45) ** 2)) : 60
         hits = [0.24, 0.49, 0.74]
       } else if (kind === 'saw') {
-        // Tah pilou tam a zpět, tělo se pohupuje s ní.
+        // Tah dřevárnou tam a zpět, tělo se pohupuje s ní.
         ang = 14
         ox = 3 * Math.sin(t * Math.PI * 2)
         body = ox > 1.5 ? 1 : 0
@@ -118,7 +118,7 @@ export function trail(sc: MapScene, x: number, y: number, water: boolean, back: 
 }
 
 /**
- * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
+ * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, rychlí útočníci jeden dlouhý skok s náklonem,
  * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
  */
 export type Gait = 'walk' | 'ride' | 'sail' | 'fly' | 'swim' | 'bound' | 'trot' | 'scurry' | 'lumber' | 'waddle'

@@ -1,4 +1,4 @@
-// Encyklopedie: přehled jednotek, staveb, výzkumu, národů, polí, pravidel a kláves.
+// Encyklopedie: přehled jednotek, staveb, výzkumu, rodů, polí, pravidel a kláves.
 // Čte jen herní data, ne stav hry – jde tedy otevřít i z hlavního menu.
 import {
   BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
@@ -38,14 +38,14 @@ const yields = (o: { food: number; prod: number; gold: number }) => {
 
 const UNIT_GROUPS: [string, string, (d: UnitDef) => boolean][] = [
   ['Civilní jednotky', 'Civilní jednotky', d => !!d.civilian],
-  ['Lodě', 'Plavidla', d => !!d.naval],
-  ['Obléhací stroje', 'Dobývací stroje', d => !!d.siege],
-  ['Jízda', 'Rychlí útočníci', d => !!d.mounted],
+  ['Plavidla', 'Plavidla', d => !!d.naval],
+  ['Dobývací stroje', 'Dobývací stroje', d => !!d.siege],
+  ['Rychlí útočníci', 'Rychlí útočníci', d => !!d.mounted],
   ['Střelci', 'Střelci', d => !!d.ranged],
   ['Pěchota a průzkum', 'Pěchota a průzkum', () => true],
 ]
 
-/** Jak téže jednotce říkají ostatní rody (zvířecí svět): hráč vidí na mapě cizí jednotky pod jejich jmény. */
+/** Jak téže jednotce říkají ostatní rody: hráč vidí na mapě cizí jednotky pod jejich jmény. */
 function kinNames(id: UnitId): string {
   const by = new Map<string, string[]>()
   for (const n of PLAYABLE) {
@@ -82,7 +82,7 @@ function unitEntry(id: UnitId, nation: NationId): string {
 
 function unitsTab(nation: NationId): string {
   const left = new Set(UNIT_IDS)
-  let out = `<p class="plead">${esc('Cena se platí výrobou města, za zlato lze rozestavěnou jednotku dokoupit. Jednotky s označením národa jsou unikátní: staví je jen ten národ, a to místo běžné jednotky.')} ${esc(`Každý rod má jednotky ve své podobě a říká jim po svém; tady jsou tak, jak je má rod zvolený nahoře, včetně jeho vlastní jednotky (zvláštní jednotky ostatních rodů najdete po přepnutí rodu), a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}</p>`
+  let out = `<p class="plead">${esc('Cena se platí výrobou města, za žaludy lze rozestavěnou jednotku dokoupit. Jednotky s označením rodu jsou unikátní: staví je jen ten rod, a to místo běžné jednotky.')} ${esc(`Každý rod má jednotky ve své podobě a říká jim po svém; tady jsou tak, jak je má rod zvolený nahoře, včetně jeho vlastní jednotky (zvláštní jednotky ostatních rodů najdete po přepnutí rodu), a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}</p>`
   for (const [, title, test] of UNIT_GROUPS) {
     const all = [...left].filter(id => test(UNITS[id]))
     for (const id of all) left.delete(id)
@@ -99,17 +99,17 @@ function unitsTab(nation: NationId): string {
 function buildingsTab(): string {
   const cards = BUILDING_IDS.map(id => {
     const d = BUILDINGS[id]
-    const stats = stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: zlato za tah') : '')
+    const stats = stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: žaludy za tah') : '')
     return entry('buildings', id, `<img class="pi" src="${UI}b_${id}.png" alt="">`, d.name, stats, esc(d.desc), [fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku')])
   })
-  // Národní stavby: každý národ staví jednu běžnou stavbu ve vlastní, lepší podobě.
+  // Rodové stavby: každý rod staví jednu běžnou stavbu ve vlastní, lepší podobě.
   const own = PLAYABLE.filter(n => NATION_BUILDING[n]).map(n => {
     const nb = NATION_BUILDING[n]!, d = BUILDINGS[nb.base]
-    return entry('buildings', `n_${n}`, `<img class="pi" src="${UI}b_n_${n}.png" style="border-color:${NATIONS[n].css}" alt="">`, nb.name, stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: zlato za tah') : ''), esc(nb.desc),
-      [fact('Národ', link('nations', n, NATIONS[n].name)), fact('Místo stavby', buildingLink(nb.base)), fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku')])
+    return entry('buildings', `n_${n}`, `<img class="pi" src="${UI}b_n_${n}.png" style="border-color:${NATIONS[n].css}" alt="">`, nb.name, stat('prod', d.cost, 'Cena ve výrobě') + (d.maint ? stat('gold', `−${d.maint}`, 'Údržba: žaludy za tah') : ''), esc(nb.desc),
+      [fact('Rod', link('nations', n, NATIONS[n].name)), fact('Místo stavby', buildingLink(nb.base)), fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku')])
   })
   return `<p class="plead">${esc('Každou stavbu může mít město jen jednou. Údržba se platí ze společné pokladny každý tah.')}</p><div class="pgrid">${cards.join('')}</div>
-    <h4>Stavby rodů</h4><p class="plead">${esc('Každý národ staví jednu běžnou stavbu ve vlastní podobě: stojí stejně, ale dává něco navíc. Dobyté město ji promění ve stavbu nového pána.')}</p><div class="pgrid">${own.join('')}</div>`
+    <h4>Stavby rodů</h4><p class="plead">${esc('Každý rod staví jednu běžnou stavbu ve vlastní podobě: stojí stejně, ale dává něco navíc. Dobyté město ji promění ve stavbu nového pána.')}</p><div class="pgrid">${own.join('')}</div>`
 }
 
 // ---------------------------------------------------------------- výzkum
@@ -154,7 +154,7 @@ function techsTab(nation: NationId): string {
   return out
 }
 
-// ---------------------------------------------------------------- národy
+// ---------------------------------------------------------------- rody
 
 function nationsTab(): string {
   const cards = PLAYABLE.map(id => {
@@ -183,7 +183,7 @@ function landTab(nation: NationId): string {
   const def = (n: number) => (n ? `+${Math.round(n * 100)} %` : '–')
   const note: Partial<Record<TerrainId, string>> = {
     ocean: `Jen pro jednotku ${UNITS.trireme.name} a naloděné jednotky (technologie ${TECHS.navigation.name}).`,
-    coast: `Pro plavidla a naloděné jednotky (technologie ${TECHS.sailing.name}). Bobři a vydry tu plavou a sovy létají bez voru. V zimě je tu led: pozemní jednotky po něm chodí jako po souši (bez Plavby, bez obranné výhody; dobývací stroje na něj nesmějí) a plavidla v něm stojí.`,
+    coast: `Pro plavidla a naloděné jednotky (technologie ${TECHS.sailing.name}). Bobři a vydry tu plavou a sovy létají bez voru. V zimě je tu led: pozemní jednotky po něm chodí jako po souši (bez Vorařství, bez obranné výhody; dobývací stroje na něj nesmějí) a plavidla v něm stojí.`,
     hills: 'Krok sem stojí 2 body pohybu.',
     mountain: 'Neprostupné.',
     desert: 'Bez řeky či suroviny nedá nic.',
@@ -208,18 +208,18 @@ function landTab(nation: NationId): string {
     <h4>Krajina</h4>
     <table class="scores ptab"><tr><th>Pole</th><th>Výnos</th><th>Obrana</th><th></th></tr>${terrain}
       <tr><td><b>Les</b></td><td><span class="ps">${ic('prod', 's')}+1</span></td><td>+25 %</td><td>${esc('Roste na loukách, pláních i pahorkatině. Jídlo pole sníží nejvýš na 1, krok sem stojí 2 body pohybu.')}</td></tr>
-      <tr><td><b>Řeka</b></td><td><span class="ps">${ic('gold', 's')}+1</span></td><td>–</td><td>${esc('Teče po hranách polí. Přechod stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší; cesta na obou březích je mostem až se Stavitelstvím.')} ${esc(`Na jaře je rozvodněná a brod stojí o ${SEASON.flood} bod pohybu víc, v zimě zamrzne: přejde se bez zdržení a útok přes ni slabší není.`)}</td></tr>
+      <tr><td><b>Řeka</b></td><td><span class="ps">${ic('gold', 's')}+1</span></td><td>–</td><td>${esc('Teče po hranách polí. Přechod stojí bod pohybu navíc a útok zblízka přes řeku je o 20 % slabší; stezka na obou březích je lávkou až s Tesařstvím.')} ${esc(`Na jaře je rozvodněná a brod stojí o ${SEASON.flood} bod pohybu víc, v zimě zamrzne: přejde se bez zdržení a útok přes ni slabší není.`)}</td></tr>
     </table>
     <h4>Suroviny</h4>
     <table class="scores ptab"><tr><th>Surovina</th><th>Výnos</th><th></th></tr>${resources}</table>
     <h4>Vylepšení polí</h4>
-    <p>${esc('Staví je dělníci na vlastním území. Na poli stojí jen jedno; na rovině se volí mezi farmou a trhovou vsí. Výnos se přičítá k výnosu pole a suroviny. Farma u řeky dává se Zavlažováním +1 jídlo navíc, pila u řeky +1 výrobu, trhová ves ve městě spojeném s hlavním městem +1 zlato (s Kupectvím). Přestavba na jiné vylepšení trvá o 2 tahy déle; vypleněné vylepšení nefunguje, dokud ho dělníci za polovinu doby neopraví.')}</p>
+    <p>${esc('Staví je hrabáči na vlastním území. Na poli stojí jen jedno; na rovině se volí mezi záhonem a trhovou vsí. Výnos se přičítá k výnosu pole a suroviny. Záhon u řeky dává se Stružkami +1 jídlo navíc, dřevárna u řeky +1 výrobu, trhová ves ve městě spojeném s hlavním městem +1 žalud (s Výměnným obchodem). Přestavba na jiné vylepšení trvá o 2 tahy déle; vypleněné vylepšení nefunguje, dokud ho hrabáči za polovinu doby neopraví.')}</p>
     <p>${esc(`Roční období: ${IMPROVEMENTS.farm.name.toLowerCase()} dává na podzim +${SEASON.harvest} jídlo a v zimě −${SEASON.winterFarm}. Bobří ${IMPROVEMENTS.farm.name.toLowerCase()} u řeky je hráz: +${KIN_RULES.damFood} jídlo a v zimě o nic nepřijde; křeččí pole nepřijdou v zimě o nic a nejdou vyplenit.`)}</p>
     <table class="scores ptab"><tr><th>Vylepšení</th><th>Výnos</th><th>Práce</th><th>Technologie</th></tr>${imps}
       <tr><td><b>${esc(ROAD.name)}</b></td><td>–</td><td>${esc(`${ROAD.turns} tahy, v lese a pahorkatině ${ROAD.rough}`)}</td><td>${techLink(ROAD.tech)}</td></tr>
       <tr><td><b>${esc(CLEAR.name)}</b></td><td>${esc(`jednorázově +${CLEAR.prod} výroby`)}</td><td>${esc(`${CLEAR.turns} tahy`)}</td><td>${techLink(CLEAR.tech)}</td></tr>
     </table>
-    <p>${esc('Krok z cesty na cestu stojí půl bodu pohybu; města se počítají jako cesta.')}</p>`
+    <p>${esc('Krok ze stezky na stezku stojí půl bodu pohybu; města se počítají jako stezka.')}</p>`
 }
 
 // ---------------------------------------------------------------- pravidla
@@ -230,8 +230,8 @@ function rulesTab(nation: NationId): string {
   return `
     <h4>Cesty k vítězství</h4><ul>
       <li>${esc(`Dobytí: držte své sídelní město a většinu cizích po ${CONQUEST_TURNS} tahů.`)}</li>
-      <li>${buildingLink('wonder')}${esc(`: dostavte ho a udržte jeho město ${WONDER_TURNS} tahů. Kdo město s chrámem dobude, přebírá chrám i odpočet.`)}</li>
-      <li>${esc('Skóre: po posledním tahu vyhrává národ s nejvyšším skóre.')}</li></ul>
+      <li>${buildingLink('wonder')}${esc(`: dostavte ho a udržte jeho město ${WONDER_TURNS} tahů. Kdo město se sněmem dobude, přebírá sněm i odpočet.`)}</li>
+      <li>${esc('Skóre: po posledním tahu vyhrává rod s nejvyšším skóre.')}</li></ul>
     <h4>Roční období</h4>
     <p>${esc(`Rok má ${KIN_RULES.sleepEvery}\u00a0tahů: jaro ${SEASON.spring}, léto ${SEASON.summer}, podzim ${KIN_RULES.sleepEvery - SEASON.winter - SEASON.spring - SEASON.summer} a\u00a0zima ${SEASON.winter}. Hra začíná na jaře a\u00a0první zima přijde ve ${KIN_RULES.sleepEvery}.\u00a0tahu. Které období právě je a\u00a0kolik tahů ještě potrvá, ukazuje horní lišta.`)}</p><ul>
       ${(['spring', 'summer', 'autumn', 'winter'] as Season[]).map(sn => `<li>${ic(sn)} <b>${esc(SEASON_NAMES[sn])}.</b> ${esc(SEASON_TEXT[sn])}</li>`).join('')}
@@ -244,38 +244,38 @@ function rulesTab(nation: NationId): string {
     <p>${esc('Liščí zálohu prokoukne jen ten, kdo s liškou sousedí; počítač o liškách v lese ví. První sídlo smí každý rod založit kdekoli, omezení bobrů a jezevců platí až pro další.')}</p>
     <h4>${esc('Obléhání měst')}</h4><ul>
       <li>${esc(`Město má ${TUNE.cityHp} životů, jednou za tah střílí na nepřítele do 2 polí (cíl vyberete v otevřeném městě kliknutím, jinak střílí samo na nejslabšího) a každý tah si ${TUNE.cityHeal} životů opraví. Dobudete ho tak, že mu životy srazíte na nulu a vstoupíte jednotkou pro boj zblízka.`)}</li>
-      <li>${esc(`Stavby ${walls.name} a ${bastion.name} přidají městu po ${WALL_HP} bodech hradeb. Dokud hradby stojí, berou rány místo obránců: od pěchoty jen ${Math.round(WALL_MELEE * 100)} % škody (stojí-li u města ${UNITS.ram.name}, plnou), od střelců ${Math.round(WALL_RANGED * 100)} %, od obléhacích strojů plnou. Co hradby nepoberou, projde na obránce. Hradby se opravují stejně jako obránci, ${TUNE.cityHeal} bodů za tah mimo obležení. Dobytému městu zůstanou hradby tak pobořené, jak jsou, a obráncům čtvrtina životů. Zhruba polovina ostatních staveb se při dobývání poškodí: nefungují, dokud je ve výrobě města neopravíte za ${Math.round(REPAIR_COST * 100)} % ceny.`)}</li>
+      <li>${esc(`Stavby ${walls.name} a ${bastion.name} přidají městu po ${WALL_HP} bodech palisád. Dokud palisády stojí, berou rány místo obránců: od pěchoty jen ${Math.round(WALL_MELEE * 100)} % škody (stojí-li u města ${UNITS.ram.name}, plnou), od střelců ${Math.round(WALL_RANGED * 100)} %, od dobývacích strojů plnou. Co palisády nepoberou, projde na obránce. Palisády se opravují stejně jako obránci, ${TUNE.cityHeal} bodů za tah mimo obležení. Dobytému městu zůstanou palisády tak pobořené, jak jsou, a obráncům čtvrtina životů. Zhruba polovina ostatních staveb se při dobývání poškodí: nefungují, dokud je ve výrobě města neopravíte za ${Math.round(REPAIR_COST * 100)} % ceny.`)}</li>
       <li>${buildingLink('walls')}: ${esc(walls.desc)} ${buildingLink('bastion')}: ${esc(bastion.desc)}</li>
       <li>${esc(`Obklíčení: stojí-li hned u města aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky (stroje se nepočítají), město se neopravuje.`)}</li>
       <li>${engines}${esc(`: proti městům mají ${num(SIEGE_VS_CITY)}násobný účinek, proti jednotkám jen ${num(SIEGE_VS_UNIT)}násobný. Potřebují doprovod.`)}</li>
-      <li>${unitLink('ram')}${esc(` a `)}${unitLink('tower')}${esc(`: do boje nejdou a jezdí s pěchotou – smějí stát na jednom poli s bojovou jednotkou, která je kryje. Hradby ani nepřítel na krytý stroj nemíří; padne-li krycí jednotka v boji zblízka, vítěz stroj ukořistí.`)}</li>
-      <li>${unitLink('ram')}${esc(`: stojí-li hned u města, má vaše pěchota při útoku na město +${pct(RAM_BONUS)} síly, hradby od ní berou plnou ránu a vaše jednotky hned u města mají +${pct(RAM_COVER)} obrany proti odvetě i střelbě z hradeb.`)}</li>
-      <li>${unitLink('tower')}${esc(`: jednotka na jejím poli hned u města hradby přeleze – rána jde rovnou na obránce, hradby a bašty městu obranu nepřidají a město padne, i když hradby ještě stojí. Proti odvetě se brání o ${pct(RAM_COVER)} lépe.`)}</li>
+      <li>${unitLink('ram')}${esc(` a `)}${unitLink('tower')}${esc(`: do boje nejdou a jezdí s pěchotou – smějí stát na jednom poli s bojovou jednotkou, která je kryje. Palisády ani nepřítel na krytý stroj nemíří; padne-li krycí jednotka v boji zblízka, vítěz stroj ukořistí.`)}</li>
+      <li>${unitLink('ram')}${esc(`: stojí-li hned u města, má vaše pěchota při útoku na město +${pct(RAM_BONUS)} síly, palisády od ní berou plnou ránu a vaše jednotky hned u města mají +${pct(RAM_COVER)} obrany proti odvetě i střelbě z palisád.`)}</li>
+      <li>${unitLink('tower')}${esc(`: jednotka na jejím poli hned u města palisády přeleze – rána jde rovnou na obránce, palisády a trnitý val městu obranu nepřidají a město padne, i když palisády ještě stojí. Proti odvetě se brání o ${pct(RAM_COVER)} lépe.`)}</li>
       <li>${esc(`Posádka: bojová jednotka ve městě přidá městu ${Math.round(GARRISON_SHARE * 100)} % své základní síly. Sama se nebrání a škodu nebere; když město padne, padne s ním.`)}</li></ul>
     <h4>Boj</h4><ul>
-      <li>${esc('Na jednom poli smí stát jedna bojová jednotka, jeden stroj (beranidlo, obléhací věž) a jedna civilní jednotka.')}</li>
+      <li>${esc('Na jednom poli smí stát jedna bojová jednotka, jeden stroj (kláda, posed) a jedna civilní jednotka.')}</li>
       <li>${esc('V boji zblízka utrpí ztráty obě strany, střelci odvetu nedostanou.')}</li>
       <li>${esc('Obránce má v pahorkatině a v lese +25 %, opevněný dalších +25 %. Útok zblízka přes řeku je o 20 % slabší.')}</li>
       <li>${esc('Jednotka, která se celý tah nehýbe, se léčí; nejrychleji ve městě.')}</li>
       <li>${esc('Opevnění (+25 % k obraně) platí hned, jen když jednotka v tahu neútočila a zbyl jí pohyb; jinak až od příštího tahu.')}</li>
       <li>${esc('Útok zblízka stojí tolik pohybu jako vstup na pole cíle; jednotka s plným pohybem smí zaútočit vždy.')}</li>
       <li>${esc('Střelci na dvě pole nevidí přes les, pahorkatinu ani hory. Z pahorkatiny se střílí přes les i přes jiné pahorky, ne však přes zalesněnou pahorkatinu a hory. Jednotky s dostřelem 3 střílejí přes překážky.')}</li>
-      <li>${esc('Obléhací stroje nestřílejí v tahu, kdy se přesunuly.')}</li>
+      <li>${esc('Dobývací stroje nestřílejí v tahu, kdy se přesunuly.')}</li>
       <li>Po objevu technologie ${techLink('tactics')}${esc(': útok zblízka +10 % za každou další vaši jednotku pro boj zblízka u cíle, obránce +10 % za každou svou jednotku vedle sebe.')}</li>
       <li>${esc('Těžká pěchota')} (${list(UNIT_IDS.filter(u => UNITS[u].antiSpear && shown(u, nation)).map(unitLink))}) ${esc(`má +${Math.round(COUNTER * 100)} % proti jednotkám`)} ${list(UNIT_IDS.filter(u => UNITS[u].antiMounted && shown(u, nation)).map(unitLink))}${esc(`, ty zase +50 % proti rychlým útočníkům; rychlí útočníci mají +${Math.round(COUNTER * 100)} % proti střelcům a strojům.`)}</li>
       <li>${esc('Zraněná jednotka ztrácí nejvýš 35 % síly.')}</li>
-      <li>${esc('Na území národa, se kterým válčíte, se jednotky léčí jen o 5 životů za tah.')}</li>
+      <li>${esc('Na území rodu, se kterým válčíte, se jednotky léčí jen o 5 životů za tah.')}</li>
       <li>${esc('Šik a voj: dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly; technologie')} ${techLink('tactics')}), ${esc('tři ve voj (+90 %; technologie')} ${techLink('armory')}${esc('). Životy se zprůměrují a zůstává jich nejvýš 100; žold a suroviny se platí za každou jednotku. Rozdělit jde jen na vlastním území.')}</li>
       <li>${esc('Plavidla se spojují stejně jako pozemní vojsko: dvě stejná ve flotilu')} (${techLink('navigation')}), ${esc('tři v loďstvo')} (${techLink('shipbuilding')}).</li>
-      <li>${esc('Plenění: bojová jednotka na poli nepřítele vyřadí vylepšení, napodruhé cestu, a získá zlato. Vypleněné pole nefunguje, dokud ho dělníci neopraví.')}</li></ul>
+      <li>${esc('Plenění: bojová jednotka na poli nepřítele vyřadí vylepšení, napodruhé stezku, a získá žaludy. Vypleněné pole nefunguje, dokud ho hrabáči neopraví.')}</li></ul>
     <h4>Povýšení</h4>
     <p>${esc(`Jednotky sbírají bojem zkušenosti. Při ${list(XP_LEVELS.map(String))} bodech si vyberou jedno povýšení. Výběr stojí 1 bod pohybu a vyléčí 25 životů:`)}</p>
     <table class="scores ptab">${PROMO_IDS.map(id => `<tr><td><b>${esc(PROMOS[id].name)}</b></td><td>${esc(PROMOS[id].desc)}</td></tr>`).join('')}</table>
     <h4>Tradice</h4>
-    <p>${esc(`Kultura měst se sčítá do pokladnice národa a platí se jí za tradice, trvalé výhody pro celý národ. První stojí ${traditionCost(0)} kultury, druhá ${traditionCost(1)}, třetí ${traditionCost(2)} a každá další víc, takže všechny se za hru stihnout nedají. Tradice jsou ve čtyřech větvích a v každé se postupuje odshora; kdo větev dokončí, získá zlatý věk na ${GOLDEN_TURNS} tahů.`)}</p>
+    <p>${esc(`Kultura měst se sčítá do pokladnice rodu a platí se jí za tradice, trvalé výhody pro celý rod. První stojí ${traditionCost(0)} kultury, druhá ${traditionCost(1)}, třetí ${traditionCost(2)} a každá další víc, takže všechny se za hru stihnout nedají. Tradice jsou ve čtyřech větvích a v každé se postupuje odshora; kdo větev dokončí, získá zlatý věk na ${GOLDEN_TURNS} tahů.`)}</p>
     <table class="scores ptab">${BRANCH_IDS.map(b => `<tr><th colspan="2">${esc(BRANCHES[b].name)}</th></tr>` + branchOf(b).map((id, k) => `<tr><td><b>${k + 1}. ${esc(TRADITIONS[id].name)}</b></td><td>${esc(TRADITIONS[id].desc)}</td></tr>`).join('')).join('')}</table>
     <h4>${esc('Hranice a velikost měst')}</h4>
-    <p>${esc(`Město při založení dostane šest sousedních polí. Další zabírá za kulturu po jednom, nejdál 3 pole od sebe: první stojí ${BORDER_BASE} kultury a každé další o ${BORDER_STEP} víc. Samo si bere nejdřív suroviny, pak pole u řeky a výnosná pole; v okně města lze přepnout na ruční výběr. Obdělávat jde každé zabrané pole. Kulturu dává město samo, jeho stavby a +1 za každé 4 obyvatele. Bez akvaduktu město neporoste přes ${POP_CAP[0]} obyvatel, bez kanalizace přes ${POP_CAP[1]}.`)}</p>
+    <p>${esc(`Město při založení dostane šest sousedních polí. Další zabírá za kulturu po jednom, nejdál 3 pole od sebe: první stojí ${BORDER_BASE} kultury a každé další o ${BORDER_STEP} víc. Samo si bere nejdřív suroviny, pak pole u řeky a výnosná pole; v okně města lze přepnout na ruční výběr. Obdělávat jde každé zabrané pole. Kulturu dává město samo, jeho stavby a +1 za každé 4 obyvatele. Bez strouhy město neporoste přes ${POP_CAP[0]} obyvatel, bez stoky přes ${POP_CAP[1]}.`)}</p>
     <p class="plead">${esc('Města, pokladnu, obchod a nalodění popisuje nápověda (klávesa H).')}</p>`
 }
 
@@ -297,8 +297,8 @@ const KEYS: [string, [string, string][]][] = [
     ['W A S D, šipky', 'Posun mapy.'], ['+ −', 'Přiblížit a oddálit.'],
   ]],
   ['Vybraná jednotka', [
-    ['B', 'Založit město (osadníci).'], ['F', 'Opevnit se (vojenské jednotky).'], ['E', 'Automatika: dělníci vylepšují pole, zvěd a lodě zkoumají mapu.'],
-    ['R', 'Cesta do… (dělníci postaví celou trasu).'], ['G', 'Doprovázet civilní jednotku na stejném nebo sousedním poli; znovu G doprovod zruší.'], ['U', 'Přezbrojit na novější jednotku.'], ['Z', 'Spát: jednotka přestane čekat na rozkaz.'], ['X', 'Přeskočit tah.'],
+    ['B', 'Založit město (stěhovaví).'], ['F', 'Opevnit se (vojenské jednotky).'], ['E', 'Automatika: hrabáči vylepšují pole, čenich a plavidla zkoumají mapu.'],
+    ['R', 'Stezka do… (hrabáči postaví celou trasu).'], ['G', 'Doprovázet civilní jednotku na stejném nebo sousedním poli; znovu G doprovod zruší.'], ['U', 'Přezbrojit na novější jednotku.'], ['Z', 'Spát: jednotka přestane čekat na rozkaz.'], ['X', 'Přeskočit tah.'],
   ]],
   ['Myš', [
     ['Levé tlačítko', 'Výběr jednotky či města; s vybranou jednotkou pohyb na pole nebo útok.'],
@@ -317,7 +317,7 @@ function keysTab(): string {
 /** Obsah okna encyklopedie: záložky a zvolená kapitola. `nation` určuje barvy obrázků běžných jednotek. */
 export function pediaHtml(tab: PediaTab, nation: NationId): string {
   const body = tab === 'units' ? unitsTab(nation) : tab === 'buildings' ? buildingsTab() : tab === 'techs' ? techsTab(nation) : tab === 'nations' ? nationsTab() : tab === 'land' ? landTab(nation) : tab === 'rules' ? rulesTab(nation) : keysTab()
-  // Zvířecí svět: každý rod má jednotky nakreslené a pojmenované po svém, proto jde přepnout, čí podobu okno ukazuje.
+  // Každý rod má jednotky nakreslené a pojmenované po svém, proto jde přepnout, čí podobu okno ukazuje.
   const kin = tab !== 'keys' ? `<div class="pkin"><span>${esc('Očima rodu:')}</span>${PLAYABLE.map(id => `<button class="tabbtn ${id === nation ? 'on' : ''}" style="--c:${NATIONS[id].css}" data-a="pedia-kin" data-v="${id}"${tip(`${NATIONS[id].name}|Jednotky, jejich jména a slovo pro sídlo ukáže tak, jak je má tento rod.`)}><img src="${UI}ic_pop_${id}.png" alt="">${esc(NATIONS[id].name)}</button>`).join('')}</div>` : ''
   return `<div class="pedia"><div class="ptabs">${PEDIA_TABS.map(([id, name]) => `<button class="tabbtn ${id === tab ? 'on' : ''}" data-a="pedia" data-v="${id}">${esc(name)}</button>`).join('')}</div>${kin}<div class="pscroll">${body}</div></div>`
 }

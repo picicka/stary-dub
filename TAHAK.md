@@ -1,45 +1,73 @@
-# Tahák pro hraní – jádro pravidel
+# Tahák pro hraní
 
-Výtah z encyklopedie a nápovědy hry pro toho, kdo hraje přes MCP nebo ladí počítačové hráče. Vznikl ještě ve Starém trůnu, proto používá původní lidská jména (shodují se s id v příkazech); zvířecí jména, roční období a pravidla rodů jsou v `TAHAK-ZVIRATA.md`. Úplné znění vypíše `node scripts/pedia-dump.mjs sylv` (potřebuje běžící `npm run dev`); čísla tady jsou opsaná odtud 1. 12. 2026 a při změně pravidel zastarají. Co se při hraní osvědčilo a co ne, je v `NAPADY.md`.
+Výtah z encyklopedie, nápovědy a kódu pro toho, kdo hraje přes MCP nebo ladí počítačové hráče: jádro pravidel, roční období a pravidla rodů. Úplné znění vypíše `node scripts/pedia-dump.mjs aur` (potřebuje běžící `npm run dev`). Čísla jsou opsaná 1. 12. 2026 z encyklopedie a z `KIN_RULES` a `SEASON` v `src/game/rules.ts` a při změně pravidel zastarají. Co se při hraní osvědčilo a co ne, je v `NAPADY.md`.
 
 ## Před první partií
 
 Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H). Agent to při prvních dvou partiích neudělal a na většinu pravidel níže přišel až vlastními ztrátami.
 
+## Hraní přes MCP
+
+- Výpisy MCP (`state`, `city`…) mluví obecnými zvířecími jmény (Rváč, žaludy, palisády); slovo „město“ zůstává.
+- Příkazy používají vnitřní id, která pocházejí ze Starého trůnu (`warrior`, `aqueduct`, `sylv`…). Ve hře se jména liší podle rodu hráče – každý rod říká jednotkám po svém –, takže se v příkazech i poznámkách držet id.
+
+## Slovník id
+
+Obecné jméno je to, co ukazují tabulky, MCP a encyklopedie bez hráče; ve hře jednotky jmenuje rod hráče (příklad bobrů, ostatní v `KIN_UNITS` v `src/game/world.ts`).
+
+| Id | Obecné jméno | Bobři |
+|---|---|---|
+| settler / worker / trader | Stěhovaví / Hrabáči / Krosnář | Hrázaři / Hlodáči / Nůšař |
+| scout / warrior | Čenich / Rváč | Potápěč / Pleskač |
+| spearman / swordsman / manatarms | Bodlinář / Drápník / Pancéřník | Kůlař / Zubáč / Kůrník |
+| archer / crossbow | Prakovník / Vrhač žaludů | Vrhač třísek / Vrhač polen |
+| horseman / knight | Běžec / Kopiník na kozlu | Peřejník / Hrázný |
+| catapult / trebuchet / ram / tower | Vrhač šišek / Velký prak / Kláda / Posed | Kácič / Stromolam / Podhryz / Posed |
+| galley / trireme | Vor / Velký vor | Plť / Plovoucí hráz |
+| monument / granary / workshop | Totem / Zásobárna / Hrabárna | |
+| library / academy / university / observatory | Síň svitků / Sovinec / Vysoká síň / Hvězdná větev | |
+| market / bank / court / caravanserai | Trh pod lípou / Žaludnice / Sněmovní pařez / Hospoda u stezky | |
+| walls / bastion / barracks / armory | Palisády / Trnitý val / Cvičiště / Zbrojná nora | |
+| aqueduct / sewer / harbor / shipyard | Strouha / Odvodňovací stoka / Přístaviště / Vorárna | |
+| temple / amphitheater / guildhall / wonder | Svatyně / Zpěvná mýtina / Řemeslné doupě / Velký sněm | |
+| farm / mine / lumber / pasture / road | Záhon / Lom / Dřevárna / Ohrada / Stezka | |
+| horses / iron / gold (surovina) / gold (měna) | Kozli / Křemen / Doubrava / žaludy | |
+
+Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápník), Praky (prakovník), Sedlání (běžec), Válečný šik (šik, cvičiště), Krunýře (voj, zbrojná nora, vrhač žaludů), Počty (vrhač šišek), Tesařství (strouha, lávky), Zemní práce (stoka, trnitý val, posed), Tvrzený krunýř (pancéřník), Čest hvozdu (kopiník na kozlu), Dobývání (velký prak), Kalendář hvozdu (div). Věky podle počtu technologií: bodců 6, ostří 12, sněmů 18, krunýřů 24.
+
 ## Cesty k vítězství
 
 - **Dobytí:** držet své sídelní město a většinu cizích sídelních měst po 5 tahů.
-- **Sluneční chrám:** div za 800 výroby (technologie Sluneční kalendář, vyžaduje Astronomii a Architekturu), nejde koupit; kdo ho dostaví a udrží jeho město 15 tahů, vyhrál. Kdo město dobude, přebírá chrám i odpočet.
+- **Velký sněm:** div za 800 výroby (Kalendář hvozdu, vyžaduje Hvězdopravectví a Klenby z kořenů), nejde koupit; kdo ho dostaví a udrží jeho město 15 tahů, vyhrál. Kdo město dobude, přebírá sněm i odpočet.
 - **Skóre** po posledním tahu.
 
 ## Město
 
-- Obyvatel sní 2 jídla; dva obyvatelé dávají 1 vědu. Bez akvaduktu město neporoste přes 6 obyvatel, bez kanalizace přes 12.
+- Obyvatel sní 2 jídla; dva obyvatelé dávají 1 vědu. Bez strouhy město neporoste přes 6 obyvatel, bez stoky přes 12.
 - Hranice rostou za kulturu města po jednom poli, nejdál 3 pole; první pole stojí 8 kultury, každé další o 2 víc.
-- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Sluneční chrám ne.
-- Údržba: některé stavby 1–2 zlata za tah; vojenská jednotka nad limit 3 + 2 za město stojí 1 zlato. Prázdná pokladna brzdí výzkum.
-- Město má 200 životů, opravuje si 10 za tah a jednou za tah střílí do 2 polí. Hradby a bašty přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s beranidlem u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské bojové jednotky, neopravuje se.
-- Dobyté město: obráncům zbude čtvrtina životů, hradby zůstanou pobořené, zhruba polovina staveb se poškodí (oprava za 35 % ceny).
+- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Velký sněm ne.
+- Údržba: některé stavby 1–2 žaludy za tah; vojenská jednotka nad limit 3 + 2 za město stojí 1 žalud. Prázdná pokladna brzdí výzkum.
+- Město má 200 životů, opravuje si 10 za tah a jednou za tah vrhá do 2 polí. Palisády a trnitý val přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s kládou u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské bojové jednotky, neopravuje se.
+- Dobyté město: obráncům zbude čtvrtina životů, palisády zůstanou pobořené, zhruba polovina staveb se poškodí (oprava za 35 % ceny).
 
 ## Pole a suroviny
 
-- Farma +1 jídlo (4 tahy), důl +1 výroba (5), ohrada +1 jídlo a +1 výroba (4), pila +1 výroba (4), trhová ves +1 zlato (5), cesta 2–3 tahy. Rozdělaná práce na poli zůstává.
-- Koně a železo jsou strategické: každý vylepšený zdroj uživí 2 jednotky (jezdec, rytíř; šermíř, zbrojnoš). Chybějící surovinu lze koupit v diplomacii.
+- Záhon +1 jídlo (4 tahy), lom +1 výroba (5), ohrada +1 jídlo a +1 výroba (4), dřevárna +1 výroba (4), trhová ves +1 žalud (5), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
+- Kozli a křemen jsou strategické: každý vylepšený zdroj uživí 2 jednotky (běžec, kopiník na kozlu; drápník, pancéřník). Chybějící surovinu lze koupit v diplomacii.
 - Pahorkatina a les: krok stojí 2 body pohybu, obránce má +25 %. Přechod řeky stojí bod navíc.
 
 ## Hranice a vztahy
 
-- Na cizí území smí vojsko v míru jen s otevřenými hranicemi: smlouva na 20 tahů (`{"t":"diplo","kind":"borders","vs":N}`) nebo spojenectví. Civilisté a zvěd projdou vždy, území barbarů a městských států je volné. Po míru nebo konci smlouvy jednotka na začátku tahu odejde na nejbližší volné pole.
+- Na cizí území smí vojsko v míru jen s otevřenými hranicemi: smlouva na 20 tahů (`{"t":"diplo","kind":"borders","vs":N}`) nebo spojenectví. Civilisté a čenich projdou vždy, území krysáků a svobodných kmenů je volné. Po míru nebo konci smlouvy jednotka na začátku tahu odejde na nejbližší volné pole.
 - Počítač otevře hranice od vztahu 15 (vstřícný); sám o to požádá nejvýš jednou za 15 tahů, když je vstřícný, nebo když mu vaše území stojí v cestě k cíli tažení. Přijetí +5, odmítnutí −3.
-- Vztah (−100 až 100) vede každý počítač ke každému národu. Výchozí a cílový stav podle povahy: dobyvatel a vypočítavý −10, osadník 0, ostatní +5; každé 2 tahy se o 1 vrací k němu. Výbojným povahám se kladné změny krátí na ¾.
-- Lépe: dar 40 zlata +12, prodej suroviny +6, nákup +4, obchodní cesta do jejich města +5 (pak +1 za 4 tahy), běžící obchod +1 za 2 tahy, mír +10, spojenectví +10, přijatá žádost o pomoc +25.
+- Vztah (−100 až 100) vede každý počítač ke každému rodu. Výchozí a cílový stav podle povahy: dobyvatel a vypočítavý −10, osadník 0, ostatní +5; každé 2 tahy se o 1 vrací k němu. Výbojným povahám se kladné změny krátí na ¾.
+- Lépe: dar 40 žaludů +12, prodej suroviny +6, nákup +4, obchodní stezka do jejich města +5 (pak +1 za 4 tahy), běžící obchod +1 za 2 tahy, mír +10, spojenectví +10, přijatá žádost o pomoc +25.
 - Hůř: vyhlášení války −50, válka s jejich přítelem (vztah 40+) nebo spojencem −15, město do 6 polí od jejich města −10, vaše vojsko (aspoň 2 jednotky mimo vlastní území) u jejich hranic −1 za tah, odmítnutá žádost o pomoc −8.
 - Účinky: 40+ nenapadne, 15+ válku spíš odloží a otevře hranice, 20+ přijme spojenectví, 30+ lepší ceny surovin, −15 a méně dražší nákup, −40 a méně neprodá.
 - Počítač, který chystá tažení přes zavřené hranice, se seřadí u hranice a válku vyhlásí tam.
-
-- **Vyslanectví** (ve zvířecím světě pachová značka, `{"t":"diplo","kind":"embassy","vs":N}`): každá strana platí 20 zlata, vztah +8, trvalý výhled na jejich hlavní město a jejich vztahy k ostatním v přehledu. Bez něj nejdou otevřené hranice ani spojenectví. Nejde při vztahu pod −15; počítač ho při −40 a níž zruší, válka ho zavře, hráč ho zruší příkazem `expel` (vztah −10). Počítač o ně žádá sám nejvýš jednou za 15 tahů (od vztahu 0 a s aspoň 40 zlata).
-- **Výměna pohledu na města** (`{"t":"diplo","kind":"view","vs":N}`): jednou za partii s každým národem, obě strany uvidí polohu měst toho druhého a okolí do 6 polí (prozkoumané, ne trvalý výhled), vztah +3. Počítač ji nabízí při prvním setkání sám, když k vám má vztah 0+, a za stejné podmínky ji přijme; odmítnutí jeho nabídky −2.
-- **Spojenectví** platí pro obě strany 25 tahů: nenapadnou se, hranice jsou otevřené a každý vidí, co vidí jednotky a města toho druhého. Počítače ho uzavírají i mezi sebou (vztah 20+, vyslanectví, na společného nepřítele stačí).
+- **Pachová značka** (v kódu vyslanectví, `{"t":"diplo","kind":"embassy","vs":N}`): každá strana platí 20 žaludů, vztah +8, trvalý výhled na jejich hlavní město a jejich vztahy k ostatním v přehledu. Bez ní nejdou otevřené hranice ani spojenectví. Nejde při vztahu pod −15; počítač ji při −40 a níž smyje, válka ji zruší, hráč ji smyje příkazem `expel` (vztah −10). Počítač o ni žádá sám nejvýš jednou za 15 tahů (od vztahu 0 a s aspoň 40 žaludy).
+- **Výměna pohledu na města** (`{"t":"diplo","kind":"view","vs":N}`): jednou za partii s každým rodem, obě strany uvidí polohu měst toho druhého a okolí do 6 polí (prozkoumané, ne trvalý výhled), vztah +3. Počítač ji nabízí při prvním setkání sám, když k vám má vztah 0+, a za stejné podmínky ji přijme; odmítnutí jeho nabídky −2.
+- **Spojenectví** platí pro obě strany 25 tahů: nenapadnou se, hranice jsou otevřené a každý vidí, co vidí jednotky a města toho druhého. Počítače ho uzavírají i mezi sebou (vztah 20+, pachová značka, na společného nepřítele stačí).
 
 ## Boj
 
@@ -47,61 +75,121 @@ Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H).
 - Zblízka ztrácejí obě strany, střelci odvetu nedostanou.
 - Opevnění +25 % k obraně; platí hned jen tehdy, když jednotka v tahu neútočila a zbyl jí pohyb.
 - Útok přes řeku −20 %. Zraněná jednotka ztrácí nejvýš 35 % síly.
-- **Střelci na dvě pole nevidí přes les, pahorkatinu ani hory**; z pahorkatiny se střílí přes les. Dostřel 3 střílí přes překážky.
-- **Obléhací stroje nestřílejí v tahu, kdy se přesunuly.** Proti městům mají trojnásobný účinek, proti jednotkám poloviční; zblízka padnou jednou ranou.
-- **Beranidlo a obléhací věž jezdí s pěchotou:** smějí stát na jednom poli s bojovou jednotkou, která je kryje (hradby ani nepřítel na ně nemíří; padne-li v boji zblízka, vítěz stroj ukořistí). Do obležení se nepočítají.
-- Beranidlo u města: pěchota má při útoku na město +50 % a hradbám dává plnou ránu, jednotky u města +50 % obrany.
-- Obléhací věž (Inženýrství, beranidlo se na ni přezbrojí): jednotka na jejím poli hradby přeleze – rána jde na obránce, hradby a bašty obranu nepřidají, město padne i s hradbami; proti odvetě +50 %.
+- **Střelci na dvě pole nevidí přes les, pahorkatinu ani hory**; z pahorkatiny se vrhá přes les. Dostřel 3 vrhá přes překážky.
+- **Dobývací stroje nevrhají v tahu, kdy se přesunuly.** Proti městům mají trojnásobný účinek, proti jednotkám poloviční; zblízka padnou jednou ranou.
+- **Kláda a posed jezdí s pěchotou:** smějí stát na jednom poli s bojovou jednotkou, která je kryje (palisády ani nepřítel na ně nemíří; padne-li v boji zblízka, vítěz stroj ukořistí). Do obležení se nepočítají.
+- Kláda u města: pěchota má při útoku na město +50 % a palisádám dává plnou ránu, jednotky u města +50 % obrany.
+- Posed (Zemní práce, kláda se na něj přezbrojí): jednotka na jeho poli palisády přeleze – rána jde na obránce, palisády a trnitý val obranu nepřidají, město padne i s palisádami; proti odvetě +50 %.
 - Posádka ve městě přidá městu 30 % své základní síly, sama škodu nebere a padne s městem.
-- Po Válečnictví: útočník +10 % za každou další vlastní jednotku pro boj zblízka u cíle, obránce +10 % za každou svou jednotku vedle sebe.
-- Těžká pěchota (šermíř, sekerník, zbrojnoš) +25 % proti kopiníkům; kopiníci +50 % proti jízdě; jízda +25 % proti střelcům a strojům.
-- **Šik a voj:** dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly, Válečnictví), tři ve voj (+90 %, Zbrojířství). Životy se zprůměrují, zůstává jich nejvýš 100; spojení stojí celý pohyb a rozdělit jde jen na vlastním území. Spojená jednotka padá celá.
+- Po Válečném šiku: útočník +10 % za každou další vlastní jednotku pro boj zblízka u cíle, obránce +10 % za každou svou jednotku vedle sebe.
+- Těžká pěchota (drápník, sekáč, pancéřník) +25 % proti pěchotě s bodci; pěchota s bodci +50 % proti rychlým útočníkům; rychlí útočníci +25 % proti střelcům a strojům.
+- **Šik a voj:** dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly, Válečný šik), tři ve voj (+90 %, Krunýře). Životy se zprůměrují, zůstává jich nejvýš 100; spojení stojí celý pohyb a rozdělit jde jen na vlastním území. Spojená jednotka padá celá.
 - Léčení: jednotka, která se celý tah nehýbe, se léčí, nejrychleji ve městě; na území nepřítele jen o 5 za tah.
 - Povýšení při 10, 25 a 45 zkušenostech stojí 1 bod pohybu a vyléčí 25 životů: Výcvik (+15 % útok), Zocelení (+20 % obrana), Ranhojič (+10 léčení), Pochodník (+1 pohyb).
-- Národní jednotky nestárnou – s každým věkem sílí.
+- Rodové jednotky nestárnou – s každým věkem sílí.
 
 ## Jednotky (cena výroby · síla · pohyb)
 
-| Jednotka | Cena | Síla | Pohyb | Technologie | Poznámka |
+| Jednotka (id) | Cena | Síla | Pohyb | Technologie | Poznámka |
 |---|---|---|---|---|---|
-| Válečník | 28 | 8 | 2 | – | → kopiník, šermíř |
-| Kopiník | 42 | 11 | 2 | Bronz | +50 % proti jízdě |
-| Šermíř | 56 | 15 | 2 | Železo | železo |
-| Zbrojnoš | 84 | 20 | 2 | Ocel | železo |
-| Lučištník | 40 | 5, střelba 8 | 2 | Lukostřelba | → kušník |
-| Kušník | 68 | 8, střelba 13 | 2 | Zbrojířství | |
-| Jezdec | 58 | 12 | 4 | Jezdectví | koně |
-| Rytíř | 88 | 21 | 4 | Rytířství | koně |
-| Katapult | 72 | 4, střelba 9 | 2 | Matematika | → trebuchet |
-| Trebuchet | 98 | 5, střelba 13 na 3 pole | 2 | Obléhání | |
-| Beranidlo | 40 | 4 | 2 | Bronz | → obléhací věž |
-| Obléhací věž | 64 | 6 | 2 | Inženýrství | |
+| Rváč (warrior) | 28 | 8 | 2 | – | → bodlinář, drápník |
+| Bodlinář (spearman) | 42 | 11 | 2 | Bodce | +50 % proti rychlým útočníkům |
+| Drápník (swordsman) | 56 | 15 | 2 | Kamenné ostří | křemen |
+| Pancéřník (manatarms) | 84 | 20 | 2 | Tvrzený krunýř | křemen |
+| Prakovník (archer) | 40 | 5, vrh 8 | 2 | Praky | → vrhač žaludů |
+| Vrhač žaludů (crossbow) | 68 | 8, vrh 13 | 2 | Krunýře | |
+| Běžec (horseman) | 58 | 12 | 4 | Sedlání | kozli |
+| Kopiník na kozlu (knight) | 88 | 21 | 4 | Čest hvozdu | kozli |
+| Vrhač šišek (catapult) | 72 | 4, vrh 9 | 2 | Počty | → velký prak |
+| Velký prak (trebuchet) | 98 | 5, vrh 13 na 3 pole | 2 | Dobývání | |
+| Kláda (ram) | 40 | 4 | 2 | Bodce | → posed |
+| Posed (tower) | 64 | 6 | 2 | Zemní práce | |
 
-Národní obdoby: Lovec (Sylvané, střelba 9, pohyb 3), Sekerník (Kharové, síla 16, bez železa), Nájezdník (Tarkové, 13), Chrámová stráž (Lumenové), Hoplít (Thalassové), Válečný vůz (Aurané), Velbloudí střelec (Zahirové), Balista (Morvané, dostřel 3).
+## Roční období
+
+Rok má 20 tahů: **jaro 5, léto 5, podzim 5, zima 5** (první jaro trvá 9 tahů). Hra začíná na jaře, první zima přijde ve 20. tahu, další vždy po 20 tazích (40, 60, 80…). Tah před zimou přijde varování.
+
+| Období | Co platí |
+|---|---|
+| Jaro | Řeky jsou rozvodněné: brod stojí o bod pohybu víc (tedy 2 navíc). |
+| Léto | Nic neomezuje – čas tažení. |
+| Podzim | Sklizeň: každý záhon +1 jídlo. |
+| Zima | Záhon −1 jídlo. Řeky zamrzly: přechod bez zdržení a útok přes řeku není slabší. Pobřežní voda je led: pozemní jednotky po něm chodí a bojují jako na souši (bez Vorařství; dobývací stroje ne), plavidla v něm stojí. Oceán nezamrzá a z ledu ani ze břehu se na něj nikdo nenalodí; kdo po něm pluje, smí vystoupit. Kdo stojí na ledu při tání, je na voru. **Mimo vlastní území se nikdo neléčí.** |
+
+Co z toho plyne pro hru:
+
+- **Tažení plánovat na léto a podzim.** Na jaře se armáda u řek vleče. V zimě se na cizím území neléčí, takže obléhání rozdělané v 18.–19. tahu roku se v zimě vyčerpá.
+- **Zima je naopak chvíle na útok přes řeku:** postih −20 % i zdržení mizí. Obránce, který spoléhá na řeku, je v zimě odkrytý.
+- **Růst měst počítat s výkyvem jídla.** Města na záhonech v zimě stojí nebo hladoví, na podzim rostou. Růst těsně před zimou dotáhnout dokoupením zásobárny nebo přeřazením polí.
+- **Výsadek po moři stihnout do podzimu;** v zimě se ze souše nenalodí nikdo, ani vydry, bobři a sovy.
+
+## Rody
+
+| Rod (id) | Vlastnost | Pravidlo rodu | Zima | Počítač |
+|---|---|---|---|---|
+| Bobři (aur) | Pole u vody +1 jídlo, růst o 15 % levnější | **Hráze:** záhon u řeky +2 jídlo. Jednotky plavou bez voru. Další sídla jen u řeky nebo vody. | Záhony u řeky o jídlo nepřijdou | Stavitel |
+| Jezevci (khar) | Pahorkatina nezpomaluje, lomy +1 výroba, v kopcích +15 % | **Chodby:** sídla jen na pahorkatině nebo u ní; mezi vlastními sídly do 6 polí přesun za jeden tah | Bez výjimky | Výbojný |
+| Vydry (thal) | Začínají s Vorařstvím, pobřežní vody +1 žalud, nákup o 30 % levnější | **Voda je domov:** pozemní jednotky plavou bez voru a na vodě se brání jako na souši | Po ledu chodí jako všichni, výhoda na vodě neplatí | Rozpínavý |
+| Lišky (sylv) | Les nezpomaluje, lesní pole +1 výroba, v lese +25 % obrana | **Záloha:** jednotku v lese soupeř nevidí, dokud s ní nesousedí; útok z lesa +30 % | V lese jsou vidět, +30 % zůstává | Vypočítavý |
+| Vlci (tark) | Rychlí útočníci +1 pohyb, ohrady +1 jídlo | **Smečka:** +15 % síly za každou sousední vlastní bojovou jednotku (nejvýš +45 %), kočovníci (stěhovaví) za polovinu; sídla potřebují k růstu o čtvrtinu víc jídla | +10 % síly navíc | Výbojný |
+| Křečci (zahi) | Suchá pole +1 žalud, směna surovin +1 | **Zásoby:** úrok 3 % z pokladny za tah (nejvýš 15), nákup o pětinu levnější, pole nejdou vyplenit; jednotky o 10 % slabší | Záhony o jídlo nepřijdou | Vypočítavý |
+| Medvědi (morv) | Stavby o 15 % levnější, kámen +1 výroba, města +25 % obrana | **Velikost a zimní spánek:** jednotky stojí o 50 % víc a mají +40 % síly; celou zimu sídla nevyrábějí a jednotky neútočí, jen se brání; na vlastním území se doléčí a sídla se brání o polovinu lépe | Spí | Obránce |
+| Sovy (lume) | Síně svitků a svatyně +2 věda a +1 kultura, heuréka −50 % | **Křídla:** přelétají řeky a vodu bez zdržení, vidí o pole dál; zblízka o 10 % slabší | Nad vodu ze souše nevzlétnou, řeky přelétají dál | Učenec |
+
+První sídlo smí každý rod založit kdekoli; omezení bobrů a jezevců platí až pro další. Počítač o liškách v lese ví, záloha tedy funguje jen proti lidem.
+
+Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
+
+- Bobři: Vozka (chariot) místo běžce (vrh 9 na 2 pole, pohyb 4, bez kozlů); Bobří hrad místo zásobárny (+3 jídlo, +1 kultura).
+- Jezevci: Sekáč (axeman) místo drápníka (síla 16, bez křemene); Kutací sluj místo hrabárny (+3 výroba, nové jednotky +5 zkušeností).
+- Vydry: Štítonoš (hoplite) místo bodlináře (síla 13, v šiku a voji +25 % obrana); Maják na kůlech místo přístaviště.
+- Lišky: Stopař (hunter) místo prakovníka (vrh 9, pohyb 3, rozhled 3); Posvátný háj místo totemu (+3 kultura, +1 jídlo).
+- Vlci: Štvanec (raider) místo běžce (cena 50, síla 13); Vůdcovo doupě místo cvičiště (rychlí útočníci o čtvrtinu levnější).
+- Křečci: Lícní střelec (camel) místo prakovníka (pohyb 3); Velká spižírna místo trhu pod lípou (+4 žaludy, +25 %).
+- Medvědi: Vrhač kůlů (ballista) místo vrhače šišek (dostřel 3, vrhá přes překážky); Kamenná strouha (+2 výroba).
+- Sovy: Strážce svitků (templar) místo rváče (síla 9, na vlastním území +25 % obrana); Svitkovna místo síně svitků (+4 věda, +1 kultura).
+
+## Jak za který rod hrát a jak proti němu
+
+- **Bobři:** zakládat podél řek, záhon na každém říčním poli (hráz +2, se Stružkami +3, na podzim +4). Rostou i v zimě. Proti nim: pozor na výsadky podél břehu bez plavidel; v zimě do vody nemohou.
+- **Jezevci:** sídla do 6 polí od sebe, pak jedna armáda brání všechna a raněné jednotky se vracejí chodbou. Posádky v každém sídle nejsou potřeba – přesně případ, kdy stačí jedna pohyblivá záloha. Proti nim: útok na jedno sídlo přivolá celou armádu během tahu; rozbít nejdřív ji.
+- **Vydry:** levný nákup (−30 %) dělá ze žaludů hlavní zdroj; trhy a stezky napřed. Jednotky přeplavou zátoku a obejdou obranu. Proti nim: hlídat pobřeží, v zimě je klid.
+- **Lišky:** bojovat z lesa a v lese (útok +30 %, obrana +25 %, pohyb bez postihu), sídla do lesa (lesní pole +1 výroba). Proti lidem držet armádu v lese skrytou až do úderu; v zimě skrytá není. Proti nim: nestát vedle lesa, vylákat je na pláň.
+- **Vlci:** držet jednotky pohromadě, tři vedle sebe dávají +45 % (v zimě +55 %) a sčítá se to s šikem a vojem. Útočit v zimě přes zamrzlé řeky. Kočovníci jsou za polovinu, ale sídla rostou pomalu – víc malých sídel, ohrady. Proti nim: bít jednotky odtržené od smečky, ne smečku.
+- **Křečci:** držet v pokladně kolem 500 žaludů (strop úroku 15 za tah) a nakupovat nad tuto hranici; nákup je o pětinu levnější. Jednotky jsou o 10 % slabší, bojovat tedy přesilou a střelci. Proti nim: plenit nemá smysl, pole vyplenit nejdou.
+- **Medvědi:** málo drahých silných jednotek (+40 %), levné stavby. **Zimu plánovat:** celou zimu (5 tahů) bez výroby a bez útoků, takže stavby dotáhnout nebo dokoupit na podzim a tažení dokončit před zimou. Ve spánku se jednotky smějí hýbat a bránit; doma se doléčí, mimo území jen ty, které stály. Proti nim: v zimě nevyrábějí ani neútočí, ale sídla se brání o polovinu lépe; v zimě jim plenit pole a vyhýbat se sídlům.
+- **Sovy:** věda a kultura z levných staveb (svitkovna 58, svatyně 70) hned od začátku, řeky je nebrzdí ani na jaře. Zblízka jsou slabší, opřít obranu o střelce, palisády a strážce svitků na vlastním území. Proti nim: jdou na div, hlídat Kalendář hvozdu a útočit dřív.
 
 ## Stavby, které stojí za zapamatování
 
-- Kasárna (Válečnictví): nové jednotky jsou veteráni, +15 % síly. Zbrojnice (Zbrojířství): nové jednotky začínají s 10 zkušenostmi, tedy s prvním povýšením.
-- Karavanseraj: o jednu obchodní cestu víc. Cechovní dům: +2 výroba a +1 za každé 4 obyvatele.
-- Věda: knihovna +3, akademie +3 a +15 %, univerzita +5, observatoř +3 (+3 na pahorkatině nebo u hor).
+- Cvičiště (Válečný šik): nové jednotky jsou veteráni, +15 % síly. Zbrojná nora (Krunýře): nové jednotky začínají s 10 zkušenostmi, tedy s prvním povýšením.
+- Hospoda u stezky: o jednu obchodní stezku víc. Řemeslné doupě: +2 výroba a +1 za každé 4 obyvatele.
+- Věda: síň svitků +3, sovinec +3 a +15 %, vysoká síň +5, hvězdná větev +3 (+3 na pahorkatině nebo u hor).
 
 ## Věky a odměny
 
-- Věky podle počtu technologií: bronzový 6, železný 12, klasický 18, rytířů 24. Vstup dává zlato a kulturu; první národ ve věku má na 10 tahů zlatý věk (+1 výroba, zlato a kultura v každém městě).
-- Heuréka zlevní technologii o 40 %.
+- Vstup do věku dává žaludy a kulturu; první rod ve věku má na 10 tahů zlatý věk (+1 výroba, žaludy a kultura v každém městě).
+- Heuréka zlevní technologii o 40 % (sovám o 50 %).
 - Tradice: první stojí 30 kultury, druhá 72, třetí 138, každá další víc; ve větvi se postupuje odshora a dokončená větev dá zlatý věk.
-- Kmenové vesnice, ruiny, vypálené tábory a vedlejší úkoly dávají jednorázové odměny.
+- Poustevny, trosky, vypálené krysí brlohy a vedlejší úkoly dávají jednorázové odměny.
 
-## Obchod a městské státy
+## Obchod a svobodné kmeny
 
-- Kupec (Měna) založí cestu z města, kde vznikl; víc vynáší vzdálenější město, cizí národ a suroviny, které výchozí město nemá. Jedna cesta na národ a další za každý karavanseraj. Válka s majitelem cíle cestu ruší.
-- Městský stát zadává úkoly; přítel dostává výhodu podle zaměření státu, spojenec dvojnásobnou.
+- Krosnář (Žaludová měna) založí stezku z města, kde vznikl; víc vynáší vzdálenější město, cizí rod a suroviny, které výchozí město nemá. Jedna stezka na rod a další za každou hospodu u stezky. Válka s majitelem cíle stezku ruší.
+- Svobodný kmen zadává úkoly; přítel dostává výhodu podle zaměření kmene, spojenec dvojnásobnou.
+
+## Nesrovnalosti nalezené při čtení
+
+- Encyklopedie v záložce Rody jmenuje jednotky rodů jmény toho rodu (Mušlonoš místo Trojzubce), v záložce Jednotky jmény hráčova rodu (Štítonoš místo Kůlaře); je to táž jednotka.
 
 ## Kontrola před koncem tahu
 
 1. Čeká povýšení? Jde něco přezbrojit?
-2. Stojí stroj nebo střelec vedle nepřátelské pěchoty? Stojí dělník nebo osadník v dosahu nepřítele?
+2. Stojí stroj nebo střelec vedle nepřátelské pěchoty? Stojí hrabáči nebo stěhovaví v dosahu nepřítele?
 3. Je palba soustředěná na cíl, který tento tah padne?
-4. Má každé město výrobu, říše výzkum, a neleží v pokladně zlato, za které jde něco dokoupit?
-5. Město u stropu obyvatel – je akvadukt nebo kanalizace ve frontě a výzkum na cestě?
-6. Má každý dělník práci? Když rádce nic nenabízí, stavět cesty (`roadTo`): každé město spojit s hlavním a vést cestu k frontě. Krok po cestě stojí půl bodu pohybu.
+4. Má každé město výrobu, rod výzkum, a neleží v pokladně žaludy, za které jde něco dokoupit?
+5. Město u stropu obyvatel – je strouha nebo stoka ve frontě a výzkum na cestě?
+6. Mají všichni hrabáči práci? Když rádce nic nenabízí, stavět stezky (`roadTo`): každé město spojit s hlavním a vést stezku k frontě. Krok po stezce stojí půl bodu pohybu.
+7. Kolik tahů zbývá do zimy? Stojí raněné jednotky mimo vlastní území? Je někdo za vodou, kdo se má vrátit?
+8. Je jaro a armáda má přecházet řeku? Počítat s brodem za 2 body navíc, nebo jít po lávce.
+9. Využívám pravidlo svého rodu (les, smečka, chodby, hráze, pokladna, voda)? Stojí soupeř tam, kde mu jeho pravidlo pomáhá?

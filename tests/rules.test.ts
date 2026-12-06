@@ -45,7 +45,7 @@ test('město: založení, území, výnosy a růst', () => {
   const pop = c.pop
   for (let i = 0; i < 12; i++) endTurn(s)
   assert.ok(c.pop > pop, 'město vyrostlo')
-  assert.ok(unitsOf(s, 0).filter(u => u.type === 'warrior').length >= 2, 'postaven válečník')
+  assert.ok(unitsOf(s, 0).filter(u => u.type === 'warrior').length >= 2, 'postaven rváč')
   assert.ok(s.players[0].techs.includes('mining'))
 })
 
@@ -116,7 +116,7 @@ test('fronta výroby: řazení, přednost a pokračování po dokončení', () =
   assert.deepEqual(back.cities[0].queue, [])
 })
 
-test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobřeží', () => plain(() => {
+test('plavba: nalodění ukončí tah, na vodě se neútočí, plavidla jen z pobřeží', () => plain(() => {
   const s = createGame('aur', 'normal')
   const me = s.players[0]
   // Válečníka postavíme na břeh.
@@ -130,7 +130,7 @@ test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobř
   }
   assert.ok(shore && sea)
   const u = makeUnit(s, 0, 'warrior', shore![0], shore![1])
-  assert.equal(pt2(s, pm2(s, u), sea![0], sea![1]), null, 'bez Plavby se na vodu nesmí')
+  assert.equal(pt2(s, pm2(s, u), sea![0], sea![1]), null, 'bez Vorařství se na vodu nesmí')
   me.techs.push('sailing')
   assert.ok(reachable(s, u).includes(idx(s, sea![0], sea![1])))
   assert.ok(moveUnit(s, u, sea![0], sea![1]))
@@ -141,7 +141,7 @@ test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobř
   u.moves = 3
   const foe = makeUnit(s, 3, 'warrior', shore![0], shore![1])
   assert.equal(previewAttack(s, u, foe.x, foe.y), null)
-  // Pěšák ze břehu na člun zblízka nedosáhne, lučištník ano.
+  // Pěšák ze břehu na člun zblízka nedosáhne, prakovník ano.
   assert.equal(previewAttack(s, foe, u.x, u.y), null)
   foe.type = 'archer'
   updateVisibility(s, 3)
@@ -163,7 +163,7 @@ function pathTo2(s: ReturnType<typeof createGame>, u: ReturnType<typeof makeUnit
   return t
 }
 
-test('lodě a automatika: galéra jen v pobřežním městě, dělníci sami pracují', () => {
+test('plavidla a automatika: vor jen v pobřežním městě, hrabáči sami pracují', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   s.players[0].techs.push('sailing', 'navigation')
@@ -172,7 +172,7 @@ test('lodě a automatika: galéra jen v pobřežním městě, dělníci sami pra
   const w = makeUnit(s, 0, 'worker', c.x, c.y)
   w.auto = true
   for (let i = 0; i < 12; i++) endTurn(s)
-  assert.ok(s.tiles.some(t => t.owner === 0 && t.imp), 'automatičtí dělníci něco postavili')
+  assert.ok(s.tiles.some(t => t.owner === 0 && t.imp), 'automatičtí hrabáči něco postavili')
   autoUnits(s)
   drainEvents()
 })
@@ -180,7 +180,7 @@ test('lodě a automatika: galéra jen v pobřežním městě, dělníci sami pra
 import { moveCost as mc2, riverBetween, hasResource as hr2, promoteUnit, pendingPromos as pp2, upgradeTarget as ut2, upgradeUnit as uu2, upgradeBlock as ub2, roadStep, tileJobs as tj2, playerIncome as pi2, startWork as sw2 } from '../src/game/rules.ts'
 import { sellResource, askAlliance, giveGold } from '../src/game/diplo.ts'
 
-test('cesty a řeky: půl bodu po cestě, brod stojí bod navíc, most ho ruší', () => plain(() => {
+test('stezky a řeky: půl bodu po stezce, brod stojí bod navíc, lávka ho ruší', () => plain(() => {
   const s = createGame('aur', 'normal')
   assert.ok(s.tiles.filter(t => t.river).length > 20, 'mapa má řeky')
   // Každá řeka je zapsaná z obou stran hrany.
@@ -201,9 +201,9 @@ test('cesty a řeky: půl bodu po cestě, brod stojí bod navíc, most ho ruší
   assert.ok(pair)
   assert.equal(mc2(s, u, pair![0], pair![1]), 2)
   s.tiles[pair![0]].road = true; s.tiles[pair![1]].road = true
-  // Bez Stavitelství cesta řeku nepřeklene: brodí se dál.
+  // Bez Tesařství cesta řeku nepřeklene: brodí se dál.
   assert.equal(mc2(s, u, pair![0], pair![1]), 2)
-  // Most umí národ se Stavitelstvím, kterému aspoň jedno z polí patří.
+  // Lávka umí rod s Tesařstvím, kterému aspoň jedno z polí patří.
   s.players[0].techs.push('construction')
   assert.equal(mc2(s, u, pair![0], pair![1]), 2)
   s.tiles[pair![0]].owner = 0
@@ -221,17 +221,17 @@ test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na pol
   const flat = s.tiles.findIndex((t, i) => t.owner === 0 && t.t === 'grass' && !t.forest && !t.res && !t.river && !(i === idx(s, c.x, c.y)))
   assert.ok(flat >= 0)
   const t = s.tiles[flat]
-  // Na rovině je na výběr farma i trhová ves.
+  // Na rovině je na výběr záhon i trhová ves.
   assert.deepEqual(impOptions(t, p), ['farm', 'village'])
   assert.ok(tj2(s, flat, 0).filter(j => j.ok).some(j => j.job === 'village'))
-  // Farma mimo řeku: +1 jídlo (Auřané +2), Zavlažování nic nepřidá; u řeky přidá další.
+  // Záhon mimo řeku: +1 jídlo (Auřané +2), Zavlažování nic nepřidá; u řeky přidá další.
   const base = tileYield(s, flat, 0).food
   t.imp = 'farm'
   const dry = tileYield(s, flat, 0).food - base
   t.river = 1
   assert.equal(tileYield(s, flat, 0).food - base, dry + 1)
   delete t.river
-  // Vypleněná farma nedává nic navíc a rada zní opravit.
+  // Vypleněná záhon nedává nic navíc a rada zní opravit.
   t.ruin = true
   assert.equal(tileYield(s, flat, 0).food, base)
   assert.equal(recommendJob(s, flat, 0), 'repair')
@@ -251,7 +251,7 @@ test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na pol
   assert.equal(tj2(s, flat, 0).find(j => j.job === 'village')!.turns, 5 + 2)
 }))
 
-test('plenění: vyřadí vylepšení a surovinu, pak cestu, a přeruší spojení měst', () => {
+test('plenění: vyřadí vylepšení a surovinu, pak stezku, a přeruší spojení měst', () => {
   const s = createGame('aur', 'normal')
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   foundCity(s, unitsOf(s, 1).find(u => u.type === 'settler')!)
@@ -282,7 +282,7 @@ test('plenění: vyřadí vylepšení a surovinu, pak cestu, a přeruší spojen
   assert.notEqual(pillageBlock(s, own), null)
 })
 
-test('dělníci: rozkaz na dálku a cesta až do cíle', () => {
+test('hrabáči: rozkaz na dálku a stezka až do cíle', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   s.players[0].techs.push('wheel', 'mining', 'husbandry', 'forestry')
@@ -326,7 +326,7 @@ test('povýšení, přezbrojení, obchod a spojenectví', () => {
   assert.equal(maxMoves(s, u), 3)
   assert.ok(!promoteUnit(s, u, 'march'))
   assert.equal(pp2(u), 1)
-  // Přezbrojení: bez bronzu nic, s bronzem kopiník.
+  // Přezbrojení: bez bronzu nic, s bronzem bodlinář.
   assert.equal(ut2(s, u), null)
   s.players[0].techs.push('bronze')
   assert.equal(ut2(s, u), 'spearman')
@@ -337,7 +337,7 @@ test('povýšení, přezbrojení, obchod a spojenectví', () => {
   assert.equal(u.type, 'spearman')
   assert.deepEqual(u.promos, ['march'])
   assert.ok(s.players[0].gold < 200)
-  // Obchod: prodáme koně, soupeř je získá a platí.
+  // Obchod: prodáme kozli, soupeř je získá a platí.
   const t = s.tiles[idx(s, c.x, c.y)]
   t.res = 'horses'
   s.players[1].gold = 100
@@ -386,7 +386,7 @@ test('scénáře: souostroví a náhodná země jsou hratelné, Thalassové vlá
   assert.ok(us2(s, w, { defending: true }) > 7)
   const g = makeUnit(s, 0, 'galley', w.x, w.y)
   assert.equal(maxMoves(s, g), 5)
-  // Náhodná země: různé seedy dají různé mapy, vždy tři platné starty a ruiny.
+  // Náhodná země: různé seedy dají různé mapy, vždy tři platné starty a trosky.
   const a = gs2(11, 'random'), b = gs2(12, 'random')
   assert.notDeepEqual(a.tiles.map(t => t.t), b.tiles.map(t => t.t))
   for (const seed of [11, 12, 13, 14, 15, 16]) {
@@ -410,9 +410,9 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const p = s.players[0]
-  assert.deepEqual(p.techs, ['agriculture'], 'národ začíná s jednou technologií')
+  assert.deepEqual(p.techs, ['agriculture'], 'rod začíná s jednou technologií')
   assert.equal(p.era, 0)
-  // Kultura města se sčítá národu.
+  // Kultura města se sčítá rodu.
   endTurn(s)
   assert.ok(p.culture >= 2)
   assert.ok(!traditionReady(p))
@@ -430,7 +430,7 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   for (const t of ['settlers', 'builders', 'craft'] as const) { p.culture = traditionCost(p.traditions.length); assert.ok(adoptTradition(s, p, t)) }
   assert.ok(p.goldenUntil > s.turn)
   p.goldenUntil = 0
-  // Šestá technologie = Bronzový věk, první národ dostane zlatý věk.
+  // Šestá technologie = Bronzový věk, první rod dostane zlatý věk.
   const gold = p.gold
   for (const t of ['husbandry', 'mining', 'archery', 'pottery', 'wheel'] as const) gt2(s, p, t)
   assert.equal(p.techs.length, ERAS[1].techs)
@@ -440,7 +440,7 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   assert.ok(p.goldenUntil > s.turn)
   assert.equal(p.gold, gold + 30)
   assert.ok(s.popups.some(o => o.pid === 0 && o.title.includes(ERAS[1].name)))
-  // Druhý národ už zlatý věk nedostane.
+  // Druhý rod už zlatý věk nedostane.
   const q = s.players[1]
   while (q.techs.length < ERAS[1].techs) gt2(s, q, (['agriculture', 'husbandry', 'mining', 'archery', 'pottery', 'wheel', 'bronze'] as const).find(t => !q.techs.includes(t))!)
   assert.equal(q.era, 1)
@@ -448,7 +448,7 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   drainEvents()
 })
 
-test('osadníci: rozkaz dojít na místo a usadit se', () => {
+test('stěhovaví: rozkaz dojít na místo a usadit se', () => {
   const s = createGame('aur', 'normal')
   const st = unitsOf(s, 0).find(u => u.type === 'settler')!
   const goal: [number, number] = [st.x + 3, st.y - 1]
@@ -464,7 +464,7 @@ test('osadníci: rozkaz dojít na místo a usadit se', () => {
 
 import { planResearch, techPath } from '../src/game/rules.ts'
 
-test('fronta výzkumu: cesta ke vzdálené technologii a postupné zkoumání', () => {
+test('fronta výzkumu: stezka ke vzdálené technologii a postupné zkoumání', () => {
   const s = createGame('aur', 'normal')
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   const p = s.players[0]
@@ -521,14 +521,14 @@ test('suroviny: jeden zdroj uživí dvě jednotky, další zdroj či koupě kapa
   assert.ok(!cbu3(s, c, 'swordsman'))
 })
 
-test('startovní místa se protáčejí a barbaři ze sousedního tábora útočí', () => {
+test('startovní místa se protáčejí a krysáci ze sousedního brlohu útočí', () => {
   const a = createGame('aur', 'normal', 'valley', undefined, 0), b = createGame('aur', 'normal', 'valley', undefined, 1)
   const pos = (g: typeof a, p: number) => { const u = unitsOf(g, p).find(v => v.type === 'settler')!; return `${u.x},${u.y}` }
   assert.notEqual(pos(a, 0), pos(b, 0))
   assert.equal(pos(b, 0), pos(a, 1))
   assert.equal(pos(b, 2), pos(a, 0))
   for (const p of [0, 1, 2]) assert.equal(canFoundCity(b, unitsOf(b, p).find(u => u.type === 'settler')!), null)
-  // Válečník postavený vedle tábora je do pár tahů napaden.
+  // Rváč postavený vedle brlohu je do pár tahů napaden.
   const s = createGame('aur', 'normal')
   const camp = s.tiles.findIndex(t => t.special === 'camp')
   const cx = camp % s.W, cy = (camp / s.W) | 0
@@ -536,7 +536,7 @@ test('startovní místa se protáčejí a barbaři ze sousedního tábora útoč
   const w = makeUnit(s, 0, 'warrior', spot[0], spot[1])
   let attacked = false
   for (let i = 0; i < 4 && !attacked; i++) { barbTurn(s); attacked = !s.units.includes(w) || w.hp < 100 || drainEvents().some(e => e.e === 'attack') }
-  assert.ok(attacked, 'barbaři zaútočili na sousední jednotku')
+  assert.ok(attacked, 'krysáci zaútočili na sousední jednotku')
   drainEvents()
 })
 
@@ -555,11 +555,11 @@ test('zaměření města přeskupí obyvatele a nenechá město hladovět', asyn
   assert.ok(prod.prod >= auto.prod && prod.prod >= food.prod && prod.prod >= gold.prod)
   assert.ok(gold.gold >= auto.gold && gold.gold >= food.gold && gold.gold >= prod.gold)
   assert.ok(food.food > prod.food || prod.prod > food.prod, 'zaměření něco mění')
-  if (food.foodNet >= 0) { assert.ok(prod.foodNet >= 0, 'výroba nevyhladoví'); assert.ok(gold.foodNet >= 0, 'zlato nevyhladoví') }
+  if (food.foodNet >= 0) { assert.ok(prod.foodNet >= 0, 'výroba nevyhladoví'); assert.ok(gold.foodNet >= 0, 'žaludy nevyhladoví') }
   y(null); assert.equal(c.focus, undefined)
 })
 
-test('střelba z hradeb: hráč vybere cíl, město střílí jednou za tah', async () => {
+test('střelba z palisád: hráč vybere cíl, město střílí jednou za tah', async () => {
   const { createGame } = await import('../src/game/state.ts')
   const { exec } = await import('../src/game/commands.ts')
   const { cityShoot, declareWar, drainEvents, makeUnit, neighbors, unitsOf, updateVisibility } = await import('../src/game/rules.ts')
@@ -592,7 +592,7 @@ test('koupě ze seznamu: položka vznikne hned, rozestavěná výroba a fronta z
   c.build = { kind: 'building', id: 'monument' }; c.prod = 7; c.queue = [{ kind: 'unit', id: 'warrior' }]
   p.gold = 0
   const it = { kind: 'unit', id: 'worker' } as const
-  assert.match(buyItemBlock(s, c, it) ?? '', /Chybí zlato/)
+  assert.match(buyItemBlock(s, c, it) ?? '', /Chybí žaludy/)
   assert.equal(buyItem(s, c, it), false)
   p.gold = 500
   const cost = buyItemCost(s, c, it)
@@ -603,7 +603,7 @@ test('koupě ze seznamu: položka vznikne hned, rozestavěná výroba a fronta z
   assert.deepEqual(c.build, { kind: 'building', id: 'monument' })
   assert.equal(c.prod, 7)
   assert.deepEqual(c.queue, [{ kind: 'unit', id: 'warrior' }])
-  // Rozestavěná položka se kupuje se slevou za hotovou výrobu; chrám koupit nejde nikdy.
+  // Rozestavěná položka se kupuje se slevou za hotovou výrobu; sněm koupit nejde nikdy.
   assert.ok(buyItemCost(s, c, { kind: 'building', id: 'monument' }) < Math.ceil(30 * 2.6))
   assert.match(buyItemBlock(s, c, { kind: 'building', id: 'wonder' }) ?? '', /koupit nelze/)
 })
@@ -643,13 +643,13 @@ test('hranice: město zabírá pole po jednom, nejdřív suroviny, a hráč mů�
   assert.equal(c.nextTile, undefined)
 })
 
-test('velikost měst: strop bez akvaduktu a kanalizace, kultura za obyvatele, města dál od sebe', () => {
+test('velikost měst: strop bez strouhy a stoky, kultura za obyvatele, města dál od sebe', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   assert.equal(popCap(c), 6)
   c.pop = 6; c.food = 9999
   endTurn(s)
-  assert.equal(c.pop, 6, 'bez akvaduktu město přes strop neroste')
+  assert.equal(c.pop, 6, 'bez strouhy město přes strop neroste')
   c.buildings.push('aqueduct')
   assert.equal(popCap(c), 12)
   c.food = 9999
@@ -697,7 +697,7 @@ test('šik a voj: spojení stejných jednotek, průměr životů, síla, žold a
   assert.ok(Math.abs(us2(s, a) / single - 1.5) < 0.01)
   // Žold se platí dál za dvě jednotky.
   assert.equal(pi2(s, 0).upkeep, upkeepBefore)
-  // Voj až se Zbrojířstvím.
+  // Voj až s Krunýři.
   const d = makeUnit(s, 0, 'warrior', spots[0][0], spots[0][1])
   assert.match(mergeBlock(s, d, a) ?? '', /Krunýře/)
   p.techs.push('armory')
@@ -716,7 +716,7 @@ test('šik a voj: spojení stejných jednotek, průměr životů, síla, žold a
   assert.match(splitBlock(s, a) ?? '', /vlastním území/)
 })
 
-test('zajetí dělníků národa, se kterým je mír, jde jen s vědomým vyhlášením války', async () => {
+test('zajetí hrabáčů rodu, se kterým je mír, jde jen s vědomým vyhlášením války', async () => {
   const { exec } = await import('../src/game/commands.ts')
   const { captureNeedsWar, atWar, makeUnit, neighbors: nb, isWater: iw } = await import('../src/game/rules.ts')
   const s = createGame('aur', 'normal')
@@ -729,17 +729,17 @@ test('zajetí dělníků národa, se kterým je mír, jde jen s vědomým vyhlá
   assert.equal(atWar(s, 0, foe), false)
   assert.ok(exec(s, 0, { t: 'move', unit: w.id, x, y, war: true }).ok)
   assert.equal(atWar(s, 0, foe), true)
-  assert.equal(worker.owner, 0, 'dělníci jsou zajati')
+  assert.equal(worker.owner, 0, 'hrabáči jsou zajati')
 })
 
-test('automatický průzkum: zvěd po prozkoumání ostrova pokračuje po moři', async () => {
+test('automatický průzkum: čenich po prozkoumání ostrova pokračuje po moři', async () => {
   const { autoUnits } = await import('../src/game/ai.ts')
   const R = await import('../src/game/rules.ts')
   const s = createGame('thal', 'normal', 'islands', 3)
   const p = s.players[0]
   assert.ok(p.techs.includes('sailing'))
   const scout = unitsOf(s, 0).find(u => u.type === 'scout')!
-  // Celá pevnina, na kterou zvěd dojde suchou nohou, je už prozkoumaná.
+  // Celá pevnina, na kterou čenich dojde suchou nohou, je už prozkoumaná.
   const seen = new Set([idx(s, scout.x, scout.y)]), todo = [[scout.x, scout.y]]
   while (todo.length) { const [x, y] = todo.pop()!; for (const [a, b] of R.neighbors(s, x, y)) { const i = idx(s, a, b); if (!seen.has(i) && !R.isWater(s.tiles[i]) && s.tiles[i].t !== 'mountain') { seen.add(i); todo.push([a, b]) } } }
   for (const i of seen) { p.explored[i] = 1; for (const [a, b] of R.neighbors(s, i % s.W, (i / s.W) | 0)) p.explored[idx(s, a, b)] = 1 }
@@ -752,7 +752,7 @@ test('automatický průzkum: zvěd po prozkoumání ostrova pokračuje po moři'
     R.updateVisibility(s, 0)
     if (R.isWater(s.tiles[idx(s, scout.x, scout.y)])) sailed = true
   }
-  assert.ok(sailed, 'zvěd se nalodil')
+  assert.ok(sailed, 'čenich se nalodil')
   assert.equal(scout.auto, true, 'průzkum neskončil')
   assert.ok(p.explored.filter(Boolean).length > before + 10, 'odkrývá další mapu')
 })
@@ -763,19 +763,19 @@ test('surovina se rezervuje i pro jednotky ve frontě; když dojde, výroba se z
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const p = s.players[0]
   p.techs.push('mining', 'bronze', 'iron')
-  // Jedno ložisko železa s dolem na území města.
+  // Jedno ložisko křemene s lomem na území města.
   const i = s.tiles.findIndex((t, k) => t.city === c.id && k !== idx(s, c.x, c.y) && !R.isWater(t) && t.t !== 'mountain')
   s.tiles[i].res = 'iron'; s.tiles[i].imp = 'mine'; s.tiles[i].t = 'hills'; s.tiles[i].forest = false
   const cap = R.resourceCap(s, 0, 'iron')
   assert.equal(cap, R.UNITS_PER_SOURCE)
   c.build = null; c.queue = []
   // Do fronty jde jen tolik šermířů, kolik ložisko uživí – dřív šlo zařadit libovolný počet.
-  for (let k = 0; k < cap; k++) assert.equal(R.enqueue(s, c, { kind: 'unit', id: 'swordsman' }), null, `šermíř ${k + 1}`)
+  for (let k = 0; k < cap; k++) assert.equal(R.enqueue(s, c, { kind: 'unit', id: 'swordsman' }), null, `drápník ${k + 1}`)
   assert.equal(R.resourceFree(s, 0, 'iron'), 0)
   assert.notEqual(R.enqueue(s, c, { kind: 'unit', id: 'swordsman' }), null, 'další už ne')
   assert.equal(R.canBuildUnit(s, c, 'swordsman'), false)
   assert.match(R.unitBlockReason(s, c, 'swordsman') ?? '', /vytížené/)
-  assert.equal(R.canBuildUnit(s, c, 'swordsman', true), true, 'rozestavěný šermíř pokračuje')
+  assert.equal(R.canBuildUnit(s, c, 'swordsman', true), true, 'rozestavěný drápník pokračuje')
   // Důl je vypleněn: rozestavěná jednotka se zastaví a hráč se to dozví.
   s.tiles[i].ruin = true
   s.notes = []

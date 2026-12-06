@@ -54,24 +54,24 @@ test('kmenové vesnice: první příchozí dostane právě jeden dar a vesnice z
       p.explored.reduce((a, v) => a + (v ? 1 : 0), 0) - before.known > 30 && 'mapa',
     ].filter(Boolean) as string[]
     assert.equal(got.length, 1, `seed ${seed}: právě jeden dar, vyšlo ${JSON.stringify(got)}`)
-    assert.ok(s.notes.some(n => n.pid === 0 && n.text.startsWith('Kmenová vesnice')), 'hráč dostane zprávu')
+    assert.ok(s.notes.some(n => n.pid === 0 && n.text.startsWith('Poustevníci')), 'hráč dostane zprávu')
     seen.add(got[0])
   }
   assert.equal(seen.size, 6, `za 40 pokusů padnou všechny druhy darů, padlo ${[...seen].join(', ')}`)
 })
 
-test('kmenové vesnice: barbary neobdaruje a civilní jednotka nedostane výcvik', () => {
+test('kmenové vesnice: krysáky neobdaruje a civilní jednotka nedostane výcvik', () => {
   const { s, c, hx, hy } = field(7)
   const barb = s.players.length - 1
   makeUnit(s, barb, 'warrior', hx, hy)
-  assert.equal(s.tiles[idx(s, hx, hy)].special, 'hut', 'barbar na poli vesnici nevybere')
+  assert.equal(s.tiles[idx(s, hx, hy)].special, 'hut', 'krysák na poli vesnici nevybere')
   for (const u of [...s.units]) killUnit(s, u)
   for (let seed = 1; seed <= 25; seed++) {
     const f = field(seed)
     const [ux, uy] = neighborXY(f.c.x, f.c.y, 0)
     const w = makeUnit(f.s, 0, 'worker', ux, uy)
     exec(f.s, 0, { t: 'move', unit: w.id, x: f.hx, y: f.hy })
-    assert.ok(!f.s.notes.some(n => n.text.includes('vycvičili')), 'dělníci se necvičí')
+    assert.ok(!f.s.notes.some(n => n.text.includes('vycvičili')), 'hrabáči se necvičí')
   }
   void c
 })

@@ -15,7 +15,7 @@ test('více hráčů: lidé mají první místa, zbytek vede počítač', () => 
   assert.equal(two.players[barbId(two)].nation, 'barb')
   const three = createGame('aur', 'normal', 'valley', undefined, 0, ['khar', 'thal'])
   assert.deepEqual(three.players.map(p => p.human), [true, true, true, false])
-  for (const pid of [0, 1, 2]) assert.ok(settler(three, pid), `hráč ${pid} má osadníky`)
+  for (const pid of [0, 1, 2]) assert.ok(settler(three, pid), `hráč ${pid} má stěhovavé`)
   // Soupeř řízený počítačem dostává posily podle obtížnosti, lidé ne.
   const hard = createGame('aur', 'hard', 'valley', undefined, 0, ['khar'])
   assert.equal(unitsOf(hard, 0).length, unitsOf(hard, 1).length)
@@ -35,7 +35,7 @@ test('více hráčů: tahy jdou po sobě a příkaz mimo pořadí se odmítne', 
   assert.ok(exec(s, 0, { t: 'found', unit: settler(s, 0).id }).city !== undefined)
   const aiUnits = unitsOf(s, 2).map(u => [u.x, u.y].join())
   assert.ok(exec(s, 0, { t: 'endTurn' }).ok)
-  // Po prvním hráči táhne druhý; soupeři a barbaři až po obou.
+  // Po prvním hráči táhne druhý; soupeři a krysáci až po obou.
   assert.equal(s.cur, 1)
   assert.equal(s.turn, 1)
   assert.deepEqual(unitsOf(s, 2).map(u => [u.x, u.y].join()), aiUnits)
@@ -71,7 +71,7 @@ test('více hráčů: zprávy, rady a okna má každý své', () => {
   assert.ok(exec(s, 0, { t: 'answer', from: 1, accept: true }).ok)
   assert.ok(!atWar(s, 0, 1))
   assert.equal(s.offers.length, 0)
-  // Dar mezi lidmi jen přesune zlato.
+  // Dar mezi lidmi jen přesune žaludy.
   s.players[0].gold = 100
   const g1 = s.players[1].gold
   assert.ok(exec(s, 0, { t: 'diplo', kind: 'gift', vs: 1 }).ok)
@@ -221,7 +221,7 @@ test('dobytí: bez vlastního sídla většina neplatí a zvítězit může i so
   assert.equal(over.winner, 1)
 })
 
-test('vedlejší úkol s tábory si plní každý hráč sám', async () => {
+test('vedlejší úkol s brlohy si plní každý hráč sám', async () => {
   const { createGame: cg } = await import('../src/game/state.ts')
   const R = await import('../src/game/rules.ts')
   const { exec: ex } = await import('../src/game/commands.ts')

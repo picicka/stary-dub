@@ -117,7 +117,7 @@ function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: bool
   }
 }
 
-/** Barvy, které se nepřebarvují: prapory a štíty v barvách národa (jinak by v zimě zbělely). */
+/** Barvy, které se nepřebarvují: prapory a štíty v barvách rodu (jinak by v zimě zbělely). */
 function nationColors(frame: string): number[] {
   const m = /_([a-z]+)$/.exec(frame), def = m ? (NATIONS as Record<string, { color: number; colorDark: number } | undefined>)[m[1]] : undefined
   return def ? [def.color, def.colorDark] : []

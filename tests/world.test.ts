@@ -3,37 +3,42 @@ import assert from 'node:assert/strict'
 import { ERAS, EUREKA, IMPROVEMENTS, NATION_BUILDING, PERSONAS, BRANCHES, BRANCH_IDS, BUILDINGS, NATIONS, PLAYABLE, TECHS, TECH_IDS, TRADITIONS, TRADITION_IDS, UNITS, UNIT_IDS, BUILDING_IDS } from '../src/game/data.ts'
 import { readFileSync } from 'node:fs'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
-import { KIN, kinWay, worldText } from '../src/game/world.ts'
+import { kinWay, worldText } from '../src/game/world.ts'
 
-/** Původní lidská jména, jak stojí v data.ts (tabulky se při načtení přepíšou zvířecími). */
-const HUMAN = new Set([...readFileSync(new URL('../src/game/data.ts', import.meta.url), 'utf8').matchAll(/\bname: '([^']+)'/g)].map(m => m[1]))
+/** Slova z lidského světa Starého dubu, která v textech hry nemají co dělat. */
+const HUMAN = /(?<!\p{L})(akvadukt|kanalizac|hradb|hradeb|knihovn|univerzit|akademi|tržišt|kasár|karavanseraj|amfiteátr|bašt|lučištn|kopiníc|kopiníkům|šermíř|jezdc|zbrojnoš|beranid|katapult|galér|triér|lod[ěí](?!\p{L})|člun[yůe]|barbar|obléhac|farm(?!á)|želez|kmenov|národ|zlat[oa](?!\p{L})|zlatem|chrám|monument|dělník|osadník|kupec(?!k)|kupce|zvěd)\p{L}*/iu
 
 test('zvířecí svět: každý hratelný národ má svůj druh s vůdcem, městy a vlastním pravidlem', () => {
   for (const n of PLAYABLE) {
-    const k = KIN[n]
-    assert.ok(k && k.name && k.leader && k.cities.length >= 8 && k.way && k.wayDesc, n)
+    const k = NATIONS[n]
+    assert.ok(k.name && k.leader && k.cities.length >= 8 && k.way && k.wayDesc, n)
   }
-  assert.equal(new Set(PLAYABLE.map(n => KIN[n]!.name)).size, PLAYABLE.length)
+  assert.equal(new Set(PLAYABLE.map(n => NATIONS[n].name)).size, PLAYABLE.length)
 })
 
 test('všechno má zvířecí jméno: žádná jednotka, stavba, technologie ani tradice nezůstala lidská', () => {
   assert.equal(NATIONS.sylv.name, 'Lišky')
   assert.equal(UNITS.warrior.name, 'Rváč')
   assert.equal(BUILDINGS.wonder.name, 'Velký sněm')
-  for (const id of UNIT_IDS) assert.ok(!HUMAN.has(UNITS[id].name), `jednotka ${id}: ${UNITS[id].name}`)
-  for (const id of BUILDING_IDS) assert.ok(!HUMAN.has(BUILDINGS[id].name), `stavba ${id}: ${BUILDINGS[id].name}`)
-  for (const id of TECH_IDS) assert.ok(!HUMAN.has(TECHS[id].name), `technologie ${id}: ${TECHS[id].name}`)
-  for (const id of TRADITION_IDS) assert.ok(!HUMAN.has(TRADITIONS[id].name), `tradice ${id}: ${TRADITIONS[id].name}`)
-  for (const b of BRANCH_IDS) assert.ok(!HUMAN.has(BRANCHES[b].name), `větev ${b}: ${BRANCHES[b].name}`)
-  for (const n of PLAYABLE) assert.ok(!HUMAN.has(NATIONS[n].name), `druh ${n}: ${NATIONS[n].name}`)
+  const texts = [
+    ...UNIT_IDS.flatMap(id => [UNITS[id].name, UNITS[id].desc]), ...BUILDING_IDS.flatMap(id => [BUILDINGS[id].name, BUILDINGS[id].desc]),
+    ...TECH_IDS.flatMap(id => [TECHS[id].name, TECHS[id].unlocks]), ...TRADITION_IDS.flatMap(id => [TRADITIONS[id].name, TRADITIONS[id].desc]),
+    ...BRANCH_IDS.flatMap(b => [BRANCHES[b].name, BRANCHES[b].desc]), ...PLAYABLE.flatMap(n => [NATIONS[n].name, NATIONS[n].traitDesc, NATIONS[n].lore]),
+    ...Object.values(EUREKA), ...ERAS.map(e => e.name), ...Object.values(IMPROVEMENTS).flatMap(x => [x.name, x.verb]),
+  ]
+  for (const t of texts) assert.doesNotMatch(t, HUMAN, t)
   assert.ok(kinWay('aur'))
 })
 
-test('zvířecí svět: výrazy z pravidel se převádějí a drží pád', () => {
-  const text = 'Barbaři vyplenili pole u města. Kharové dostavěli Sluneční chrám! Zaplaťte 30 zlata městskému státu.'
-  assert.equal(worldText(text), 'Krysáci vyplenili pole u města. Kharové dostavěli Velký sněm! Zaplaťte 30 žaludů svobodnému kmeni.')
+test('rody po svém: bez hráče zůstává text obecný, s hráčem mluví slovy jeho rodu a drží pád', async () => {
+  const { setViewer } = await import('../src/game/world.ts')
+  const text = 'Hrabáči dorazili do města. Vyberte hrabáče, s hrabáči to půjde; o stěhovavých nevíme, bez stěhovavých to nejde.'
+  assert.equal(worldText(text), text)
+  setViewer('thal')
+  assert.equal(worldText(text), 'Rákosníci dorazili do kotviště. Vyberte rákosníky, s rákosníky to půjde; o přeplavcích nevíme, bez přeplavců to nejde.')
   // Uvnitř jiných slov se nic nemění.
-  assert.equal(worldText('pozlatit národnost'), 'pozlatit národnost')
+  assert.equal(worldText('městečko Hrabáčov'), 'městečko Hrabáčov')
+  setViewer(null)
 })
 
 test('nová i načtená hra mluví zvířecími jmény', () => {
@@ -64,7 +69,7 @@ test('zvířecí svět: každý druh říká jednotkám po svém a po odchodu hr
 
 test('zvířecí svět: tradice a jejich větve mají vlastní jména, která se s ničím nekryjí, a popisy bez lidských staveb', () => {
   const taken = [...Object.values(BUILDINGS), ...Object.values(TECHS), ...Object.values(UNITS)].map(x => x.name)
-    .concat(Object.values(KIN).flatMap(k => [k!.trait, k!.way]), BRANCH_IDS.map(b => BRANCHES[b].name))
+    .concat(PLAYABLE.flatMap(n => [NATIONS[n].trait, NATIONS[n].way!]), BRANCH_IDS.map(b => BRANCHES[b].name))
   const names = TRADITION_IDS.map(id => TRADITIONS[id].name)
   assert.equal(new Set(names).size, names.length)
   for (const n of names) assert.ok(!taken.includes(n), `jméno ${n} už nese něco jiného`)
@@ -77,52 +82,49 @@ test('zvířecí svět: jména se navzájem nekryjí a převod výrazů žádné
     jednotky: UNIT_IDS.map(id => UNITS[id].name), stavby: BUILDING_IDS.map(id => BUILDINGS[id].name).concat(Object.values(NATION_BUILDING).map(b => b!.name)),
     technologie: TECH_IDS.map(id => TECHS[id].name), tradice: TRADITION_IDS.map(id => TRADITIONS[id].name), větve: BRANCH_IDS.map(b => BRANCHES[b].name),
     povahy: Object.values(PERSONAS).map(x => x.name), vylepšení: Object.values(IMPROVEMENTS).map(x => x.name), věky: ERAS.map(e => e.name),
-    vlastnosti: PLAYABLE.flatMap(n => [KIN[n]!.trait, KIN[n]!.way]),
+    vlastnosti: PLAYABLE.flatMap(n => [NATIONS[n].trait, NATIONS[n].way!]),
   }
   const seen = new Map<string, string>()
   for (const [g, names] of Object.entries(groups)) for (const n of names) {
     assert.ok(!seen.has(n) || seen.get(n) === g, `„${n}“ je zároveň ${seen.get(n)} a ${g}`)
     seen.set(n, g)
   }
+  // Obecná jména jednotek rod záměrně převádí na svá; všechno ostatní a jména rodu musí zůstat, jak jsou.
+  const generic = new Set(groups.jednotky)
   for (const n of [...PLAYABLE, null]) {
     setViewer(n)
-    for (const name of [...seen.keys(), ...UNIT_IDS.map(id => UNITS[id].name)]) assert.equal(worldText(name), name, `${n}: ${name}`)
+    for (const name of [...[...seen.keys()].filter(x => !generic.has(x)), ...UNIT_IDS.map(id => UNITS[id].name)]) assert.equal(worldText(name), name, `${n}: ${name}`)
   }
   // Věty z nápovědy a hlášek mluví zvířecími jmény a drží pád.
   setViewer('aur')
-  assert.equal(worldText('Dělníci dokončili cestu. Vyberte dělníky, s dělníky to půjde.'), 'Hlodáči dokončili stezku. Vyberte hlodáče, s hlodáči to půjde.')
-  assert.equal(worldText('Koně potřebují ohradu a železo důl – teprve pak můžete stavět jízdu.'), 'Kozli potřebují ohradu a křemen lom – teprve pak můžete stavět rychlé útočníky.')
-  assert.equal(worldText('Kdo město dobude, získá chrám pro sebe. Hradby −5.'), 'Kdo hradiště dobude, získá sněm pro sebe. Palisády −5.')
-  assert.equal(worldText('Most přes řeku přijde až se Stavitelstvím.'), 'Lávka přes řeku přijde až s Tesařstvím.')
+  assert.equal(worldText('Hrabáči dokončili stezku. Vyberte hrabáče, s hrabáči to půjde.'), 'Hlodáči dokončili stezku. Vyberte hlodáče, s hlodáči to půjde.')
+  assert.equal(worldText('Kdo město dobude, získá sněm pro sebe. Rváč a Kláda.'), 'Kdo hradiště dobude, získá sněm pro sebe. Pleskač a Podhryz.')
   setViewer('sylv')
-  assert.equal(worldText('Osadníci dorazili. Vyberte osadníky.'), 'Poutníci dorazili. Vyberte poutníky.')
-  assert.doesNotMatch(Object.values(EUREKA).map(worldText).join(' '), /koně|farm|důl|doly|monument|přístav(?!išt)|tržišt|kasárn|knihovn|lodě|akademi|želez|akvadukt|chrám|univerzit|jízdní|observato|barbar|národ|zlat/)
+  assert.equal(worldText('Stěhovaví dorazili. Vyberte stěhovavé, se stěhovavými to půjde.'), 'Poutníci dorazili. Vyberte poutníky, se poutníky to půjde.')
   setViewer(null)
 })
 
-test('zvířecí svět: převod textů je stálý, zachová značky a nenechá lidská jména staveb, lodí ani vojáků', async () => {
+test('žádný text ve zdroji nemluví slovy lidského světa a převod slov rodu je stálý a zachová značky', async () => {
   const { setViewer, worldHtml } = await import('../src/game/world.ts')
   const { readFileSync, readdirSync } = await import('node:fs')
   // Všechny texty rozhraní a pravidel, jak stojí ve zdroji.
   const texts: string[] = []
   for (const dir of ['../src/ui/', '../src/game/', '../src/']) for (const f of readdirSync(new URL(dir, import.meta.url))) {
-    if (!f.endsWith('.ts') || /^(data|world|mapgen)\.ts$/.test(f)) continue
+    if (!f.endsWith('.ts') || f === 'world.ts') continue
     const src = readFileSync(new URL(dir + f, import.meta.url), 'utf8')
-    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) { const t = (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '§'); if (/[á-ž]/.test(t) && !/[{}=]{2}|=>/.test(t)) texts.push(t) }
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) { const t = (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '§'); if (/[á-ž]/.test(t) && /\s/.test(t) && !/[{}=]{2}|=>/.test(t)) texts.push(t) }
   }
   assert.ok(texts.length > 800)
-  const human = /(?<!\p{L})(akvadukt|kanalizac|hradb|hradeb|knihovn|univerzit|akademi|tržišt|kasár|karavanseraj|amfiteátr|bašt|lučištn|kopiníc|kopiníkům|šermíř|jezdc|zbrojnoš|beranid|katapult|galér|triér|lod[ěí](?!\p{L})|člun[yůe]|barbar|obléhac|farm(?!á)|železo|kmenov)\p{L}*/iu
+  for (const t of texts) assert.doesNotMatch(t, HUMAN, t.slice(0, 120))
   for (const n of PLAYABLE) {
     setViewer(n)
     for (const t of texts) {
       const once = worldText(t)
       assert.equal(worldText(once), once, `${n}: druhý převod mění text`)
-      // Jména druhů smějí znít podobně (Dlouhý člun), v běžném textu ale lidské slovo zůstat nesmí.
-      assert.doesNotMatch(once, human, `${n}: ${once.slice(0, 120)}`)
     }
   }
   setViewer('morv')
-  assert.equal(worldText('Kupec vyšel z města.'), 'Medonoš vyšel ze zimoviště.')
-  assert.equal(worldHtml('<b data-tip="Hradby|Město" class="chrám">hradby 5</b>'), '<b data-tip="Palisády|Zimoviště" class="chrám">palisády 5</b>')
+  assert.equal(worldText('Krosnář vyšel z města.'), 'Medonoš vyšel ze zimoviště.')
+  assert.equal(worldHtml('<b data-tip="Kláda|Město" class="město">kláda 5</b>'), '<b data-tip="Bořič|Zimoviště" class="město">bořič 5</b>')
   setViewer(null)
 })

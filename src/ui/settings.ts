@@ -21,7 +21,7 @@ export function gridRow(h: Hud): string {
 /** Řádek nastavení odznaků rolí u jednotek. */
 export function badgesRow(h: Hud): string {
   const on = h.app.scene.badges
-  return `<div class="volrow"><span>Odznaky</span><p class="grow">${esc(on ? 'U jednotek na mapě je odznak role.' : 'Jednotky na mapě jsou bez odznaků.')}</p><button class="btn small" data-a="badges"${tip('Odznaky rolí|Štítek v barvě národa u každé bojové jednotky: průzkum, pěchota, těžká pěchota, střelec, rychlý útočník, dobývání… Tečky pod ním jsou dostřel v polích, šipky znamenají rychlou jednotku.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
+  return `<div class="volrow"><span>Odznaky</span><p class="grow">${esc(on ? 'U jednotek na mapě je odznak role.' : 'Jednotky na mapě jsou bez odznaků.')}</p><button class="btn small" data-a="badges"${tip('Odznaky rolí|Štítek v barvě rodu u každé bojové jednotky: průzkum, pěchota, těžká pěchota, střelec, rychlý útočník, dobývání… Tečky pod ním jsou dostřel v polích, šipky znamenají rychlou jednotku.')}>${on ? 'Vypnout' : 'Zapnout'}</button></div>`
 }
 
 /** Nastavení z úvodní obrazovky: grafika a zvuk (ve hře je totéž v menu). */
@@ -44,7 +44,7 @@ export function showGameMenu(h: Hud): void {
     <h4>Nápověda</h4>
     <div class="menurow">
       <button class="btn" data-a="help"${tip('Nápověda (H)|Cíl hry, ovládání a klávesové zkratky.')}>${ic('help', 's')}Jak hrát</button>
-      <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, národy, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
+      <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, rody, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
       <button class="btn" data-a="about">${ic('star', 's')}O${NB}hře</button>
       <button class="btn" data-a="diag"${tip('Diagnostika|Ladicí záznam, balíček pro nahlášení potíží a vývojový MCP server.')}>${ic('help', 's')}Diagnostika</button>
     </div>

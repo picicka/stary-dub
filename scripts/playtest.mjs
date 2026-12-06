@@ -74,7 +74,7 @@ while (guard++ < 3000) {
       }
     } else {
       const b = await page.$('#unitpanel [data-v="found"], #unitpanel [data-v^="imp:"]:not([disabled])')
-      // Když založení města nejde (příliš blízko jiného), osadníky tento tah přeskočit.
+      // Když založení města nejde (příliš blízko jiného), stěhovavé tento tah přeskočit.
       if (b) { await b.click().catch(() => {}); await page.waitForTimeout(60); const same = await page.evaluate(() => { const u = window.app.unit; return !!u && u.type === 'settler' && !window.app.busy }); if (same) await page.keyboard.press('x') }
       else await page.keyboard.press((await page.$('#unitpanel [data-v="fortify"]')) ? 'f' : 'x')
     }

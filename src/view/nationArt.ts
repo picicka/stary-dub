@@ -1,8 +1,8 @@
-// Barvy národů až v prohlížeči. Jednotky (u_<typ>) a města (city_<n>) jsou v atlasu jen jednou se dvěma
-// zástupnými barvami; pro každý národ z NATIONS z nich tady vzniká varianta `<snímek>_<národ>`:
+// Barvy rodů až v prohlížeči. Jednotky (u_<typ>) a města (city_<n>) jsou v atlasu jen jednou se dvěma
+// zástupnými barvami; pro každý rod z NATIONS z nich tady vzniká varianta `<snímek>_<národ>`:
 //  – pro mapu jako další snímky textury atlasu (addNationFrames),
 //  – pro HTML rozhraní jako data URL (unitIconUrl, cityIconUrl).
-// Národy i snímky se berou z dat a z atlasu, nic se tu nevypisuje ručně.
+// Rody i snímky se berou z dat a z atlasu, nic se tu nevypisuje ručně.
 import Phaser from 'phaser'
 import { NATIONS, type NationId } from '../game/data.ts'
 import { kinFur } from '../game/world.ts'
@@ -51,7 +51,7 @@ export function nationBaseFrames(): string[] { return atlas ? [...atlas.frames.k
 
 const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
 
-/** Pixely jednoho snímku (RGBA, nepřednásobené) v barvách národa. */
+/** Pixely jednoho snímku (RGBA, nepřednásobené) v barvách rodu. */
 export function nationPixels(frame: string, nation: NationId): { w: number; h: number; data: Uint8ClampedArray } | null {
   const f = atlas?.frames.get(frame), def = NATIONS[nation]
   if (!atlas || !f || !def) return null
@@ -72,7 +72,7 @@ export function nationPixels(frame: string, nation: NationId): { w: number; h: n
   return { w: f.w, h: f.h, data: out }
 }
 
-/** Adresa (data URL) snímku v barvách národa; vyrobí se jednou a pamatuje se. */
+/** Adresa (data URL) snímku v barvách rodu; vyrobí se jednou a pamatuje se. */
 export function nationIconUrl(frame: string, nation: NationId): string {
   const key = `${frame}_${nation}`
   let url = urls.get(key)
@@ -87,7 +87,7 @@ export function nationIconUrl(frame: string, nation: NationId): string {
 let fineIcons = false
 export function setFineIcons(on: boolean): void { fineIcons = on }
 const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
-/** Ikona jednotky (i `boat`, `workerb`) v barvách národa. */
+/** Ikona jednotky (i `boat`, `workerb`) v barvách rodu. */
 export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(unitBase(type, nation)), nation)
 /** Jsou ikony rozhraní v jemné podobě (dvojnásobné rozlišení)? */
 export const fineIconsOn = (): boolean => fineIcons
@@ -97,17 +97,17 @@ export const fineIconsOn = (): boolean => fineIcons
  */
 export const frameIconUrl = (base: string, nation: NationId, suffix = ''): string =>
   nationIconUrl(fineIcons && atlas?.frames.has(`${base}h${suffix}`) ? `${base}h${suffix}` : `${base}${suffix}`, nation)
-/** Odznak role jednotky v barvách národa (art/roles.px.js). */
+/** Odznak role jednotky v barvách rodu (art/roles.px.js). */
 export const roleIconUrl = (role: string, nation: NationId): string => nationIconUrl(`${fineIcons ? 'h2_' : ''}role_${role}`, nation)
 /** Základní snímek jednotky: její zvířecí podoba (`u_b<typ>`), pokud ji má. */
 export const unitBase = (type: string, nation = ''): string => {
   if (!atlas) return `u_${type}`
-  // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, lodě).
+  // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, plavidla).
   return atlas.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : atlas.frames.has(`u_b${type}`) ? `u_b${type}` : `u_${type}`
 }
 /** Druhy s vlastní kresbou jednotek (snímky `u_b<druh>…`), včetně krysáků (`barb`) a veverek svobodných kmenů (`free`). */
 const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume|barb|free)/
-/** Obrázek města velikosti 1–3 v barvách národa. */
+/** Obrázek města velikosti 1–3 v barvách rodu. */
 export const cityIconUrl = (size: number, nation: NationId): string => {
   const k = cityBase(size, nation)
   return nationIconUrl(k.startsWith('kcity_') ? (fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k) : fineFrame(k), nation)
@@ -115,9 +115,9 @@ export const cityIconUrl = (size: number, nation: NationId): string => {
 /** Základní snímek sídla: vlastní podoba druhu (`kcity_<národ>_<n>`), pokud ji má. */
 export const cityBase = (size: number, nation: string): string => (atlas?.frames.has(`kcity_${nation}_${size}`) ? `kcity_${nation}_${size}` : `city_${size}`)
 
-/** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny národy (druhý zdroj textury, ostré pixely). */
+/** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny rody (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {
-  if (!atlas) { console.warn('nationArt: atlas není načtený, národní snímky chybí'); return }
+  if (!atlas) { console.warn('nationArt: atlas není načtený, snímky rodů chybí'); return }
   const tex = textures.get(key)
   const nations = Object.keys(NATIONS) as NationId[]
   const todo: { name: string; frame: string; nation: NationId; r: Rect }[] = []
@@ -125,7 +125,7 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   for (const nation of nations) for (const [frame, f] of atlas.frames) {
     const name = `${frame}_${nation}`
     if (tex.has(name)) continue
-    // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní národy by textura zbytečně narostla přes limit karty.
+    // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní rody by textura zbytečně narostla přes limit karty.
     const kc = /^(?:h2_)?w?kcity_([a-z]+)_/.exec(frame)
     if (kc && kc[1] !== nation) continue
     // Jen zvířecí snímky: lidská kresba, která má zvířecí obdobu, se do textury nedává.
@@ -143,7 +143,7 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   if (!todo.length) return
   const canvas = document.createElement('canvas')
   canvas.width = SHEET_W; canvas.height = y + rowH + PAD
-  if (canvas.height > 4096) console.warn(`nationArt: list národních snímků je vysoký ${canvas.height} px, na některých kartách se nemusí vejít`)
+  if (canvas.height > 4096) console.warn(`nationArt: list snímků rodů je vysoký ${canvas.height} px, na některých kartách se nemusí vejít`)
   const ctx = canvas.getContext('2d')!
   for (const t of todo) {
     const px = nationPixels(t.frame, t.nation)!

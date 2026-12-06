@@ -15,13 +15,13 @@ function town(techs = true) {
 const WEALTH: BuildItem = { kind: 'project', id: 'wealth' }, FEAST: BuildItem = { kind: 'project', id: 'culture' }
 const MONUMENT: BuildItem = { kind: 'building', id: 'monument' }
 
-test('projekty: obchodování mění polovinu výroby na zlato, slavnosti čtvrtinu na kulturu', () => {
+test('projekty: obchodování mění polovinu výroby na žaludy, slavnosti čtvrtinu na kulturu', () => {
   const { s, c } = town()
   assert.ok(availableBuilds(s, c).some(it => it.kind === 'project' && it.id === 'wealth'), 'projekt je v nabídce výroby')
   const base = cityYields(s, c), income = playerIncome(s, 0).gold
   assert.equal(exec(s, 0, { t: 'build', city: c.id, item: WEALTH }).ok, true)
   assert.equal(cityYields(s, c).gold, base.gold + Math.floor(base.prod / 2))
-  assert.equal(playerIncome(s, 0).gold, income + Math.floor(base.prod / 2), 'zlato z projektu je vidět v příjmu říše')
+  assert.equal(playerIncome(s, 0).gold, income + Math.floor(base.prod / 2), 'žaludy z projektu je vidět v příjmu říše')
   assert.equal(exec(s, 0, { t: 'build', city: c.id, item: FEAST }).ok, true)
   assert.deepEqual(c.build, FEAST, 'druhý projekt první nahradí')
   assert.equal(cityYields(s, c).culture, base.culture + Math.floor(base.prod / 4))
@@ -41,7 +41,7 @@ test('projekty: stavba projekt vystřídá a po jejím dokončení se k němu m�
   const { s, c } = town()
   exec(s, 0, { t: 'build', city: c.id, item: WEALTH })
   assert.equal(exec(s, 0, { t: 'build', city: c.id, item: MONUMENT }).ok, true)
-  assert.deepEqual(c.build, MONUMENT, 'staví se monument')
+  assert.deepEqual(c.build, MONUMENT, 'staví se totem')
   assert.deepEqual(c.queue, [WEALTH], 'projekt čeká na konci fronty')
   exec(s, 0, { t: 'build', city: c.id, item: { kind: 'unit', id: 'warrior' } })
   assert.deepEqual(c.queue.map(q => q.kind), ['unit', 'project'], 'další položka se řadí před projekt')

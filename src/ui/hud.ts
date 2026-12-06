@@ -7,9 +7,9 @@ import { adviseTech, describeAI, recommendBuild, siteScore } from '../game/ai.ts
 
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
-import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
+import { acornWord, ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { GAIN_KEYS, techBuildings, techIcons, techNow } from './techGain.ts'
-import { currentViewer, KIN, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
+import { currentViewer, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
@@ -52,7 +52,7 @@ export function typo(s: string): string {
     .replace(/(\d)[ \t]+(?=[%\p{L}])/gu, `$1${NB}`)
     .replace(/ - /g, ' – ')
 }
-// Texty procházejí slovníkem světa: ve zvířecím světě se výrazy jako „Sluneční chrám“ či „barbaři“ vymění za zvířecí.
+// Texty procházejí worldText: jména jednotek a slovo pro sídlo se vymění za slova rodu, jehož očima se hráč dívá.
 /** Jméno stavby uprostřed věty. */
 const lowName = (s: string): string => s[0].toLowerCase() + s.slice(1)
 const cityNameOf = (s: { cities: { id: number; name: string }[] }, id: number): string => { const c = s.cities.find(o => o.id === id); return c ? ` do města ${c.name}` : '' }
@@ -71,7 +71,7 @@ export const effectIcons = (desc: string): string => {
   if (pop) out.push(`${ic('pop', 's')}&gt;${pop[1]}`)
   return out.join(' ')
 }
-/** Výnos ve větě nakreslený ikonou: „+1 žalud“ → „+1“ a žalud, „+25 % zlata“ → „+25 %“ a mince. Bere už ošetřený text z `esc`. */
+/** Výnos ve větě nakreslený ikonou: „+1 žalud“ → „+1“ a žalud, „+25 % žaludů“ → „+25 %“ a mince. Bere už ošetřený text z `esc`. */
 const YIELD_WORDS: [RegExp, string][] = [[/^(žalud|zlat)/, 'gold'], [/^jídl/, 'food'], [/^výrob/, 'prod'], [/^věd/, 'sci'], [/^kultur/, 'culture']]
 export const iconize = (html: string): string => html.replace(/([+−-]?\d+(?:,\d+)?(?:[ \u00a0]%)?)[ \u00a0](žalud\p{L}*|zlat\p{L}*|jídl\p{L}*|výrob\p{L}*|věd\p{L}*|kultur\p{L}*)/gu, (m, n: string, w: string) => {
   const hit = YIELD_WORDS.find(([re]) => re.test(w))
@@ -79,13 +79,13 @@ export const iconize = (html: string): string => html.replace(/([+−-]?\d+(?:,\
 })
 /** Atribut s bublinovou nápovědou. Tvar „Nadpis|text“, řádky odděluje \n. */
 export const tip = (s: string) => ` data-tip="${typo(worldText(s)).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`
-/** Portrét vůdce: ve zvířecím světě zvířecí podoba (`p_b_<národ>`). */
-export const portraitUrl = (nation: string): string => `${UI}p_${KIN[nation as NationId]?.leader ? 'b_' : ''}${nation}.png`
+/** Portrét vůdce rodu (`p_b_<rod>`); krysáci a svobodné kmeny vůdce nemají. */
+export const portraitUrl = (nation: string): string => `${UI}p_${NATIONS[nation as NationId]?.leader ? 'b_' : ''}${nation}.png`
 /** Ikona rozhraní. Platí se žaludy, takže místo mince se kreslí žalud, a obyvatele zastupuje hlava druhu hráče. */
 export const ic = (n: string, cls = '') => `<img class="ic ${cls}" src="${UI}ic_${n === 'gold' ? goldIcon() : n === 'pop' ? popIcon() : n}.png" alt="">`
 export const goldIcon = (): string => 'acorn'
 /** Hlavička obyvatele podle druhu hráče (art/heads.px.js); jinak lidská. */
-const popIcon = (): string => { const v = currentViewer(); return v && KIN[v]?.leader ? `pop_${v}` : 'pop' }
+const popIcon = (): string => { const v = currentViewer(); return v && NATIONS[v]?.leader ? `pop_${v}` : 'pop' }
 /** Jméno role. */
 export const roleName = (r: RoleId): string => ROLES[r].beast
 const TARGET_NAMES: Record<Target, string> = { foot: 'pěchota', spike: 'bodce', fast: 'rychlí', bow: 'střelci', city: 'města' }
@@ -113,7 +113,7 @@ export function roleRow(id: UnitId, nation: NationId, brief = false, tag = false
     if (m === null) return ''
     // Ve výrobě jen to, čím se jednotka liší od běžné.
     if (brief && grade(m) === 'even') return ''
-    const g = grade(m), note = t === 'city' && !d.siege ? `\nHradby: ${d.ranged ? 'střelba z nich ubere jen polovinu' : 'pěchota i jízda z nich ubere jen pětinu, s beranidlem u města plnou ránu'}.` : ''
+    const g = grade(m), note = t === 'city' && !d.siege ? `\nPalisády: ${d.ranged ? 'střelba z nich ubere jen polovinu' : 'pěchota i rychlí útočníci z nich ubere jen pětinu, s jednotkou Kláda u města plnou ránu'}.` : ''
     return `<i class="mu ${g}"${tip(`Proti: ${targetName(t)}|${g === 'up' ? 'Silná' : g === 'down' ? 'Slabá' : 'Běžný účinek'} (${factor(m)}).${note}`)}>${GRADE[g]}${NB}${esc(targetName(t))}</i>`
   }).join('')
   if (!cells && !tag) return ''
@@ -140,8 +140,8 @@ interface Tip { id: string; title: string; text: string }
 /** Číslo s jedním desetinným místem a desetinnou čárkou. */
 const dec1 = (n: number): string => (Math.round(n * 10) / 10).toString().replace('.', ',')
 /** Co dělá posádka – stejné vysvětlení v okně města, na mapě i v nápovědě. */
-const GARRISON_HELP = `Posádka: bojová jednotka ve městě přidá městu ${Math.round(GARRISON_SHARE * 100)} % své základní síly. Sama se nebrání a škodu nebere – rány jdou na hradby a obránce města; když město padne, padne s ním. Z města smí střílet i vyrazit do boje.`
-/** Rozpis obrany města po řádcích: základ, násobky (hradby, bašty…), posádka. */
+const GARRISON_HELP = `Posádka: bojová jednotka ve městě přidá městu ${Math.round(GARRISON_SHARE * 100)} % své základní síly. Sama se nebrání a škodu nebere – rány jdou na palisády a obránce města; když město padne, padne s ním. Z města smí střílet i vyrazit do boje.`
+/** Rozpis obrany města po řádcích: základ, násobky (palisády, trnitý val…), posádka. */
 function defenseRows(s: GameState, c: City): string {
   const d = cityDefense(s, c)
   const rows = [`Základ ${dec1(d.base)}: 7 + obyvatelé ${dec1(d.pop)} + technologie ${dec1(d.tech)}`]
@@ -192,7 +192,7 @@ export class Hud {
   private pickDiff: Difficulty = 'normal'
   private pickScenario: ScenarioId = 'valley'
   private setupStep = 0
-  /** Kolik lidí hraje u jednoho počítače a které národy si už vybrali. */
+  /** Kolik lidí hraje u jednoho počítače a které rody si už vybrali. */
   private pickHumans = 1
   private picks: NationId[] = []
   /** Národů ve hře celkem (lidé + soupeři vedení počítačem). */
@@ -274,16 +274,16 @@ export class Hud {
     const role = roleOf(id)
     const l = [...(role ? [`${roleName(role)}: ${ROLES[role].use}`, matchLine(id)].filter(Boolean) : []), d.desc, `Cena ${itemCost({ kind: 'unit', id }, me)} výroby · pohyb ${d.move}${d.str ? ` · síla ${st.str}` : ''}${d.ranged ? ` · střelba ${st.ranged} na ${d.range} pole` : ''}`]
     if (d.needs) l.push(`Vyžaduje surovinu: ${RESOURCES[d.needs].name}. Každý zdroj (ložisko s vylepšením na vašem území, nebo koupě) uživí ${UNITS_PER_SOURCE} takové jednotky.`)
-    if (d.replaces) l.push(`Národní jednotka (místo: ${UNITS[d.replaces].name}). Nestárne: s každým dalším věkem má o ${Math.round(UNIQUE_SCALE * 100)} % víc síly i ceny.`)
-    if (d.naval) l.push('Loď: staví se jen v pobřežním městě a pluje jen po vodě.')
-    if (!d.civilian) l.push('Vojsko nad volný limit stojí 1 zlato za tah.')
+    if (d.replaces) l.push(`Rodová jednotka (místo: ${UNITS[d.replaces].name}). Nestárne: s každým dalším věkem má o ${Math.round(UNIQUE_SCALE * 100)} % víc síly i ceny.`)
+    if (d.naval) l.push('Plavidlo: staví se jen v pobřežním městě a pluje jen po vodě.')
+    if (!d.civilian) l.push('Vojsko nad volný limit stojí 1 žalud za tah.')
     return `${d.name}|${l.join('\n')}`
   }
 
   private buildingTip(id: BuildingId): string {
     const d = BUILDINGS[id], nat = this.app.inGame ? this.me.nation : undefined
     const nb = nationBuilding(nat, id)
-    return `${buildingName(id, nat)}|${buildingDesc(id, nat)}${nb ? `\nNárodní stavba (místo: ${d.name}).` : ''}\nCena ${itemCost({ kind: 'building', id }, this.app.inGame ? this.me : undefined)} výroby${d.maint ? ` · údržba ${d.maint} zlato za tah` : ' · bez údržby'}`
+    return `${buildingName(id, nat)}|${buildingDesc(id, nat)}${nb ? `\nRodová stavba (místo: ${d.name}).` : ''}\nCena ${itemCost({ kind: 'building', id }, this.app.inGame ? this.me : undefined)} výroby${d.maint ? ` · údržba ${d.maint} ${acornWord(d.maint)} za tah` : ' · bez údržby'}`
   }
 
   /**
@@ -319,10 +319,10 @@ export class Hud {
     }
     // Co technologie mění mimo stavby a jednotky – jen heslovitě, podrobnosti jsou v encyklopedii.
     const extra: Partial<Record<TechId, string>> = {
-      bronze: 'ložiska železa; mýcení lesa', wheel: 'cesty', irrigation: 'farmy u řeky +1 jídlo', calendar: 'Sluneční chrám vyhrává misi',
-      construction: 'mosty přes řeky', tactics: 'šik ze dvou jednotek', armory: 'voj ze tří jednotek', commerce: 'trhové vsi +1 zlato (s cestou do hlavního města)',
-      empire: '+1 zlato v každém městě za každé dokončení', fishing: 'loviště u ryb',
-      sailing: 'nalodění na pobřežní vodu', navigation: 'plavba po oceánu; flotila ze dvou lodí',
+      bronze: 'ložiska křemene; mýcení lesa', wheel: 'cesty', irrigation: 'záhony u řeky +1 jídlo', calendar: 'Velký sněm vyhrává misi',
+      construction: 'mosty přes řeky', tactics: 'šik ze dvou jednotek', armory: 'voj ze tří jednotek', commerce: 'trhové vsi +1 žalud (se stezkou do hlavního města)',
+      empire: '+1 žalud v každém městě za každé dokončení', fishing: 'loviště u ryb',
+      sailing: 'nalodění na pobřežní vodu', navigation: 'plavba po oceánu; flotila ze dvou plavidel',
     }
     const more = extra[id] ? `<small class="tt-desc">${iconize(esc(extra[id]!))}</small>` : ''
     // Co technologie hned zlepší ve všech vašich městech dohromady (bez stavění) – třeba Zavlažování.
@@ -339,7 +339,7 @@ export class Hud {
   get me() { return this.app.state.players[this.app.me] }
   /** Id hráče, který se na hru dívá. */
   get my(): number { return this.app.me }
-  /** Ostatní národy (bez barbarů). */
+  /** Ostatní rody (bez krysáků). */
   get rivals() { return this.s.players.filter(p => p.id !== barbId(this.s) && p.id !== this.my) }
 
   // ------------------------------------------------------------ delegované kliky
@@ -434,7 +434,7 @@ export class Hud {
       case 'state-gift': app.stateGift(Number(arg)); break
       case 'state-fate': { const [id, fate] = String(arg).split(':'); app.stateFate(Number(id), fate as StateFate); break }
       case 'state-camp': { const i = Number(arg); this.closeModal(); app.scene.centerOn(i % this.s.W, (i / this.s.W) | 0); app.scene.ping(i % this.s.W, (i / this.s.W) | 0); break }
-      case 'war': this.confirm('Vyhlásit válku?', `Opravdu chcete vyhlásit válku národu ${NATIONS[this.s.players[Number(arg)].nation].name}?`, 'Vyhlásit válku', () => { app.declare(Number(arg)); this.showDiplo() }); break
+      case 'war': this.confirm('Vyhlásit válku?', `Opravdu chcete vyhlásit válku rodu ${NATIONS[this.s.players[Number(arg)].nation].name}?`, 'Vyhlásit válku', () => { app.declare(Number(arg)); this.showDiplo() }); break
       case 'peace': { const msg = app.proposePeace(Number(arg)); this.showDiplo(msg) ; break }
       case 'offer-yes': app.answerOffer(Number(arg), true); this.closeModal(); this.checkOffers(); break
       case 'offer-no': app.answerOffer(Number(arg), false); this.closeModal(); this.checkOffers(); break
@@ -449,7 +449,7 @@ export class Hud {
           difficulty: this.pickDiff, scenario: this.pickScenario, max: n,
           opts: { nations: n, maxTurns: this.pickTurns, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
           seed: random && this.pickSeed ? Number(this.pickSeed) : undefined,
-          info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'národy' : 'národů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy do setkání' : 'tahy po řadě'}`,
+          info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'rody' : 'rodů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy do setkání' : 'tahy po řadě'}`,
         })
         break
       }
@@ -487,7 +487,7 @@ export class Hud {
       case 'm-nation': if (!this.picks.includes(arg as NationId)) { this.pickNation = arg as NationId; sfx('select'); this.showSetup() } break
       case 'm-diff': this.pickDiff = arg as Difficulty; sfx('click'); this.showSetup(); break
       case 'm-start': {
-        // Hráči si vybírají národ jeden po druhém; po posledním hra začne.
+        // Hráči si vybírají rod jeden po druhém; po posledním hra začne.
         this.picks.push(this.pickNation)
         if (this.picks.length < this.pickHumans) { sfx('select'); this.pickNation = PLAYABLE.find(n => !this.picks.includes(n))!; this.showSetup(); break }
         sfx('found')
@@ -504,7 +504,7 @@ export class Hud {
         // Délka doporučená předchozím scénářem se vrátí na běžnou, pokud ji hráč mezitím nezměnil.
         if (SCENARIOS[this.pickScenario].turns === this.pickTurns && !SCENARIOS[arg as ScenarioId].turns) this.pickTurns = 160
         this.pickScenario = arg as ScenarioId
-        // Scénář s pevným počtem národů a doporučenou délkou si obojí nastaví sám.
+        // Scénář s pevným počtem rodů a doporučenou délkou si obojí nastaví sám.
         const sd = SCENARIOS[this.pickScenario]
         if (sd.nations) { this.pickNations = sd.nations; this.pickHumans = Math.min(this.pickHumans, sd.nations) }
         if (sd.turns) this.pickTurns = sd.turns
@@ -589,7 +589,7 @@ export class Hud {
     this.menu.innerHTML = worldHtml(`<h2>Hra po síti</h2><div class="lead" style="margin-top:18vh;font-size:26px">${esc(text)}</div><div class="setuprow"><button class="btn big" data-a="n-leave">Zrušit</button></div>`)
   }
 
-  /** Místnost: kdo je připojen, výběr národů; hostitel odtud hru spouští. */
+  /** Místnost: kdo je připojen, výběr rodů; hostitel odtud hru spouští. */
   showLobby(): void {
     const net = this.app.net
     const l = net?.lobby()
@@ -603,7 +603,7 @@ export class Hud {
       return `<div class="member" style="--c:${n.css}"><img src="${UI}em_${m.nation}.png" alt=""><b>${esc(m.name)}</b><span>${n.name}</span><small>${[m.host ? 'hostitel' : '', i === l.you ? 'vy' : ''].filter(Boolean).join(', ')}</small></div>`
     }).join('') + l.bots.map((b, i) => {
       const n = NATIONS[b]
-      return `<div class="member bot" style="--c:${n.css}"><img src="${UI}em_${b}.png" alt=""><b>Počítač</b><span>${n.name}</span><small>${esc(PERSONAS[n.persona].name.toLowerCase())}</small>${host ? `<button class="btn" data-a="n-bot-n" data-v="${i}"${tip('Jiný národ|Dá soupeři další volný národ.')}>Jiný národ</button><button class="btn" data-a="n-bot-x" data-v="${i}"${tip('Odebrat soupeře')}>✕</button>` : ''}</div>`
+      return `<div class="member bot" style="--c:${n.css}"><img src="${UI}em_${b}.png" alt=""><b>Počítač</b><span>${n.name}</span><small>${esc(PERSONAS[n.persona].name.toLowerCase())}</small>${host ? `<button class="btn" data-a="n-bot-n" data-v="${i}"${tip('Jiný rod|Dá soupeři další volný rod.')}>Jiný rod</button><button class="btn" data-a="n-bot-x" data-v="${i}"${tip('Odebrat soupeře')}>✕</button>` : ''}</div>`
     }).join('')
     const free = l.max - l.members.length - l.bots.length
     const tiles = PLAYABLE.map(id => {
@@ -611,7 +611,7 @@ export class Hud {
       const by = l.members.findIndex(m => m.nation === id)
       const bot = l.bots.includes(id)
       const taken = bot || (by >= 0 && by !== l.you)
-      return `<button class="ntile panel small ${id === mine ? 'sel' : ''} ${taken ? 'taken' : ''}" style="--c:${n.css}" data-a="n-pick" data-v="${id}" ${taken ? `disabled${tip(bot ? 'Tento národ vede počítač.' : `Tento národ si vybral hráč ${l.members[by].name}.`)}` : ''}>
+      return `<button class="ntile panel small ${id === mine ? 'sel' : ''} ${taken ? 'taken' : ''}" style="--c:${n.css}" data-a="n-pick" data-v="${id}" ${taken ? `disabled${tip(bot ? 'Tento rod vede počítač.' : `Tento rod si vybral hráč ${l.members[by].name}.`)}` : ''}>
         <img class="p" src="${portraitUrl(id)}" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
     }).join('')
     const n = NATIONS[mine], u = UNITS[n.unique]
@@ -629,11 +629,11 @@ export class Hud {
       <div class="lead">${esc(l.info)}</div>
       ${host ? `<div class="setuprow"><span>Pošlete spoluhráčům kód nebo odkaz:</span><input id="neturl" class="seed url" readonly value="${this.app.joinUrl}"><button class="btn" data-a="n-copy">Kopírovat odkaz</button></div>` : ''}
       <div class="members">${rows}</div>
-      ${host && free > 0 ? `<div class="setuprow"><button class="btn" data-a="n-bot"${tip('Přidat soupeře|Obsadí jedno volné místo národem, který povede počítač. Národ pak můžete změnit.')}>Přidat soupeře vedeného počítačem</button></div>` : ''}
-      <div class="setupinfo">${esc(free > 0 ? `${free === 1 ? 'Zbývá jedno volné místo' : free < 5 ? `Zbývají ${free} volná místa` : `Zbývá ${free} volných míst`} pro další hráče. Co při spuštění zůstane volné, povede počítač s vylosovaným národem.` : l.bots.length ? 'Všechna místa jsou obsazená.' : 'Všechna místa jsou obsazená lidmi.')}</div>
+      ${host && free > 0 ? `<div class="setuprow"><button class="btn" data-a="n-bot"${tip('Přidat soupeře|Obsadí jedno volné místo rodem, který povede počítač. Rod pak můžete změnit.')}>Přidat soupeře vedeného počítačem</button></div>` : ''}
+      <div class="setupinfo">${esc(free > 0 ? `${free === 1 ? 'Zbývá jedno volné místo' : free < 5 ? `Zbývají ${free} volná místa` : `Zbývá ${free} volných míst`} pro další hráče. Co při spuštění zůstane volné, povede počítač s vylosovaným rodem.` : l.bots.length ? 'Všechna místa jsou obsazená.' : 'Všechna místa jsou obsazená lidmi.')}</div>
       <div class="ntiles">${tiles}</div>
       ${detail}
-      <div class="setupinfo">${esc(host ? (l.members.length < 2 ? 'Počkejte, až se připojí aspoň jeden spoluhráč.' : 'Až budou všichni připraveni, spusťte hru. Později už se nikdo nový nepřipojí.') : 'Vyberte si národ a počkejte, až hostitel hru spustí.')}</div>
+      <div class="setupinfo">${esc(host ? (l.members.length < 2 ? 'Počkejte, až se připojí aspoň jeden spoluhráč.' : 'Až budou všichni připraveni, spusťte hru. Později už se nikdo nový nepřipojí.') : 'Vyberte si rod a počkejte, až hostitel hru spustí.')}</div>
       <div class="setuprow"><button class="btn big" data-a="n-leave">${host ? 'Zavřít místnost' : 'Odejít'}</button>${host ? `<button class="btn big" data-a="n-start" ${l.members.length < 2 ? 'disabled' : ''}>Spustit hru</button>` : ''}</div>
       <div class="nethelp">${esc(host ? 'Někomu se nedaří připojit? Záznam o spojení ukáže, jestli jeho pokus k vám vůbec dorazil.' : 'Zlobí spojení? Záznam o něm pomůže najít příčinu.')}<button class="btn small" data-a="net-log">Stáhnout záznam o spojení</button></div>`)
     this.menu.scrollTop = scroll
@@ -654,7 +654,7 @@ export class Hud {
     const tiles = PLAYABLE.map(id => {
       const n = NATIONS[id]
       const taken = this.picks.indexOf(id)
-      return `<button class="ntile panel ${id === this.pickNation ? 'sel' : ''} ${taken >= 0 ? 'taken' : ''}" style="--c:${n.css}" data-a="m-nation" data-v="${id}" ${taken >= 0 ? `disabled${tip(`Tento národ si vybral ${taken + 1}. hráč.`)}` : ''}>
+      return `<button class="ntile panel ${id === this.pickNation ? 'sel' : ''} ${taken >= 0 ? 'taken' : ''}" style="--c:${n.css}" data-a="m-nation" data-v="${id}" ${taken >= 0 ? `disabled${tip(`Tento rod si vybral ${taken + 1}. hráč.`)}` : ''}>
         <img class="p" src="${portraitUrl(id)}" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
     }).join('')
     const id = this.pickNation, n = NATIONS[id], u = UNITS[n.unique]
@@ -676,17 +676,17 @@ export class Hud {
       const sz = mapSize(sid, { players, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) })
       return `<button class="scen panel ${sid === this.pickScenario ? 'sel' : ''}" data-a="m-scen" data-v="${sid}">
         <canvas width="120" height="78" data-scen="${sid}"></canvas><div><h3>${esc(SCENARIOS[sid].name)}</h3><div class="lore">${esc(SCENARIOS[sid].desc)}</div>
-        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'národy' : 'národů'} · ${sz.W} × ${sz.H} polí` : SCENARIOS[sid].nations ? `Jen pro ${SCENARIOS[sid].nations} národy · ${sz.W} × ${sz.H} polí · doporučeno ${SCENARIOS[sid].turns} tahů` : `Mapa pro ${lo}–${hi} národů · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
+        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'rody' : 'rodů'} · ${sz.W} × ${sz.H} polí` : SCENARIOS[sid].nations ? `Jen pro ${SCENARIOS[sid].nations} rody · ${sz.W} × ${sz.H} polí · doporučeno ${SCENARIOS[sid].turns} tahů` : `Mapa pro ${lo}–${hi} rodů · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
     }).join('')
     const scroll = this.menu.scrollTop
     const sd = SCENARIOS[this.pickScenario]
     const ai = players - this.pickHumans
-    const humansInfo = this.netMode ? 'Do místnosti se vejde tolik hráčů, kolik je národů. Národy, které si nikdo nevezme, povede počítač (vylosují se ze zbylých).' : `${this.pickHumans === 1 ? 'Hrajete sami' : `U počítače se střídá ${this.pickHumans} hráčů; mezi tahy mapu zakryje opona`}${ai ? ` a ${ai === 1 ? 'jeden národ vede' : ai < 5 ? `${ai} národy vede` : `${ai} národů vede`} počítač (vylosují se ze zbylých).` : '. Všechny národy vedou lidé.'}`
+    const humansInfo = this.netMode ? 'Do místnosti se vejde tolik hráčů, kolik je rodů. Rody, které si nikdo nevezme, povede počítač (vylosují se ze zbylých).' : `${this.pickHumans === 1 ? 'Hrajete sami' : `U počítače se střídá ${this.pickHumans} hráčů; mezi tahy mapu zakryje opona`}${ai ? ` a ${ai === 1 ? 'jeden rod vede' : ai < 5 ? `${ai} rody vede` : `${ai} rodů vede`} počítač (vylosují se ze zbylých).` : '. Všechny rody vedou lidé.'}`
     // Možnosti hry v pravém sloupci: popisek vlevo, volba vpravo; `info` je vysvětlující řádek pod skupinou.
     // Na nízké obrazovce se vysvětlující řádky schovají (viz styl) a jejich text zůstane v nápovědě nad popiskem.
     const opt = (label: string, body: string, cls = '', why = '') => `<div class="opt ${cls}"><span${why ? tip(`${label.replace(/:$/, '')}|${why}`) : ''}>${label}</span>${body}</div>`
     const info = (text: string) => `<div class="optinfo">${esc(text)}</div>`
-    const landInfo = { continent: 'Jeden členitý kontinent: všichni jsou propojeni po souši.', continents: 'Několik pevnin oddělených mořem: sousedy máte po souši, zbytek světa až za vodou.', islands: 'Každý národ na vlastním ostrově: bez lodí se nikam nedostanete.' }[this.pickLand]
+    const landInfo = { continent: 'Jeden členitý kontinent: všichni jsou propojeni po souši.', continents: 'Několik pevnin oddělených mořem: sousedy máte po souši, zbytek světa až za vodou.', islands: 'Každý rod na vlastním ostrově: bez plavidel se nikam nedostanete.' }[this.pickLand]
     const diffInfo = `${DIFFICULTY[this.pickDiff].desc} Hra trvá nejvýš ${this.pickTurns} tahů, pak rozhodne skóre. ${GAME_LENGTHS.find(g => g[0] === this.pickTurns)?.[2] ?? ''}`
     const randomRows = this.pickScenario !== 'random' ? '' : `
       ${opt('Krajina:', seg('m-land', this.pickLand, [['continent', 'Pevnina'], ['continents', 'Kontinenty'], ['islands', 'Souostroví']]), 'tight', landInfo)}
@@ -699,23 +699,23 @@ export class Hud {
       <div class="setupgrid">
         <div class="scens many">${scens}</div>
         <div class="opts panel">
-          ${opt('Národů:', seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]), v => (sd.nations && v !== sd.nations ? `Scénář ${sd.name} je jen pro ${sd.nations} národy. Pro jiný počet zvolte jiný scénář.` : undefined)))}
+          ${opt('Rodů:', seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]), v => (sd.nations && v !== sd.nations ? `Scénář ${sd.name} je jen pro ${sd.nations} rody. Pro jiný počet zvolte jiný scénář.` : undefined)))}
           ${this.netMode ? '' : opt(`Z${NB}toho lidí:`, seg('m-humans', this.pickHumans, Array.from({ length: players }, (_, k) => [k + 1, String(k + 1)])), '', humansInfo)}
           ${info(humansInfo)}${randomRows}
           ${opt('Obtížnost:', seg('m-diff', this.pickDiff, (Object.keys(DIFFICULTY) as Difficulty[]).map(d => [d, DIFFICULTY[d].name])), '', diffInfo)}
           ${opt('Délka hry:', seg('m-turns', this.pickTurns, GAME_LENGTHS.map(([n, name]) => [n, `${name}<small>${n}${NB}tahů</small>`] as [number, string])), 'turns')}
-          ${opt('Barbaři:', seg('m-barb', this.pickBarb, [[0, 'Žádní'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']]))}
+          ${opt('Krysáci:', seg('m-barb', this.pickBarb, [[0, 'Žádní'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']]))}
           ${info(diffInfo)}
           ${this.netMode ? `${opt('Tahy:', seg('m-simul', this.pickSimul ? '1' : '0', [['1', 'Souběžné do setkání'], ['0', 'Po řadě']]))}
           ${info(this.pickSimul ? 'Hráči, kteří se ještě nepotkali, táhnou zároveň – nikdo nečeká. Kdo se potká, od dalšího tahu se s tím druhým střídá.' : 'Hráči táhnou jeden po druhém od začátku hry.')}` : ''}
-          <div class="optbtns"><button class="btn big" data-a="m-back">Zpět</button>${this.netMode ? '<button class="btn big" data-a="n-open">Otevřít místnost</button>' : '<button class="btn big" data-a="m-next">Dál: výběr národa</button>'}</div>
+          <div class="optbtns"><button class="btn big" data-a="m-back">Zpět</button>${this.netMode ? '<button class="btn big" data-a="n-open">Otevřít místnost</button>' : '<button class="btn big" data-a="m-next">Dál: výběr rodu</button>'}</div>
         </div>
       </div>` : `
-      <h2>${multi ? `${who}. hráč: vyberte svůj národ` : 'Vyberte svůj národ'}</h2>
-      <div class="lead">${esc(`${sd.name}, ${players} ${players < 5 ? 'národy' : 'národů'}, obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()}. Každý národ má výjimečnou vlastnost, národní jednotku a národní stavbu.`)}</div>
+      <h2>${multi ? `${who}. hráč: vyberte svůj rod` : 'Vyberte svůj rod'}</h2>
+      <div class="lead">${esc(`${sd.name}, ${players} ${players < 5 ? 'rody' : 'rodů'}, obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()}. Každý rod má výjimečnou vlastnost, rodovou jednotku a rodovou stavbu.`)}</div>
       <div class="ntiles">${tiles}</div>
       ${detail}
-      <div class="setupinfo">${esc(multi ? `Vybráno: ${this.picks.map((x, k) => `${k + 1}. hráč – ${NATIONS[x].name}`).join(', ') || 'zatím nikdo'}.` : ai ? 'Soupeři se vylosují ze zbylých národů.' : '')}</div>
+      <div class="setupinfo">${esc(multi ? `Vybráno: ${this.picks.map((x, k) => `${k + 1}. hráč – ${NATIONS[x].name}`).join(', ') || 'zatím nikdo'}.` : ai ? 'Soupeři se vylosují ze zbylých rodů.' : '')}</div>
       <div class="setuprow"><button class="btn big" data-a="m-back">Zpět</button><button class="btn big" data-a="m-start">${last ? 'Začít hru' : `Dál: ${who + 1}. hráč`}</button></div>`)
     this.menu.scrollTop = scroll
     this.drawScenarioPreviews()
@@ -723,7 +723,7 @@ export class Hud {
 
   private previewCache = new Map<string, { W: number; H: number; cols: string[] }>()
 
-  /** Malý náhled mapy scénáře ve velikosti pro zvolený počet národů; náhodná země zůstává tajemstvím. */
+  /** Malý náhled mapy scénáře ve velikosti pro zvolený počet rodů; náhodná země zůstává tajemstvím. */
   private drawScenarioPreviews(): void {
     for (const cv of this.menu.querySelectorAll<HTMLCanvasElement>('canvas[data-scen]')) {
       const id = cv.dataset.scen as ScenarioId
@@ -740,7 +740,7 @@ export class Hud {
       if (!pv) {
         const sc = generateScenario(handSeed(id, tierOf(this.pickNations)), id, { players: this.pickNations })
         const cols = sc.tiles.map(t => (t.special === 'ruins' ? '#f2c230' : t.river && t.t !== 'desert' && id === 'river' ? '#3d7bd0' : t.forest ? '#2f7a3a' : Hud.MINI[t.t]))
-        // Trůnní město stojí tam, kde jinde ruiny.
+        // Dubová tvrz stojí tam, kde jinde trosky.
         if (SCENARIOS[id].throne) cols[sc.ruins[1] * sc.W + sc.ruins[0]] = '#f2c230'
         for (const [x, y] of sc.starts) cols[y * sc.W + x] = '#ffffff'
         pv = { W: sc.W, H: sc.H, cols }
@@ -811,11 +811,11 @@ export class Hud {
       research = `<div class="research ${any && citiesOf(s, this.my).length ? 'need' : ''}" data-a="tech-open"${tip('Výzkum|Kliknutím otevřete strom technologií (T) a zvolte, co zkoumat.')}>${ic('sci')}<span>${any ? 'Zvolte výzkum' : 'Vše objeveno'}</span></div>`
     }
     this.top.innerHTML = worldHtml(`
-      <div class="nation" style="color:${n.css}"${tip(`${n.name} – ${n.trait}|${n.traitDesc}\nNárodní jednotka: ${UNITS[n.unique].name}. ${UNITS[n.unique].desc}${NATION_BUILDING[p.nation] ? `\nNárodní stavba: ${NATION_BUILDING[p.nation]!.name}. ${NATION_BUILDING[p.nation]!.desc}` : ''}`)}><img src="${UI}em_${p.nation}.png" alt="">${n.name}</div>
-      <div class="stat"${tip(`Pokladna: ${p.gold} zlata|Města vynášejí: +${inc.gold + inc.maint + inc.upkeep - inc.trade - inc.routes}\nÚdržba budov: −${inc.maint}\nŽold vojska: −${inc.upkeep} (jednotek ${mil}, zdarma ${freeUnits(s, this.my)})${inc.trade ? `\nObchod se surovinami: ${signed(inc.trade)}` : ''}${routeSlots(s, this.my) ? `\nObchodní cesty: ${signed(inc.routes)} (${routesOf(s, this.my).length} / ${routeSlots(s, this.my)}; seznam je v Přehledu)` : ''}\nCelkem za tah: ${signed(inc.gold)}\nZa zlato lze ve městě dokončit výrobu ihned. Prázdná pokladna brzdí výzkum.`)}>${ic('gold')}${p.gold} <small>${signed(inc.gold)}</small></div>
-      <div class="stat"${tip('Věda za tah|Každí dva obyvatelé dávají 1 vědu; víc přidává hlavní město, knihovny, univerzity a akademie.')}>${ic('sci')}<small>${signed(inc.sci)}</small></div>
-      <div class="stat clickable ${traditionReady(p) ? 'need' : ''}" data-a="trad-open"${tip(`Kultura: ${p.culture} / ${traditionCost(p.traditions.length)}|Města dohromady dávají ${signed(cult)} kultury za tah. Za nastřádanou kulturu si národ vybírá tradice – trvalé výhody (máte ${p.traditions.length}).${traditionReady(p) ? '\nMůžete zvolit novou tradici!' : cult > 0 ? `\nDalší tradice za ${Math.max(1, Math.ceil((traditionCost(p.traditions.length) - p.culture) / cult))} tahů.` : ''}\nKaždé město navíc svou kulturou rozšiřuje hranice. Kliknutím otevřete tradice (C).`)}>${ic('culture')}${p.culture}<small>/${traditionCost(p.traditions.length)}</small></div>
-      <div class="stat clickable" data-a="mission"${tip(`${ERAS[p.era].name}|${p.era < ERAS.length - 1 ? `Další věk (${ERAS[p.era + 1].name}) při ${ERAS[p.era + 1].techs} technologiích, máte ${p.techs.length}. Vstup do věku přináší zlato a kulturu; kdo je první, získá zlatý věk.` : 'Dosáhli jste posledního věku.'}${s.turn < p.goldenUntil ? `\nZlatý věk: ještě ${p.goldenUntil - s.turn} tahů (+1 výroba, zlato a kultura v každém městě).` : ''}`)}>${s.turn < p.goldenUntil ? '<b style="color:var(--gold)">★</b> ' : ''}${ERAS[p.era].name.replace(/^Věk | věk$/, '').replace(/^./, ch => ch.toUpperCase())}</div>
+      <div class="nation" style="color:${n.css}"${tip(`${n.name} – ${n.trait}|${n.traitDesc}\nRodová jednotka: ${UNITS[n.unique].name}. ${UNITS[n.unique].desc}${NATION_BUILDING[p.nation] ? `\nRodová stavba: ${NATION_BUILDING[p.nation]!.name}. ${NATION_BUILDING[p.nation]!.desc}` : ''}`)}><img src="${UI}em_${p.nation}.png" alt="">${n.name}</div>
+      <div class="stat"${tip(`Pokladna: ${p.gold} žaludů|Města vynášejí: +${inc.gold + inc.maint + inc.upkeep - inc.trade - inc.routes}\nÚdržba budov: −${inc.maint}\nŽold vojska: −${inc.upkeep} (jednotek ${mil}, zdarma ${freeUnits(s, this.my)})${inc.trade ? `\nObchod se surovinami: ${signed(inc.trade)}` : ''}${routeSlots(s, this.my) ? `\nObchodní stezky: ${signed(inc.routes)} (${routesOf(s, this.my).length} / ${routeSlots(s, this.my)}; seznam je v Přehledu)` : ''}\nCelkem za tah: ${signed(inc.gold)}\nZa žaludy lze ve městě dokončit výrobu ihned. Prázdná pokladna brzdí výzkum.`)}>${ic('gold')}${p.gold} <small>${signed(inc.gold)}</small></div>
+      <div class="stat"${tip('Věda za tah|Každí dva obyvatelé dávají 1 vědu; víc přidává hlavní město, síně svitků, vysoké síně a sovince.')}>${ic('sci')}<small>${signed(inc.sci)}</small></div>
+      <div class="stat clickable ${traditionReady(p) ? 'need' : ''}" data-a="trad-open"${tip(`Kultura: ${p.culture} / ${traditionCost(p.traditions.length)}|Města dohromady dávají ${signed(cult)} kultury za tah. Za nastřádanou kulturu si rod vybírá tradice – trvalé výhody (máte ${p.traditions.length}).${traditionReady(p) ? '\nMůžete zvolit novou tradici!' : cult > 0 ? `\nDalší tradice za ${Math.max(1, Math.ceil((traditionCost(p.traditions.length) - p.culture) / cult))} tahů.` : ''}\nKaždé město navíc svou kulturou rozšiřuje hranice. Kliknutím otevřete tradice (C).`)}>${ic('culture')}${p.culture}<small>/${traditionCost(p.traditions.length)}</small></div>
+      <div class="stat clickable" data-a="mission"${tip(`${ERAS[p.era].name}|${p.era < ERAS.length - 1 ? `Další věk (${ERAS[p.era + 1].name}) při ${ERAS[p.era + 1].techs} technologiích, máte ${p.techs.length}. Vstup do věku přináší žaludy a kulturu; kdo je první, získá zlatý věk.` : 'Dosáhli jste posledního věku.'}${s.turn < p.goldenUntil ? `\nZlatý věk: ještě ${p.goldenUntil - s.turn} tahů (+1 výroba, žaludy a kultura v každém městě).` : ''}`)}>${s.turn < p.goldenUntil ? '<b style="color:var(--gold)">★</b> ' : ''}${ERAS[p.era].name.replace(/^Věk | věk$/, '').replace(/^./, ch => ch.toUpperCase())}</div>
       ${research}
       ${this.resourceChips()}
       <div class="stat"${tip(`Tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns}|Po posledním tahu rozhodne o vítězi skóre.`)}>${ic('turn')}${Math.min(s.turn, s.maxTurns)}${NB}/${NB}${s.maxTurns}</div>
@@ -847,7 +847,7 @@ export class Hud {
     const s = this.s
     const rows = l.members.map((m, i) => `${net.online(i) ? '●' : '○'} ${m.name} – ${NATIONS[m.nation].name}${i === l.you ? ' (vy)' : ''}${m.host ? ' (hostitel)' : ''}${net.online(i) ? '' : ' – bez spojení'}${s.players[i]?.away ? ' – hraje počítač' : ''}${s.cur === i && !s.over ? ' – na tahu' : ''}`)
     const off = l.members.some((_, i) => !net.online(i)) || !net.ready
-    return `<div class="stat"${tip(`Hra po síti – místnost ${l.code}|${rows.join('\n')}${net.role === 'host' ? '\nHráč, kterému vypadne spojení, se vrátí stejným kódem. Je-li zrovna na tahu, můžete jeho národ předat počítači.' : ''}`)}><b style="color:${off ? 'var(--bad)' : 'var(--good)'}">●</b> ${l.code}</div>`
+    return `<div class="stat"${tip(`Hra po síti – místnost ${l.code}|${rows.join('\n')}${net.role === 'host' ? '\nHráč, kterému vypadne spojení, se vrátí stejným kódem. Je-li zrovna na tahu, můžete jeho rod předat počítači.' : ''}`)}><b style="color:${off ? 'var(--bad)' : 'var(--good)'}">●</b> ${l.code}</div>`
   }
 
   // ------------------------------------------------------------ chat
@@ -921,19 +921,19 @@ export class Hud {
     const acts: string[] = []
     if (u.type === 'settler') { const err = canFoundCity(s, u); acts.push(btn('found', `Založit město`, 'B', 'flag', false, err ?? 'Založí město na tomto poli')) }
     if (u.type === 'worker') {
-      if (u.work) acts.push(`<span>${jobInfo(u.work).name}: ještě ${u.workLeft}${NB}${turnsWord(u.workLeft)}${u.roadTo ? ', pak cesta dál' : ''}</span>`)
+      if (u.work) acts.push(`<span>${jobInfo(u.work).name}: ještě ${u.workLeft}${NB}${turnsWord(u.workLeft)}${u.roadTo ? ', pak stezka dál' : ''}</span>`)
       else {
-        // Co lze postavit na poli, kde dělníci stojí – i s důvodem, proč něco nejde. Rádce označí, co se tu hodí nejvíc.
+        // Co lze postavit na poli, kde hrabáči stojí – i s důvodem, proč něco nejde. Rádce označí, co se tu hodí nejvíc.
         const recJob = this.app.hints ? recommendJob(s, idx(s, u.x, u.y), this.my) : null
         for (const j of tileJobs(s, idx(s, u.x, u.y), this.my)) {
           const verb = (j.job === recJob ? recTipIcon() : '') + (j.job === 'repair' ? j.name : jobInfo(j.job).verb)
           const tt = `${j.name}|${j.effect ? `${j.effect[0].toUpperCase()}${j.effect.slice(1)}.\n` : ''}Stavba trvá ${j.turns} ${turnsWord(j.turns)}.${j.ok ? '' : `\nNelze: ${j.why}.`}`
           if (j.ok || j.why !== 'už stojí') acts.push(btn(`imp:${j.job}`, verb, '', j.job === 'road' ? 'road' : 'work', !j.ok || u.moves <= 0, tt))
         }
-        if (!emb && hasTech(this.me, ROAD.tech)) acts.push(`<button class="btn ${this.app.roadMode ? 'on' : ''}" data-a="unit" data-v="roadto"${tip('Cesta až do…|Kliknete na cílové pole a dělníci postaví cestu pole po poli až tam. Sami se přesouvají, dokud není hotovo.')}>${ic('road', 's')}Cesta do…<kbd>R</kbd></button>`)
+        if (!emb && hasTech(this.me, ROAD.tech)) acts.push(`<button class="btn ${this.app.roadMode ? 'on' : ''}" data-a="unit" data-v="roadto"${tip('Stezka až do…|Kliknete na cílové pole a hrabáči postaví stezku pole po poli až tam. Sami se přesouvají, dokud není hotovo.')}>${ic('road', 's')}Stezka do…<kbd>R</kbd></button>`)
       }
     }
-    // Kupec: města, kam může vést obchodní cestu, od nejvýnosnějšího.
+    // Krosnář: města, kam může vést obchodní cestu, od nejvýnosnějšího.
     let tradeHint = ''
     if (u.type === 'trader') {
       const home = traderHome(s, u)
@@ -941,12 +941,12 @@ export class Hud {
       for (const t of tg.slice(0, 4)) {
         const y = routeValue(s, this.my, home!, t.city, routePath(s, this.my, home!, t.city)!)
         const near = hexDist(u.x, u.y, t.city.x, t.city.y) <= 1
-        acts.push(btn(`trade:${t.city.id}`, `${esc(t.city.name)} +${t.gold}`, '', 'trade', false, `Obchodní cesta ${home!.name} – ${t.city.name}|${y.parts.map(([n, v]) => `${n}: +${v}`).join('\n')}\nCelkem +${y.gold} zlata za tah${y.partner ? `, majitel města dostane +${y.partner}` : ''}.\n${near ? 'Kupec stojí u města: cestu založí hned a tím zanikne.' : 'Kupec k městu dojde sám, cestu založí a tím zanikne.'}`))
+        acts.push(btn(`trade:${t.city.id}`, `${esc(t.city.name)} +${t.gold}`, '', 'trade', false, `Obchodní stezka ${home!.name} – ${t.city.name}|${y.parts.map(([n, v]) => `${n}: +${v}`).join('\n')}\nCelkem +${y.gold} žaludů za tah${y.partner ? `, majitel města dostane +${y.partner}` : ''}.\n${near ? 'Krosnář stojí u města: stezku založí hned a tím zanikne.' : 'Krosnář k městu dojde sám, stezku založí a tím zanikne.'}`))
       }
-      tradeHint = !home ? 'Kupec nemá město, ze kterého by cesta vedla.'
-        : u.tradeTo !== undefined ? `Kupec jde založit obchodní cestu ${home.name} – ${s.cities.find(c => c.id === u.tradeTo)?.name ?? '?'}.`
-        : tg.length ? `Vyberte město níže, nebo klikněte na cizí město na mapě: kupec k němu dojde a založí obchodní cestu z města ${home.name}. Vzdálenější město, cizí národ a suroviny, které doma nemáte, vynášejí víc.`
-        : `Z města ${home.name} teď není kam obchodní cestu vést: žádné známé město v dosahu, se kterým nejste ve válce.`
+      tradeHint = !home ? 'Krosnář nemá město, ze kterého by stezka vedla.'
+        : u.tradeTo !== undefined ? `Krosnář jde založit obchodní stezku ${home.name} – ${s.cities.find(c => c.id === u.tradeTo)?.name ?? '?'}.`
+        : tg.length ? `Vyberte město níže, nebo klikněte na cizí město na mapě: krosnář k němu dojde a založí obchodní stezku z města ${home.name}. Vzdálenější město, cizí rod a suroviny, které doma nemáte, vynášejí víc.`
+        : `Z města ${home.name} teď není kam obchodní stezku vést: žádné známé město v dosahu, se kterým nejste ve válce.`
     }
     // Povýšení a přezbrojení.
     const pend = pendingPromos(u)
@@ -954,32 +954,32 @@ export class Hud {
     const upT = civ ? null : upgradeTarget(s, u)
     if (upT) {
       const why = upgradeBlock(s, u)
-      acts.push(`<button class="btn${why ? '' : ' upok'}" data-a="unit" data-v="upgrade" ${why ? 'disabled' : ''}${tip(`Přezbrojit: ${UNITS[upT].name}|${UNITS[upT].desc}\nSíla ${UNITS[upT].str}${UNITS[upT].ranged ? `, střelba ${UNITS[upT].ranged}` : ''}, pohyb ${UNITS[upT].move}. Zkušenosti a povýšení zůstanou.\nCena ${upgradeCost(s, u)} zlata, spotřebuje tah.${why ? `\nNelze: ${why}` : ''}`)}>${ic('up', 's')}${UNITS[upT].name} ${ic('gold', 's')}${upgradeCost(s, u)}<kbd>U</kbd></button>`)
+      acts.push(`<button class="btn${why ? '' : ' upok'}" data-a="unit" data-v="upgrade" ${why ? 'disabled' : ''}${tip(`Přezbrojit: ${UNITS[upT].name}|${UNITS[upT].desc}\nSíla ${UNITS[upT].str}${UNITS[upT].ranged ? `, střelba ${UNITS[upT].ranged}` : ''}, pohyb ${UNITS[upT].move}. Zkušenosti a povýšení zůstanou.\nCena ${upgradeCost(s, u)} žaludů, spotřebuje tah.${why ? `\nNelze: ${why}` : ''}`)}>${ic('up', 's')}${UNITS[upT].name} ${ic('gold', 's')}${upgradeCost(s, u)}<kbd>U</kbd></button>`)
       const same = unitsOf(s, this.my).filter(o => o.type === u.type && !upgradeBlock(s, o))
-      if (same.length > 1) acts.push(`<button class="btn small" data-a="unit" data-v="upgradeall"${tip(`Přezbrojit všechny|Přezbrojí všech ${same.length} jednotek tohoto druhu, které stojí na vašem území a mají pohyb – dokud stačí zlato (${upgradeCost(s, u)} za kus).`)}>${ic('up', 's')}Všechny (${same.length})</button>`)
+      if (same.length > 1) acts.push(`<button class="btn small" data-a="unit" data-v="upgradeall"${tip(`Přezbrojit všechny|Přezbrojí všech ${same.length} jednotek tohoto druhu, které stojí na vašem území a mají pohyb – dokud stačí žaludy (${upgradeCost(s, u)} za kus).`)}>${ic('up', 's')}Všechny (${same.length})</button>`)
     }
-    // Dar jednotky městskému státu, který o ni stojí a u kterého jednotka stojí.
+    // Dar jednotky svobodnému kmeni, který o ni stojí a u kterého jednotka stojí.
     const gift = civ ? null : giftUnitTarget(s, u)
-    if (gift) acts.push(btn('stategive', 'Darovat státu', '', 'peace', false, `Darovat městskému státu ${gift.name}|Jednotka přejde do služeb státu (přijdete o ni) a váš vztah vzroste o ${QUEST_POINTS.unit}.`))
+    if (gift) acts.push(btn('stategive', 'Darovat kmeni', '', 'peace', false, `Darovat svobodnému kmeni ${gift.name}|Jednotka přejde do služeb kmene (přijdete o ni) a váš vztah vzroste o ${QUEST_POINTS.unit}.`))
     const ward = wardOf(s, u)
     const guard = civ ? escortOf(s, u) : undefined
     const resting = u.fortified || u.sleep || u.work || u.goto || u.auto || u.roadTo || ward
-    if (resting) acts.push(btn('wake', ward ? 'Zrušit doprovod' : u.auto ? 'Zrušit automatiku' : u.roadTo ? 'Zrušit stavbu cesty' : u.work ? 'Přerušit práci' : u.goto ? 'Zrušit cestu' : 'Probudit', '', '', false, 'Jednotka zruší dosavadní rozkaz a počká na nový.'))
+    if (resting) acts.push(btn('wake', ward ? 'Zrušit doprovod' : u.auto ? 'Zrušit automatiku' : u.roadTo ? 'Zrušit stavbu stezky' : u.work ? 'Přerušit práci' : u.goto ? 'Zrušit cestu' : 'Probudit', '', '', false, 'Jednotka zruší dosavadní rozkaz a počká na nový.'))
     else {
-      if (u.type === 'worker') acts.push(btn('auto', 'Automaticky', 'E', 'work', false, 'Automatika|Dělníci budou sami chodit po vašem území a stavět vylepšení, která se zrovna hodí. Před nepřítelem utečou do města.'))
+      if (u.type === 'worker') acts.push(btn('auto', 'Automaticky', 'E', 'work', false, 'Automatika|Hrabáči budou sami chodit po vašem území a stavět vylepšení, která se zrovna hodí. Před nepřítelem utečou do města.'))
       else if (u.type === 'scout' || isNaval(u)) acts.push(btn('auto', 'Zkoumat', 'E', 'move', false, 'Automatický průzkum|Jednotka bude sama odkrývat neznámá pole, dokud je co zkoumat.'))
       if (!civ && !emb) acts.push(btn('fortify', 'Opevnit', 'F', 'shield', false, u.attacked || u.moves <= 0 ? '+25 % k obraně, jednotka čeká. Protože v tomto tahu útočila nebo už nemá pohyb, začne opevnění platit až od příštího tahu.' : '+25 % k obraně, jednotka čeká. Platí hned.'))
       // Spojení se sousední stejnou jednotkou a rozdělení zpět.
       if (!civ && mergeTargets(s, u).length) { const n = unitSize(u) + unitSize(mergeTargets(s, u)[0]); acts.push(btn('merge', isNaval(u) ? (n === 3 ? 'Spojit v loďstvo' : 'Spojit ve flotilu') : n === 3 ? 'Spojit ve voj' : 'Spojit v šik', 'J', 'shield', false, `${formationName(n, isNaval(u))}|Jednotka se připojí k sousední stejné jednotce. Vznikne jedna jednotka na jednom poli se silou +${Math.round(((FORMATION[n] ?? 1) - 1) * 100)} %. Životy se zprůměrují, zkušenosti se berou od zkušenější. Žold i suroviny se dál počítají za každou zvlášť. Stojí zbytek tahu.`)) }
       if (!civ && unitSize(u) > 1) { const why = splitBlock(s, u); acts.push(btn('split', 'Rozdělit', '', 'move', !!why, `Rozdělit ${formationName(unitSize(u), isNaval(u)).toLowerCase()}|Jednotky se rozestoupí na volná sousední pole, každá se stejnými životy a zkušenostmi. Jde jen na vlastním území.${why ? `\nNelze: ${why}` : ''}`)) }
-      if (!civ && !pillageBlock(s, u)) acts.push(btn('pillage', 'Vyplenit', 'P', 'str', false, `Vyplenit pole|Vylepšení (napodruhé cesta) na tomto poli přestane fungovat, dokud ho nepřítel neopraví. Stojí zbytek tahu a přinese ${PILLAGE_GOLD} zlata. Vypleněný důl či ohrada nedodává surovinu, vypleněná cesta přeruší spojení měst.`))
-      if (!civ && !isNaval(u) && unitsOf(s, this.my).some(o => slotOf(o) !== 'mil' && Math.abs(o.x - u.x) <= 1 && Math.abs(o.y - u.y) <= 1 && !escortBlock(s, u, o))) acts.push(btn('escort', 'Doprovázet', 'G', 'shield', false, 'Doprovod|Jednotka se sváže s vaší civilní jednotkou nebo strojem (beranidlo, obléhací věž) na stejném nebo sousedním poli: půjde všude s ním a bude ho chránit, dokud jí nedáte jiný rozkaz.'))
+      if (!civ && !pillageBlock(s, u)) acts.push(btn('pillage', 'Vyplenit', 'P', 'str', false, `Vyplenit pole|Vylepšení (napodruhé stezka) na tomto poli přestane fungovat, dokud ho nepřítel neopraví. Stojí zbytek tahu a přinese ${PILLAGE_GOLD} žaludů. Vypleněný lom či ohrada nedodává surovinu, vypleněná stezka přeruší spojení měst.`))
+      if (!civ && !isNaval(u) && unitsOf(s, this.my).some(o => slotOf(o) !== 'mil' && Math.abs(o.x - u.x) <= 1 && Math.abs(o.y - u.y) <= 1 && !escortBlock(s, u, o))) acts.push(btn('escort', 'Doprovázet', 'G', 'shield', false, 'Doprovod|Jednotka se sváže s vaší civilní jednotkou nebo strojem (kláda, posed) na stejném nebo sousedním poli: půjde všude s ním a bude ho chránit, dokud jí nedáte jiný rozkaz.'))
       acts.push(btn('sleep', 'Spát', 'Z', 'skip'))
       acts.push(btn('skip', 'Přeskočit', 'X'))
     }
     acts.push(`<button class="btn small danger" data-a="unit" data-v="disband" data-tip="Rozpustit jednotku">✕</button>`)
     const eta = this.app.gotoEta
-    const status = [ward ? `doprovází: ${UNITS[ward.type].name}` : guard ? `chrání je: ${UNITS[guard.type].name}` : u.auto ? 'automatika' : u.roadTo ? 'staví cestu' : u.todo === 'found' ? 'jde založit město' : u.tradeTo !== undefined ? 'jde založit obchodní cestu' : u.todo ? 'jde za prací' : u.work ? 'pracuje' : u.fortified ? (u.fortWait ? 'opevňuje se – bonus od příštího tahu' : 'opevněna, +25 % obrana') : u.sleep ? 'spí' : u.goto ? `na cestě${eta > 0 ? `, dorazí za ${eta} ${turnsWord(eta)}` : ''}${u.way.length ? `, pak ještě ${u.way.length} ${u.way.length === 1 ? 'bod' : u.way.length < 5 ? 'body' : 'bodů'}` : ''}` : u.moves <= 0 ? 'bez pohybu' : '', emb ? 'naloděna' : '', !civ && d.siege && d.ranged && u.moved ? 'po přesunu, střílet může až příští tah' : ''].filter(Boolean).join(', ')
+    const status = [ward ? `doprovází: ${UNITS[ward.type].name}` : guard ? `chrání je: ${UNITS[guard.type].name}` : u.auto ? 'automatika' : u.roadTo ? 'staví stezku' : u.todo === 'found' ? 'jde založit město' : u.tradeTo !== undefined ? 'jde založit obchodní stezku' : u.todo ? 'jde za prací' : u.work ? 'pracuje' : u.fortified ? (u.fortWait ? 'opevňuje se – bonus od příštího tahu' : 'opevněna, +25 % obrana') : u.sleep ? 'spí' : u.goto ? `na cestě${eta > 0 ? `, dorazí za ${eta} ${turnsWord(eta)}` : ''}${u.way.length ? `, pak ještě ${u.way.length} ${u.way.length === 1 ? 'bod' : u.way.length < 5 ? 'body' : 'bodů'}` : ''}` : u.moves <= 0 ? 'bez pohybu' : '', emb ? 'naloděna' : '', !civ && d.siege && d.ranged && u.moved ? 'po přesunu, střílet může až příští tah' : ''].filter(Boolean).join(', ')
     // Šik a voj: síla se násobí, jméno to říká.
     const size = unitSize(u), fm = FORMATION[size] ?? 1
     const one = (v: number) => Math.round(v * fm * 10) / 10
@@ -994,14 +994,14 @@ export class Hud {
           <div class="bar hp ${u.hp < 40 ? 'low' : ''}" style="margin-top:4px"><i style="width:${u.hp}%"></i></div>
         </div></div>
       ${roleRow(u.type, this.s.players[u.owner].nation)}
-      <div class="desc">${esc(d.desc)}${u.vet ? ' Veterán (+15 % síla).' : ''}${emb ? esc(` Na člunech: nemůže útočit a brání se slabě (síla ${this.me.nation === 'thal' ? 8 : 4}). Vylodění ukončí tah.`) : ''}</div>
-      <div class="desc hint">${esc(this.app.roadMode ? 'Klikněte na pole, kam má cesta vést.' : tradeHint ? tradeHint : u.type === 'settler' ? 'Blikající světlé značky ukazují dobrá místa pro město (největší značka je nejlepší). Klikněte na některé a osadníci tam dojdou a usadí se.' : u.type === 'worker' && !u.work ? 'Pole s blikající světlou značkou lze vylepšit: klikněte na ně a dělníci tam dojdou a pustí se do práce.' : u.goto ? 'Shift + klik přidá další průjezdní bod.' : 'Klik na kterékoli pole pošle jednotku na cestu, i na více tahů.')}</div>
+      <div class="desc">${esc(d.desc)}${u.vet ? ' Veterán (+15 % síla).' : ''}${emb ? esc(` Na vorech: nemůže útočit a brání se slabě (síla ${this.me.nation === 'thal' ? 8 : 4}). Vylodění ukončí tah.`) : ''}</div>
+      <div class="desc hint">${esc(this.app.roadMode ? 'Klikněte na pole, kam má stezka vést.' : tradeHint ? tradeHint : u.type === 'settler' ? 'Blikající světlé značky ukazují dobrá místa pro město (největší značka je nejlepší). Klikněte na některé a stěhovaví tam dojdou a usadí se.' : u.type === 'worker' && !u.work ? 'Pole s blikající světlou značkou lze vylepšit: klikněte na ně a hrabáči tam dojdou a pustí se do práce.' : u.goto ? 'Shift + klik přidá další průjezdní bod.' : 'Klik na kterékoli pole pošle jednotku na cestu, i na více tahů.')}</div>
       ${promoRow}
       <div class="actions">${acts.join('')}</div>`)
   }
 
   private itemIcon(it: BuildItem, owner: number): string { return it.kind === 'unit' ? this.unitIcon(it.id, owner) : it.kind === 'project' ? `${UI}ic_${PROJECTS[it.id].icon}.png` : `${UI}${buildingIcon(it.id, this.s.players[owner]?.nation)}.png` }
-  /** Co projekt městu za tah dává, slovy (např. „+4 zlata za tah“). */
+  /** Co projekt městu za tah dává, slovy (např. „+4 žaludů za tah“). */
   private projectGain(it: BuildItem, prod: number): string { if (it.kind !== 'project') return ''; const pr = PROJECTS[it.id]; return `+${Math.floor(prod * pr.rate)} ${pr.gives === 'gold' ? 'zlata' : 'kultury'} za tah` }
 
   private renderCity(): void {
@@ -1029,7 +1029,7 @@ export class Hud {
     const buyBtn = (it: BuildItem) => {
       if (it.kind === 'building' && it.id === 'wonder') return ''
       const why = buyItemBlock(s, c, it), bc = buyItemCost(s, c, it)
-      return `<button class="btn small buyit" data-a="buy-item" data-v="${it.kind}:${it.id}" ${why ? 'disabled' : ''}${tip(why ? `Koupit za ${bc} zlata|${why}` : `Koupit za ${bc} zlata|Vznikne hned. Rozestavěná výroba a fronta zůstanou, jak jsou. Máte ${this.me.gold} zlata.`)}>${ic('gold', 's')}${bc}</button>`
+      return `<button class="btn small buyit" data-a="buy-item" data-v="${it.kind}:${it.id}" ${why ? 'disabled' : ''}${tip(why ? `Koupit za ${bc} žaludů|${why}` : `Koupit za ${bc} žaludů|Vznikne hned. Rozestavěná výroba a fronta zůstanou, jak jsou. Máte ${this.me.gold} žaludů.`)}>${ic('gold', 's')}${bc}</button>`
     }
     let acc = c.build && c.build.kind !== 'project' ? turns(c.build) : 0
     const queue = c.queue.map((it, i) => {
@@ -1041,7 +1041,7 @@ export class Hud {
         <button class="btn small" data-a="q-up" data-v="${i}"${tip('Stavět hned|Položka přeskočí na začátek, dosavadní výroba se zařadí za ni.')}>▲</button>
         <button class="btn small" data-a="q-del" data-v="${i}"${tip('Odebrat z fronty')}>✕</button></div>`
     }).join('')
-    let cur = `<div class="current"><div class="n">Město nic nestaví – výroba se mění na zlato.<br><b style="color:var(--gold)">Vyberte, co stavět.</b></div></div>`
+    let cur = `<div class="current"><div class="n">Město nic nestaví – výroba se mění na žaludy.<br><b style="color:var(--gold)">Vyberte, co stavět.</b></div></div>`
     if (c.build?.kind === 'project') {
       cur = `<div class="current"><img src="${this.itemIcon(c.build, this.my)}" alt=""><div class="n"><b>${itemName(c.build, this.me.nation)}</b>
         <div class="sub">${esc(`${this.projectGain(c.build, y.prod)} · běží, dokud nezvolíte něco jiného`)}</div></div>
@@ -1051,13 +1051,13 @@ export class Hud {
       const wonder = c.build.kind === 'building' && c.build.id === 'wonder'
       cur = `<div class="current"><img src="${this.itemIcon(c.build, this.my)}" alt=""><div class="n"><b>${itemName(c.build, this.me.nation)}</b>
         <div class="sub"><div class="bar prod"><i style="width:${Math.min(100, 100 * c.prod / cost)}%"></i></div>${c.prod}${NB}/${NB}${cost} · ${t}${NB}${turnsWord(t)}</div></div>
-        ${wonder ? '' : `<button class="btn small" data-a="buy" ${canBuy(s, c) ? '' : 'disabled'}${tip(`Koupit za ${bc} zlata|Dokončí rozestavěnou položku ihned. Máte ${this.me.gold} zlata.`)}>${ic('gold', 's')}${bc}</button>`}
+        ${wonder ? '' : `<button class="btn small" data-a="buy" ${canBuy(s, c) ? '' : 'disabled'}${tip(`Koupit za ${bc} žaludů|Dokončí rozestavěnou položku ihned. Máte ${this.me.gold} žaludů.`)}>${ic('gold', 's')}${bc}</button>`}
         <button class="btn small" data-a="q-del" data-v="-1"${tip('Zrušit|Přestane stavět tuto položku; na řadu přijde další z fronty. Nastřádaná výroba zůstane.')}>✕</button></div>`
     }
     const row = (it: BuildItem) => {
       const isCur = sameItem(c.build, it)
       if (it.kind === 'project') {
-        // Projekt: nic nestojí a nikdy neskončí, město jím jen mění výrobu na zlato nebo kulturu.
+        // Projekt: nic nestojí a nikdy neskončí, město jím jen mění výrobu na žaludy nebo kulturu.
         const pr = PROJECTS[it.id], queued = c.queue.some(q => sameItem(q, it))
         return `<div class="buildrow"><button class="build ${isCur ? 'cur' : ''}" data-a="build" data-v="${it.kind}:${it.id}"${tip(`${pr.name}|${pr.desc}\nBěží, dokud nezvolíte něco jiného; zařazený do fronty přijde na řadu, až město dostaví vše ostatní.\nKlik: zařadit na konec · Shift + klik: spustit hned`)}><img src="${this.itemIcon(it, this.my)}" alt="">
           <span class="n">${pr.name}${queued ? ' <em class="inq">ve frontě</em>' : ''}<small>${esc(pr.desc)}</small></span><span class="c">${esc(this.projectGain(it, y.prod).replace(' za tah', ''))}<br>za tah</span></button></div>`
@@ -1076,11 +1076,11 @@ export class Hud {
     }
     const opts = availableBuilds(s, c)
     // Starší jednotky: město umí postavit jejich nástupce (v řetězu přezbrojení), který je ve všem aspoň stejně dobrý
-    // a umí totéž. Zvěd ani kopiník tak nezmizí kvůli jezdci či šermíři – ti jejich úlohu nezastanou; beranidlo ani kvůli věži.
+    // a umí totéž. Čenich ani bodlinář tak nezmizí kvůli jezdci či šermíři – ti jejich úlohu nezastanou; kláda ani kvůli věži.
     const unitOpts = opts.filter(o => o.kind === 'unit')
     const covers = (a: UnitId, b: UnitId): boolean => {
       const x = UNITS[a], y = UNITS[b]
-      // Národní jednotka nestárne, takže se mezi starší neschovává.
+      // Rodová jednotka nestárne, takže se mezi starší neschovává.
       if (x.nation) return false
       return y.str >= x.str && (y.ranged ?? 0) >= (x.ranged ?? 0) && (y.range ?? 0) >= (x.range ?? 0) && y.move >= x.move && (y.sight ?? 0) >= (x.sight ?? 0)
         && !!y.naval === !!x.naval && !!y.civilian === !!x.civilian && (!x.antiMounted || !!y.antiMounted) && (!x.ignoreTerrain || !!y.ignoreTerrain) && (!x.siege || !!y.siege) && (!x.ocean || !!y.ocean) && !!x.ram === !!y.ram
@@ -1113,20 +1113,20 @@ export class Hud {
       <div class="yields">
         <span${tip(`Obyvatelé: ${c.pop}|Každý obyvatel obdělává jedno pole, sní 2 jídla; každí dva obyvatelé dávají 1 vědu. K dalšímu růstu chybí ${Math.max(0, need - c.food)} jídla.${cap === Infinity ? '' : `\nStrop: ${cap} obyvatel – výš město poroste, až v něm bude stát ${buildingName(c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', this.me.nation)}.`}`)}>${ic('pop')}${c.pop}${c.pop >= cap ? `<small style="color:var(--bad)">/${cap}</small>` : ''}</span>
         <span${tip(`Jídlo: ${signed(y.foodNet)} za tah|Město vyprodukuje ${y.food}, obyvatelé snědí ${c.pop * 2}. Přebytek se střádá na růst (${c.food} / ${need}).`)}>${ic('food')}${signed(y.foodNet)}</span>
-        <span${tip(`Výroba: ${y.prod} za tah|Z obdělávaných polí, dolů, pil a dílny. Jde na stavbu budov a jednotek; bez zadání se půlka mění na zlato.`)}>${ic('prod')}${y.prod}</span>
-        <span${tip(`Zlato: ${y.gold} za tah|Hrubý výnos města před odečtením údržby budov a žoldu.`)}>${ic('gold')}${y.gold}</span>
-        <span${tip(`Věda: ${y.sci} za tah|1 za každé dva obyvatele, navíc hlavní město, knihovna, univerzita a akademie.`)}>${ic('sci')}${y.sci}</span>
-        <span${tip(`Kultura: +${y.culture} za tah|${cs.map(([n, v]) => `${n}: +${v}`).join('\n')}\nNastřádáno ${c.culture}, další pole stojí ${bCost}. Kultura rozšiřuje hranice města pole po poli a sčítá se i národu na tradice.`)}>${ic('culture')}+${y.culture}</span>
-        <span${tip(`Obrana města: ${Math.round(cityStrength(s, c))}|${defenseRows(s, c)}\n\nRoste s počtem obyvatel a technologií, hradby dávají +40 %, bašty dalších +25 %, jen dokud stojí. ${GARRISON_HELP} Město samo střílí na nepřátele do 2 polí a každý tah si opraví 10 životů obránců i 10 bodů hradeb – ne však v obležení, tedy když u něj stojí aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky.`)}>${ic('shield')}${Math.round(cityStrength(s, c))}</span>
+        <span${tip(`Výroba: ${y.prod} za tah|Z obdělávaných polí, lomů, dřeváren a hrabárny. Jde na stavbu budov a jednotek; bez zadání se půlka mění na žaludy.`)}>${ic('prod')}${y.prod}</span>
+        <span${tip(`Žaludy: ${y.gold} za tah|Hrubý výnos města před odečtením údržby budov a žoldu.`)}>${ic('gold')}${y.gold}</span>
+        <span${tip(`Věda: ${y.sci} za tah|1 za každé dva obyvatele, navíc hlavní město, síň svitků, vysoká síň a sovinec.`)}>${ic('sci')}${y.sci}</span>
+        <span${tip(`Kultura: +${y.culture} za tah|${cs.map(([n, v]) => `${n}: +${v}`).join('\n')}\nNastřádáno ${c.culture}, další pole stojí ${bCost}. Kultura rozšiřuje hranice města pole po poli a sčítá se i rodu na tradice.`)}>${ic('culture')}+${y.culture}</span>
+        <span${tip(`Obrana města: ${Math.round(cityStrength(s, c))}|${defenseRows(s, c)}\n\nRoste s počtem obyvatel a technologií, palisády dávají +40 %, trnitý val dalších +25 %, jen dokud stojí. ${GARRISON_HELP} Město samo střílí na nepřátele do 2 polí a každý tah si opraví 10 životů obránců i 10 bodů palisád – ne však v obležení, tedy když u něj stojí aspoň ${SIEGE_UNITS} nepřátelské bojové jednotky.`)}>${ic('shield')}${Math.round(cityStrength(s, c))}</span>
       </div>
       <div class="sub">${ic('food', 's')}<div class="bar food"><i style="width:${Math.min(100, 100 * c.food / need)}%"></i></div>${c.pop >= cap ? `<span style="color:var(--bad)">strop ${cap}: chybí ${lowName(buildingName(c.buildings.includes('aqueduct') ? 'sewer' : 'aqueduct', this.me.nation))}</span>` : y.foodNet > 0 ? `růst za ${growT}${NB}${turnsWord(growT)}` : y.foodNet < 0 ? '<span style="color:var(--bad)">hladoví!</span>' : 'neroste'}</div>
       ${c.hp < maxHp || wDmg ? `<div class="sub">${ic('hp', 's')}<div class="bar hp low"><i style="width:${100 * c.hp / maxHp}%"></i></div>obránci ${c.hp}${NB}/${NB}${maxHp}${besieged(s, c) ? ' · <span style="color:var(--bad)">v obležení, neopravuje se</span>' : ''}</div>` : ''}
-      ${wMax ? `<div class="sub"${tip(`Hradby: ${wNow} / ${wMax}|Dokud stojí, berou rány místo obránců: od pěchoty jen ${Math.round(WALL_MELEE * 100)} % škody (s beranidlem plnou), od střelců ${Math.round(WALL_RANGED * 100)} %, od obléhacích strojů plnou. Stojící hradby navíc zvyšují obranu města.`)}>${ic('shield', 's')}<div class="bar wall"><i style="width:${100 * wNow / wMax}%"></i></div>hradby ${wNow}${NB}/${NB}${wMax}</div>` : ''}
-      ${shots ? `<div class="sub" style="color:${c.fired ? 'var(--muted)' : 'var(--war)'}">${ic('rng', 's')}${c.fired ? 'Hradby v tomto tahu už střílely.' : esc(`Nepřátel v dostřelu hradeb: ${shots}. Klikněte na cíl v červeném rámu; jinak město vystřelí samo na konci tahu.`)}</div>` : ''}
+      ${wMax ? `<div class="sub"${tip(`Palisády: ${wNow} / ${wMax}|Dokud stojí, berou rány místo obránců: od pěchoty jen ${Math.round(WALL_MELEE * 100)} % škody (s jednotkou Kláda plnou), od střelců ${Math.round(WALL_RANGED * 100)} %, od dobývacích strojů plnou. Stojící palisády navíc zvyšují obranu města.`)}>${ic('shield', 's')}<div class="bar wall"><i style="width:${100 * wNow / wMax}%"></i></div>palisády ${wNow}${NB}/${NB}${wMax}</div>` : ''}
+      ${shots ? `<div class="sub" style="color:${c.fired ? 'var(--muted)' : 'var(--war)'}">${ic('rng', 's')}${c.fired ? 'Palisády v tomto tahu už střílely.' : esc(`Nepřátel v dostřelu palisád: ${shots}. Klikněte na cíl v červeném rámu; jinak město vystřelí samo na konci tahu.`)}</div>` : ''}
       <div class="sub"${tip(`Kultura a hranice|Město střádá +${y.culture} kultury za tah (${cs.map(([n, v]) => `${n.toLowerCase()} ${v}`).join(', ')}). Za kulturu zabírá okolní pole po jednom, nejdál 3 pole od města; každé další je dražší. Obdělávat jde každé zabrané pole.`)}>${ic('culture', 's')}<div class="bar cult"><i style="width:${bOpts.length ? Math.min(100, 100 * c.culture / bCost) : 100}%"></i></div>${!bOpts.length ? 'hranice jsou největší možné' : c.culture >= bCost && bNext < 0 ? '<span style="color:var(--gold)">vyberte pole na mapě</span>' : `další pole za ${cultT}${NB}${turnsWord(cultT)} (${c.culture}${NB}/${NB}${bCost})`}
         <button class="btn small ${manual ? 'on' : ''}" data-a="border" data-v="${manual ? 'auto' : 'manual'}"${tip(manual ? 'Hranice: vybíráte sami|Fialově označená pole může město zabrat; kliknutím na mapě zvolíte, které bude další. Kliknutím sem vrátíte výběr městu.' : 'Hranice: vybírá město|Město si bere nejdřív pole se surovinami, pak pole u řeky a výnosná pole, bližší před vzdálenějšími. Fialový rám na mapě ukazuje, které přijde příště. Kliknutím sem si začnete pole vybírat sami.')}>${manual ? 'Ručně' : 'Samo'}</button></div>
       <div class="sub">${ic('pop', 's')}Pole ve zlatém rámu s hlavou obyvatele město obdělává; ztmavená pole patří městu, ale nikdo na nich nepracuje.</div>
-      <div class="sub"><span>Zaměření:</span><div class="seg focus">${([['', 'Vyváženě', '', 'Vyváženě|Obyvatele rozmístí město samo: malé město hlavně roste, větší víc vyrábí.'], ['food', 'Jídlo', 'food', 'Zaměření na jídlo|Obyvatelé obsadí nejúrodnější pole, město rychleji roste.'], ['prod', 'Výroba', 'prod', 'Zaměření na výrobu|Obyvatelé obsadí pole s nejvyšší výrobou. Město přitom nenechají hladovět.'], ['gold', 'Zlato', 'gold', 'Zaměření na zlato|Obyvatelé obsadí nejvýnosnější pole. Město přitom nenechají hladovět.']] as const).map(([v, l, i, t]) => `<button class="${(c.focus ?? '') === v ? 'on' : ''}" data-a="focus" data-v="${v}"${tip(t)}>${i ? ic(i, 's') : ''}${l}</button>`).join('')}</div></div>
+      <div class="sub"><span>Zaměření:</span><div class="seg focus">${([['', 'Vyváženě', '', 'Vyváženě|Obyvatele rozmístí město samo: malé město hlavně roste, větší víc vyrábí.'], ['food', 'Jídlo', 'food', 'Zaměření na jídlo|Obyvatelé obsadí nejúrodnější pole, město rychleji roste.'], ['prod', 'Výroba', 'prod', 'Zaměření na výrobu|Obyvatelé obsadí pole s nejvyšší výrobou. Město přitom nenechají hladovět.'], ['gold', 'Žaludy', 'gold', 'Zaměření na žaludy|Obyvatelé obsadí nejvýnosnější pole. Město přitom nenechají hladovět.']] as const).map(([v, l, i, t]) => `<button class="${(c.focus ?? '') === v ? 'on' : ''}" data-a="focus" data-v="${v}"${tip(t)}>${i ? ic(i, 's') : ''}${l}</button>`).join('')}</div></div>
       <h4>Výroba a fronta</h4>
       ${cur}${queue}
       <div class="sub hint">Klik na položku ji zařadí do fronty, Shift + klik ji začne stavět hned.</div>
@@ -1135,7 +1135,7 @@ export class Hud {
       <h4>Budovy</h4>
       ${opts.filter(o => o.kind === 'building').map(row).join('') || '<div class="sub">Vše dostupné je postaveno. Nové budovy odemyká výzkum.</div>'}
       <h4>Projekty</h4>
-      <div class="sub">${esc('Když město nemá co stavět: projekt běží trvale a mění výrobu na zlato nebo kulturu.')}</div>
+      <div class="sub">${esc('Když město nemá co stavět: projekt běží trvale a mění výrobu na žaludy nebo kulturu.')}</div>
       ${opts.filter(o => o.kind === 'project').map(row).join('')}
       ${Object.values(PROJECTS).filter(pr => !hasTech(this.me, pr.tech)).map(pr => `<div class="build off"${tip(`${pr.name}|${pr.desc}\nOdemkne technologie ${TECHS[pr.tech].name}.`)}><img src="${UI}ic_${pr.icon}.png" alt=""><span class="n">${pr.name}<small>${esc(`Vyžaduje technologii ${TECHS[pr.tech].name}`)}</small></span></div>`).join('')}
       <h4>Postaveno</h4>
@@ -1169,7 +1169,7 @@ export class Hud {
         this.endBtn.disabled = this.app.busy
         return
       }
-      this.endBtn.innerHTML = worldHtml(force ? `Předat národ počítači<small>${esc('hráč na tahu nemá spojení')}</small>` : this.me.away ? `Hraje za vás počítač<small>${esc('od příštího tahu hrajete zase vy')}</small>` : `${this.s.simul && (this.s.done ?? []).includes(this.my) ? 'Čekáte na ostatní' : 'Čekáte na tah'}<small>${esc('mapu si zatím můžete prohlížet')}</small>`)
+      this.endBtn.innerHTML = worldHtml(force ? `Předat rod počítači<small>${esc('hráč na tahu nemá spojení')}</small>` : this.me.away ? `Hraje za vás počítač<small>${esc('od příštího tahu hrajete zase vy')}</small>` : `${this.s.simul && (this.s.done ?? []).includes(this.my) ? 'Čekáte na ostatní' : 'Čekáte na tah'}<small>${esc('mapu si zatím můžete prohlížet')}</small>`)
       this.endBtn.disabled = !force || this.app.busy
       return
     }
@@ -1203,57 +1203,57 @@ export class Hud {
     const units = unitsOf(s, this.my)
     const tips: [string, boolean, string, string][] = [
       ['welcome', cities.length === 0 && units.some(u => u.type === 'settler'), 'Založte město',
-        'Vítejte, vládče! Klikněte na osadníky a zvolte Založit město (klávesa B). Místo, kde stojí, je úrodné. Blikající světlé značky na mapě ukazují další dobrá místa – kliknutím tam osadníky pošlete a sami se usadí.'],
+        'Vítejte, vládče! Klikněte na stěhovavé a zvolte Založit město (klávesa B). Místo, kde stojí, je úrodné. Blikající světlé značky na mapě ukazují další dobrá místa – kliknutím tam stěhovavé pošlete a sami se usadí.'],
       ['production', cities.some(c => !c.build), 'Výroba ve městě',
-        'Město čeká na rozkazy. Klikněte na něj a vyberte, co stavět. Na začátek se hodí válečník nebo zvěd, potom dělníci a osadníci pro další město.'],
+        'Město čeká na rozkazy. Klikněte na něj a vyberte, co stavět. Na začátek se hodí rváč nebo čenich, potom hrabáči a stěhovaví pro další město.'],
       ['research', cities.length > 0 && !me.research, 'Výzkum',
         'Zvolte, co mají vaši učenci zkoumat – klikněte na ukazatel vědy nahoře (klávesa T). Technologie odemykají jednotky, budovy a vylepšení polí.'],
       ['move', cities.length > 0 && s.turn <= 4, 'Pohyb a průzkum',
-        'Jednotku vyberete kliknutím. Zvýrazněná pole jsou v dosahu ještě tento tah; kliknutím na vzdálenější pole pošlete jednotku na cestu přes více tahů. Zvědovi stačí dát rozkaz Zkoumat (klávesa E) a mapu odkryje sám. Mapu posouváte tažením či klávesami WASD, kolečkem přibližujete.'],
+        'Jednotku vyberete kliknutím. Zvýrazněná pole jsou v dosahu ještě tento tah; kliknutím na vzdálenější pole pošlete jednotku na cestu přes více tahů. Jednotce Čenich stačí dát rozkaz Zkoumat (klávesa E) a mapu odkryje sám. Mapu posouváte tažením či klávesami WASD, kolečkem přibližujete.'],
       ['queue', cities.some(c => c.build && !c.queue.length) && s.turn >= 3, 'Fronta výroby',
         'Ve městě můžete naplánovat víc staveb za sebou: každé kliknutí na položku ji přidá do fronty, Shift + klik ji začne stavět hned. Město pak nečeká na další rozkaz.'],
       ['endturn', cities.length > 0 && !!me.research && cities.every(c => c.build) && s.turn <= 3, 'Konec tahu',
         'Až rozdáte rozkazy, ukončete tah tlačítkem vpravo dole (Enter). Tlačítko vás samo upozorní, když něco čeká na rozhodnutí.'],
-      ['worker', units.some(u => u.type === 'worker'), 'Dělníci',
-        'Dělníci vylepšují pole ve vašem území: farmy dávají jídlo, doly výrobu, trhové vsi zlato. Na rovině si vybíráte, co postavit; žárovka označí, co se městu hodí víc. Nechcete-li je vodit ručně, dejte jim rozkaz Automaticky (klávesa E) – řídí se zaměřením města. Koně potřebují ohradu a železo důl – teprve pak můžete stavět jízdu a šermíře.'],
-      ['road', hasTech(me, 'wheel') && units.some(u => u.type === 'worker') && cities.length >= 2, 'Cesty',
-        'Dělníci už umějí stavět cesty. Vyberte je, zvolte Cesta do… (klávesa R) a klikněte třeba na sousední město – postaví cestu pole po poli sami. Po cestě stojí každý krok jen půl bodu pohybu. Řeku cesta překlene až mostem, který umí národ se Stavitelstvím.'],
+      ['worker', units.some(u => u.type === 'worker'), 'Hrabáči',
+        'Hrabáči vylepšují pole ve vašem území: záhony dávají jídlo, lomy výrobu, trhové vsi žaludy. Na rovině si vybíráte, co postavit; žárovka označí, co se městu hodí víc. Nechcete-li je vodit ručně, dejte jim rozkaz Automaticky (klávesa E) – řídí se zaměřením města. Kozli potřebují ohradu a křemen lom – teprve pak můžete stavět rychlé útočníky a těžkou pěchotu.'],
+      ['road', hasTech(me, 'wheel') && units.some(u => u.type === 'worker') && cities.length >= 2, 'Stezky',
+        'Hrabáči už umějí stavět stezky. Vyberte je, zvolte Stezka do… (klávesa R) a klikněte třeba na sousední město – postaví stezku pole po poli sami. Po stezce stojí každý krok jen půl bodu pohybu. Řeku stezka překlene až lávkou, kterou umí rod s Tesařstvím.'],
       ['tradition', traditionReady(me), 'Tradice',
-        'Vaše města nastřádala dost kultury na první tradici. Tradice je trvalá výhoda pro celý národ – víc výroby, jídla, vědy, silnější vojsko a další. Klikněte na ukazatel kultury nahoře (klávesa C) a jednu si vyberte. Každá další stojí víc kultury.'],
+        'Vaše města nastřádala dost kultury na první tradici. Tradice je trvalá výhoda pro celý rod – víc výroby, jídla, vědy, silnější vojsko a další. Klikněte na ukazatel kultury nahoře (klávesa C) a jednu si vyberte. Každá další stojí víc kultury.'],
       ['promo', units.some(u => pendingPromos(u) > 0), 'Povýšení',
         'Jedna z vašich jednotek nasbírala v boji zkušenosti. Vyberte ji a v jejím panelu zvolte povýšení – třeba silnější útok, obranu nebo pohyb navíc. Povýšení také vyléčí 25 životů a stojí jednotku 1 bod pohybu.'],
-      ['pirates', s.units.some(u => u.owner === barbId(s) && UNITS[u.type].naval && me.visible[idx(s, u.x, u.y)]), 'Piráti',
-        'U pobřeží se objevili piráti. Jejich galéra napadá lodě a čluny a blokuje vodní pole města, nájezdníci se vylodí a potáhnou na město. Lučištníci na ně dostřelí ze břehu, galéra je potopí na vodě.'],
-      ['barb', s.units.some(u => u.owner === barbId(s) && me.visible[idx(s, u.x, u.y)]), 'Barbaři',
-        'Na obzoru jsou barbaři! Zaútočíte kliknutím na nepřítele v červeném rámečku. Jednotka, která se tah nehýbe, se léčí. Barbarský tábor vypálíte tím, že na něj vstoupíte – přinese zlato.'],
-      ['expand', cities.length === 1 && cities[0].pop >= 3 && s.turn > 10, 'Rozšiřujte říši',
-        'Vaše město roste. Postavte osadníky a založte další města – víc měst znamená víc výroby, vědy i skóre. Hranice města rozšiřuje kultura (monument, chrám).'],
+      ['pirates', s.units.some(u => u.owner === barbId(s) && UNITS[u.type].naval && me.visible[idx(s, u.x, u.y)]), 'Krysí piráti',
+        'U pobřeží se objevili krysí piráti. Jejich vor napadá plavidla a vory a blokuje vodní pole města, nájezdníci se vylodí a potáhnou na město. Střelci na ně dostřelí ze břehu, vor je potopí na vodě.'],
+      ['barb', s.units.some(u => u.owner === barbId(s) && me.visible[idx(s, u.x, u.y)]), 'Krysáci',
+        'Na obzoru jsou krysáci! Zaútočíte kliknutím na nepřítele v červeném rámečku. Jednotka, která se tah nehýbe, se léčí. Krysí brloh vypálíte tím, že na něj vstoupíte – přinese žaludy.'],
+      ['expand', cities.length === 1 && cities[0].pop >= 3 && s.turn > 10, 'Rozšiřujte území',
+        'Vaše město roste. Postavte stěhovavé a založte další města – víc měst znamená víc výroby, vědy i skóre. Hranice města rozšiřuje kultura (totem, svatyně).'],
       ['war', me.war.length > 0, 'Válka',
-        'Jste ve válce. Města se brání sama a střílejí na 2 pole. K dobytí je třeba porazit obránce města (200 životů) a vstoupit do něj pěchotou; má-li město hradby, berou rány nejdřív ony a pěchota jim bez beranidla ubírá jen pětinu. Bez obléhacích strojů to skoro nejde: beranidlo (Bronz) přidá pěchotě u města +50 % síly i obrany, katapulty (Matematika) hradby rozstřílejí. Město, u kterého stojí aspoň tři vaše bojové jednotky, se přestane opravovat. Mír lze nabídnout v okně Diplomacie.'],
+        'Jste ve válce. Města se brání sama a střílejí na 2 pole. K dobytí je třeba porazit obránce města (200 životů) a vstoupit do něj pěchotou; má-li město palisády, berou rány nejdřív ony a pěchota jim bez jednotky Kláda ubírá jen pětinu. Bez dobývacích strojů to skoro nejde: kláda (Bodce) přidá pěchotě u města +50 % síly i obrany, jednotky Vrhač šišek (Počty) palisády rozstřílejí. Město, u kterého stojí aspoň tři vaše bojové jednotky, se přestane opravovat. Mír lze nabídnout v okně Diplomacie.'],
       ['thal', me.nation === 'thal' && s.turn <= 3, NATIONS.thal.trait,
-        `${NATIONS.thal.name} jsou doma na moři: lodě mají rychlejší a zkušenější, pobřežní vody jim nesou zlato a plout umějí od začátku. Vyplatí se zakládat města přímo na pobřeží – klidně s osadníky dojděte k moři, než první město založíte.`],
-      ['sail', hasTech(me, 'sailing') && s.turn > 3, 'Plavba',
-        'Umíte plout! Pozemní jednotky teď smějí vstoupit na pobřežní vody – nalodí se na čluny (nalodění i vylodění ukončí tah) a obeplují hory i nepřítele. Na vodě se ale skoro neubrání, proto je doprovázejte galérou z pobřežního města.'],
-      ['wonder', hasTech(me, 'calendar') && s.mission.wonderBy < 0, 'Sluneční chrám',
-        `Znáte Sluneční kalendář – můžete stavět Sluneční chrám. Kdo jej dostaví první a udrží jeho město ${WONDER_TURNS} tahů, vyhrává misi. Stavte jej ve městě s nejvyšší výrobou, postavte tam hradby a připravte posádku – soupeři na něj zaútočí.`],
+        `${NATIONS.thal.name} jsou doma na moři: plavidla mají rychlejší a zkušenější, pobřežní vody jim nesou žaludy a plout umějí od začátku. Vyplatí se zakládat města přímo na pobřeží – klidně s stěhovavými dojděte k moři, než první město založíte.`],
+      ['sail', hasTech(me, 'sailing') && s.turn > 3, 'Vorařství',
+        'Umíte plout! Pozemní jednotky teď smějí vstoupit na pobřežní vody – nalodí se na vory (nalodění i vylodění ukončí tah) a obeplují hory i nepřítele. Na vodě se ale skoro neubrání, proto je doprovázejte lehkým plavidlem z pobřežního města.'],
+      ['wonder', hasTech(me, 'calendar') && s.mission.wonderBy < 0, 'Velký sněm',
+        `Znáte Kalendář hvozdu – můžete stavět Velký sněm. Kdo jej dostaví první a udrží jeho město ${WONDER_TURNS} tahů, vyhrává misi. Stavte jej ve městě s nejvyšší výrobou, postavte tam palisády a připravte posádku – soupeři na něj zaútočí.`],
     ]
     for (const [id, cond, title, text] of tips) if (cond && !done(id)) return { id, title, text }
     return null
   }
 
-  /** Stav strategických surovin (koně, železo) v horní liště. */
+  /** Stav strategických surovin (kozli, křemen) v horní liště. */
   private resourceChips(): string {
     const s = this.s
     return resourceReport(s, this.my).filter(r => RESOURCES[r.res].strategic).map(r => {
       const def = RESOURCES[r.res]
       const nm = def.name, low = nm.toLowerCase()
       const units = unitsNeeding(s, this.my, r.res).join(', ') || 'žádná vaše jednotka (můžete ji ale prodávat v Diplomacii)'
-      const imp = def.improvement === 'mine' ? 'důl' : 'ohradu'
+      const imp = def.improvement === 'mine' ? 'lom' : 'ohradu'
       const first = r.improved[0] ?? r.raw[0] ?? -1
       let state: string, mark: string, text: string
       if (!r.known) { state = 'unknown'; mark = '?'; text = `Ložiska zatím nevidíte – odhalí je technologie ${TECHS[def.tech!].name}.` }
       else if (r.cap > 0) { state = r.used >= r.cap ? 'full' : 'have'; mark = `${r.used}/${r.cap}`; text = `Uživíte ${r.cap} ${r.cap === 1 ? 'jednotku' : r.cap < 5 ? 'jednotky' : 'jednotek'}, máte jich ${r.used}${r.used >= r.cap ? ' – další postavíte, až získáte nový zdroj' : ''}. Každý zdroj uživí ${UNITS_PER_SOURCE} jednotky.\nVlastních zdrojů s vylepšením: ${r.improved.length}.${r.raw.length ? ` Dalších ${r.raw.length} na vašem území čeká na ${imp}.` : ''}${r.bought ? ' Jeden zdroj kupujete.' : ''}${r.sold ? ' Jeden zdroj prodáváte.' : ''}` }
-      else if (r.raw.length) { state = 'raw'; mark = '!'; text = `Na vašem území ${r.raw.length === 1 ? 'je 1 ložisko' : `jsou ${r.raw.length} ložiska`}, ale bez vylepšení. Pošlete tam dělníky postavit ${imp}.` }
+      else if (r.raw.length) { state = 'raw'; mark = '!'; text = `Na vašem území ${r.raw.length === 1 ? 'je 1 ložisko' : `jsou ${r.raw.length} ložiska`}, ale bez vylepšení. Pošlete tam hrabáče postavit ${imp}.` }
       else { state = 'none'; mark = '–'; text = 'Na vašem území není. Hledejte ji na mapě a založte u ní město, nebo ji kupte v Diplomacii.' }
       return `<div class="stat res ${state}${first >= 0 ? ' clickable' : ''}" ${first >= 0 ? `data-a="ov-tile" data-v="${first}"` : ''}${tip(`${nm} – strategická surovina|${text}\nPotřebuje ji: ${units}.${first >= 0 ? '\nKliknutím ukážete ložisko na mapě.' : ''}`)}><i class="resic" style="background-image:url(${UI}r_${r.res}.png)" aria-label="${low}"></i><small>${mark}</small></div>`
     }).join('')
@@ -1275,10 +1275,10 @@ export class Hud {
   private unitDoing(u: Unit): [string, boolean] {
     const s = this.s
     if (u.auto) return [u.type === 'worker' ? 'automaticky vylepšuje pole' : 'automaticky zkoumá', false]
-    if (u.work) return [`${u.work === 'road' ? 'staví cestu' : `pracují: ${jobInfo(u.work).name.toLowerCase()}`}, ještě ${u.workLeft} ${turnsWord(u.workLeft)}${u.roadTo ? ', pak dál' : ''}`, false]
-    if (u.roadTo) return ['staví cestu na dálku', false]
+    if (u.work) return [`${u.work === 'road' ? 'staví stezku' : `pracují: ${jobInfo(u.work).name.toLowerCase()}`}, ještě ${u.workLeft} ${turnsWord(u.workLeft)}${u.roadTo ? ', pak dál' : ''}`, false]
+    if (u.roadTo) return ['staví stezku na dálku', false]
     if (u.todo === 'found') return ['jde založit město', false]
-    if (u.tradeTo !== undefined) return [`jde založit obchodní cestu${cityNameOf(s, u.tradeTo)}`, false]
+    if (u.tradeTo !== undefined) return [`jde založit obchodní stezku${cityNameOf(s, u.tradeTo)}`, false]
     if (u.todo) return [`jde za prací: ${u.todo === 'road' ? 'cesta' : jobInfo(u.todo).name.toLowerCase()}`, false]
     if (u.goto) { const c = cityAt(s, u.goto[0], u.goto[1]); return [`na cestě${c ? ` do města ${c.name}` : ''}${u.way.length ? ` (+${u.way.length} body)` : ''}`, false] }
     if (u.fortified) { const c = cityAt(s, u.x, u.y); return [c ? `posádka: ${c.name}` : u.fortWait ? 'opevňuje se' : 'opevněna', false] }
@@ -1305,7 +1305,7 @@ export class Hud {
         const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod)))
         what = `${esc(itemName(c.build, this.me.nation))} <small>${t} ${turnsWord(t)}</small>${c.queue.length ? ` <small>· pak ${c.queue.map(q => esc(itemName(q, this.me.nation))).join(', ')}</small>` : ''}`
       }
-      return `<div class="ov" data-a="ov-city" data-v="${c.id}">${c.build ? `<img src="${this.itemIcon(c.build, this.my)}" alt="">` : `<img src="${UI}ic_prod.png" alt="" style="opacity:.4">`}<div><b>${c.capital ? '★ ' : ''}${esc(c.name)}</b> <small>${ic('pop', 's')}${c.pop} · ${grow}${c.hp < cityMaxHp(c) ? ` · <span style="color:var(--bad)">hradby ${c.hp}</span>` : ''}</small><br>${what}</div></div>`
+      return `<div class="ov" data-a="ov-city" data-v="${c.id}">${c.build ? `<img src="${this.itemIcon(c.build, this.my)}" alt="">` : `<img src="${UI}ic_prod.png" alt="" style="opacity:.4">`}<div><b>${c.capital ? '★ ' : ''}${esc(c.name)}</b> <small>${ic('pop', 's')}${c.pop} · ${grow}${c.hp < cityMaxHp(c) ? ` · <span style="color:var(--bad)">palisády ${c.hp}</span>` : ''}</small><br>${what}</div></div>`
     }).join('')
     const mine = unitsOf(s, this.my)
     const row = (u: Unit) => {
@@ -1319,14 +1319,14 @@ export class Hud {
       <h4>Suroviny</h4>${resourceReport(s, this.my).map(r => {
         const def = RESOURCES[r.res], n = r.improved.length + r.raw.length
         const first = r.improved[0] ?? r.raw[0] ?? -1
-        const st = !r.known ? 'zatím neznámé' : def.strategic && r.cap > 0 ? `jednotek ${r.used} / ${r.cap}${r.raw.length ? `, bez vylepšení ${r.raw.length}` : ''}` : r.improved.length ? `využíváte ${r.improved.length}${r.raw.length ? `, bez vylepšení ${r.raw.length}` : ''}` : r.bought ? 'kupujete' : n ? `${n}× na území, chybí ${def.improvement === 'mine' ? 'důl' : def.improvement === 'pasture' ? 'ohrada' : 'farma'}` : 'nemáte'
+        const st = !r.known ? 'zatím neznámé' : def.strategic && r.cap > 0 ? `jednotek ${r.used} / ${r.cap}${r.raw.length ? `, bez vylepšení ${r.raw.length}` : ''}` : r.improved.length ? `využíváte ${r.improved.length}${r.raw.length ? `, bez vylepšení ${r.raw.length}` : ''}` : r.bought ? 'kupujete' : n ? `${n}× na území, chybí ${def.improvement === 'mine' ? 'lom' : def.improvement === 'pasture' ? 'ohrada' : 'farma'}` : 'nemáte'
         return `<div class="ov" ${first >= 0 ? `data-a="ov-tile" data-v="${first}"` : 'style="cursor:default"'}><i class="resic" style="background-image:url(${UI}r_${r.res}.png)"></i><div><b>${def.name}</b>${def.strategic ? ' <small>strategická</small>' : ''}<br><span class="${r.known && !r.improved.length && r.raw.length ? 'idle' : 'doing'}">${st}</span></div></div>`
       }).join('')}
       <h4>Města (${citiesOf(s, this.my).length})</h4>${cities || '<div class="sub">Zatím žádné město.</div>'}
-      ${routeSlots(s, this.my) ? `<h4>${esc('Obchodní cesty')} (${routesOf(s, this.my).length} / ${routeSlots(s, this.my)})</h4>${routesOf(s, this.my).map(r => {
+      ${routeSlots(s, this.my) ? `<h4>${esc('Obchodní stezky')} (${routesOf(s, this.my).length} / ${routeSlots(s, this.my)})</h4>${routesOf(s, this.my).map(r => {
         const a = s.cities.find(c => c.id === r.from), b = s.cities.find(c => c.id === r.to), y = routeYield(s, r)
-        return `<div class="ov" data-a="ov-tile" data-v="${r.path[Math.floor(r.path.length / 2)]}"${tip(`Obchodní cesta ${a?.name} – ${b?.name}|${y.parts.map(([n, v]) => `${n}: +${v}`).join('\n')}${y.idle ? `\n${y.idle}.` : ''}\nKliknutím ji ukážete na mapě. Nepřítel, který se postaví na její trasu, ji může přepadnout.`)}><img src="${UI}ic_trade.png" alt=""><div><b>${esc(a?.name ?? '?')} – ${esc(b?.name ?? '?')}</b><br><span class="${y.idle ? 'idle' : 'doing'}">${y.idle ? esc(y.idle) : `${ic('gold', 's')}+${y.gold} za tah`}</span></div><button class="btn small danger" data-a="route-cancel" data-v="${r.from}:${r.to}"${tip('Zrušit cestu|Uvolní místo pro jinou, výnosnější cestu. Kupec se nevrátí.')}>✕</button></div>`
-      }).join('') || `<div class="sub">${esc('Zatím žádná. Postavte ve městě jednotku Kupec a pošlete ji k jinému městu.')}</div>`}` : ''}
+        return `<div class="ov" data-a="ov-tile" data-v="${r.path[Math.floor(r.path.length / 2)]}"${tip(`Obchodní stezka ${a?.name} – ${b?.name}|${y.parts.map(([n, v]) => `${n}: +${v}`).join('\n')}${y.idle ? `\n${y.idle}.` : ''}\nKliknutím ji ukážete na mapě. Nepřítel, který se postaví na její trasu, ji může přepadnout.`)}><img src="${UI}ic_trade.png" alt=""><div><b>${esc(a?.name ?? '?')} – ${esc(b?.name ?? '?')}</b><br><span class="${y.idle ? 'idle' : 'doing'}">${y.idle ? esc(y.idle) : `${ic('gold', 's')}+${y.gold} za tah`}</span></div><button class="btn small danger" data-a="route-cancel" data-v="${r.from}:${r.to}"${tip('Zrušit stezku|Uvolní místo pro jinou, výnosnější stezku. Krosnář se nevrátí.')}>✕</button></div>`
+      }).join('') || `<div class="sub">${esc('Zatím žádná. Postavte ve městě jednotku Krosnář a pošlete ji k jinému městu.')}</div>`}` : ''}
       <h4>Civilní jednotky (${civ.length})</h4>${civ.map(row).join('') || '<div class="sub">Žádné.</div>'}
       <h4>Vojsko (${mil.length})${waiting ? ` <small style="color:var(--gold)">· na rozkaz čeká ${waiting}</small>` : ''}</h4>${mil.map(row).join('') || '<div class="sub">Žádné.</div>'}</div>`)
     const inner = this.overview.querySelector('.inner')
@@ -1363,7 +1363,7 @@ export class Hud {
       seen.add(c.id)
       let el = this.cityLabels.get(c.id)
       if (!el) { el = h('div', { class: 'citylabel', 'data-a': 'citylabel', 'data-v': String(c.id) }); this.labels.append(el); this.cityLabels.set(c.id, el) }
-      // Podrobený stát nese barvu svého pána.
+      // Podrobený kmen nese barvu svého pána.
       const n = NATIONS[stateLord(c) >= 0 ? s.players[stateLord(c)].nation : c.state || (c.throne && c.owner === barbId(s)) ? 'free' : s.players[c.owner].nation]
       el.style.setProperty('--c', n.css)
       const vis = this.me.visible[idx(s, c.x, c.y)]
@@ -1371,18 +1371,18 @@ export class Hud {
       if (c.owner === this.my) {
         if (c.build?.kind === 'project') extra = `<em>${esc(itemName(c.build, this.me.nation))}</em>`
         else if (c.build) { const y = cityYields(s, c); const t = Math.max(1, Math.ceil((itemCost(c.build, this.me, c) - c.prod) / Math.max(1, y.prod))); extra = `<em>${esc(itemName(c.build, this.me.nation))} · ${t} t.${c.queue.length ? ` → ${esc(itemName(c.queue[0], this.me.nation))}${c.queue.length > 1 ? '…' : ''}` : ''}</em>`; el.dataset.tip = typo(worldText(`${c.name}|Staví: ${itemName(c.build, this.me.nation)}, hotovo za ${t} ${turnsWord(t)}.${c.queue.length ? `\nVe frontě potom: ${c.queue.map(q => itemName(q, this.me.nation)).join(', ')}.` : '\nFronta je prázdná.'}\nKliknutím otevřete město.`)) }
-        else { extra = `<em style="color:var(--gold)">nečinné!</em>`; el.dataset.tip = typo(worldText(`${c.name}|Město nic nestaví, výroba se mění na zlato.\nKliknutím otevřete město a vyberete stavbu.`)) }
+        else { extra = `<em style="color:var(--gold)">nečinné!</em>`; el.dataset.tip = typo(worldText(`${c.name}|Město nic nestaví, výroba se mění na žaludy.\nKliknutím otevřete město a vyberete stavbu.`)) }
       }
       if (c.fallen?.by === this.my) {
         extra = `<em style="color:var(--gold)">co s ním?</em>`
-        el.dataset.tip = typo(worldText(`${c.name}|Právě dobytý městský stát. Kliknutím rozhodnete: připojit, nebo podrobit.\nBez rozhodnutí se na konci tahu připojí.`))
+        el.dataset.tip = typo(worldText(`${c.name}|Právě dobytý svobodný kmen. Kliknutím rozhodnete: připojit, nebo podrobit.\nBez rozhodnutí se na konci tahu připojí.`))
       }
       if (isState(c)) {
-        // Městský stát: zaměření, body vztahu a stupeň; kliknutím se otevře jeho okno.
+        // Svobodný kmen: zaměření, body vztahu a stupeň; kliknutím se otevře jeho okno.
         const st = c.state, lv = stateLevel(s, c, this.my), foe = stateHostile(s, c, this.my)
         const lord = stateLord(c)
         extra = `<em>${ic(STATE_KINDS[st.kind].icon, 's')}${lord === this.my ? '<span style="color:var(--gold);padding:0">poddaný</span>' : lord >= 0 ? 'podrobený' : foe ? '<span style="color:var(--bad);padding:0">nepřátelský</span>' : `${st.rel[this.my] ?? 0}${lv === 2 ? ' · spojenec' : lv === 1 ? ' · přítel' : ''}`}</em>`
-        el.dataset.tip = typo(worldText(`Městský stát ${c.name} (${STATE_KINDS[st.kind].name})|${this.stateStanding(c)}\nKliknutím otevřete podrobnosti a úkol.`))
+        el.dataset.tip = typo(worldText(`Svobodný kmen ${c.name} (${STATE_KINDS[st.kind].name})|${this.stateStanding(c)}\nKliknutím otevřete podrobnosti a úkol.`))
       }
       // Město na stropu obyvatel: výrazná značka, dokud se potřebná stavba aspoň nestaví.
       let capped = ''
@@ -1400,7 +1400,7 @@ export class Hud {
       if (el.dataset.html !== html) { el.innerHTML = worldHtml(html); el.dataset.html = html }
     }
     for (const [id, el] of this.cityLabels) if (!seen.has(id)) { el.remove(); this.cityLabels.delete(id) }
-    // Odpočet u barbarských táborů, ze kterých se stane městský stát.
+    // Odpočet u krysích brlohů, ze kterých se stane svobodný kmen.
     const camps = new Set<number>()
     for (let i = 0; i < s.tiles.length; i++) {
       if (s.tiles[i].special !== 'camp' || !this.me.explored[i]) continue
@@ -1410,7 +1410,7 @@ export class Hud {
       let el = this.campLabels.get(i)
       if (!el) { el = h('div', { class: 'camplabel' }); this.labels.append(el); this.campLabels.set(i, el) }
       const html = `${ic('turn', 's')}${left}`
-      if (el.dataset.html !== html) { el.innerHTML = worldHtml(html); el.dataset.html = html; el.dataset.tip = typo(worldText(`Barbarský tábor|Za ${left} ${turnsWord(left)} se tu barbaři usadí a vznikne městský stát. Kdo tábor do té doby vypálí, získá kořist, ale stát tu nevznikne.`)) }
+      if (el.dataset.html !== html) { el.innerHTML = worldHtml(html); el.dataset.html = html; el.dataset.tip = typo(worldText(`Krysí brloh|Za ${left} ${turnsWord(left)} se tu krysáci usadí a vznikne svobodný kmen. Kdo brloh do té doby vypálí, získá kořist, ale kmen tu nevznikne.`)) }
     }
     for (const [i, el] of this.campLabels) if (!camps.has(i)) { el.remove(); this.campLabels.delete(i) }
     this.positionLabels()
@@ -1453,9 +1453,9 @@ export class Hud {
     if (!this.me.explored[i]) { this.tileInfo.classList.remove('hidden'); this.tileInfo.innerHTML = worldHtml('Neprozkoumané území' + (this.app.unit && this.app.hoverEta >= 0 ? '<br><span class="eta">Klikněte a jednotka tam vyrazí na průzkum</span>' : '')); return }
     const t = s.tiles[i]
     const parts: string[] = [TERRAIN[t.t].name + (t.forest ? ', les' : '')]
-    if (t.special === 'ruins') parts.push('<b style="color:var(--gold)">Ruiny Starého trůnu</b>')
-    if (t.special === 'hut') parts.push('<b style="color:var(--good)">Kmenová vesnice</b> (první, kdo vstoupí, dostane dar)')
-    if (t.special === 'camp') { const left = campOutlook(s, i); parts.push(`<b style="color:var(--bad)">Barbarský tábor</b>${left === null ? '' : ` (za ${left}${NB}${turnsWord(left)} městský stát)`}`) }
+    if (t.special === 'ruins') parts.push('<b style="color:var(--gold)">Trosky lidské vsi</b>')
+    if (t.special === 'hut') parts.push('<b style="color:var(--good)">Poustevna</b> (první, kdo vstoupí, dostane dar)')
+    if (t.special === 'camp') { const left = campOutlook(s, i); parts.push(`<b style="color:var(--bad)">Krysí brloh</b>${left === null ? '' : ` (za ${left}${NB}${turnsWord(left)} svobodný kmen)`}`) }
     if (t.res && resourceVisible(this.me, t.res)) parts.push(`<b>${RESOURCES[t.res].name}</b>`)
     const strat = t.res && resourceVisible(this.me, t.res) && RESOURCES[t.res].strategic ? t.res : null
     if (t.imp) parts.push(IMPROVEMENTS[t.imp].name)
@@ -1464,14 +1464,14 @@ export class Hud {
     const yl = tileYield(s, i, this.my)
     const ys = [yl.food ? `${ic('food', 's')}${yl.food}` : '', yl.prod ? `${ic('prod', 's')}${yl.prod}` : '', yl.gold ? `${ic('gold', 's')}${yl.gold}` : ''].filter(Boolean).join(' ')
     let html = parts.join(' · ') + (ys ? ` &nbsp; ${ys}` : '')
-    const mc = t.t === 'mountain' ? 'neprůchodné' : isIce(s, t) ? 'led: pochozí, plavidla v něm stojí' : isWater(t) ? (hasTech(this.me, t.t === 'coast' ? 'sailing' : 'navigation') ? 'splavné' : t.t === 'coast' ? 'voda (vyžaduje Plavbu)' : 'voda (vyžaduje Navigaci)') : ''
+    const mc = t.t === 'mountain' ? 'neprůchodné' : isIce(s, t) ? 'led: pochozí, plavidla v něm stojí' : isWater(t) ? (hasTech(this.me, t.t === 'coast' ? 'sailing' : 'navigation') ? 'splavné' : t.t === 'coast' ? 'voda (vyžaduje Vorařství)' : 'voda (vyžaduje Hvězdnou plavbu)') : ''
     if (mc) html += ` · ${mc}`
-    if (t.owner === barbId(s)) html += ` · <span style="color:${NATIONS.free.css}">městský stát</span>`
+    if (t.owner === barbId(s)) html += ` · <span style="color:${NATIONS.free.css}">svobodný kmen</span>`
     else if (t.owner >= 0) html += ` · <span style="color:${NATIONS[s.players[t.owner].nation].css}">${NATIONS[s.players[t.owner].nation].name}</span>`
     if (this.me.visible[i]) {
       const c = cityAt(s, x, y)
-      if (isState(c)) html += `<br>${ic(STATE_KINDS[c.state.kind].icon, 's')}${esc(`Městský stát (${STATE_KINDS[c.state.kind].name}) – ${this.stateStanding(c)}`)}`
-      if (c) html += `<br>${ic('shield', 's')}Město ${esc(c.name)} – obrana ${Math.round(cityStrength(s, c))}${garrisonNote(s, c)}, obránci ${c.hp}${NB}/${NB}${cityMaxHp(c)}${wallMax(c) ? `, hradby ${cityWalls(c)}${NB}/${NB}${wallMax(c)}` : ''}${besieged(s, c) ? ' · v obležení' : ''}`
+      if (isState(c)) html += `<br>${ic(STATE_KINDS[c.state.kind].icon, 's')}${esc(`Svobodný kmen (${STATE_KINDS[c.state.kind].name}) – ${this.stateStanding(c)}`)}`
+      if (c) html += `<br>${ic('shield', 's')}Město ${esc(c.name)} – obrana ${Math.round(cityStrength(s, c))}${garrisonNote(s, c)}, obránci ${c.hp}${NB}/${NB}${cityMaxHp(c)}${wallMax(c) ? `, palisády ${cityWalls(c)}${NB}/${NB}${wallMax(c)}` : ''}${besieged(s, c) ? ' · v obležení' : ''}`
       for (const u of unitsAt(s, x, y)) {
         // Lišku v záloze neprozradí ani popis pole.
         if (!this.app.scene.unitVisible(u)) continue
@@ -1482,14 +1482,14 @@ export class Hud {
       const sel = this.app.unit
       if (sel) {
         const pv = previewAttack(s, sel, x, y)
-        if (pv) html += `<br><span class="pv">${ic('war', 's')}Útok: ${pv.city ? `${pv.dmgWall ? `hradby −${pv.dmgWall}${pv.dmgDef ? ', ' : ''}` : ''}${pv.dmgDef || !pv.dmgWall ? `obránci −${pv.dmgDef}` : ''}${pv.dmgDef >= pv.defHp && !pv.ranged ? ' (město padne)' : ''}` : `nepřítel −${pv.dmgDef}${pv.dmgDef >= pv.defHp ? ' (zničen)' : ''}`}${pv.ranged ? ', bez odvety' : `, vy −${pv.dmgAtt}${pv.dmgAtt >= pv.attHp ? ' (padnete!)' : ''}`}${pv.over ? ' · z obléhací věže přes hradby' : pv.ram ? ' · s beranidlem' : ''}${pv.river ? ' · přes řeku −20 %' : ''}${pv.needWar >= 0 ? ' · znamená válku' : ''}${pv.flank ? ` · obklíčení +${pv.flank * 10} %` : ''}${pv.support ? ` · obránce má podporu +${pv.support * 10} %` : ''}</span>`
+        if (pv) html += `<br><span class="pv">${ic('war', 's')}Útok: ${pv.city ? `${pv.dmgWall ? `palisády −${pv.dmgWall}${pv.dmgDef ? ', ' : ''}` : ''}${pv.dmgDef || !pv.dmgWall ? `obránci −${pv.dmgDef}` : ''}${pv.dmgDef >= pv.defHp && !pv.ranged ? ' (město padne)' : ''}` : `nepřítel −${pv.dmgDef}${pv.dmgDef >= pv.defHp ? ' (zničen)' : ''}`}${pv.ranged ? ', bez odvety' : `, vy −${pv.dmgAtt}${pv.dmgAtt >= pv.attHp ? ' (padnete!)' : ''}`}${pv.over ? ' · z jednotky Posed přes palisády' : pv.ram ? ' · s jednotkou Kláda' : ''}${pv.river ? ' · přes řeku −20 %' : ''}${pv.needWar >= 0 ? ' · znamená válku' : ''}${pv.flank ? ` · obklíčení +${pv.flank * 10} %` : ''}${pv.support ? ` · obránce má podporu +${pv.support * 10} %` : ''}</span>`
         else { const why = attackBlock(s, sel, x, y); if (why) html += `<br><span class="nojob">${ic('war', 's')}${esc(why)}</span>` }
       }
     }
     if (strat) {
       const def = RESOURCES[strat]
       const used = t.imp === def.improvement || !!cityAt(s, x, y)
-      html += `<br><span class="${used ? 'job' : 'nojob'}">${esc(`Strategická surovina pro: ${unitsNeeding(s, 0, strat).join(', ') || '–'}. ${used ? (t.owner === 0 ? 'Využíváte ji.' : 'Využívá ji jiný národ.') : `Zpřístupní ji ${def.improvement === 'mine' ? 'důl' : 'ohrada'} na území města.`}`)}</span>`
+      html += `<br><span class="${used ? 'job' : 'nojob'}">${esc(`Strategická surovina pro: ${unitsNeeding(s, 0, strat).join(', ') || '–'}. ${used ? (t.owner === 0 ? 'Využíváte ji.' : 'Využívá ji jiný rod.') : `Zpřístupní ji ${def.improvement === 'mine' ? 'lom' : 'ohrada'} na území města.`}`)}</span>`
     }
     const sel = this.app.unit, eta = this.app.hoverEta
     if (sel && sel.type === 'settler' && sel.owner === this.my && TERRAIN[t.t].passable) {
@@ -1508,20 +1508,20 @@ export class Hud {
           if (s.tiles[k].res && resourceVisible(this.me, s.tiles[k].res!)) res++
         }
         const word = sc >= 58 ? 'výborné' : sc >= 50 ? 'dobré' : sc >= 42 ? 'průměrné' : 'slabé'
-        const extras = [isCoastal(s, x, y) ? 'u moře (lodě, přístav)' : '', t.river ? 'u řeky' : '', t.t === 'hills' ? 'na pahorku (lepší obrana)' : ''].filter(Boolean).join(', ')
+        const extras = [isCoastal(s, x, y) ? 'u moře (plavidla, přístaviště)' : '', t.river ? 'u řeky' : '', t.t === 'hills' ? 'na pahorku (lepší obrana)' : ''].filter(Boolean).join(', ')
         html += `<br><span class="${sc >= 50 ? 'job' : 'nojob'}">${ic('flag', 's')}Město zde: ${word} · ${ic('food', 's')}${food} ${ic('prod', 's')}${prod} · surovin ${res}</span>${extras ? `<br><span class="job">${esc(extras[0].toUpperCase() + extras.slice(1))}</span>` : ''}`
-        if (this.app.sites.has(i) && !(sel.x === x && sel.y === y)) html += '<br><span class="job">Klikněte: osadníci sem dojdou a založí město</span>'
+        if (this.app.sites.has(i) && !(sel.x === x && sel.y === y)) html += '<br><span class="job">Klikněte: stěhovaví sem dojdou a založí město</span>'
       }
     }
     if (sel && sel.type === 'worker' && sel.owner === this.my) {
-      // Co tu mohou dělníci postavit.
+      // Co tu mohou hrabáči postavit.
       const jobs = tileJobs(s, i, this.my)
       const here = sel.x === x && sel.y === y
       const lines = jobs.filter(j => j.ok || j.why !== 'už stojí').map(j => `<span class="${j.ok ? 'job' : 'nojob'}">${ic(j.job === 'road' ? 'road' : 'work', 's')}${j.name}${j.ok ? `: ${j.job === 'road' ? 'rychlejší pohyb' : j.effect}, ${j.turns} ${turnsWord(j.turns)}` : ` – nelze, ${j.why}`}</span>`)
       if (lines.length) html += `<br>${lines.join(' · ')}`
-      else if (TERRAIN[t.t].passable && !t.special) html += '<br><span class="nojob">Dělníci tu nemají co stavět</span>'
+      else if (TERRAIN[t.t].passable && !t.special) html += '<br><span class="nojob">Hrabáči tu nemají co stavět</span>'
       if (i === this.app.jobBest) html += `<br><span class="job">${ic('tip', 's')}Tip rádce: ${esc(this.app.jobWhy)}.</span>`
-      if (this.app.jobs.has(i) && !here) html += '<br><span class="job">Klikněte: dělníci sem dojdou a začnou stavět</span>'
+      if (this.app.jobs.has(i) && !here) html += '<br><span class="job">Klikněte: hrabáči sem dojdou a začnou stavět</span>'
     }
     if (sel && eta >= 0) {
       const ship = isWater(t) !== isWater(s.tiles[idx(s, sel.x, sel.y)]) && !isNaval(sel) ? (isWater(t) ? ' · nalodění ukončí tah' : ' · vylodění ukončí tah') : ''
@@ -1557,7 +1557,7 @@ export class Hud {
       const x = i % s.W, y = (i / s.W) | 0
       const t = s.tiles[i]
       const px = 4 + x * cw + (y & 1) * cw / 2, py = 3 + y * ch
-      // Kmenová vesnice je na minimapě světlá tečka, dokud ji někdo nevybere.
+      // Poustevna je na minimapě světlá tečka, dokud ji někdo nevybere.
       g.fillStyle = t.special === 'hut' ? '#fff3c4' : (sn && Hud.MINI_SEASON[sn]?.[t.forest ? 'forest' : t.t]) || (t.forest ? '#2f7a3a' : Hud.MINI[t.t])
       g.fillRect(px, py, cw, ch)
       if (t.owner >= 0) { g.globalAlpha = 0.55; g.fillStyle = NATIONS[t.owner === barbId(s) ? 'free' : s.players[t.owner].nation].css; g.fillRect(px, py, cw, ch); g.globalAlpha = 1 }
@@ -1615,7 +1615,7 @@ export class Hud {
     const p = this.s.players[pid], n = NATIONS[p.nation]
     this.seatCb = cb
     this.open('handover', `Na tahu: ${esc(n.name)}`, `<div style="display:flex;gap:16px;align-items:center"><img src="${portraitUrl(p.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
-      <div><p style="font-size:21px">${esc(`${n.leader}, ${n.title.toLowerCase()}.`)}</p><p>${esc(`Tah ${Math.min(this.s.turn, this.s.maxTurns)} z ${this.s.maxTurns}. Předejte počítač hráči, který vede národ ${n.name}. Ostatní se teď nedívají.`)}</p></div></div>`,
+      <div><p style="font-size:21px">${esc(`${n.leader}, ${n.title.toLowerCase()}.`)}</p><p>${esc(`Tah ${Math.min(this.s.turn, this.s.maxTurns)} z ${this.s.maxTurns}. Předejte počítač hráči, který vede rod ${n.name}. Ostatní se teď nedívají.`)}</p></div></div>`,
     `<button class="btn big" data-a="seat">Jsem tu, hrajeme</button>`, '640px')
   }
 
@@ -1649,32 +1649,32 @@ export class Hud {
     const rivals = this.rivals
     this.open('brief', `Mise: ${esc(SCENARIOS[this.s.scenario].name)}`, `
       <div style="display:flex;gap:16px"><img src="${portraitUrl(this.me.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
-      <div><p>${esc(`Stará říše se rozpadla a její trůn osiřel. ${n.leader}, ${n.title.toLowerCase()}, ${SCENARIOS[this.s.scenario].intro}`)}</p>
-      <p>${esc(`Vaši soupeři: ${rivals.map(r => `${NATIONS[r.nation].name} (${r.human ? `${NATIONS[r.nation].leader}, vede jiný hráč` : describeAI(r)})`).join(', ').replace(/, ([^,]*)$/, ' a $1')}. V divočině mezi vámi táboří barbaři.`)}</p></div></div>
+      <div><p>${esc(`Lidé z kraje odešli a Starý dub osiřel. ${n.leader}, ${n.title.toLowerCase()}, ${SCENARIOS[this.s.scenario].intro}`)}</p>
+      <p>${esc(`Vaši soupeři: ${rivals.map(r => `${NATIONS[r.nation].name} (${r.human ? `${NATIONS[r.nation].leader}, vede jiný hráč` : describeAI(r)})`).join(', ').replace(/, ([^,]*)$/, ' a $1')}. V divočině mezi vámi táboří krysáci.`)}</p></div></div>
       ${this.goalsHtml()}
-      <p>${esc(`Každý národ si z domoviny přináší jednu znalost. Váš lid už ovládá: ${this.me.techs.map(t => TECHS[t].name).join(', ')} – proto je ve stromu technologií od začátku hotová.`)}</p>
+      <p>${esc(`Každý rod si z domoviny přináší jednu znalost. Váš rod už ovládá: ${this.me.techs.map(t => TECHS[t].name).join(', ')} – proto je ve stromu technologií od začátku hotová.`)}</p>
       <p style="color:var(--muted)">${esc(`Na vše máte ${this.s.maxTurns} tahů. Cíle mise si kdykoli zobrazíte tlačítkem Mise (klávesa M). Rádce vás provede prvními tahy.`)}</p>`,
     `<button class="btn big" data-a="close">Rovnou hrát</button><button class="btn big" data-a="guide" data-v="0">Jak se to hraje</button>`, '860px')
   }
 
-  /** Odpočet Slunečního chrámu v horní liště; klik skočí na jeho město. */
+  /** Odpočet Velkého sněmu v horní liště; klik skočí na jeho město. */
   private templeChip(): string {
     const s = this.s, left = wonderLeft(s), c = wonderCity(s)
     if (left === null || !c) return ''
     const mine = s.mission.wonderBy === this.my
-    return `<div class="stat clickable" data-a="temple" style="color:var(${mine ? '--gold' : '--bad'})"${tip(`Sluneční chrám|${this.templeText().trim()}\nKliknutím mapu posunete na město.`)}><img src="${UI}b_wonder.png" alt="" style="height:20px;image-rendering:pixelated;vertical-align:-4px;margin-right:4px">${left}${NB}${turnsWord(left)}</div>`
+    return `<div class="stat clickable" data-a="temple" style="color:var(${mine ? '--gold' : '--bad'})"${tip(`Velký sněm|${this.templeText().trim()}\nKliknutím mapu posunete na město.`)}><img src="${UI}b_wonder.png" alt="" style="height:20px;image-rendering:pixelated;vertical-align:-4px;margin-right:4px">${left}${NB}${turnsWord(left)}</div>`
   }
 
-  /** Kdo drží Sluneční chrám a kolik tahů mu zbývá (prázdné, když chrám nestojí). */
+  /** Kdo drží Velký sněm a kolik tahů mu zbývá (prázdné, když sněm nestojí). */
   private templeText(): string {
     const s = this.s, left = wonderLeft(s), c = wonderCity(s)
-    // Trůnní město v rukou strážců: odpočet neběží, město čeká na dobyvatele.
-    if (c && c.throne && c.owner === barbId(s)) return ` ${c.name} drží strážci staré říše (obrana ${cityTotal(c)}). Odpočet začne, až ho někdo dobude.`
+    // Dubová tvrz v rukou strážců: odpočet neběží, město čeká na dobyvatele.
+    if (c && c.throne && c.owner === barbId(s)) return ` ${c.name} drží strážci starého hvozdu (obrana ${cityTotal(c)}). Odpočet začne, až ho někdo dobude.`
     if (left === null || !c) return ''
     const by = s.mission.wonderBy
     return by === this.my
-      ? ` Chrám stojí ve vašem městě ${c.name}: udržte ho ještě ${left} ${turnsWord(left)}.`
-      : ` Pozor: chrám drží ${this.me.met.includes(by) ? NATIONS[s.players[by].nation].name : 'neznámý národ'} (${c.name}), do jejich vítězství zbývá ${left} ${turnsWord(left)}! Dobuďte město a chrám bude váš.`
+      ? ` Sněm stojí ve vašem městě ${c.name}: udržte ho ještě ${left} ${turnsWord(left)}.`
+      : ` Pozor: sněm drží ${this.me.met.includes(by) ? NATIONS[s.players[by].nation].name : 'neznámý rod'} (${c.name}), do jejich vítězství zbývá ${left} ${turnsWord(left)}! Dobuďte město a sněm bude váš.`
   }
 
   private goalsHtml(): string {
@@ -1685,73 +1685,73 @@ export class Hud {
       const c = s.cities.find(ct => ct.seat === p.id)
       const held = !p.alive || (!!c && c.owner === this.my)
       const known = this.me.met.includes(p.id)
-      return `${known ? NATIONS[p.nation].name : 'neznámý národ'}${c && this.me.explored[idx(s, c.x, c.y)] ? ` (${c.name})` : ''}${held ? ' ✓' : ''}`
+      return `${known ? NATIONS[p.nation].name : 'neznámý rod'}${c && this.me.explored[idx(s, c.x, c.y)] ? ` (${c.name})` : ''}${held ? ' ✓' : ''}`
     }).join(', ')
     return `
       <h4>Cesty k vítězství (stačí jedna)</h4>
-      ${goal(false, `Dobytí: držte své sídelní město a většinu cizích (${sn.held} z ${sn.total}, potřeba ${sn.need}) po ${CONQUEST_TURNS} tahů – ${seats}.${cq ? (cq.by === this.my ? ` Odpočet běží: ještě ${left} ${turnsWord(left)}.` : ` Pozor: ${this.me.met.includes(cq.by) ? NATIONS[s.players[cq.by].nation].name : 'neznámý národ'} většinu drží, zbývá ${left} ${turnsWord(left)}!`) : ''}`, 'war')}
+      ${goal(false, `Dobytí: držte své sídelní město a většinu cizích (${sn.held} z ${sn.total}, potřeba ${sn.need}) po ${CONQUEST_TURNS} tahů – ${seats}.${cq ? (cq.by === this.my ? ` Odpočet běží: ještě ${left} ${turnsWord(left)}.` : ` Pozor: ${this.me.met.includes(cq.by) ? NATIONS[s.players[cq.by].nation].name : 'neznámý rod'} většinu drží, zbývá ${left} ${turnsWord(left)}!`) : ''}`, 'war')}
       ${SCENARIOS[s.scenario].throne
-        ? goal(false, `Trůnní město: dobuďte Starý trůn uprostřed údolí a udržte ho ${WONDER_TURNS} tahů. Stojí v něm Sluneční chrám staré říše; vlastní tu postavit nejde.${this.templeText()}`, 'flag')
-        : goal(false, `Div: objevte Sluneční kalendář, dostavte Sluneční chrám dřív než ostatní a udržte jeho město ${WONDER_TURNS} tahů.${this.templeText() || (hasTech(this.me, 'calendar') ? ' Astronomii už znáte.' : '')}`, 'sci')}
+        ? goal(false, `Dubová tvrz: dobuďte ji uprostřed údolí a udržte ho ${WONDER_TURNS} tahů. Stojí v něm Velký sněm starého hvozdu; vlastní tu postavit nejde.${this.templeText()}`, 'flag')
+        : goal(false, `Div: objevte Kalendář hvozdu, dostavte Velký sněm dřív než ostatní a udržte jeho město ${WONDER_TURNS} tahů.${this.templeText() || (hasTech(this.me, 'calendar') ? ' Astronomii už znáte.' : '')}`, 'sci')}
       ${goal(false, `Sláva: mějte po ${s.maxTurns} tazích nejvyšší skóre.`, 'turn')}
       <h4>Vedlejší úkoly</h4>
-      ${SCENARIOS[s.scenario].throne ? '' : goal(m.questRuins && m.ruinsBy === this.my, m.ruinsBy >= 0 && m.ruinsBy !== this.my ? `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} – bohužel vás někdo předběhl.` : `Prozkoumejte ruiny Starého trůnu ${SCENARIOS[s.scenario].ruinsWhere} (odměna: zlato a technologie).`, 'flag')}
-      ${goal(!!this.me.questCities, `Vládněte třem městům (odměna 60 zlata). Nyní: ${citiesOf(s, this.my).length}.`, 'pop')}
-      ${goal(!!this.me.questCamps, `Vypalte dva barbarské tábory (odměna 60 zlata). Nyní: ${this.me.camps ?? 0}.`, 'str')}
+      ${SCENARIOS[s.scenario].throne ? '' : goal(m.questRuins && m.ruinsBy === this.my, m.ruinsBy >= 0 && m.ruinsBy !== this.my ? `Prozkoumejte trosky lidské vsi ${SCENARIOS[s.scenario].ruinsWhere} – bohužel vás někdo předběhl.` : `Prozkoumejte trosky lidské vsi ${SCENARIOS[s.scenario].ruinsWhere} (odměna: žaludy a technologie).`, 'flag')}
+      ${goal(!!this.me.questCities, `Vládněte třem městům (odměna 60 žaludů). Nyní: ${citiesOf(s, this.my).length}.`, 'pop')}
+      ${goal(!!this.me.questCamps, `Vypalte dva krysí brlohy (odměna 60 žaludů). Nyní: ${this.me.camps ?? 0}.`, 'str')}
       ${this.statesHtml()}`
   }
 
-  /** Jednou větou, jak na tom hráč u městského státu je. */
+  /** Jednou větou, jak na tom hráč u svobodného kmene je. */
   stateStanding(c: StateCity): string {
     const s = this.s, st = c.state, rel = st.rel[this.my] ?? 0, lv = stateLevel(s, c, this.my)
     const lord = stateLord(c)
     if (lord === this.my) {
       const left = REVOLT_TURNS - (st.alone ?? 0)
-      return `Podrobený stát: odvádí vám ${bonusText(st.kind, LORD_LEVEL)}.${st.alone ? ` U města nestojí vaše bojová jednotka – za ${left} ${turnsWord(left)} se vzbouří.` : ''}`
+      return `Podrobený kmen: odvádí vám ${bonusText(st.kind, LORD_LEVEL)}.${st.alone ? ` U města nestojí vaše bojová jednotka – za ${left} ${turnsWord(left)} se vzbouří.` : ''}`
     }
-    if (lord >= 0) return `Podrobený stát: slouží jen svému pánovi (${this.me.met.includes(lord) ? NATIONS[s.players[lord].nation].name : 'neznámý národ'}). Kdo ho dobude, může ho osvobodit.`
+    if (lord >= 0) return `Podrobený kmen: slouží jen svému pánovi (${this.me.met.includes(lord) ? NATIONS[s.players[lord].nation].name : 'neznámý rod'}). Kdo ho dobude, může ho osvobodit.`
     if (stateHostile(s, c, this.my)) return `Jste v nepřátelství; uklidní se ${Math.max(1, (st.foe[this.my] ?? 0) - s.turn)} ${turnsWord(Math.max(1, (st.foe[this.my] ?? 0) - s.turn))} po posledním útoku.`
-    const ally = st.ally >= 0 && st.ally !== this.my ? ` Spojencem je ${this.me.met.includes(st.ally) ? NATIONS[s.players[st.ally].nation].name : 'neznámý národ'} (${st.rel[st.ally]} bodů).` : ''
+    const ally = st.ally >= 0 && st.ally !== this.my ? ` Spojencem je ${this.me.met.includes(st.ally) ? NATIONS[s.players[st.ally].nation].name : 'neznámý rod'} (${st.rel[st.ally]} bodů).` : ''
     if (lv === 2) return `Vztah ${rel} – jste spojenec: ${bonusText(st.kind, 2)}.`
     if (lv === 1) return `Vztah ${rel} – jste přítel: ${bonusText(st.kind, 1)}. Spojenectví (${bonusText(st.kind, 2)}) chce aspoň ${ALLY} bodů a víc než kdokoli jiný.${ally}`
     return `Vztah ${rel} z ${FRIEND} potřebných k přátelství (${bonusText(st.kind, 1)}).${ally}`
   }
 
-  /** Přehled městských států, které hráč zná, s jejich úkoly (do okna Cíle). */
+  /** Přehled svobodných kmenů, které hráč zná, s jejich úkoly (do okna Cíle). */
   private statesHtml(): string {
     const s = this.s
     const known = stateCities(s).filter(c => c.state.met.includes(this.my))
-    if (!known.length) return s.turn < 60 ? '' : `<h4>Městské státy</h4><p class="sub">${esc('Žádný zatím neznáte. Vznikají z barbarských táborů, které přežijí dost dlouho.')}</p>`
+    if (!known.length) return s.turn < 60 ? '' : `<h4>Svobodné kmeny</h4><p class="sub">${esc('Žádný zatím neznáte. Vznikají z krysích brlohů, které přežijí dost dlouho.')}</p>`
     const b = stateBonus(s, this.my)
     const sum = (Object.keys(b) as (keyof typeof b)[]).filter(k => b[k]).map(k => `+${b[k]} ${STATE_KINDS[k].gives}`).join(', ')
-    return `<h4>Městské státy</h4>${sum ? `<p class="sub">${esc(`Dohromady vám dávají: ${sum}.`)}</p>` : ''}` + known.map(c => {
+    return `<h4>Svobodné kmeny</h4>${sum ? `<p class="sub">${esc(`Dohromady vám dávají: ${sum}.`)}</p>` : ''}` + known.map(c => {
       const q = c.state.quest[this.my], lv = stateLevel(s, c, this.my)
       return `<div class="goal clickable ${lv ? 'done' : ''}" data-a="state-open" data-v="${c.id}">${ic(STATE_KINDS[c.state.kind].icon)}<div><b>${esc(c.name)}</b> – ${esc(this.stateStanding(c))}${q ? `<br>${esc(`Úkol: ${questText(q)} (vztah +${QUEST_POINTS[q.k]})`)}` : ''}</div></div>`
     }).join('')
   }
 
-  /** Okno městského státu: vztah, výhody, úkol a pořadí národů. */
+  /** Okno svobodného kmene: vztah, výhody, úkol a pořadí rodů. */
   showState(c: StateCity): void {
     const s = this.s, st = c.state, k = STATE_KINDS[st.kind]
     const foe = stateHostile(s, c, this.my), lord = stateLord(c)
     const q = foe ? null : st.quest[this.my]
-    let quest = `<p class="sub">${esc(lord >= 0 ? 'Podrobený stát úkoly nezadává.' : foe ? 'Dokud trvá nepřátelství, stát vám úkoly nezadává.' : 'Nový úkol přijde na začátku příštího kola.')}</p>`
+    let quest = `<p class="sub">${esc(lord >= 0 ? 'Podrobený kmen úkoly nezadává.' : foe ? 'Dokud trvá nepřátelství, kmen vám úkoly nezadává.' : 'Nový úkol přijde na začátku příštího kola.')}</p>`
     if (q) {
       const can = q.k !== 'gold' || this.me.gold >= q.n
-      quest = `<div class="goal">${ic('flag')}<div>${esc(questText(q))} ${esc(`Odměna: vztah +${QUEST_POINTS[q.k]}.`)}${q.k === 'camp' ? ` <button class="btn small" data-a="state-camp" data-v="${q.tile}">Ukázat tábor</button>` : ''}${q.k === 'gold' ? ` <button class="btn small" data-a="state-gift" data-v="${c.id}" ${can ? '' : 'disabled'}${tip(can ? `Poslat ${q.n} zlata` : `Nemáte ${q.n} zlata`)}>${ic('gold', 's')}Poslat dar</button>` : ''}${q.k === 'unit' ? `<br><span class="sub">${esc('Vyberte bojovou jednotku, která stojí hned u města, a zvolte „Darovat státu“.')}</span>` : ''}</div></div>`
+      quest = `<div class="goal">${ic('flag')}<div>${esc(questText(q))} ${esc(`Odměna: vztah +${QUEST_POINTS[q.k]}.`)}${q.k === 'camp' ? ` <button class="btn small" data-a="state-camp" data-v="${q.tile}">Ukázat brloh</button>` : ''}${q.k === 'gold' ? ` <button class="btn small" data-a="state-gift" data-v="${c.id}" ${can ? '' : 'disabled'}${tip(can ? `Poslat ${q.n} žaludů` : `Nemáte ${q.n} žaludů`)}>${ic('gold', 's')}Poslat dar</button>` : ''}${q.k === 'unit' ? `<br><span class="sub">${esc('Vyberte bojovou jednotku, která stojí hned u města, a zvolte „Darovat kmeni“.')}</span>` : ''}</div></div>`
     }
     const rows = s.players.filter(p => p.id !== barbId(s) && p.alive && st.met.includes(p.id) && (p.id === this.my || this.me.met.includes(p.id)))
       .sort((a, b) => (st.rel[b.id] ?? 0) - (st.rel[a.id] ?? 0) || a.id - b.id)
       .map(p => { const lv = stateLevel(s, c, p.id); return `<div class="goal"><img class="ic" src="${UI}em_${p.nation}.png" alt=""><div><span style="color:${NATIONS[p.nation].css}">${esc(p.id === this.my ? 'Vy' : NATIONS[p.nation].name)}</span> – ${esc(lv === LORD_LEVEL ? 'pán' : stateHostile(s, c, p.id) ? 'v nepřátelství' : `vztah ${st.rel[p.id] ?? 0}${lv === 2 ? ', spojenec' : lv === 1 ? ', přítel' : ''}`)}</div></div>` }).join('')
-    this.open('state', `${ic(k.icon)}${esc(`${c.name} – ${k.name} městský stát`)}`, `
+    this.open('state', `${ic(k.icon)}${esc(`${c.name} – ${k.name} svobodný kmen`)}`, `
       <p>${esc(this.stateStanding(c))}</p>
-      <p class="sub">${esc(`Přítel (${FRIEND} body): ${bonusText(st.kind, 1)}. Spojenec (aspoň ${ALLY} bodů a nejvíc ze všech, vždy jen jeden): ${bonusText(st.kind, 2)}. Body získáte plněním úkolů. Útokem o ně přijdete a stát se bude ${FOE_TURNS} tahů bránit. Kdo stát dobude, vybere si: připojit ho jako obyčejné město, nebo ho podrobit – pak odvádí ${bonusText(st.kind, LORD_LEVEL)}, dokud u něj stojí pánova bojová jednotka.`)}</p>
-      <div class="goal">${ic('str')}<div>${esc(`Posádka: ${guardText(st.guard) || 'žádná'}. Jsou to bývalí nájezdníci z barbarského tábora, ze kterého městský stát vznikl; každý přidává městu díl své síly.`)}</div></div>
+      <p class="sub">${esc(`Přítel (${FRIEND} body): ${bonusText(st.kind, 1)}. Spojenec (aspoň ${ALLY} bodů a nejvíc ze všech, vždy jen jeden): ${bonusText(st.kind, 2)}. Body získáte plněním úkolů. Útokem o ně přijdete a kmen se bude ${FOE_TURNS} tahů bránit. Kdo kmen dobude, vybere si: připojit ho jako obyčejné město, nebo ho podrobit – pak odvádí ${bonusText(st.kind, LORD_LEVEL)}, dokud u něj stojí pánova bojová jednotka.`)}</p>
+      <div class="goal">${ic('str')}<div>${esc(`Posádka: ${guardText(st.guard) || 'žádná'}. Jsou to bývalí nájezdníci z krysího brlohu, ze kterého svobodný kmen vznikl; každý přidává městu díl své síly.`)}</div></div>
       <h4>Úkol</h4>${quest}
       <h4>Kdo jak stojí</h4>${rows}`, undefined, '560px')
   }
 
-  /** Tabulka „Stav sil“: národ, skóre, města, technologie; známé národy podle skóre, neznámé na konci s otazníky. */
+  /** Tabulka „Stav sil“: rod, skóre, města, technologie; známé rody podle skóre, neznámé na konci s otazníky. */
   scoreRows(): string {
     const s = this.s
     const known = (id: number) => id === this.my || this.me.met.includes(id)
@@ -1759,10 +1759,10 @@ export class Hud {
       .sort((a, b) => Number(known(b.id)) - Number(known(a.id)) || (known(a.id) ? score(s, b.id) - score(s, a.id) : 0))
       .map(p => {
         const k = known(p.id), n = NATIONS[p.nation]
-        const name = k ? n.name : 'Neznámý národ'
+        const name = k ? n.name : 'Neznámý rod'
         return `<tr${p.id === this.my ? ' class="me"' : ''}><td style="color:${k ? n.css : 'var(--muted)'}">${esc(name)}${p.alive ? '' : ' †'}</td><td>${k ? score(s, p.id) : '?'}</td><td>${k ? citiesOf(s, p.id).length : '?'}</td><td>${k ? p.techs.length : '?'}</td></tr>`
       }).join('')
-    return `<table class="scores"><tr><th>Národ</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`
+    return `<table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`
   }
 
   showMission(): void {
@@ -1772,11 +1772,11 @@ export class Hud {
       <h4>Milníky věků</h4>
       ${ERAS.slice(1).map((e, k) => {
         const i = k + 1, first = s.eraFirst[i]
-        const who = first === undefined ? '' : first === this.my ? ' První jste byli vy – zlatý věk.' : this.me.met.includes(first) ? ` První byli ${NATIONS[s.players[first].nation].name}.` : ' První byl neznámý národ.'
-        return `<div class="goal ${this.me.era >= i ? 'done' : ''}">${ic(this.me.era >= i ? 'check' : 'sci')}<div>${esc(`${e.name}: objevte ${e.techs} technologií (máte ${this.me.techs.length}). Odměna ${30 * i} zlata a ${15 * i} kultury; první národ získá zlatý věk na ${GOLDEN_TURNS} tahů.${who}`)}</div></div>`
+        const who = first === undefined ? '' : first === this.my ? ' První jste byli vy – zlatý věk.' : this.me.met.includes(first) ? ` První byli ${NATIONS[s.players[first].nation].name}.` : ' První byl neznámý rod.'
+        return `<div class="goal ${this.me.era >= i ? 'done' : ''}">${ic(this.me.era >= i ? 'check' : 'sci')}<div>${esc(`${e.name}: objevte ${e.techs} technologií (máte ${this.me.techs.length}). Odměna ${30 * i} žaludů a ${15 * i} kultury; první rod získá zlatý věk na ${GOLDEN_TURNS} tahů.${who}`)}</div></div>`
       }).join('')}
       <h4>Stav sil</h4>${rows}
-      <p style="color:var(--muted);margin-top:10px">Tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns}.${s.scenario === 'random' ? ` Kód mapy: ${s.seed}.` : ''} Porážka: ztráta všech měst, nebo když Sluneční chrám dostaví a udrží soupeř.</p>`, undefined, '760px')
+      <p style="color:var(--muted);margin-top:10px">Tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns}.${s.scenario === 'random' ? ` Kód mapy: ${s.seed}.` : ''} Porážka: ztráta všech měst, nebo když Velký sněm dostaví a udrží soupeř.</p>`, undefined, '760px')
   }
 
   showTech(): void {
@@ -1830,7 +1830,7 @@ export class Hud {
     }
     const tiers = Math.max(...TECH_IDS.map(col))
     const w = tiers * W + (tiers - 1) * GX, hh = 7 * (H + GY)
-    // Lišta pod stromem: kde ve výzkumu stojíte vy a národy, které znáte. Poloha odpovídá sloupcům stromu nad ní.
+    // Lišta pod stromem: kde ve výzkumu stojíte vy a rody, které znáte. Poloha odpovídá sloupcům stromu nad ní.
     const perTier: number[] = []
     for (const id of TECH_IDS) if (!TECHS[id].repeat) perTier[col(id)] = (perTier[col(id)] ?? 0) + 1
     const barX = (n: number) => {
@@ -1845,7 +1845,7 @@ export class Hud {
       const n = NATIONS[q.nation], mine = q.id === this.my
       return `<i class="${mine ? 'me' : ''}" style="left:${barX(count(q))}px;--c:${n.css};top:${mine ? 0 : 4 + (k % 2) * 4}px"${tip(`${n.name}${mine ? ' (vy)' : ''}|${count(q)} technologií, ${ERAS[q.era].name.toLowerCase()}.`)}><img src="${portraitUrl(q.nation)}" alt=""></i>`
     }).join('')
-    const bar = `<div class="techbar" style="width:${w}px"${tip(`Postup výzkumu|Kde ve stromu stojíte vy a národy, které znáte.${unknown ? ` Neznámých národů: ${unknown}.` : ''}`)}>${Array.from({ length: tiers }, (_, k) => `<span style="left:${k * (W + GX)}px;width:${W}px"></span>`).join('')}${marks}</div>`
+    const bar = `<div class="techbar" style="width:${w}px"${tip(`Postup výzkumu|Kde ve stromu stojíte vy a rody, které znáte.${unknown ? ` Neznámých rodů: ${unknown}.` : ''}`)}>${Array.from({ length: tiers }, (_, k) => `<span style="left:${k * (W + GX)}px;width:${W}px"></span>`).join('')}${marks}</div>`
     this.open('tech', `${ic('sci')}Strom technologií`, `<div class="tree" style="width:${w}px;height:${hh}px"><svg width="${w}" height="${hh}">${lines}</svg>${cards}</div>${bar}
       <p class="tree-help">${esc(`Klik: zkoumat či naplánovat cestu · Shift + klik: zařadit za plán · heuréka: úkol v bublině, −${share} % · věda ${inc.sci} za tah.${p.techQueue.length ? ` Ve frontě: ${p.techQueue.map(q => TECHS[q].name).join(' → ')}.` : ''}${p.progress && !p.research ? ` Nastřádáno ${p.progress} bodů.` : ''}`)}</p>`)
   }
@@ -1865,12 +1865,12 @@ export class Hud {
     const cards = BRANCH_IDS.map(b => {
       const list = branchOf(b).map((id, k) => {
         const has = p.traditions.includes(id), next = open.includes(id)
-        return `<div class="trad ${has ? 'done' : next && ready ? 'avail' : next ? 'next' : 'locked'}${id === recTrad ? ' rec' : ''}" ${!has && next && ready ? `data-a="trad" data-v="${id}"` : ''}${tip(has ? `${TRADITIONS[id].name}|Přijato.` : next ? `${TRADITIONS[id].name}|Na řadě ve větvi ${BRANCHES[b].name}.${id === recTrad ? '\nTip rádce: pro rozvoj říše se teď hodí nejvíc.' : ''}${id === recTradWar ? '\nTip pro válku: nejlepší volba, chystáte-li se válčit.' : ''}` : `${TRADITIONS[id].name}|Nejdřív přijměte tradice nad ní.`)}>${id === recTrad ? recTipIcon() : ''}${id === recTradWar ? recWarIcon() : ''}<b>${has ? '✓ ' : `${k + 1}. `}${TRADITIONS[id].name}</b><small>${esc(TRADITIONS[id].desc)}</small></div>`
+        return `<div class="trad ${has ? 'done' : next && ready ? 'avail' : next ? 'next' : 'locked'}${id === recTrad ? ' rec' : ''}" ${!has && next && ready ? `data-a="trad" data-v="${id}"` : ''}${tip(has ? `${TRADITIONS[id].name}|Přijato.` : next ? `${TRADITIONS[id].name}|Na řadě ve větvi ${BRANCHES[b].name}.${id === recTrad ? '\nTip rádce: pro rozvoj rodu se teď hodí nejvíc.' : ''}${id === recTradWar ? '\nTip pro válku: nejlepší volba, chystáte-li se válčit.' : ''}` : `${TRADITIONS[id].name}|Nejdřív přijměte tradice nad ní.`)}>${id === recTrad ? recTipIcon() : ''}${id === recTradWar ? recWarIcon() : ''}<b>${has ? '✓ ' : `${k + 1}. `}${TRADITIONS[id].name}</b><small>${esc(TRADITIONS[id].desc)}</small></div>`
       }).join('')
       return `<div class="branch ${branchDone(p, b) ? 'done' : ''}"><h4>${BRANCHES[b].name}</h4><p>${esc(BRANCHES[b].desc)}</p>${list}<p class="fin">${branchDone(p, b) ? '✓ větev úplná' : `Celá větev: zlatý věk na ${GOLDEN_TURNS}${NB}tahů`}</p></div>`
     }).join('')
     const all = p.traditions.length >= TRADITION_IDS.length
-    this.open('trad', `${ic('culture')}Tradice`, `<p>${esc(all ? 'Váš národ přijal všechny tradice.' : ready ? `Máte ${p.culture} kultury – vyberte si novou tradici (stojí ${cost}). Platí pro celý národ a napořád. Ve větvi se postupuje odshora; všechny tradice se za hru stihnout nedají.` : `Další tradice stojí ${cost} kultury, máte ${p.culture}.${cult > 0 ? ` Při ${cult} kultury za tah to bude za ${Math.ceil(left / cult)} tahů.` : ' Vaše města zatím žádnou kulturu nedávají.'} Kulturu zvyšují monumenty a chrámy.`)}</p>
+    this.open('trad', `${ic('culture')}Tradice`, `<p>${esc(all ? 'Váš rod přijal všechny tradice.' : ready ? `Máte ${p.culture} kultury – vyberte si novou tradici (stojí ${cost}). Platí pro celý rod a napořád. Ve větvi se postupuje odshora; všechny tradice se za hru stihnout nedají.` : `Další tradice stojí ${cost} kultury, máte ${p.culture}.${cult > 0 ? ` Při ${cult} kultury za tah to bude za ${Math.ceil(left / cult)} tahů.` : ' Vaše města zatím žádnou kulturu nedávají.'} Kulturu zvyšují totemy a svatyně.`)}</p>
       <div class="trads">${cards}</div>`, undefined, '1180px')
   }
 
@@ -1878,33 +1878,33 @@ export class Hud {
     this.open('popup', `${ic('star')}${esc(title)}`, `<p style="font-size:21px;line-height:1.3">${esc(text)}</p>`, `<button class="btn big" data-a="close">Výborně</button>`, '620px')
   }
 
-  /** Výstraha: Sluneční chrám dostavěl nebo dobyl jiný národ. */
+  /** Výstraha: Velký sněm dostavěl nebo dobyl jiný rod. */
   showWonderAlert(by: number, taken: boolean): void { diplo.showWonderAlert(this, by, taken) }
 
   showDiplo(msg = ''): void { diplo.showDiplo(this, msg) }
 
-  /** Městské státy jako karty do okna Diplomacie: druh, vztah v bodech, výhoda a ikona úkolu; podrobnosti v bublině. */
+  /** Svobodné kmeny jako karty do okna Diplomacie: druh, vztah v bodech, výhoda a ikona úkolu; podrobnosti v bublině. */
   stateCards(): string { return diplo.stateCards(this) }
 
-  /** První setkání s národem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
+  /** První setkání s rodem, které hráč ještě neviděl: otevře okno s vůdcem a prvními diplomatickými kroky. */
   checkContacts(): void { if (this.app.watching) return; this.checkFate(); diplo.checkContacts(this) }
 
   /** Města, u kterých už okno s volbou osudu jednou vyskočilo (znovu ho otevře klik na jmenovku města). */
   private fateAsked = new Set<number>()
-  /** Právě dobytý městský stát, o kterém hráč ještě nerozhodl: otevře okno s volbou. */
+  /** Právě dobytý svobodný kmen, o kterém hráč ještě nerozhodl: otevře okno s volbou. */
   checkFate(): void {
     if (this.modalOpen || this.s.over || !this.app.inGame || !this.app.myTurn || this.app.busy) return
     const c = this.s.cities.find(o => o.fallen?.by === this.my && !this.fateAsked.has(o.id))
     if (c) { this.fateAsked.add(c.id); this.showFate(c) }
   }
 
-  /** Okno po dobytí městského státu: připojit, podrobit, nebo (cizí poddané) osvobodit. */
+  /** Okno po dobytí svobodného kmene: připojit, podrobit, nebo (cizí poddané) osvobodit. */
   showFate(c: City): void {
     const f = c.fallen
     if (!f) return
     const s = this.s, st = f.state, k = STATE_KINDS[st.kind], lord = st.lord ?? -1
     const gain: Record<StateFate, string> = {
-      annex: `Město s ${c.pop} obyvateli a hradbami`,
+      annex: `Město s ${c.pop} obyvateli a palisádami`,
       vassal: `${bonusText(st.kind, LORD_LEVEL)}, bez starostí o město`,
       free: `Spojenec: ${bonusText(st.kind, 2)}`,
     }
@@ -1915,9 +1915,9 @@ export class Hud {
         <button class="btn" data-a="state-fate" data-v="${c.id}:${o}">${esc(FATES[o].name)}</button>
       </div>`).join('')
     this.open('fate', `${ic(k.icon)}${esc(`${c.name} padl – co s ním?`)}`, `
-      <p>${esc(`Dobyli jste ${k.name} městský stát.${lord >= 0 && lord !== this.my ? ` Byl podrobený (${NATIONS[s.players[lord].nation].name}).` : ''} Jeho posádka (${guardText(st.guard) || 'domobrana'}) složila zbraně; když město necháte samostatné, bude ho hájit dál.`)}</p>
+      <p>${esc(`Dobyli jste ${k.name} svobodný kmen.${lord >= 0 && lord !== this.my ? ` Byl podrobený (${NATIONS[s.players[lord].nation].name}).` : ''} Jeho posádka (${guardText(st.guard) || 'domobrana'}) složila zbraně; když město necháte samostatné, bude ho hájit dál.`)}</p>
       <div class="fates">${cards}</div>
-      <p class="sub">${esc(`Bez rozhodnutí se město na konci tahu připojí. Okno znovu otevřete kliknutím na jmenovku města. Podrobený stát hlídejte bojovou jednotkou do ${KEEP_RANGE} polí od města.`)}</p>`,
+      <p class="sub">${esc(`Bez rozhodnutí se město na konci tahu připojí. Okno znovu otevřete kliknutím na jmenovku města. Podrobený kmen hlídejte bojovou jednotkou do ${KEEP_RANGE} polí od města.`)}</p>`,
       `<button class="btn" data-a="close">Rozhodnu později</button>`, '720px')
   }
 
@@ -1939,7 +1939,7 @@ export class Hud {
       // Zastaralou nabídku příkaz jen odklidí.
       if (!foe.alive || !atWar(this.s, o.from, o.vs!) || atWar(this.s, my, o.from) || atWar(this.s, my, o.vs!)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
       sfx('quest')
-      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s národem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s národem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
+      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s rodem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s rodem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přidat se do války</button>`, '640px')
       return
     }
@@ -1949,21 +1949,21 @@ export class Hud {
       if (atWar(this.s, my, o.from) || hasEmbassy(this.s, my, o.from)) { stale(); return }
       const w = embassyWord(), poor = this.me.gold < EMBASSY_COST
       sfx('quest')
-      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} zlata.${p.human ? '' : ` Vztah se zlepší o ${EMBASSY_ATT}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} zlata.` : ''}`)}</p></div></div>`,
+      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} žaludů.${p.human ? '' : ` Vztah se zlepší o ${EMBASSY_ATT}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} žaludů.` : ''}`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}" ${poor ? 'disabled' : ''}>${esc(`Přijmout (−${EMBASSY_COST})`)}</button>`, '640px')
       return
     }
     if (o.kind === 'view') {
       if (atWar(this.s, my, o.from) || this.me.viewed?.[o.from]) { stale(); return }
       sfx('quest')
-      this.open('offer', `${n.name} nabízejí výměnu pohledu`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Ukážeme vám, kde stojí naše města, když nám ukážete svá,“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Oba národy uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.`)}</p></div></div>`,
+      this.open('offer', `${n.name} nabízejí výměnu pohledu`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Ukážeme vám, kde stojí naše města, když nám ukážete svá,“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Vyměnit</button>`, '600px')
       return
     }
     if (o.kind === 'borders') {
       if (atWar(this.s, my, o.from) || openBorders(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
       sfx('quest')
-      this.open('offer', `${n.name} žádají o otevření hranic`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Naše vojska potřebují projít vaší zemí,“ vzkazuje ${n.leader}. „Otevřete nám hranice a my otevřeme své vám.“`)}</p><p style="color:var(--muted)">${esc(`Na ${OPEN_TURNS} tahů smí vojsko obou národů na území toho druhého.${p.human ? '' : ' Přijetí vztah zlepší, odmítnutí ho mírně zhorší.'}`)}</p></div></div>`,
+      this.open('offer', `${n.name} žádají o otevření hranic`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Naše vojska potřebují projít vaší zemí,“ vzkazuje ${n.leader}. „Otevřete nám hranice a my otevřeme své vám.“`)}</p><p style="color:var(--muted)">${esc(`Na ${OPEN_TURNS} tahů smí vojsko obou rodů na území toho druhého.${p.human ? '' : ' Přijetí vztah zlepší, odmítnutí ho mírně zhorší.'}`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Otevřít hranice</button>`, '640px')
       return
     }
@@ -2007,7 +2007,7 @@ export class Hud {
     const rows = s.players.filter(p => p.id !== barbId(s)).map(p => `<tr><td style="color:${NATIONS[p.nation].css}">${NATIONS[p.nation].name}${p.alive ? '' : ' †'}</td><td>${score(s, p.id)}</td><td>${citiesOf(s, p.id).length}</td><td>${p.techs.length}</td></tr>`).join('')
     this.open('over', esc(multi && won ? `${NATIONS[this.me.nation].name}: ${title}` : title), `<div style="display:flex;gap:16px"><img src="${won ? portraitUrl(this.me.nation) : `${UI}em_barb.png`}" style="width:144px;height:144px;flex:none;border:3px solid ${won ? 'var(--gold)' : 'var(--bad)'}" alt=""><div><p style="font-size:19px">${esc(text)}</p>
       <p style="color:var(--muted)">${esc(`Hra skončila v tahu ${Math.min(s.turn, s.maxTurns)}. Obtížnost: ${DIFFICULTY[s.difficulty].name.toLowerCase()}.`)}</p></div></div>
-      <table class="scores"><tr><th>Národ</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`,
+      <table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`,
     `<button class="btn big" data-a="over-menu">Hlavní menu</button>`, '760px')
   }
 }

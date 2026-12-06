@@ -71,16 +71,16 @@ export class App implements MapHost {
   hoverEta = -1
   /** Tipy rádce: doporučení na mapě i v oknech a panel s radami. Platí pro všechny hry. */
   hints = (() => { try { return localStorage.getItem('stary-dub-hints') !== '0' } catch { return true } })()
-  /** Další klik na mapu určí cíl cesty, kterou mají dělníci postavit. */
+  /** Další klik na mapu určí cíl cesty, kterou mají hrabáči postavit. */
   roadMode = false
-  /** Pole, kde mohou vybraní dělníci stavět vylepšení (index → práce). */
+  /** Pole, kde mohou vybraní hrabáči stavět vylepšení (index → práce). */
   jobs = new Map<number, string>()
-  /** Pole, které rádce dělníkům doporučuje nejvíc (žárovka), a proč. */
+  /** Pole, které rádce hrabáčům doporučuje nejvíc (žárovka), a proč. */
   jobBest = -1
   jobWhy = ''
   /** Pole, která může otevřené město zabrat (jen v ručním režimu růstu hranic). */
   borderPick = new Set<number>()
-  /** Doporučená místa pro město pro vybrané osadníky (index pole → hodnocení). */
+  /** Doporučená místa pro město pro vybrané stěhovavé (index pole → hodnocení). */
   sites = new Map<number, number>()
   /** Za kolik tahů dorazí vybraná jednotka do cíle své cesty, nebo -1. */
   gotoEta = -1
@@ -189,7 +189,7 @@ export class App implements MapHost {
 
   // ------------------------------------------------------------ start
 
-  /** Nová hra; víc národů v `nations` = víc lidských hráčů, kteří se střídají u jednoho počítače. */
+  /** Nová hra; víc rodů v `nations` = víc lidských hráčů, kteří se střídají u jednoho počítače. */
   newGame(nations: NationId[], difficulty: Difficulty, scenario: ScenarioId = 'valley', opts: GameOptions = {}, seed?: number): void {
     this.watching = false
     logClear()
@@ -428,7 +428,7 @@ export class App implements MapHost {
     }
   }
 
-  /** Hostitel spouští hru: národy podle místnosti, zbylá místa vede počítač. */
+  /** Hostitel spouští hru: rody podle místnosti, zbylá místa vede počítač. */
   netStart(): void {
     const net = this.net, cfg = this.netCfg
     if (!net || net.role !== 'host' || !cfg || net.started) return
@@ -620,10 +620,10 @@ export class App implements MapHost {
   }
 
   /** Ukáže okna určená místnímu hráči (nový věk apod.). */
-  /** Dvojice „hráč:národ“, u kterých už proběhlo okno prvního setkání (nebo se potkali před načtením hry). */
+  /** Dvojice „hráč:rod“, u kterých už proběhlo okno prvního setkání (nebo se potkali před načtením hry). */
   private greeted = new Set<string>()
 
-  /** Národ, se kterým se hráč právě poprvé setkal a ještě ho neviděl v okně setkání (−1 = žádný). */
+  /** Rod, se kterým se hráč právě poprvé setkal a ještě ho neviděl v okně setkání (−1 = žádný). */
   nextContact(): number {
     const s = this.state, barb = barbId(s)
     const pid = this.player.met.find(m => m !== barb && s.players[m]?.alive && !this.greeted.has(`${this.me}:${m}`))
@@ -638,7 +638,7 @@ export class App implements MapHost {
     if (!pop) return
     s.popups = s.popups.filter(o => o.pid !== this.me)
     if (pop.wonder) {
-      // Stavitele chrámu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
+      // Stavitele sněmu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
       this.greeted.add(`${this.me}:${pop.wonder.by}`)
       this.hud.showWonderAlert(pop.wonder.by, !!pop.wonder.taken)
     } else this.hud.showPopup(pop.title, pop.text)
@@ -709,7 +709,7 @@ export class App implements MapHost {
       this.scene.showWorked(c.worked, cityWorkable(this.state, c), this.state.players[c.owner].nation)
       this.scene.showCityRing(c.x, c.y)
       this.scene.showWorked(c.worked, cityWorkable(this.state, c), this.state.players[c.owner].nation)
-      // Cíle pro střelbu z hradeb: město střílí jednou za tah, cíl lze vybrat kliknutím.
+      // Cíle pro střelbu z palisád: město střílí jednou za tah, cíl lze vybrat kliknutím.
       if (this.myTurn && !c.fired) for (const t of cityTargets(this.state, c)) if (this.player.visible[idx(this.state, t.x, t.y)]) this.targets.add(idx(this.state, t.x, t.y))
       this.scene.showTargets([...this.targets])
       // Hranice: kam může město růst a které pole přijde příště.
@@ -745,7 +745,7 @@ export class App implements MapHost {
         const v = (s.tiles[i].res ? 6 : 0) + (worked ? 4 : 0) - this.pm.dist[i] * 1.2
         if (v > bv) {
           bv = v; best = i
-          this.jobWhy = s.tiles[i].res ? `je tu surovina ${RESOURCES[s.tiles[i].res!].name.toLowerCase()}` : worked ? `pole už obdělává město ${worked.name}, vylepšení se projeví hned` : 'z vhodných polí je dělníkům nejblíž'
+          this.jobWhy = s.tiles[i].res ? `je tu surovina ${RESOURCES[s.tiles[i].res!].name.toLowerCase()}` : worked ? `pole už obdělává město ${worked.name}, vylepšení se projeví hned` : 'z vhodných polí je hrabáčům nejblíž'
         }
       }
       this.jobBest = best
@@ -757,7 +757,7 @@ export class App implements MapHost {
       for (let i = 0; i < s.tiles.length; i++) {
         if (!s.players[this.me].explored[i] || this.pm.dist[i] === Infinity || this.pm.dist[i] > 12) continue
         const sc = siteScore(s, this.me, i % s.W, (i / s.W) | 0)
-        // Vzdálenější místo musí být o to lepší; pole, kde osadníci stojí, má malou výhodu.
+        // Vzdálenější místo musí být o to lepší; pole, kde stěhovaví stojí, má malou výhodu.
         if (sc >= 44) cand.push([i, sc - this.pm.dist[i] * 1.2 + (this.pm.dist[i] === 0 ? 2 : 0)])
       }
       cand.sort((a, b) => b[1] - a[1])
@@ -780,13 +780,13 @@ export class App implements MapHost {
 
   refresh(): void {
     if (!this.inGame) return
-    // Hudba podle hry: válka s jiným národem, jinak mír podle věku.
+    // Hudba podle hry: válka s jiným rodem, jinak mír podle věku.
     const me = this.player
     if (me) setMusicMood(me.war.some(w => w !== this.state.players.length - 1) ? 'war' : 'peace', me.era)
     this.computeSelection()
     this.hud.render()
     this.scene.setCursor(this.intent(...this.scene.lastHover))
-    // První setkání s národem se ohlásí hned po akci, která k němu vedla (pohyb, konec tahu, cokoli).
+    // První setkání s rodem se ohlásí hned po akci, která k němu vedla (pohyb, konec tahu, cokoli).
     this.hud.checkContacts()
   }
 
@@ -829,7 +829,7 @@ export class App implements MapHost {
   }
 
   /** Vlastní jednotka na poli (x, y), se kterou si vybraná jednotka `u` může prohodit místo. */
-  /** Kupec a cizí město, do kterého může vést obchodní cestu (vlastní města se vybírají v panelu jednotky). */
+  /** Krosnář a cizí město, do kterého může vést obchodní cestu (vlastní města se vybírají v panelu jednotky). */
   private tradeCity(u: Unit, x: number, y: number): boolean {
     if (u.type !== 'trader') return false
     const s = this.state, c = cityAt(s, x, y)
@@ -917,9 +917,9 @@ export class App implements MapHost {
     if (u && this.roadMode) {
       this.roadMode = false
       if (right) { this.refresh(); return }
-      if (!this.pm || !pathTo(s, this.pm, x, y)) { sfx('error'); this.hud.toast('Tam dělníci cestu nedovedou.'); this.refresh(); return }
+      if (!this.pm || !pathTo(s, this.pm, x, y)) { sfx('error'); this.hud.toast('Tam hrabáči stezku nedovedou.'); this.refresh(); return }
       sfx('build')
-      void this.run(() => { this.cmd({ t: 'roadTo', unit: u.id, x, y }) }).then(() => { this.hud.toast('Dělníci postaví cestu až na označené pole.'); this.autoAdvance() })
+      void this.run(() => { this.cmd({ t: 'roadTo', unit: u.id, x, y }) }).then(() => { this.hud.toast('Hrabáči postaví stezku až na označené pole.'); this.autoAdvance() })
       return
     }
     if (u) {
@@ -929,31 +929,31 @@ export class App implements MapHost {
       // Nepřítel na dosah, ale útok nejde: říct proč (málo pohybu, výhled, stroj po přesunu).
       const blocked = this.player.visible[i] ? attackBlock(s, u, x, y) : null
       if (blocked) { sfx('error'); this.hud.toast(blocked); return }
-      // Civilisté národa, se kterým je mír: zajmout je znamená válku.
+      // Civilisté rodu, se kterým je mír: zajmout je znamená válku.
       const foe = this.player.visible[i] ? captureNeedsWar(s, u, x, y) : -1
       if (foe >= 0) {
         const n = NATIONS[s.players[foe].nation]
         const what = unitsAt(s, x, y).find(o => o.owner === foe)!
-        this.hud.confirm('Vyhlásit válku?', `${what.type === 'worker' ? 'Zajmout dělníky' : `Zničit jednotku ${UNITS[what.type].name}`} národa ${n.name} znamená válku. ${n.leader} vám to jen tak nezapomene.`, 'Vyhlásit válku', () => {
+        this.hud.confirm('Vyhlásit válku?', `${what.type === 'worker' ? 'Zajmout hrabáče' : `Zničit jednotku ${UNITS[what.type].name}`} rodu ${n.name} znamená válku. ${n.leader} vám to jen tak nezapomene.`, 'Vyhlásit válku', () => {
           void this.run(() => { const r = this.cmd({ t: 'move', unit: u.id, x, y, war: true }); if (!r.ok && r.text) this.hud.toast(r.text) }).then(() => { const v = this.unit; if (!v || v.moves <= 0) this.autoAdvance() })
         })
         return
       }
-      // Kupec: klik na cizí město = dojít k němu a založit obchodní cestu.
+      // Krosnář: klik na cizí město = dojít k němu a založit obchodní cestu.
       if (this.tradeCity(u, x, y) && !right && !shift) { this.orderTrade(u, cityAt(s, x, y)!.id); return }
-      // Osadníci: klik na doporučené místo = dojít tam a založit město.
-      // Na poli s vlastní jednotkou levé tlačítko vybírá – osadníky ani dělníky tam neposílá (to jde pravým).
+      // Stěhovaví: klik na doporučené místo = dojít tam a založit město.
+      // Na poli s vlastní jednotkou levé tlačítko vybírá – stěhovavé ani hrabáče tam neposílá (to jde pravým).
       const mateHere = unitsAt(s, x, y).some(o => o.owner === this.me)
       if (u.type === 'settler' && this.sites.has(i) && !right && !shift && !mateHere && !(u.x === x && u.y === y)) {
         sfx('build')
         void this.run(() => { this.cmd({ t: 'move', unit: u.id, x, y, todo: 'found' }) }).then(() => {
           const c = cityAt(s, x, y)
           if (c && c.owner === this.me && !this.unit) { this.selCity = c.id; this.refresh() }
-          else { this.hud.toast('Osadníci vyrazili a na místě založí město.'); this.autoAdvance() }
+          else { this.hud.toast('Stěhovaví vyrazili a na místě založí město.'); this.autoAdvance() }
         })
         return
       }
-      // Dělníci: klik na pole se značkou návrhu = dojít tam a postavit vylepšení.
+      // Hrabáči: klik na pole se značkou návrhu = dojít tam a postavit vylepšení.
       const job = this.jobs.get(i)
       if (job && !right && !shift && !mateHere && !(u.x === x && u.y === y)) {
         sfx('build')
@@ -1009,10 +1009,10 @@ export class App implements MapHost {
     if (!pv) return
     const go = (war = false) => void this.run(() => { this.cmd({ t: 'attack', unit: u.id, x, y, war }) }).then(() => { const v = this.unit; if (!v || v.moves <= 0) this.autoAdvance() })
     if (pv.needWar >= 0 && pv.city?.state) {
-      this.hud.confirm('Napadnout městský stát?', `Útokem na ${pv.city.name} přijdete o všechny body vztahu a jeho výhody, hradby po vás začnou střílet. Dobytí vám zazlí i ostatní městské státy.`, 'Zaútočit', () => { go(true) })
+      this.hud.confirm('Napadnout svobodný kmen?', `Útokem na ${pv.city.name} přijdete o všechny body vztahu a jeho výhody, palisády po vás začnou střílet. Dobytí vám zazlí i ostatní svobodné kmeny.`, 'Zaútočit', () => { go(true) })
     } else if (pv.needWar >= 0) {
       const n = NATIONS[s.players[pv.needWar].nation]
-      this.hud.confirm(`Vyhlásit válku?`, `Útok na národ ${n.name} znamená válku. ${n.leader} vám to jen tak nezapomene.`, 'Vyhlásit válku', () => {
+      this.hud.confirm(`Vyhlásit válku?`, `Útok na rod ${n.name} znamená válku. ${n.leader} vám to jen tak nezapomene.`, 'Vyhlásit válku', () => {
         go(true)
       })
     } else go()
@@ -1052,7 +1052,7 @@ export class App implements MapHost {
       if (this.canResume) { this.resumeTurn(); return }
       if (this.canForceEnd) {
         const p = this.state.players[this.offlineActor]
-        this.hud.confirm('Předat národ počítači?', `${this.seatName(p.id) || 'Hráč'} nemá spojení. Za národ ${NATIONS[p.nation].name} dohraje tah počítač a povede ho i v dalších tazích. Hráč se může kdykoli vrátit stejným kódem; hrát zase začne od následujícího tahu.`, 'Předat počítači', () => this.forceEnd())
+        this.hud.confirm('Předat rod počítači?', `${this.seatName(p.id) || 'Hráč'} nemá spojení. Za rod ${NATIONS[p.nation].name} dohraje tah počítač a povede ho i v dalších tazích. Hráč se může kdykoli vrátit stejným kódem; hrát zase začne od následujícího tahu.`, 'Předat počítači', () => this.forceEnd())
       }
       return
     }
@@ -1104,7 +1104,7 @@ export class App implements MapHost {
     })
   }
 
-  /** Dar ve zlatě městskému státu podle jeho úkolu. */
+  /** Dar v žaludech svobodnému kmeni podle jeho úkolu. */
   stateGift(city: number): void {
     if (this.busy || !this.myTurn) return
     void this.run(() => {
@@ -1121,7 +1121,7 @@ export class App implements MapHost {
     if (a === 'stategive') {
       const c = giftUnitTarget(s, u)
       if (!c) return
-      this.hud.confirm('Darovat jednotku?', `${UNITS[u.type].name} přejde do služeb městského státu ${c.name}. O jednotku přijdete, vztah vzroste o ${QUEST_POINTS.unit}.`, 'Darovat', () => {
+      this.hud.confirm('Darovat jednotku?', `${UNITS[u.type].name} přejde do služeb svobodného kmene ${c.name}. O jednotku přijdete, vztah vzroste o ${QUEST_POINTS.unit}.`, 'Darovat', () => {
         void this.run(() => { const r = this.cmd({ t: 'stateUnit', unit, state: c.id }); if (!r.ok) { sfx('error'); if (r.text) this.hud.toast(r.text) } else this.selUnit = -1 })
       })
       return
@@ -1166,13 +1166,13 @@ export class App implements MapHost {
       return
     }
     if (a.startsWith('trade:')) { this.orderTrade(u, Number(a.slice(6))); return }
-    if (a === 'roadto') { this.roadMode = !this.roadMode; sfx('click'); if (this.roadMode) this.hud.toast('Klikněte na pole, kam má cesta vést (pravé tlačítko ruší).'); this.refresh(); return }
+    if (a === 'roadto') { this.roadMode = !this.roadMode; sfx('click'); if (this.roadMode) this.hud.toast('Klikněte na pole, kam má stezka vést (pravé tlačítko ruší).'); this.refresh(); return }
     if (a.startsWith('promo:')) {
       if (this.cmd({ t: 'promo', unit, id: a.slice(6) as PromoId }).ok) { sfx('quest'); this.commit() }
       return
     }
     if (a === 'upgradeall') {
-      // Přezbrojí všechny jednotky téhož druhu, u kterých to právě jde a na které stačí zlato.
+      // Přezbrojí všechny jednotky téhož druhu, u kterých to právě jde a na které stačí žaludy.
       void this.run(() => { this.cmd({ t: 'upgrade', unit, all: true }) })
       return
     }
@@ -1191,7 +1191,7 @@ export class App implements MapHost {
     if (a !== 'auto' && a !== 'fortify' && a !== 'sleep' && a !== 'skip' && a !== 'wake') return
     if (!this.cmd({ t: 'order', unit, o: a }).ok) return
     if (a === 'wake') { this.commit(); return }
-    if (a === 'auto') this.hud.toast(u.type === 'worker' ? 'Dělníci budou sami vylepšovat pole. Zrušíte tlačítkem Probudit.' : 'Jednotka bude sama zkoumat mapu. Zrušíte tlačítkem Probudit.')
+    if (a === 'auto') this.hud.toast(u.type === 'worker' ? 'Hrabáči budou sami vylepšovat pole. Zrušíte tlačítkem Probudit.' : 'Jednotka bude sama zkoumat mapu. Zrušíte tlačítkem Probudit.')
     sfx('click')
     this.save()
     this.autoAdvance()
@@ -1206,7 +1206,7 @@ export class App implements MapHost {
     this.commit()
   }
 
-  /** Kupec vyrazí založit obchodní cestu do města (nebo ji založí hned, stojí-li u něj). */
+  /** Krosnář vyrazí založit obchodní cestu do města (nebo ji založí hned, stojí-li u něj). */
   orderTrade(u: Unit, city: number): void {
     void this.run(() => {
       const r = this.cmd({ t: 'trade', unit: u.id, city })
@@ -1217,7 +1217,7 @@ export class App implements MapHost {
 
   routeCancel(from: number, to: number): void {
     const s = this.state, a = cityById(s, from), b = cityById(s, to)
-    this.hud.confirm('Zrušit obchodní cestu?', `Cesta ${a?.name ?? '?'} – ${b?.name ?? '?'} přestane vynášet a místo se uvolní pro jinou. Novou cestu musí založit nový kupec.`, 'Zrušit cestu', () => {
+    this.hud.confirm('Zrušit obchodní stezku?', `Stezka ${a?.name ?? '?'} – ${b?.name ?? '?'} přestane vynášet a místo se uvolní pro jinou. Novou stezku musí založit nový krosnář.`, 'Zrušit stezku', () => {
       if (this.cmd({ t: 'unroute', from, to }).ok) { sfx('click'); this.commit() }
     })
   }

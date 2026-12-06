@@ -11,7 +11,7 @@ import {
   ALLY, FOE_TURNS, FRIEND, GUARD_SHARE, LORD_LEVEL, REVOLT_TURNS, STATE_BONUS, STATE_MAX, fateOptions, campOutlook, campRipe, giftGold, settleCamps, stateBonus, stateCities, stateHostile, stateLevel, tickStates, type StateCity,
 } from '../src/game/states.ts'
 
-/** Hra s městem hráče 0, bez cizích jednotek a táborů; `camp(d)` položí tábor `d` polí od města. */
+/** Hra s městem hráče 0, bez cizích jednotek a táborů; `camp(d)` položí brloh `d` polí od města. */
 function world() {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
@@ -28,7 +28,7 @@ function world() {
 }
 const quest = (s: GameState, st: StateCity, q: StateCity['state']['quest'][number]) => { st.state.quest[0] = q }
 
-test('městský stát: tábor dozraje ve svém tahu, ne dřív a ne blízko města', () => {
+test('svobodný kmen: brloh dozraje ve svém tahu, ne dřív a ne blízko města', () => {
   const { s, c, camp } = world()
   const far = camp(6), near = camp(3)
   assert.equal(campOutlook(s, near), null, 'blízko města stát nevznikne')
@@ -44,13 +44,13 @@ test('městský stát: tábor dozraje ve svém tahu, ne dřív a ne blízko měs
   assert.equal(s.tiles[far].special, null)
   assert.equal(st.owner, barbId(s))
   assert.ok(st.buildings.includes('walls'))
-  assert.ok(!s.units.includes(guard), 'barbaři z tábora se usadili')
-  assert.deepEqual(st.state.guard, ['warrior'], 'stráž tábora je teď posádka města')
+  assert.ok(!s.units.includes(guard), 'krysáci z brlohu se usadili')
+  assert.deepEqual(st.state.guard, ['warrior'], 'stráž brlohu je teď posádka města')
   assert.equal(s.tiles[near].special, 'camp')
   assert.equal(c.owner, 0)
 })
 
-test('městský stát: nejvýš STATE_MAX za hru', () => {
+test('svobodný kmen: nejvýš STATE_MAX za hru', () => {
   const { s, camp } = world()
   camp(6)
   s.mission.states = STATE_MAX
@@ -59,7 +59,7 @@ test('městský stát: nejvýš STATE_MAX za hru', () => {
   assert.equal(stateCities(s).length, 0)
 })
 
-test('městský stát: první objevitel dostane bod a na začátku kola úkol', () => {
+test('svobodný kmen: první objevitel dostane bod a na začátku kola úkol', () => {
   const { s, state } = world()
   const st = state()
   assert.deepEqual(st.state.met, [])
@@ -67,19 +67,19 @@ test('městský stát: první objevitel dostane bod a na začátku kola úkol', 
   updateVisibility(s, 0)
   assert.deepEqual(st.state.met, [0])
   assert.equal(st.state.rel[0], 1)
-  assert.ok(!s.players[0].met.includes(barbId(s)), 'barbary tím hráč „nepotkal“')
+  assert.ok(!s.players[0].met.includes(barbId(s)), 'krysáky tím hráč „nepotkal“')
   tickStates(s)
   assert.ok(st.state.quest[0], 'stát zadal úkol')
 })
 
-test('městský stát: dar ve zlatě, technologie a jednotka plní úkoly; od tří bodů přítel, od šesti spojenec', () => {
+test('svobodný kmen: dar v žaludech, technologie a jednotka plní úkoly; od tří bodů přítel, od šesti spojenec', () => {
   const { s, c, state } = world()
   const st = state(), p = s.players[0]
   st.state.met.push(0)
   const before = cityYields(s, c)
   quest(s, st, { k: 'gold', n: 40 })
   p.gold = 10
-  assert.ok(!exec(s, 0, { t: 'stateGift', state: st.id }).ok, 'bez zlata to nejde')
+  assert.ok(!exec(s, 0, { t: 'stateGift', state: st.id }).ok, 'bez žaludů to nejde')
   p.gold = 100
   assert.ok(exec(s, 0, { t: 'stateGift', state: st.id }).ok)
   assert.equal(p.gold, 60)
@@ -110,7 +110,7 @@ test('městský stát: dar ve zlatě, technologie a jednotka plní úkoly; od t�
   assert.equal(cityYields(s, c)[k] - before[k], STATE_BONUS * 2)
 })
 
-test('městský stát: spojenec je jen jeden – ten s nejvíce body, při shodě dosavadní', () => {
+test('svobodný kmen: spojenec je jen jeden – ten s nejvíce body, při shodě dosavadní', () => {
   const { s, state } = world()
   const st = state()
   st.state.met.push(0, 1)
@@ -127,7 +127,7 @@ test('městský stát: spojenec je jen jeden – ten s nejvíce body, při shod�
   assert.equal(stateLevel(s, st, first), 1, 'bývalý spojenec zůstává přítelem')
 })
 
-test('městský stát: útok chce potvrzení, vynuluje vztah a hradby pak střílejí jen po útočníkovi', () => {
+test('svobodný kmen: útok chce potvrzení, vynuluje vztah a palisády pak střílejí jen po útočníkovi', () => {
   const { s, state } = world()
   const st = state()
   st.state.met.push(0, 1); st.state.rel[0] = 5
@@ -146,7 +146,7 @@ test('městský stát: útok chce potvrzení, vynuluje vztah a hradby pak stří
   assert.ok(!stateHostile(s, st, 1))
 })
 
-test('městský stát: jednotky tábora se stanou posádkou a zesílí obranu města', () => {
+test('svobodný kmen: jednotky brlohu se stanou posádkou a zesílí obranu města', () => {
   const { s, camp } = world()
   const i = camp(6), x = i % s.W, y = (i / s.W) | 0
   const guard = makeUnit(s, barbId(s), 'spearman', x, y); guard.home = i
@@ -155,13 +155,13 @@ test('městský stát: jednotky tábora se stanou posádkou a zesílí obranu m�
   s.turn = campRipe(i)
   settleCamps(s)
   const st = stateCities(s)[0]
-  assert.deepEqual(st.state.guard, ['spearman', 'archer'], 'stráž i nájezdník tábora, nejsilnější první')
-  assert.ok(!s.units.includes(guard) && !s.units.includes(raider), 'z mapy odešli za hradby')
-  assert.ok(s.units.includes(stray), 'cizí barbar bez tábora zůstává')
+  assert.deepEqual(st.state.guard, ['spearman', 'archer'], 'stráž i štvanec brlohu, nejsilnější první')
+  assert.ok(!s.units.includes(guard) && !s.units.includes(raider), 'z mapy odešli za palisády')
+  assert.ok(s.units.includes(stray), 'cizí krysák bez brlohu zůstává')
   assert.ok(drainEvents().filter(e => e.e === 'settle').length === 2)
   const withGuard = cityStrength(s, st)
   st.state.guard = []
-  assert.ok(Math.abs(withGuard - cityStrength(s, st) - (11 + 8) * GUARD_SHARE) < 1e-9, 'každý přidá díl své síly (lučištník střeleckou)')
+  assert.ok(Math.abs(withGuard - cityStrength(s, st) - (11 + 8) * GUARD_SHARE) < 1e-9, 'každý přidá díl své síly (prakovník střeleckou)')
   // Tábor bez jediné jednotky dostane aspoň domobranu.
   const j = camp(6, true)
   s.turn = Math.max(s.turn, campRipe(j))
@@ -180,7 +180,7 @@ function fallen() {
   return { ...w, st, other, u, kind: st.state.kind, take: () => assert.ok(exec(s, 0, { t: 'attack', unit: u.id, x: st.x, y: st.y, war: true }).ok) }
 }
 
-test('městský stát: po dobytí hráč volí; bez rozhodnutí se město na konci tahu připojí a ostatní státy to zazlí', () => {
+test('svobodný kmen: po dobytí hráč volí; bez rozhodnutí se město na konci tahu připojí a ostatní kmeny to zazlí', () => {
   const { s, st, other, take } = fallen()
   take()
   assert.equal(st.owner, 0)
@@ -197,7 +197,7 @@ test('městský stát: po dobytí hráč volí; bez rozhodnutí se město na kon
   assert.equal(s.tiles[idx(s, st.x, st.y)].owner, 0)
 })
 
-test('městský stát: podrobený odvádí pánovi trojnásobek, slouží jen jemu a bez posádky se vzbouří', () => {
+test('svobodný kmen: podrobený odvádí pánovi trojnásobek, slouží jen jemu a bez posádky se vzbouří', () => {
   const { s, c, st, other, u, kind, take } = fallen()
   take()
   assert.ok(exec(s, 0, { t: 'stateFate', city: st.id, fate: 'vassal' }).ok)
@@ -206,7 +206,7 @@ test('městský stát: podrobený odvádí pánovi trojnásobek, slouží jen je
   assert.equal(st.state?.kind, kind)
   assert.equal(s.tiles[idx(s, st.x, st.y)].owner, barbId(s))
   assert.ok(hexDist(u.x, u.y, st.x, st.y) === 1, 'dobyvatel z města ustoupil')
-  assert.equal(other.state.rel[0], 3, 'ostatní státy to zazlí méně než připojení')
+  assert.equal(other.state.rel[0], 3, 'ostatní kmeny to zazlí méně než připojení')
   assert.equal(stateLevel(s, st, 0), LORD_LEVEL)
   assert.equal(stateBonus(s, 0)[kind], STATE_BONUS * LORD_LEVEL + (other.state.kind === kind ? STATE_BONUS : 0))
   // Druhý hráč z něj nemá nic, ani kdyby měl body.
@@ -214,7 +214,7 @@ test('městský stát: podrobený odvádí pánovi trojnásobek, slouží jen je
   tickStates(s)
   assert.equal(stateLevel(s, st, 1), 0)
   assert.equal(st.state!.ally, -1)
-  assert.equal(st.state!.quest[0], null, 'podrobený stát úkoly nezadává')
+  assert.equal(st.state!.quest[0], null, 'podrobený kmen úkoly nezadává')
   assert.ok(!cityTargets(s, st).includes(u), 'po pánovi nestřílí')
   assert.equal(c.owner, 0)
   // Posádka odejde: po REVOLT_TURNS tazích vzpoura.
@@ -233,11 +233,11 @@ test('městský stát: podrobený odvádí pánovi trojnásobek, slouží jen je
   assert.equal(stateBonus(s, 0)[kind], other.state.kind === kind ? STATE_BONUS : 0)
 })
 
-test('městský stát: pán, který na poddané zaútočí, o ně přijde; cizí poddané lze osvobodit a získat spojence', () => {
+test('svobodný kmen: pán, který na poddané zaútočí, o ně přijde; cizí poddané lze osvobodit a získat spojence', () => {
   const { s, st, other, u, take } = fallen()
   st.state.lord = 1; st.state.met.push(1)
   s.players[1].human = true
-  makeUnit(s, 1, 'settler', 1, 1) // ať druhý národ žije
+  makeUnit(s, 1, 'settler', 1, 1) // ať druhý rod žije
   other.state.rel[0] = 1
   take()
   assert.deepEqual(fateOptions(s, st), ['annex', 'vassal', 'free'])
@@ -246,8 +246,8 @@ test('městský stát: pán, který na poddané zaútočí, o ně přijde; cizí
   assert.equal(st.state?.lord, -1)
   assert.equal(st.state?.ally, 0, 'osvoboditel je spojenec')
   assert.equal(stateLevel(s, st, 0), 2)
-  assert.equal(other.state.rel[0], 2, 'ostatní státy osvobození ocení')
-  assert.ok(s.notes.some(n => n.pid === 1 && /osvobodili váš podrobený stát/.test(n.text)))
+  assert.equal(other.state.rel[0], 2, 'ostatní kmeny osvobození ocení')
+  assert.ok(s.notes.some(n => n.pid === 1 && /osvobodili váš podrobený kmen/.test(n.text)))
   // Vlastní poddaný stát: útok znamená konec poslušnosti.
   st.state!.lord = 0; st.state!.ally = -1
   u.attacked = false; u.moves = 2
@@ -257,7 +257,7 @@ test('městský stát: pán, který na poddané zaútočí, o ně přijde; cizí
   assert.ok(stateHostile(s, st, 0))
 })
 
-test('městský stát: počítač padlý stát rovnou připojí, cizí poddané nebojovná povaha osvobodí', () => {
+test('svobodný kmen: počítač padlý stát rovnou připojí, cizí poddané nebojovná povaha osvobodí', () => {
   for (const [persona, lord, want] of [['aggressive', -1, 'annex'], ['builder', -1, 'annex'], ['builder', 0, 'free'], ['aggressive', 0, 'annex']] as const) {
     const { s, state } = world()
     const st = state(6)
@@ -272,7 +272,7 @@ test('městský stát: počítač padlý stát rovnou připojí, cizí poddané 
   }
 })
 
-test('městský stát: barbaři do něj nevstoupí a celé kolo s ním proběhne bez chyby', () => {
+test('svobodný kmen: krysáci do něj nevstoupí a celé kolo s ním proběhne bez chyby', () => {
   const { s, state } = world()
   const st = state()
   const b = makeUnit(s, barbId(s), 'warrior', st.x + 1, st.y)

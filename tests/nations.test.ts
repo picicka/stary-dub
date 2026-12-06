@@ -12,21 +12,21 @@ import { barbId, type GameState } from '../src/game/types.ts'
 
 const settler = (s: GameState, pid: number) => unitsOf(s, pid).find(u => u.type === 'settler')!
 
-test('osm národů: každý má vlastní unikátní jednotku a úplná data', () => {
+test('osm rodů: každý má vlastní unikátní jednotku a úplná data', () => {
   assert.equal(PLAYABLE.length, 8)
   const uniques = new Set<string>()
   for (const n of PLAYABLE) {
     const d = NATIONS[n], u = UNITS[d.unique]
-    assert.equal(u.nation, n, `${n}: unikátní jednotka patří národu`)
+    assert.equal(u.nation, n, `${n}: unikátní jednotka patří rodu`)
     assert.ok(u.replaces && unitFor(n, u.replaces) === d.unique)
     assert.ok(d.cities.length >= 8 && d.leader && d.trait && d.traitDesc && d.lore)
     uniques.add(d.unique)
   }
   assert.equal(uniques.size, 8)
-  assert.equal(new Set(PLAYABLE.map(n => NATIONS[n].color)).size, 8, 'barvy národů se neopakují')
+  assert.equal(new Set(PLAYABLE.map(n => NATIONS[n].color)).size, 8, 'barvy rodů se neopakují')
 })
 
-test('počet národů: 2 až 8, lidé první, barbaři poslední', () => {
+test('počet rodů: 2 až 8, lidé první, krysáci poslední', () => {
   for (let n = 2; n <= 8; n++) {
     for (const humans of [1, n]) {
       const others = PLAYABLE.slice(1, humans)
@@ -35,11 +35,11 @@ test('počet národů: 2 až 8, lidé první, barbaři poslední', () => {
       assert.equal(barbId(s), n)
       assert.equal(s.players[n].nation, 'barb')
       assert.deepEqual(s.players.map(p => p.human), Array.from({ length: n + 1 }, (_, i) => i < humans))
-      assert.equal(new Set(s.players.map(p => p.nation)).size, n + 1, 'každý národ je ve hře jednou')
+      assert.equal(new Set(s.players.map(p => p.nation)).size, n + 1, 'každý rod je ve hře jednou')
       const at = new Set<number>()
       for (let pid = 0; pid < n; pid++) {
         const u = settler(s, pid)
-        assert.ok(u, `národ ${pid} má osadníky`)
+        assert.ok(u, `rod ${pid} má stěhovavé`)
         at.add(idx(s, u.x, u.y))
         const p = s.players[pid]
         assert.equal(p.attitude.length, n + 1); assert.equal(p.pactUntil.length, n + 1); assert.equal(p.peaceUntil.length, n + 1)
@@ -56,7 +56,7 @@ test('počet národů: 2 až 8, lidé první, barbaři poslední', () => {
   assert.throws(() => createGame('aur', 'normal', 'random', 1, 0, [], { nations: 1 }))
 })
 
-test('ruční scénáře mají velikost podle počtu národů', () => {
+test('ruční scénáře mají velikost podle počtu rodů', () => {
   for (const kind of ['valley', 'islands'] as const) {
     const small = createGame('aur', 'normal', kind, undefined, 0, [], { nations: 3 })
     const mid = createGame('aur', 'normal', kind, undefined, 0, [], { nations: 5 })
@@ -64,13 +64,13 @@ test('ruční scénáře mají velikost podle počtu národů', () => {
     assert.equal(small.W, 40)
     assert.ok(mid.W > small.W && big.W > mid.W)
     for (const s of [small, mid, big]) for (let pid = 0; pid < barbId(s); pid++) assert.ok(settler(s, pid))
-    // Nastavení pro tři národy dá stejnou mapu jako mise bez nastavení.
+    // Nastavení pro tři rody dá stejnou mapu jako mise bez nastavení.
     const plain = createGame('aur', 'normal', kind)
     assert.deepEqual(small.tiles.map(t => [t.t, t.res, t.special, t.forest]), plain.tiles.map(t => [t.t, t.res, t.special, t.forest]))
   }
 })
 
-test('délka hry a barbaři se dají nastavit', () => {
+test('délka hry a krysáci se dají nastavit', () => {
   const s = createGame('aur', 'normal', 'random', 77, 0, [], { nations: 4, maxTurns: 80, map: { barbarians: 0 } })
   assert.equal(s.maxTurns, 80)
   assert.equal(s.tiles.filter(t => t.special === 'camp').length, 0)
@@ -80,14 +80,14 @@ test('délka hry a barbaři se dají nastavit', () => {
   assert.ok(many.tiles.filter(t => t.special === 'camp').length > few.tiles.filter(t => t.special === 'camp').length)
 })
 
-/** Hra čtyř národů, kde hráč 0 vede `nation`; ostatní jsou lidé, ať nic netáhne samo. */
+/** Hra čtyř rodů, kde hráč 0 vede `nation`; ostatní jsou lidé, ať nic netáhne samo. */
 function gameOf(nation: NationId): GameState {
   const others = PLAYABLE.filter(n => n !== nation).slice(0, 3)
   return createGame(nation, 'normal', 'random', 31, 0, others, { nations: 4 })
 }
 
-test('nové národy: vlastnosti', () => {
-  // Tarkové: jízda +1 pohyb, ohrada +1 jídlo.
+test('nové rody: vlastnosti', () => {
+  // Tarkové: rychlí útočníci +1 pohyb, ohrada +1 jídlo.
   let s = gameOf('tark'), ref = gameOf('aur')
   const st = settler(s, 0)
   const rider = makeUnit(s, 0, 'raider', st.x, st.y)
@@ -99,7 +99,7 @@ test('nové národy: vlastnosti', () => {
   assert.equal(tileYield(s, i, 0).food, tileYield(ref, i, 0).food + 1)
   assert.ok(tileYield(s, i, 0).food > base)
 
-  // Zahirové: poušť +1 zlato, výhodnější obchod.
+  // Zahirové: poušť +1 žalud, výhodnější obchod.
   s = gameOf('zahi')
   const j = idx(s, settler(s, 0).x, settler(s, 0).y)
   s.tiles[j].t = 'desert'; s.tiles[j].res = null; s.tiles[j].river = 0
@@ -127,17 +127,17 @@ test('nové národy: vlastnosti', () => {
   exec(s, 0, { t: 'endTurn' })
   assert.ok(mine.buildings.includes('monument'))
 
-  // Lumenové: knihovna a chrám dávají vědu a kulturu navíc.
+  // Lumenové: knihovna a sněm dávají vědu a kulturu navíc.
   s = gameOf('lume')
   const a = foundCity(s, settler(s, 0))!, b = foundCity(s, settler(s, 1))!
   a.pop = b.pop = 2
   const plainA = cityYields(s, a), plainB = cityYields(s, b)
   a.buildings.push('library', 'temple'); b.buildings.push('library', 'temple')
   const dA = cityYields(s, a), dB = cityYields(s, b)
-  // Vlastnost národa +4 vědy a +2 kultury, Skriptorium (národní knihovna) +1 a +1.
+  // Vlastnost rodu +4 vědy a +2 kultury, Skriptorium (národní knihovna) +1 a +1.
   assert.equal((dA.sci - plainA.sci) - (dB.sci - plainB.sci), 5)
   assert.equal((dA.culture - plainA.culture) - (dB.culture - plainB.culture), 3)
-  // Chrámová stráž se doma brání lépe než v cizině.
+  // Strážce svitků se doma brání lépe než v cizině.
   const guard = makeUnit(s, 0, 'templar', a.x, a.y)
   const home = unitStrength(s, guard, { defending: true })
   s.tiles[idx(s, a.x, a.y)].owner = 1
@@ -158,7 +158,7 @@ function playTurn(s: GameState, log: [number, Command][]): void {
   drainEvents()
 }
 
-test('osm národů: dva lidé a šest soupeřů odehrají hru a záznam příkazů ji zopakuje', () => {
+test('osm rodů: dva lidé a šest soupeřů odehrají hru a záznam příkazů ji zopakuje', () => {
   const s = createGame('lume', 'normal', 'random', 2024, 3, ['tark'], { nations: 8 })
   const start = serialize(s)
   const log: [number, Command][] = []
@@ -167,10 +167,10 @@ test('osm národů: dva lidé a šest soupeřů odehrají hru a záznam příkaz
   const ms = Date.now() - t0
   assert.ok(s.turn > 50 || s.over, `hra došla do tahu ${s.turn}`)
   const majors = s.players.slice(0, barbId(s))
-  assert.ok(majors.filter(p => citiesOf(s, p.id).length > 0).length >= 6, 'většina národů má město')
+  assert.ok(majors.filter(p => citiesOf(s, p.id).length > 0).length >= 6, 'většina rodů má město')
   assert.ok(majors.some(p => !p.human && citiesOf(s, p.id).length >= 2), 'soupeři se rozrůstají')
   // Pojistka proti zaseknutí, ne měření výkonu: stroj v CI je asi dvakrát pomalejší než vývojářský a běžně potřebuje kolem 18 s.
-  assert.ok(ms < 45000, `50 tahů osmi národů trvalo ${ms} ms`)
+  assert.ok(ms < 45000, `50 tahů osmi rodů trvalo ${ms} ms`)
   const b = deserialize(start)!
   for (const [pid, c] of log) { exec(b, pid, c); drainEvents() }
   assert.equal(serialize(b), serialize(s))
@@ -180,6 +180,6 @@ test('předem vybraní soupeři: hra je obsadí a zbytek dolosuje', () => {
   const s = createGame('aur', 'normal', 'valley', 5, 0, ['khar'], { nations: 5, rivals: ['lume', 'khar', 'lume', 'morv'] })
   const ai = s.players.filter(p => !p.human && p.id !== barbId(s)).map(p => p.nation)
   assert.equal(ai.length, 3)
-  assert.deepEqual(ai.slice(0, 2), ['lume', 'morv'], 'národ hráče a opakování se vynechají')
+  assert.deepEqual(ai.slice(0, 2), ['lume', 'morv'], 'rod hráče a opakování se vynechají')
   assert.equal(new Set(s.players.map(p => p.nation)).size, s.players.length)
 })

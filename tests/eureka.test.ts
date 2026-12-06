@@ -23,7 +23,7 @@ test('heuréka: splněný úkol zlevní technologii o 40 %, jen jednou a jen neo
   checkEurekas(s, p)
   assert.ok(p.eureka!.includes('currency'))
   assert.equal(techCost(p, 'currency', s), Math.round(full * (1 - EUREKA_SHARE)))
-  // Podruhé se nepřipíše a utracené zlato slevu nevezme.
+  // Podruhé se nepřipíše a utracené žaludy slevu nevezme.
   p.gold = 0
   checkEurekas(s, p)
   assert.equal(p.eureka!.filter(t => t === 'currency').length, 1)
@@ -77,7 +77,7 @@ test('délka hry mění cenu výzkumu úměrně', () => {
 
 test('národní stavba: jiné jméno a přínos navíc, uložená pod běžnou stavbou', async () => {
   const { NATION_BUILDING, PLAYABLE, buildingName, BUILDINGS } = await import('../src/game/data.ts')
-  for (const n of PLAYABLE) assert.ok(NATION_BUILDING[n] && BUILDINGS[NATION_BUILDING[n]!.base], `${n} má národní stavbu`)
+  for (const n of PLAYABLE) assert.ok(NATION_BUILDING[n] && BUILDINGS[NATION_BUILDING[n]!.base], `${n} má rodovou stavbu`)
   const { s, c } = game('lume')
   const before = cityYields(s, c).sci
   c.buildings.push('library')

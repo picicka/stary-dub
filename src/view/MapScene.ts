@@ -64,7 +64,7 @@ export class MapScene extends Phaser.Scene {
   private zoomAcc = 0
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
   playing = false
-  /** Obrázky, které se hýbou samy: lesy a tábory (snímek „_w“), stíny mraků, čas a krok oživení mapy. */
+  /** Obrázky, které se hýbou samy: lesy a brlohy (snímek „_w“), stíny mraků, čas a krok oživení mapy. */
   private swaying = new Map<number, { imgs: Phaser.GameObjects.Image[]; frames: string[]; camp: boolean; on: boolean }>()
   private clouds: Phaser.GameObjects.Image[] = []
   /** Zvěř na polích se surovinou: `home` = výchozí poloha, `busy` = do kterého kroku oživení se nerozhoduje znovu. */
@@ -207,7 +207,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   create(): void {
-    addNationFrames(this.textures, A) // u_<typ>_<národ>, city_<n>_<národ> přebarvené za běhu
+    addNationFrames(this.textures, A) // u_<typ>_<rod>, city_<n>_<rod> přebarvené za běhu
     const mk = (key: string, prefix: string, n: number, rate: number, repeat = -1) => {
       if (this.anims.exists(key)) return
       this.anims.create({ key, frames: this.anims.generateFrameNames(A, { prefix, start: 0, end: n - 1 }), frameRate: rate, repeat })
@@ -565,7 +565,7 @@ export class MapScene extends Phaser.Scene {
       const hf = hd ? `fh_hills_${hv}` : `f_hills_${hv}`
       objs.push(this.add.image(px, py, this.sk(hf), hf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setFlipX((x + y) % 3 === 0).setDepth(d + 1))
     }
-    // Řeky vedou po hranách pole; kreslí se nad hranicemi národů.
+    // Řeky vedou po hranách pole; kreslí se nad hranicemi rodů.
     if (t.river) for (let dir = 0; dir < 6; dir++) if (t.river & (1 << dir)) {
       const hd = this.fine && this.textures.get(A).has(`riverh_${dir}`)
       const rf = hd ? `riverh_${dir}` : `river_${dir}`
@@ -657,7 +657,7 @@ export class MapScene extends Phaser.Scene {
       const cb = this.season === 'winter' && cb0.startsWith('kcity_') && this.textures.get(A).has(`w${cb0}_${nation}`) ? `w${cb0}` : cb0
       const cityImg = /^w?kcity_/.test(cb) ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
       this.flags.set(i, { img: cityImg, frame: cityImg.frame.name, on: false })
-      // Posádka městského státu: bývalí nájezdníci z tábora stojí na stráži před městem (nejvýš dva, nejsilnější vlevo).
+      // Posádka svobodného kmene: bývalí nájezdníci z brlohu stojí na stráži před městem (nejvýš dva, nejsilnější vlevo).
       ;(city.state?.guard ?? []).slice(0, 2).forEach((type, k) => {
         const frame = this.unitFrame(type, 'free')
         if (!this.textures.get(A).has(frame)) return
@@ -682,7 +682,7 @@ export class MapScene extends Phaser.Scene {
         const img = this.pic(px, py, A, this.an('r_wheat')).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4)
         objs.push(img); this.wheat.set(i, { img, on: false })
       } else if (res) {
-        // Ve zvířecím světě má surovina vlastní kresbu, pokud ji má (Doubrava místo zlata).
+        // Ve zvířecím světě má surovina vlastní kresbu, pokud ji má (Doubrava místo žaludů).
         const rb = `r_${res}_b`, rf = this.textures.get(A).has(rb) ? rb : `r_${res}`
         objs.push(this.pic(px, py, A, this.an(rf)).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4))
       }
@@ -839,7 +839,7 @@ export class MapScene extends Phaser.Scene {
       const t = s.tiles[i]
       if (t.owner < 0 || !me.explored[i]) continue
       const [x, y, px, py] = this.tilePos(i)
-      // Území městského státu (formálně barbarské) má vlastní neutrální barvu.
+      // Území svobodného kmene (formálně krysí) má vlastní neutrální barvu.
       const col = NATIONS[t.owner === barbId(s) ? 'free' : s.players[t.owner].nation].color
       for (let dir = 0; dir < 6; dir++) {
         const [nx, ny] = neighborXY(x, y, dir)
@@ -966,7 +966,7 @@ export class MapScene extends Phaser.Scene {
         this.tweens.add({ targets: f, alpha: 0, duration: dur, ease: 'Cubic.easeIn' })
       }
     }
-    // Vybraná jednotka přešlapuje pořád, ostatní se jednou za čas zhoupnou; lodě se kolébají na vlnách.
+    // Vybraná jednotka přešlapuje pořád, ostatní se jednou za čas zhoupnou; plavidla se kolébají na vlnách.
     if (!this.playing) for (const [id, v] of this.units) {
       if (v.work || v.gagging) continue
       // Čas od času si zvíře, které zrovna nic nedělá, uleví po svém (asi jednou za minutu).
@@ -983,7 +983,7 @@ export class MapScene extends Phaser.Scene {
       } else v.spr.y = (id === this.selId ? tick % 6 : (tick + id * 7) % 41) < 2 ? -1 : 0
     }
     this.breeze(view, tick)
-    // Kouř z komínů viditelných měst a jiskření Slunečního chrámu.
+    // Kouř z komínů viditelných měst a jiskření Velkého sněmu.
     for (const c of s.cities) {
       if (!me.visible[idx(s, c.x, c.y)] || Math.random() > 0.22) continue
       const [cx, cy] = hexCenter(c.x, c.y)
@@ -1018,7 +1018,7 @@ export class MapScene extends Phaser.Scene {
   trail(x: number, y: number, water: boolean, back: number): void { unitAnim.trail(this, x, y, water, back) }
 
   /**
-   * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, jízda jeden dlouhý skok s náklonem,
+   * Krok jednotky po dobu přesunu na sousední pole: pěší udělá dva krůčky, rychlí útočníci jeden dlouhý skok s náklonem,
    * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
    */
   stride(v: UnitView, dur: number, gait: unitAnim.Gait): void { unitAnim.stride(this, v, dur, gait) }
@@ -1039,7 +1039,7 @@ export class MapScene extends Phaser.Scene {
     return here.has('civ') ? [cx + 4, cy - 3] : [cx, cy - 2]
   }
 
-  /** Stojí bojová jednotka na poli s vlastní obléhací věží? Pak je „uvnitř“: kreslí se za věží. */
+  /** Stojí bojová jednotka na poli s vlastní jednotkou Posed? Pak je „uvnitř“: kreslí se za věží. */
   private inTower(u: Unit): boolean {
     return slotOf(u) === 'mil' && this.host.state.units.some(o => o.owner === u.owner && o.x === u.x && o.y === u.y && !!UNITS[o.type].tower)
   }
@@ -1055,12 +1055,12 @@ export class MapScene extends Phaser.Scene {
       if (kin(p, 'lume')) return this.unitFrame(u.type, p.nation)
       return this.unitFrame('boat', p.nation)
     }
-    // Obsazená obléhací věž (posed): z ochozu vykukuje posádka. Kreslí se, když na poli stojí vlastní bojová jednotka.
+    // Obsazená posed (posed): z ochozu vykukuje posádka. Kreslí se, když na poli stojí vlastní bojová jednotka.
     if (UNITS[u.type].tower && engineCovered(s, u)) { const f = this.unitFrame(`${u.type}_o`, p.nation); if (this.textures.get(A).has(f)) return f }
     return this.unitFrame(u.type === 'worker' && u.work ? 'workerb' : u.type, p.nation)
   }
 
-  /** Snímek jednotky v barvách národa; v jemné grafice jeho podoba ve dvojnásobném rozlišení (`u_<typ>h_<národ>`). */
+  /** Snímek jednotky v barvách rodu; v jemné grafice jeho podoba ve dvojnásobném rozlišení (`u_<typ>h_<národ>`). */
   private unitFrame(kind: string, nation: string): string {
     // Ve zvířecím světě má jednotka zvířecí podobu (`u_b<typ>`), pokud je nakreslená.
     // Přípona za typem (`_s` = plavání) patří až za značku jemné podoby: `u_b<druh><typ>h_s_<národ>`.
@@ -1075,8 +1075,8 @@ export class MapScene extends Phaser.Scene {
   private unitScale(frame: string): number { return /^u_[a-z]+h_/.test(frame) ? 0.5 : 1 }
 
   /**
-   * Animace práce dělníků podle toho, co stavějí: krumpáč (důl), motyka (farma), kladivo (ohrada),
-   * pila (pila v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
+   * Animace práce hrabáčů podle toho, co stavějí: krumpáč (lom), motyka (záhon), kladivo (ohrada),
+   * dřevárna (dřevárna v lese) a lopata (cesta). Nářadí je samostatný obrázek, který se otáčí kolem ruky.
    */
   animateWork(v: UnitView, job: string | null): void { unitAnim.animateWork(this, v, job) }
 
@@ -1173,7 +1173,7 @@ export class MapScene extends Phaser.Scene {
       v.up.setTint(upgradeBlock(s, u) ? 0x8f96aa : 0xffffff)
     }
     v.up?.setVisible(up)
-    // Nepřítel, se kterým hráč válčí (i barbaři a piráti), má pod sebou červený pulzující kruh, ať nezapadne do krajiny.
+    // Nepřítel, se kterým hráč válčí (i krysáci a krysí piráti), má pod sebou červený pulzující kruh, ať nezapadne do krajiny.
     const foe = !mine && atWar(s, this.host.me, u.owner)
     if (foe && !v.foe) {
       v.foe = this.add.ellipse(0, 9, 20, 8).setStrokeStyle(1.5, 0xff3b30, 1).setFillStyle(0xff3b30, 0.28)
@@ -1289,7 +1289,7 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Červené rámy cílů (střelba z hradeb otevřeného města); dosavadní značky nechává. */
+  /** Červené rámy cílů (střelba z palisád otevřeného města); dosavadní značky nechává. */
   showTargets(targets: number[]): void {
     for (const i of targets) {
       const [, y, px, py] = this.tilePos(i)
@@ -1333,7 +1333,7 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Zvýrazní pole, která město národa `nation` obdělává. Ve zvířecím světě je na nich hlava příslušného druhu. */
+  /** Zvýrazní pole, která město rodu `nation` obdělává. Ve zvířecím světě je na nich hlava příslušného druhu. */
   showWorked(tiles: number[], owned: number[], nation: string): void {
     this.clearMarks()
     const own = `mark_worked_${nation}`
@@ -1350,7 +1350,7 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Pole, kde mohou vybraní dělníci něco postavit: zelený rám a zmenšená ikona vylepšení. */
+  /** Pole, kde mohou vybraní hrabáči něco postavit: zelený rám a zmenšená ikona vylepšení. */
   private markTweens: Phaser.Tweens.Tween[] = []
 
   /** Žárovka na poli, které rádce doporučuje. */
@@ -1371,7 +1371,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   /**
-   * Návrhy pro dělníky: na každém poli malý, tlumený obrázek toho, co se tam hodí. Jen nejlepší návrh je větší,
+   * Návrhy pro hrabáče: na každém poli malý, tlumený obrázek toho, co se tam hodí. Jen nejlepší návrh je větší,
    * bliká, má rám a žárovku – ostatní mapu nezahlcují.
    */
   showJobs(jobs: { i: number; job: string }[], best = -1): void {
@@ -1559,7 +1559,7 @@ export class MapScene extends Phaser.Scene {
           }
           v.c.destroy()
         } else if (ev.e === 'settle') {
-          // Barbar z tábora odchází za hradby nového městského státu: dojde k městu a zmizí v něm (nepadá).
+          // Krysák z brlohu odchází za palisády nového svobodného kmene: dojde k městu a zmizí v něm (nepadá).
           const v = this.units.get(ev.unit)
           if (!v) continue
           this.units.delete(ev.unit)
@@ -1568,7 +1568,7 @@ export class MapScene extends Phaser.Scene {
             v.bar.setVisible(false); v.barBg.setVisible(false)
             v.rank?.setVisible(false); v.promo?.setVisible(false); v.up?.setVisible(false); v.fort?.setVisible(false)
             const [cx, cy] = hexCenter(ev.to[0], ev.to[1])
-            // Všichni z tábora jdou naráz, na doběhnutí se nečeká.
+            // Všichni z brlohu jdou naráz, na doběhnutí se nečeká.
             this.tweens.add({ targets: v.c, x: cx, y: cy, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => v.c.destroy() })
           } else v.c.destroy()
         } else if (ev.e === 'found') {

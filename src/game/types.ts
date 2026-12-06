@@ -1,6 +1,6 @@
 import type { TraditionId, ScenarioId, BuildingId, Difficulty, ImprovementId, NationId, PersonaId, PromoId, ResourceId, TechId, TerrainId, UnitId, ProjectId } from './data.ts'
 
-/** Práce dělníků: vylepšení pole, cesta, vymýcení lesa, nebo oprava po vyplenění. */
+/** Práce hrabáčů: vylepšení pole, cesta, vymýcení lesa, nebo oprava po vyplenění. */
 export type JobId = ImprovementId | 'road' | 'clear' | 'repair'
 
 export interface Tile {
@@ -13,35 +13,35 @@ export interface Tile {
   /** Město, kterému pole patří, nebo -1. */
   city: number
   variant: number
-  /** Zvláštní místo: ruiny Starého trůnu, barbarský tábor, nebo kmenová vesnice (`hut`), která prvního příchozího obdaruje. */
+  /** Zvláštní místo: trosky lidské vsi, krysí brloh, nebo poustevna (`hut`), která prvního příchozího obdaruje. */
   special: 'ruins' | 'camp' | 'hut' | null
   road?: boolean
-  /** Vylepšení je vypleněné: na poli zůstává, ale nefunguje, dokud ho dělníci neopraví. */
+  /** Vylepšení je vypleněné: na poli zůstává, ale nefunguje, dokud ho hrabáči neopraví. */
   ruin?: boolean
   /** Vypleněná cesta: nezrychluje a nespojuje města. */
   roadRuin?: boolean
-  /** Rozpracovaná práce dělníků a kolik tahů zbývá; přeruší-li se, zůstane na poli. */
+  /** Rozpracovaná práce hrabáčů a kolik tahů zbývá; přeruší-li se, zůstane na poli. */
   job?: JobId
   jobLeft?: number
   /** Řeky na hranách pole: bit d = hrana směrem d (0 = V, dále po směru hodin). */
   river?: number
 }
 
-/** Zaměření městského státu: čím odměňuje přátele a spojence. */
+/** Zaměření svobodného kmene: čím odměňuje přátele a spojence. */
 export type StateKind = 'prod' | 'gold' | 'food' | 'sci' | 'culture'
 
-/** Úkol městského státu pro jednoho hráče. */
+/** Úkol svobodného kmene pro jednoho hráče. */
 export type StateQuest =
-  /** Vypálit barbarský tábor na daném poli. */
+  /** Vypálit krysí brloh na daném poli. */
   | { k: 'camp'; tile: number }
-  /** Poslat dar ve zlatě. */
+  /** Poslat dar v žaludech. */
   | { k: 'gold'; n: number }
   /** Darovat bojovou jednotku (musí stát hned u města). */
   | { k: 'unit' }
   | { k: 'tech'; id: TechId }
   | { k: 'building'; id: BuildingId }
 
-/** Městský stát: samostatné město, které vzniklo z barbarského tábora. Nerozpíná se a samo neútočí. */
+/** Svobodný kmen: samostatné město, které vzniklo z krysího brlohu. Nerozpíná se a samo neútočí. */
 export interface CityState {
   kind: StateKind
   /** Tah vzniku. */
@@ -58,11 +58,11 @@ export interface CityState {
   met: number[]
   /** Spojenec (id hráče) nebo -1. */
   ally: number
-  /** Posádka: jednotky tábora, které se při usazení staly obranou města (druhy jednotek, nejsilnější první). */
+  /** Posádka: jednotky brlohu, které se při usazení staly obranou města (druhy jednotek, nejsilnější první). */
   guard?: UnitId[]
-  /** Pán podrobeného státu (id hráče); bez hodnoty nebo -1 je stát svobodný. */
+  /** Pán podrobeného kmene (id hráče); bez hodnoty nebo -1 je stát svobodný. */
   lord?: number
-  /** Kolik tahů po sobě u podrobeného státu nestála pánova posádka. */
+  /** Kolik tahů po sobě u podrobeného kmene nestála pánova posádka. */
   alone?: number
 }
 
@@ -71,7 +71,7 @@ export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: B
 export type CityFocus = 'food' | 'prod' | 'gold'
 
 export interface City {
-  /** Trůnní město staré říše (scénář Trůnní město): dokud patří strážcům, nikdo nevítězí; kdo ho dobude a udrží, vyhrává. */
+  /** Dubová tvrz starého hvozdu (scénář Dubová tvrz): dokud patří strážcům, nikdo nevítězí; kdo ho dobude a udrží, vyhrává. */
   throne?: boolean
   id: number
   owner: number
@@ -100,21 +100,21 @@ export interface City {
   grown?: number
   /** Stavby poškozené při dobytí: stojí, ale nefungují, dokud se neopraví (levněji než nová stavba). */
   ruined?: BuildingId[]
-  /** O kolik bodů jsou hradby pobořené (0 nebo chybí = stojí celé). */
+  /** O kolik bodů jsou palisády pobořené (0 nebo chybí = stojí celé). */
   wallDmg?: number
-  /** Součet životů obránců a hradeb na konci majitelova tahu – podle něj se na začátku dalšího ohlásí ztráty. */
+  /** Součet životů obránců a palisád na konci majitelova tahu – podle něj se na začátku dalšího ohlásí ztráty. */
   seen?: number
   /** Růst hranic: bez hodnoty vybírá pole město samo, 'manual' = vybírá hráč. */
   border?: 'manual'
   /** Pole, které si hráč vybral jako další k zabrání (index), nebo nic. */
   nextTile?: number
-  /** Město je spojené cestou (nebo přístavem) s hlavním městem; trhové vsi pak vynášejí víc. */
+  /** Město je spojené cestou (nebo přístavištěm) s hlavním městem; trhové vsi pak vynášejí víc. */
   linked?: boolean
-  /** Městský stát: město patří „barbarskému“ hráči, ale chová se podle vlastních pravidel (viz states.ts). */
+  /** Svobodný kmen: město patří „barbarskému“ hráči, ale chová se podle vlastních pravidel (viz states.ts). */
   state?: CityState
-  /** Právě dobytý městský stát, o jehož osudu dobyvatel `by` ještě nerozhodl (připojit, podrobit, osvobodit). */
+  /** Právě dobytý svobodný kmen, o jehož osudu dobyvatel `by` ještě nerozhodl (připojit, podrobit, osvobodit). */
   fallen?: { state: CityState; by: number }
-  /** Město už v tomto tahu vystřelilo z hradeb (na cíl, který vybral hráč). */
+  /** Město už v tomto tahu vystřelilo z palisád (na cíl, který vybral hráč). */
   fired?: boolean
 }
 
@@ -136,19 +136,19 @@ export interface Unit {
   sleep: boolean
   vet: boolean
   work: JobId | null
-  /** Co mají dělníci postavit, až dojdou na cíl cesty. */
+  /** Co mají hrabáči postavit, až dojdou na cíl cesty. */
   todo: JobId | 'found' | null
-  /** Dělníci staví cestu pole po poli až sem. */
+  /** Hrabáči staví cestu pole po poli až sem. */
   roadTo: [number, number] | null
   xp: number
   promos: PromoId[]
   /** Spojené jednotky: 2 = šik, 3 = voj. Bez hodnoty je jednotka samostatná. */
   size?: number
-  /** Jednotka se v tomto tahu přesunula (obléhací stroje pak nestřílejí). */
+  /** Jednotka se v tomto tahu přesunula (dobývací stroje pak nestřílejí). */
   moved?: boolean
   /** Opevnění začne platit až od příštího tahu: rozkaz přišel po útoku nebo bez zbylého pohybu. */
   fortWait?: boolean
-  /** Soupeř či barbar smí na vodu (výsadek, nájezd z moře). */
+  /** Soupeř či krysák smí na vodu (výsadek, nájezd z moře). */
   sea: boolean
   workLeft: number
   goto: [number, number] | null
@@ -156,20 +156,20 @@ export interface Unit {
   escort?: number
   /** Další průjezdní body po dosažení cíle (fronta rozkazů). */
   way: [number, number][]
-  /** Automatika: dělníci sami vylepšují pole, ostatní zkoumají mapu. */
+  /** Automatika: hrabáči sami vylepšují pole, ostatní zkoumají mapu. */
   auto: boolean
-  /** Domovský tábor barbarů (index pole) nebo -1. */
+  /** Domovský brloh krysáků (index pole) nebo -1. */
   home: number
-  /** Kupec: město, kde vznikl (odtud povede stezka), a město, ke kterému jde stezku založit. */
+  /** Krosnář: město, kde vznikl (odtud povede stezka), a město, ke kterému jde stezku založit. */
   origin?: number
   tradeTo?: number
 }
 
 export interface Player {
   id: number
-  /** Technologie, u kterých národ splnil heuréku (jsou pro něj levnější). */
+  /** Technologie, u kterých rod splnil heuréku (jsou pro něj levnější). */
   eureka?: TechId[]
-  /** Kolik nepřátelských jednotek národ zničil v boji. */
+  /** Kolik nepřátelských jednotek rod zničil v boji. */
   kills?: number
   nation: NationId
   human: boolean
@@ -186,7 +186,7 @@ export interface Player {
   war: number[]
   met: number[]
   personality: PersonaId | 'human' | 'barbarian'
-  /** Vedlejší úkoly hráče: kolik barbarských táborů vypálil a které úkoly splnil. */
+  /** Vedlejší úkoly hráče: kolik krysích brlohů vypálil a které úkoly splnil. */
   camps?: number
   questCamps?: boolean
   questCities?: boolean
@@ -201,13 +201,13 @@ export interface Player {
   cityNames: number
   /** Vztah soupeře k jednotlivým hráčům (−100 až 100), index = id hráče. */
   attitude: number[]
-  /** Kolikrát národ dokončil opakovatelnou technologii Správa říše (+1 zlato v každém městě za každé dokončení). */
+  /** Kolikrát rod dokončil opakovatelnou technologii Správa hvozdu (+1 žalud v každém městě za každé dokončení). */
   empire?: number
-  /** Nastřádaná kultura národa na další tradici. */
+  /** Nastřádaná kultura rodu na další tradici. */
   culture: number
   traditions: TraditionId[]
   era: number
-  /** Do tohoto tahu trvá zlatý věk (+1 výroba, zlato a kultura v každém městě). */
+  /** Do tohoto tahu trvá zlatý věk (+1 výroba, žaludy a kultura v každém městě). */
   goldenUntil: number
   /** Do tohoto tahu soupeř daného hráče nenapadne (spojenectví), index = id hráče. */
   pactUntil: number[]
@@ -219,11 +219,11 @@ export interface Player {
   viewed: number[]
 }
 
-/** Obchod se surovinou: prodávající dostává `gpt` zlata za tah, kupující má k surovině přístup. */
+/** Obchod se surovinou: prodávající dostává `gpt` žaludů za tah, kupující má k surovině přístup. */
 export interface Deal { seller: number; buyer: number; res: ResourceId; gpt: number; until: number }
 
 /**
- * Obchodní stezka národa `owner` z jeho města `from` do města `to` (id měst). `path` = pole trasy od města k městu,
+ * Obchodní stezka rodu `owner` z jeho města `from` do města `to` (id měst). `path` = pole trasy od města k městu,
  * `down` = do kterého tahu po přepadení nevynáší.
  */
 export interface Route { owner: number; from: number; to: number; path: number[]; since: number; down?: number }
@@ -233,15 +233,15 @@ export interface Note { pid: number; turn: number; text: string; kind: 'info' | 
 
 export interface Mission {
   ruinsBy: number
-  /** Tábory vypálené všemi národy dohromady (jen pro přehledy). Úkoly táborů a měst si vede každý hráč zvlášť. */
+  /** Tábory vypálené všemi rody dohromady (jen pro přehledy). Úkoly táborů a měst si vede každý hráč zvlášť. */
   campsDestroyed: number
   /** Jen ve starších uložených hrách; nové hry mají úkoly u hráče. */
   questCities?: boolean
   questCamps?: boolean
   questRuins: boolean
-  /** Kolik městských států už za hru vzniklo. */
+  /** Kolik svobodných kmenů už za hru vzniklo. */
   states?: number
-  /** Kdo drží dostavěný Sluneční chrám (-1 = nestojí) a od kterého tahu. */
+  /** Kdo drží dostavěný Velký sněm (-1 = nestojí) a od kterého tahu. */
   wonderBy: number
   wonderSince?: number
   /** Kdo splnil vedlejší úkol (id hráče), kvůli skóre. */
@@ -293,16 +293,16 @@ export interface GameState {
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
   eraFirst: number[]
   /** Zprávy, které má rozhraní ukázat hráči `pid` v okně (nový věk apod.). */
-  popups: { pid: number; title: string; text: string; /** Sluneční chrám získal jiný národ: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean } }[]
+  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean } }[]
   tutorial: string[]
 }
 
 /** Události pro vykreslovací vrstvu (animace). Nejsou součástí uložené hry. */
 export type GameEvent =
   | { e: 'move'; unit: number; owner: number; path: [number, number][] }
-  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí obléhací stroj (letí kámen, ne šípy). */ siege?: boolean; /** Typ útočníka (ve zvířecím světě podle něj letí kámen, kost, žalud…). */ kind?: UnitId }
+  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí dobývací stroj (letí kámen, ne šípy). */ siege?: boolean; /** Typ útočníka (ve zvířecím světě podle něj letí kámen, kost, žalud…). */ kind?: UnitId }
   | { e: 'die'; unit: number; x: number; y: number }
-  /** Barbar z tábora odchází za hradby nově vzniklého městského státu (stává se posádkou). */
+  /** Krysák z brlohu odchází za palisády nově vzniklého svobodného kmene (stává se posádkou). */
   | { e: 'settle'; unit: number; x: number; y: number; to: [number, number] }
   | { e: 'cityShot'; from: [number, number]; to: [number, number]; dmg: number }
   | { e: 'found'; city: number; x: number; y: number }
@@ -312,5 +312,5 @@ export type GameEvent =
   /** Zvířecí svět: začalo nové roční období (mapa se přemaluje). */
   | { e: 'season'; season: 'spring' | 'summer' | 'autumn' | 'winter' }
 
-/** Id barbarů: vždy poslední hráč v seznamu, za všemi národy. */
+/** Id krysáků: vždy poslední hráč v seznamu, za všemi rody. */
 export const barbId = (s: { players: unknown[] }): number => s.players.length - 1

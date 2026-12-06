@@ -44,7 +44,7 @@ test('bobři: sídlo jen u řeky či vody a záhon u řeky je hráz', () => {
   p.techs.push('agriculture')
   const plain = tileYield(s, i, 0).food
   s.tiles[i].imp = 'farm'
-  // Farma +1, vlastnost Aurů +1, hráz +2.
+  // Záhon +1, vlastnost Aurů +1, hráz +2.
   assert.equal(tileYield(s, i, 0).food, plain + 1 + 1 + KIN_RULES.damFood)
 })
 

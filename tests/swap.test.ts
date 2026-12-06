@@ -53,7 +53,7 @@ test('prohození: nejde bez pohybu, na dálku, s cizí jednotkou ani mezi voják
   assert.ok(swapBlock(s, u, foe), 'cizí jednotka')
 })
 
-test('prohození: dva dělníci si vymění místo a rozdělaná práce se přeruší', () => {
+test('prohození: dva hrabáči si vymění místo a rozdělaná práce se přeruší', () => {
   const { s, ring } = field()
   const r = ring(2), p = r[0], q = r.find(t => hexDist(t[0], t[1], p[0], p[1]) === 1)!
   const u = makeUnit(s, 0, 'worker', p[0], p[1]), o = makeUnit(s, 0, 'worker', q[0], q[1])
@@ -102,7 +102,7 @@ function sea(n: number) {
   return null
 }
 
-test('lodě: dvě stejné lodě se s Navigací spojí ve flotilu, tři s Loďařstvím v loďstvo', () => {
+test('plavidla: dvě stejné plavidla se s Hvězdnou plavbou spojí ve flotilu, tři s Loďařstvím v loďstvo', () => {
   const f = sea(3)
   assert.ok(f, 'mapa má u města vodu')
   const { s, spots } = f!
@@ -120,7 +120,7 @@ test('lodě: dvě stejné lodě se s Navigací spojí ve flotilu, tři s Loďař
   assert.equal(formationName(3, true), 'Loďstvo')
 })
 
-test('lodě: galéru s triérou spojit nejde a flotila se rozdělí zpátky na vodu', () => {
+test('plavidla: galéru s triérou spojit nejde a flotila se rozdělí zpátky na vodu', () => {
   const f = sea(2)
   assert.ok(f)
   const { s, spots } = f!
@@ -130,11 +130,11 @@ test('lodě: galéru s triérou spojit nejde a flotila se rozdělí zpátky na v
   killUnit(s, t)
   const b = makeUnit(s, 0, 'galley', spots[1][0], spots[1][1])
   assert.ok(mergeUnits(s, b, a))
-  // Na volném moři (pole nikomu nepatří) i ve vlastních vodách se flotila smí rozdělit; lodě zůstanou na vodě.
+  // Na volném moři (pole nikomu nepatří) i ve vlastních vodách se flotila smí rozdělit; plavidla zůstanou na vodě.
   s.tiles[idx(s, a.x, a.y)].owner = -1
   assert.equal(splitBlock(s, a), null)
   assert.ok(splitUnit(s, a))
   const ships = s.units.filter(u => u.owner === 0 && u.type === 'galley')
   assert.equal(ships.length, 2)
-  assert.ok(ships.every(u => isWater(s.tiles[idx(s, u.x, u.y)])), 'obě lodě stojí na vodě')
+  assert.ok(ships.every(u => isWater(s.tiles[idx(s, u.x, u.y)])), 'obě plavidla stojí na vodě')
 })

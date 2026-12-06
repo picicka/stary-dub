@@ -23,7 +23,7 @@ test('ceny staveb: rané stavby zůstávají levné', () => {
 
 test('ceny staveb: s každým stupněm výzkumu od druhého jsou stavby v průměru dražší', () => {
   for (let t = 3; t <= 6; t++) assert.ok(avg(byTier(t)) > avg(byTier(t - 1)) * 1.15, `stupeň ${t}: průměr ${avg(byTier(t)).toFixed(0)} proti ${avg(byTier(t - 1)).toFixed(0)} o stupeň níž`)
-  // nejdražší běžná stavba stojí aspoň šestkrát víc než monument (dřív jen 3,7krát)
+  // nejdražší běžná stavba stojí aspoň šestkrát víc než totem (dřív jen 3,7krát)
   assert.ok(Math.max(...builds.map(b => BUILDINGS[b].cost)) >= BUILDINGS.monument.cost * 6)
 })
 
@@ -42,13 +42,13 @@ test('ceny staveb: od čtvrtého stupně je každá stavba dražší než která
   }
 })
 
-test('ceny staveb: všechny stavby dohromady stojí aspoň 2 400 výroby a Sluneční chrám zůstává mimo řadu', () => {
+test('ceny staveb: všechny stavby dohromady stojí aspoň 2 400 výroby a Velký sněm zůstává mimo řadu', () => {
   const sum = builds.reduce((a, b) => a + BUILDINGS[b].cost, 0)
   assert.ok(sum >= 2400 && sum <= 3000, `součet ${sum}`)
   assert.equal(BUILDINGS.wonder.cost, 800)
 })
 
-test('ceny staveb: koupě za zlato a sleva Morvanů se počítají z nové ceny', () => {
+test('ceny staveb: koupě za žaludy a sleva Morvanů se počítají z nové ceny', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const p = s.players[0]

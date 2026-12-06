@@ -1,5 +1,5 @@
-// Hromadná simulace: počítač proti počítači v mnoha partiích napříč mapami, počty národů a povahami.
-// Ukáže, jak si vedou národy, povahy a startovní místa, čím hry končí a jak se soupeři chovají.
+// Hromadná simulace: počítač proti počítači v mnoha partiích napříč mapami, počty rodů a povahami.
+// Ukáže, jak si vedou rody, povahy a startovní místa, čím hry končí a jak se soupeři chovají.
 //   node scripts/balance.mjs [her na kombinaci=3] [--jobs N] [--out soubor.json] [--only valley|islands|random] [--quick]
 //                            [--no-seasons] [--no-kin]   (pro srovnání bez ročních období, bez vlastních pravidel druhů)
 //                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON a KIN_RULES v rules.ts)
@@ -33,7 +33,7 @@ async function runGame(spec) {
   s.rng = (s.rng ^ Math.floor(rnd() * 0x7fffffff)) | 0
   const barb = s.players.length - 1
   const majors = s.players.filter(p => p.id !== barb)
-  // Místo hráče převezme počítač; povaha podle národa, nebo vylosovaná nezávisle na něm.
+  // Místo hráče převezme počítač; povaha podle rodu, nebo vylosovaná nezávisle na něm.
   for (const p of majors) {
     p.human = false
     p.personality = spec.persona === 'random' ? PERSONA_IDS[Math.floor(rnd() * PERSONA_IDS.length)] : NATIONS[p.nation].persona
@@ -68,7 +68,7 @@ async function runGame(spec) {
   const sc = majors.map(p => R.score(s, p.id))
   const order = majors.map(p => p.id).sort((a, b) => (Number(s.players[b].alive) - Number(s.players[a].alive)) || sc[b] - sc[a])
   let kind = 'nedohráno'
-  if (s.over) kind = s.over.how === 'wonder' ? 'chrám' : s.over.how === 'score' ? 'skóre' : 'dobytí'
+  if (s.over) kind = s.over.how === 'wonder' ? 'sněm' : s.over.how === 'score' ? 'skóre' : 'dobytí'
   const winner = s.over ? (s.over.winner >= 0 ? s.over.winner : order[0]) : -1
   return {
     spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H,
@@ -143,7 +143,7 @@ function report(res, secs) {
 
   const table = (title, groups, extra = '') => {
     console.log(`\n--- ${title} ---${extra}`)
-    console.log(`${pad('', 22)} partií  výher  čekáno  poměr  ø pořadí*  ø skóre  ø měst  ø tech  vyhlazen  ø válek  dobyl  ztratil  chrám`)
+    console.log(`${pad('', 22)} partií  výher  čekáno  poměr  ø pořadí*  ø skóre  ø měst  ø tech  vyhlazen  ø válek  dobyl  ztratil  sněm`)
     for (const [name, rows] of groups) {
       const n = rows.length
       if (!n) continue
@@ -157,9 +157,9 @@ function report(res, secs) {
   const by = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x) } return [...m].sort((a, b) => String(a[0]).localeCompare(String(b[0]))) }
   const note = '\n(poměr = výhry / očekávané výhry při rovných šancích; 1,0 je vyvážené. *pořadí 0 = první, 1 = poslední)'
 
-  table('NÁRODY s vlastní povahou', by(rows.filter(x => x.r.spec.persona === 'nation'), x => `${NATIONS[x.p.nation].name} (${PERSONAS[x.p.persona].name})`), note)
-  table('NÁRODY s vylosovanou povahou (čistý vliv národa)', by(rows.filter(x => x.r.spec.persona === 'random'), x => NATIONS[x.p.nation].name))
-  table('POVAHY vylosované nezávisle na národu (čistý vliv povahy)', by(rows.filter(x => x.r.spec.persona === 'random'), x => PERSONAS[x.p.persona].name))
+  table('RODY s vlastní povahou', by(rows.filter(x => x.r.spec.persona === 'nation'), x => `${NATIONS[x.p.nation].name} (${PERSONAS[x.p.persona].name})`), note)
+  table('RODY s vylosovanou povahou (čistý vliv rodu)', by(rows.filter(x => x.r.spec.persona === 'random'), x => NATIONS[x.p.nation].name))
+  table('POVAHY vylosované nezávisle na rodu (čistý vliv povahy)', by(rows.filter(x => x.r.spec.persona === 'random'), x => PERSONAS[x.p.persona].name))
   table('POVAHY podle typu mapy (vylosované)', by(rows.filter(x => x.r.spec.persona === 'random'), x => `${mapName(x.r).slice(0, 12)} ${PERSONAS[x.p.persona].name}`))
   table('POŘADÍ NA TAHU (místo v seznamu hráčů)', by(rows, x => `${x.i + 1}. hráč`))
 
@@ -172,22 +172,22 @@ function report(res, secs) {
     }
   }
 
-  console.log('\n--- PRŮBĚH HER podle mapy a počtu národů ---')
-  console.log(`${pad('', 26)} her  chrám  dobytí  skóre   ø konec  ø válek  ø mírů  ø dobytých měst  ø vyhlazených  ø táborů  měst barbarů`)
+  console.log('\n--- PRŮBĚH HER podle mapy a počtu rodů ---')
+  console.log(`${pad('', 26)} her  sněm  dobytí  skóre   ø konec  ø válek  ø mírů  ø dobytých měst  ø vyhlazených  ø táborů  měst krysáků`)
   for (const [k, l] of by(ok, r => `${pad(mapName(r), 19)} ${r.spec.nations} nár.`)) {
     const c = kind => String(l.filter(r => r.kind === kind).length).padStart(5)
-    console.log(`${pad(k, 26)} ${String(l.length).padStart(3)}  ${c('chrám')}  ${c('dobytí')}  ${c('skóre')}   ${f1(avg(l.map(r => r.turn)))}   ${f1(avg(l.map(r => r.wars.length)))}  ${f1(avg(l.map(r => r.peace)))}         ${f1(avg(l.map(r => r.captures.length)))}         ${f1(avg(l.map(r => r.players.filter(p => !p.alive).length)))}    ${f1(avg(l.map(r => r.camps)))}        ${f1(avg(l.map(r => r.barbCities)))}`)
+    console.log(`${pad(k, 26)} ${String(l.length).padStart(3)}  ${c('sněm')}  ${c('dobytí')}  ${c('skóre')}   ${f1(avg(l.map(r => r.turn)))}   ${f1(avg(l.map(r => r.wars.length)))}  ${f1(avg(l.map(r => r.peace)))}         ${f1(avg(l.map(r => r.captures.length)))}         ${f1(avg(l.map(r => r.players.filter(p => !p.alive).length)))}    ${f1(avg(l.map(r => r.camps)))}        ${f1(avg(l.map(r => r.barbCities)))}`)
   }
   const kinds = by(ok, r => r.kind).map(([k, l]) => `${k} ${l.length}`).join(', ')
   console.log(`Celkem: ${kinds}. První válka průměrně v tahu ${f1(avg(ok.filter(r => r.wars.length).map(r => r.wars[0].t))).trim()}; bez jediné války ${ok.filter(r => !r.wars.length).length} partií.`)
 
   console.log('\n--- PODEZŘELÉ CHOVÁNÍ ---')
   const noCity = rows.filter(x => !x.p.firstCity)
-  console.log(`Národ, který nikdy nezaložil město: ${noCity.length}${noCity.length ? ' – ' + noCity.slice(0, 8).map(x => `#${x.r.spec.id} ${NATIONS[x.p.nation].name}`).join(', ') : ''}`)
+  console.log(`Rod, který nikdy nezaložil město: ${noCity.length}${noCity.length ? ' – ' + noCity.slice(0, 8).map(x => `#${x.r.spec.id} ${NATIONS[x.p.nation].name}`).join(', ') : ''}`)
   const late = rows.filter(x => x.p.firstCity > 6)
   console.log(`První město až po 6. tahu: ${late.length}${late.length ? ' – ' + late.slice(0, 8).map(x => `#${x.r.spec.id} ${NATIONS[x.p.nation].name} (tah ${x.p.firstCity}, ${mapName(x.r)})`).join(', ') : ''}`)
   const one = rows.filter(x => x.p.alive && x.p.cities <= 1 && x.r.turn > 100)
-  console.log(`Živý národ s nejvýš jedním městem na konci dlouhé hry: ${one.length} z ${rows.length}`)
+  console.log(`Živý rod s nejvýš jedním městem na konci dlouhé hry: ${one.length} z ${rows.length}`)
   const runaway = ok.filter(r => { const v = r.players.map(p => p.score).sort((a, b) => b - a); return v.length > 1 && v[0] > v[1] * 1.8 })
   console.log(`Partie s drtivým náskokem vítěze (skóre aspoň 1,8× druhého): ${runaway.length} z ${ok.length}`)
   const early = ok.filter(r => r.turn < 60)

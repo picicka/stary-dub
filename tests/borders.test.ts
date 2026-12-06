@@ -38,13 +38,13 @@ function edge(s: GameState, owner: number) {
   throw new Error('nenalezeno')
 }
 
-test('hranice: vojsko na cizí území v míru nesmí, civilisté a zvěd ano, ve válce a po smlouvě ano', () => {
+test('hranice: vojsko na cizí území v míru nesmí, civilisté a čenich ano, ve válce a po smlouvě ano', () => {
   const { s } = field()
   const { inside, outside } = edge(s, 1)
   const ox = outside % s.W, oy = (outside / s.W) | 0
   const w = makeUnit(s, 0, 'warrior', ox, oy)
   assert.equal(closedBorder(s, w, inside), 1)
-  assert.ok(!reachable(s, w).includes(inside), 'válečník na cizí pole nedojde')
+  assert.ok(!reachable(s, w).includes(inside), 'rváč na cizí pole nedojde')
   const r = exec(s, 0, { t: 'move', unit: w.id, x: inside % s.W, y: (inside / s.W) | 0 })
   assert.ok(!r.ok && /zavřené/.test(r.text ?? ''), r.text ?? '')
   const wk = makeUnit(s, 0, 'worker', ox, oy)

@@ -1,5 +1,5 @@
-// Mapa mise „Údolí Starého trůnu“. Rozvržení je navržené ručně (pohoří, průsmyky,
-// starty, ruiny, tábory), detaily terénu doplňuje šum s pevným seedem – mapa je tedy
+// Mapa mise „Údolí Starého dubu“. Rozvržení je navržené ručně (pohoří, průsmyky,
+// starty, trosky, brlohy), detaily terénu doplňuje šum s pevným seedem – mapa je tedy
 // při každém spuštění stejná.
 import type { ResourceId, ScenarioId, TerrainId } from './data.ts'
 import { TERRAIN } from './data.ts'
@@ -16,7 +16,7 @@ export interface Scenario {
   W: number
   H: number
   tiles: Tile[]
-  /** Startovní pozice. V malém Údolí: 0 = hráč (jihozápad), 1 = východ, 2 = sever. Bývá jich i víc než národů. */
+  /** Startovní pozice. V malém Údolí: 0 = hráč (jihozápad), 1 = východ, 2 = sever. Bývá jich i víc než rodů. */
   starts: [number, number][]
   ruins: [number, number]
   camps: [number, number][]
@@ -58,19 +58,19 @@ function distToPolyline(px: number, py: number, pts: number[][]): number {
 /** Typ krajiny náhodné mapy: jeden kontinent, několik kontinentů oddělených mořem, nebo souostroví. */
 export type Landform = 'continent' | 'continents' | 'islands'
 
-/** Nastavení mapy. Bez něj vzniká dosavadní mapa pro tři národy (40×26). */
+/** Nastavení mapy. Bez něj vzniká dosavadní mapa pro tři rody (40×26). */
 export interface MapOptions {
-  /** Počet národů (2–8). Určuje velikost mapy a nejmenší počet startů. */
+  /** Počet rodů (2–8). Určuje velikost mapy a nejmenší počet startů. */
   players: number
   /** Jen náhodná mapa (`random`). */
   landform?: Landform
-  /** Jen náhodná mapa: −1 menší, 0 běžná, 1 větší než odpovídá počtu národů. */
+  /** Jen náhodná mapa: −1 menší, 0 běžná, 1 větší než odpovídá počtu rodů. */
   size?: -1 | 0 | 1
-  /** Barbarské tábory: 0 žádné, 1 málo, 2 běžně, 3 hodně. */
+  /** Barbarské brlohy: 0 žádné, 1 málo, 2 běžně, 3 hodně. */
   barbarians?: 0 | 1 | 2 | 3
 }
 
-/** Velikosti ručně navržených scénářů: pro kolik národů která je. */
+/** Velikosti ručně navržených scénářů: pro kolik rodů která je. */
 export const TIERS: [number, number][] = [[2, 3], [4, 5], [6, 8]]
 export const tierOf = (players: number): number => (players <= 3 ? 0 : players <= 5 ? 1 : 2)
 
@@ -91,13 +91,13 @@ interface Hand {
   seas: number[][]
   /** Ostrovy: [střed x, střed y, poloměr]. */
   isles: number[][]
-  /** Oblasti barbarských táborů; první polovina se použije i při nastavení „málo“. */
+  /** Oblasti krysích brlohů; první polovina se použije i při nastavení „málo“. */
   camps: number[][]
   /** Velká řeka: tok od pramene k ústí (lomená čára). Krajina je pak úrodná jen u řeky, jinde poušť. */
   spine?: number[][]
 }
 
-/** Údolí Starého trůnu: malé (3 národy), střední (5) a velké (8). */
+/** Údolí Starého dubu: malé (3 rody), střední (5) a velké (8). */
 const VALLEY: Hand[] = [
   {
     W: MAP_W, H: MAP_H,
@@ -208,7 +208,7 @@ const PASS: Hand[] = [
   },
 ]
 
-/** Velká řeka: říční údolí pouští, malé (3 národy), střední (5) a velké (8). Řeka teče od hor na východě k moři na západě. */
+/** Velká řeka: říční údolí pouští, malé (3 rody), střední (5) a velké (8). Řeka teče od hor na východě k moři na západě. */
 const RIVER: Hand[] = [
   {
     W: 46, H: 22,
@@ -242,14 +242,14 @@ const RIVER: Hand[] = [
   },
 ]
 
-/** Ruční rozvržení každého scénáře (Trůnní město se hraje v Údolí) a pevné kódy map podle velikosti. */
+/** Ruční rozvržení každého scénáře (Dubová tvrz se hraje v Údolí) a pevné kódy map podle velikosti. */
 const HANDS: Record<Exclude<ScenarioId, 'random'>, Hand[]> = { valley: VALLEY, islands: ISLANDS, pass: PASS, river: RIVER, throne: VALLEY }
 export const HAND_SEEDS: Record<Exclude<ScenarioId, 'random'>, number[]> = { valley: VALLEY_SEEDS, islands: ISLANDS_SEEDS, pass: [1254], river: [1370, 1265, 1151], throne: VALLEY_SEEDS }
 const handOf = (kind: ScenarioId, tier: number): Hand => { const hs = HANDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }
 /** Kód mapy ručního scénáře dané velikosti. */
 export const handSeed = (kind: ScenarioId, tier: number): number => { const hs = HAND_SEEDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }
 
-/** Rozměry náhodné mapy podle počtu národů (index = počet národů). */
+/** Rozměry náhodné mapy podle počtu rodů (index = počet rodů). */
 const RANDOM_SIZES: [number, number][] = [[40, 26], [40, 26], [40, 26], [40, 26], [46, 30], [52, 34], [56, 36], [60, 40], [64, 42]]
 const clampPlayers = (n: number): number => Math.max(2, Math.min(8, Math.round(n) || 3))
 
@@ -263,7 +263,7 @@ export function mapSize(kind: ScenarioId, opts?: MapOptions): { W: number; H: nu
   return { W: Math.round(w * k), H: Math.round(h * k) }
 }
 
-/** Počet táborů: 2 na národ při běžném nastavení, polovina při „málo“, jedenapůlnásobek při „hodně“. */
+/** Počet táborů: 2 na rod při běžném nastavení, polovina při „málo“, jedenapůlnásobek při „hodně“. */
 function campTarget(base: number, barbarians: number): number {
   return barbarians <= 0 ? 0 : barbarians === 1 ? Math.ceil(base / 2) : barbarians === 2 ? base : Math.round(base * 1.5)
 }
@@ -307,7 +307,7 @@ interface Plan {
   isles: number[][]
   /** Mořské průlivy mezi kontinenty (lomené čáry). */
   channels: number[][][]
-  /** Hledání startů v neznámé zemi: původní pro tři národy, nové pro libovolný počet, nebo žádné (starty jsou dané). */
+  /** Hledání startů v neznámé zemi: původní pro tři rody, nové pro libovolný počet, nebo žádné (starty jsou dané). */
   place: 'legacy' | 'fair' | null
   players: number
   /** Na kolik pevnin se starty dělí. */
@@ -320,7 +320,7 @@ interface Plan {
   campCount: number
   /** Velká řeka: tok od pramene k ústí; úrodná je jen niva, jinde poušť. */
   spine?: number[][]
-  /** Na místě ruin nic nestojí (Trůnní město: místo dostane město staré říše až při zakládání hry). */
+  /** Na místě trosek nic nestojí (Dubová tvrz: místo dostane město starého hvozdu až při zakládání hry). */
   noRuins?: boolean
 }
 
@@ -337,7 +337,7 @@ function handPlan(kind: ScenarioId, tier: number, barbarians: number): Plan {
   }
 }
 
-/** Původní náhodná mapa pro tři národy (volání bez nastavení). */
+/** Původní náhodná mapa pro tři rody (volání bez nastavení). */
 function legacyPlan(): Plan {
   const h = VALLEY[0]
   return {
@@ -411,7 +411,7 @@ function wildPlan(seed: number, players: number, landform: Landform, size: numbe
     let homes = ring.length >= players ? spread(ring) : null
     if (!homes || gapOf(homes) < need) {
       // Na těsné mapě se ostrov s ruinami doprostřed nevejde: domovy se rozmístí bez něj
-      // a ruiny dostanou ostrůvek v největší mezeře mezi nimi.
+      // a trosky dostanou ostrůvek v největší mezeře mezi nimi.
       if (box.length < players) return null
       homes = spread(box)
       if (strict && gapOf(homes) < need) return null
@@ -561,7 +561,7 @@ function build(seed: number, P: Plan): Scenario | null {
     return n
   }
 
-  // Neznámá země: starty co nejdál od sebe na místech s dostatkem pevniny, ruiny mezi nimi.
+  // Neznámá země: starty co nejdál od sebe na místech s dostatkem pevniny, trosky mezi nimi.
   if (P.place === 'legacy') {
     const room = (x: number, y: number) => roomAt(x, y, 2)
     const cand: [number, number][] = []
@@ -580,7 +580,7 @@ function build(seed: number, P: Plan): Scenario | null {
       if (ok.length) ruins = ok.reduce((b, c) => (Math.hypot(c[0] - mx, c[1] - my) < Math.hypot(b[0] - mx, b[1] - my) ? c : b))
     }
   } else if (P.place === 'fair') {
-    // Libovolný počet národů: starty jen na největších pevninách, rozdělené úměrně jejich velikosti.
+    // Libovolný počet rodů: starty jen na největších pevninách, rozdělené úměrně jejich velikosti.
     const { area, sizes } = landAreas(tiles, W, H)
     const order = sizes.map((_, i) => i).sort((a, b) => sizes[b] - sizes[a]).slice(0, P.groups)
     const total = sizes.reduce((a, b) => a + b, 0)
@@ -599,7 +599,7 @@ function build(seed: number, P: Plan): Scenario | null {
       if (r4 >= 36) cands[g].push([x, y])
       if (r4 >= 46) inland[g].push([x, y])
     }
-    // Počty startů na pevninu: úměrně velikosti, při čtyřech a více národech nikdo sám.
+    // Počty startů na pevninu: úměrně velikosti, při čtyřech a více rodech nikdo sám.
     const least = P.players >= 2 * P.groups ? 2 : 1
     const quota = order.map(() => least)
     for (let left = P.players - least * P.groups; left > 0; left--) {
@@ -645,7 +645,7 @@ function build(seed: number, P: Plan): Scenario | null {
     }
     starts = chosen.map(c => c!)
     if (P.strict && minGap(starts) < 8) return null
-    // Ruiny: vhodné místo nejblíž těžišti startů, ne blíž než 5 polí od kteréhokoli z nich.
+    // Trosky: vhodné místo nejblíž těžišti startů, ne blíž než 5 polí od kteréhokoli z nich.
     const mx = starts.reduce((a, s) => a + s[0], 0) / starts.length, my = starts.reduce((a, s) => a + s[1], 0) / starts.length
     let ok = cands.flat().filter(c => starts.every(s => hexDist(s[0], s[1], c[0], c[1]) >= 5))
     if (!ok.length) ok = loose.flat().filter(c => starts.every(s => hexDist(s[0], s[1], c[0], c[1]) >= 5))
@@ -678,7 +678,7 @@ function build(seed: number, P: Plan): Scenario | null {
     }
   }
 
-  // Ruiny Starého trůnu: pahorek uprostřed údolí.
+  // Trosky lidské vsi: pahorek uprostřed údolí.
   {
     const [rx, ry] = ruins
     for (let d = 0; d < 6; d++) {
@@ -690,7 +690,7 @@ function build(seed: number, P: Plan): Scenario | null {
     tl.t = 'hills'; tl.forest = false; if (!P.noRuins) tl.special = 'ruins'
   }
 
-  // Přísný plán souostroví: každý národ má vlastní ostrov s dostatkem místa.
+  // Přísný plán souostroví: každý rod má vlastní ostrov s dostatkem místa.
   if (P.strict && isles) {
     const { area } = landAreas(tiles, W, H)
     const seen = new Set<number>([area[idx(ruins[0], ruins[1])]])
@@ -740,7 +740,7 @@ function build(seed: number, P: Plan): Scenario | null {
     else if (tl.forest) { if (h < 0.1) tl.res = 'deer' }
   }
 
-  // Zaručené suroviny u každého startu: obilí, koně, železo, kámen/zvěř.
+  // Zaručené suroviny u každého startu: obilí, kozli, křemen, kámen/zvěř.
   for (const [sx, sy] of starts) {
     const ring = (min: number, max: number, ok: (t: Tile) => boolean): [number, number][] => {
       const out: [number, number][] = []
@@ -778,7 +778,7 @@ function build(seed: number, P: Plan): Scenario | null {
     ensure('deer', 1, 3, t => t.forest, t => { if (t.t === 'desert') t.t = 'plains'; t.forest = true })
   }
 
-  // Barbarské tábory: ručně zvolené oblasti, přesná pozice = nejbližší vhodné pole.
+  // Barbarské brlohy: ručně zvolené oblasti, přesná pozice = nejbližší vhodné pole.
   let campSpots = P.campSpots.slice(0, P.campCount)
   if (P.campMode === 'legacy') {
     // Tábory rozprostřené daleko od startů i od sebe.
@@ -807,7 +807,7 @@ function build(seed: number, P: Plan): Scenario | null {
       camps.push(best)
     }
   }
-  // Zbylé tábory (náhodná mapa s nastavením, „hodně“ barbarů u ručních map): volná pole v pořadí
+  // Zbylé brlohy (náhodná mapa s nastavením, „hodně“ krysáků u ručních map): volná pole v pořadí
   // daném hashem, se stejnými odstupy od startů a mezi sebou jako dřív (u doplňků k ručním o pole menší).
   if (P.campMode !== 'legacy' && camps.length < P.campCount) {
     const hand = P.campMode === 'hand'
@@ -998,7 +998,7 @@ export function asciiMap(s: Scenario): string {
 
 /**
  * Rozmístí na hotovou mapu kmenové vesnice: zhruba jednu na 170 polí, na volné souši dál od startů (ať ji nikdo
- * nemá hned za humny), od táborů, ruin i od sebe. Pořadí kandidátů určuje hash, takže stejný seed dá stejné vesnice.
+ * nemá hned za humny), od táborů, trosek i od sebe. Pořadí kandidátů určuje hash, takže stejný seed dá stejné vesnice.
  * Volá se až při zakládání partie – samotné mapy (a jejich otisky v testech) zůstávají beze změny – a nemění les
  * ani suroviny.
  */

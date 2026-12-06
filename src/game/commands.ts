@@ -16,7 +16,7 @@ import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state
 import { barbId, type BuildItem, type CityFocus, type GameState, type JobId } from './types.ts'
 
 export type Command =
-  /** Pohyb na pole (i na více tahů). `todo` = co udělat po příchodu: práce dělníků, nebo založení města. */
+  /** Pohyb na pole (i na více tahů). `todo` = co udělat po příchodu: práce hrabáčů, nebo založení města. */
   | { t: 'move'; unit: number; x: number; y: number; todo?: JobId | 'found'; war?: boolean }
   /** Prohodit místo se sousední vlastní jednotkou `with`. */
   | { t: 'swap'; unit: number; with: number }
@@ -25,7 +25,7 @@ export type Command =
   /** Útok; `war` = útočník tím vědomě vyhlašuje válku. */
   | { t: 'attack'; unit: number; x: number; y: number; war?: boolean }
   | { t: 'found'; unit: number }
-  /** Kupec založí obchodní cestu do města `city`; stojí-li dál, nejdřív k němu dojde. */
+  /** Krosnář založí obchodní cestu do města `city`; stojí-li dál, nejdřív k němu dojde. */
   | { t: 'trade'; unit: number; city: number }
   | { t: 'work'; unit: number; job: JobId }
   /** Spojení se sousední stejnou jednotkou v šik či voj a jejich rozdělení. */
@@ -45,13 +45,13 @@ export type Command =
   | { t: 'unqueue'; city: number; i: number }
   | { t: 'promote'; city: number; i: number }
   | { t: 'advise'; city: number }
-  /** Střelba z hradeb na jednotku na daném poli; město střílí jednou za tah. */
+  /** Střelba z palisád na jednotku na daném poli; město střílí jednou za tah. */
   | { t: 'cityShoot'; city: number; x: number; y: number }
-  /** Zaměření města na jídlo, výrobu, nebo zlato; null = vyváženě (automatika). */
+  /** Zaměření města na jídlo, výrobu, nebo žaludy; null = vyváženě (automatika). */
   | { t: 'focus'; city: number; focus: CityFocus | null }
   /** Růst hranic města: přepnutí režimu (sám / vybírá hráč) a volba dalšího pole. */
   | { t: 'border'; city: number; mode?: 'auto' | 'manual'; tile?: number }
-  /** Koupě za zlato: bez položky to, co město právě staví, s položkou kteroukoli z nabídky. */
+  /** Koupě za žaludy: bez položky to, co město právě staví, s položkou kteroukoli z nabídky. */
   | { t: 'buy'; city: number; item?: BuildItem }
   /** Zrušení vlastní obchodní cesty mezi městy `from` a `to`. */
   | { t: 'unroute'; from: number; to: number }
@@ -64,7 +64,7 @@ export type Command =
   | { t: 'answer'; from: number; accept: boolean }
   /** Rada rádce přečtena. */
   | { t: 'tip'; id: string }
-  /** Městský stát (`state` = id jeho města): dar ve zlatě podle úkolu a předání bojové jednotky, která stojí u města. */
+  /** Svobodný kmen (`state` = id jeho města): dar v žaludech podle úkolu a předání bojové jednotky, která stojí u města. */
   | { t: 'stateGift'; state: number }
   /** Rozhodnutí o právě dobytém městském státu: připojit, podrobit, osvobodit. */
   | { t: 'stateFate'; city: number; fate: StateFate }
@@ -132,7 +132,7 @@ function run(s: GameState, pid: number, c: Command): Result {
       }
       case 'move': {
         if (c.war) {
-          // Zajetí civilistů národa, se kterým je mír: hráč tím vědomě vyhlašuje válku.
+          // Zajetí civilistů rodu, se kterým je mír: hráč tím vědomě vyhlašuje válku.
           const foe = captureNeedsWar(s, u, c.x, c.y)
           if (foe < 0) return no()
           declareWar(s, pid, foe)
@@ -140,8 +140,8 @@ function run(s: GameState, pid: number, c: Command): Result {
         stopUnit(u); u.auto = false
         if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) {
           const shut = inMap(s, c.x, c.y) ? closedBorder(s, u, idx(s, c.x, c.y)) : -1
-          if (shut >= 0) return no(`Hranice národa ${NATIONS[s.players[shut].nation].name} jsou zavřené. Vojsko tam smí po smlouvě o otevřených hranicích (Diplomacie) nebo ve válce.`)
-          return no(c.todo ? 'Tam dělníci cestu nedovedou.' : 'Tam se jednotka nedostane.')
+          if (shut >= 0) return no(`Hranice rodu ${NATIONS[s.players[shut].nation].name} jsou zavřené. Vojsko tam smí po smlouvě o otevřených hranicích (Diplomacie) nebo ve válce.`)
+          return no(c.todo ? 'Tam hrabáči stezku nedovedou.' : 'Tam se jednotka nedostane.')
         }
         if (c.todo) u.todo = c.todo
         moveUnit(s, u, c.x, c.y)
@@ -159,8 +159,8 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'attack': {
         const pv = previewAttack(s, u, c.x, c.y)
         if (!pv) return no()
-        // Útok na městský stát válku s nikým nevyhlašuje; nepřátelství si stát vyřídí sám (viz stateAttacked).
-        if (pv.needWar >= 0) { if (!c.war) return no(pv.city?.state ? 'Útok by si městský stát znepřátelil.' : 'Útok by znamenal válku.'); if (!pv.city?.state) declareWar(s, pid, pv.needWar); else stateAttacked(s, pv.city, pid) }
+        // Útok na svobodný kmen válku s nikým nevyhlašuje; nepřátelství si stát vyřídí sám (viz stateAttacked).
+        if (pv.needWar >= 0) { if (!c.war) return no(pv.city?.state ? 'Útok by si svobodný kmen znepřátelil.' : 'Útok by znamenal válku.'); if (!pv.city?.state) declareWar(s, pid, pv.needWar); else stateAttacked(s, pv.city, pid) }
         return { ok: attack(s, u, c.x, c.y) }
       }
       case 'stateUnit': { const err = giftUnit(s, u, cityById(s, c.state)); return err ? no(err) : OK }
@@ -173,13 +173,13 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'trade': {
         const to = cityById(s, c.city)
         if (u.type !== 'trader') return no()
-        // Co jde zjistit hned (válka, obsazené cesty, stejné město), řekne se hned; jinak kupec k městu dojde.
+        // Co jde zjistit hned (válka, obsazené cesty, stejné město), řekne se hned; jinak krosnář k městu dojde.
         const err = routeBlock(s, pid, traderHome(s, u), to)
         if (err || !to) return no(err ?? undefined)
         stopUnit(u); u.auto = false
         if (!tradeBlock(s, u, to)) return establishRoute(s, u, to) ? OK : no()
         const spot = tradeSpot(s, u, to)
-        if (!spot) return no('K tomuto městu se kupec nedostane.')
+        if (!spot) return no('K tomuto městu se krosnář nedostane.')
         u.tradeTo = to.id
         moveUnit(s, u, spot[0], spot[1])
         retryStuck(s, pid)
@@ -206,7 +206,7 @@ function run(s: GameState, pid: number, c: Command): Result {
       }
       case 'roadTo':
         if (u.type !== 'worker') return no()
-        if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) return no('Tam dělníci cestu nedovedou.')
+        if (!pathTo(s, pathMap(s, u, undefined, me), c.x, c.y)) return no('Tam hrabáči stezku nedovedou.')
         stopUnit(u); u.auto = false; u.roadTo = [c.x, c.y]
         roadStep(s, u)
         followAll(s, pid)
@@ -272,7 +272,7 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'cityShoot': {
         if (city.fired) return no('Město už v tomto tahu střílelo.')
         const target = cityTargets(s, city).find(u => u.x === c.x && u.y === c.y && me.visible[c.y * s.W + c.x])
-        if (!target) return no('Na tento cíl hradby nedostřelí.')
+        if (!target) return no('Na tento cíl palisády nedostřelí.')
         cityShoot(s, city, target)
         city.fired = true
         updateVisibility(s, pid)
@@ -285,8 +285,8 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'buy': {
         const err = c.item ? buyItemBlock(s, city, c.item)
           : !city.build ? 'Město nic nestaví.' : city.build.kind === 'project' ? 'Projekt se nekupuje, běží průběžně.'
-          : city.build.kind === 'building' && city.build.id === 'wonder' ? 'Sluneční chrám koupit nelze.'
-          : me.gold < buyCost(s, city) ? `Chybí zlato: stojí ${buyCost(s, city)}, máte ${me.gold}.` : null
+          : city.build.kind === 'building' && city.build.id === 'wonder' ? 'Velký sněm koupit nelze.'
+          : me.gold < buyCost(s, city) ? `Chybí žaludy: stojí ${buyCost(s, city)}, máte ${me.gold}.` : null
         if (err) return no(err)
         return (c.item ? buyItem(s, city, c.item) : buy(s, city)) ? OK : no()
       }
@@ -363,7 +363,7 @@ function run(s: GameState, pid: number, c: Command): Result {
       if (!atWar(s, pid, c.from)) return no()
       if (c.accept) makePeace(s, pid, c.from)
       else {
-        note(s, pid, `Odmítli jste mír s národem ${NATIONS[from.nation].name}.`, 'info')
+        note(s, pid, `Odmítli jste mír s rodem ${NATIONS[from.nation].name}.`, 'info')
         note(s, c.from, `${NATIONS[me.nation].name} odmítli váš mír.`, 'bad')
       }
       return OK

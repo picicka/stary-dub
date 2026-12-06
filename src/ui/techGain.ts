@@ -13,7 +13,7 @@ const ICON_ORDER = ['food', 'prod', 'gold', 'sci', 'culture', 'pop', 'shield', '
 
 const unlockedBuildings = (id: TechId): BuildingId[] => (Object.keys(BUILDINGS) as BuildingId[]).filter(b => BUILDINGS[b].tech === id)
 
-/** Ikony toho, co technologie přinese: stavby podle výnosu, jednotky silou (lodě kotvou), vylepšení polí prací, projekty podle výnosu. */
+/** Ikony toho, co technologie přinese: stavby podle výnosu, jednotky silou (plavidla kotvou), vylepšení polí prací, projekty podle výnosu. */
 export function techIcons(id: TechId, nation?: string): string[] {
   const set = new Set<string>()
   for (const b of unlockedBuildings(id)) for (const i of BUILDING_ICONS[b]) set.add(i)
@@ -32,8 +32,8 @@ export const GAIN_KEYS = ['food', 'prod', 'gold', 'sci', 'culture'] as const
 export type GainKey = typeof GAIN_KEYS[number]
 
 /**
- * Co technologie hned přidá všem hráčovým městům dohromady, aniž by se cokoli stavělo (farmy u řeky se Zavlažováním,
- * trhové vsi s Obchodem, zlato ze Správy říše…). Technologie se hráči na chvíli přidá a zase odebere; výnosy se počítají
+ * Co technologie hned přidá všem hráčovým městům dohromady, aniž by se cokoli stavělo (záhony u řeky se Stružkami,
+ * trhové vsi s Obchodem, žaludy ze Správy říše…). Technologie se hráči na chvíli přidá a zase odebere; výnosy se počítají
  * stejnými pravidly jako ve hře. Prázdný výsledek = technologie hned nic nemění.
  */
 export function techNow(s: GameState, pid: number, id: TechId): Partial<Record<GainKey, number>> {

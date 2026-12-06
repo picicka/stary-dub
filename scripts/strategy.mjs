@@ -1,5 +1,5 @@
-// Pokus s vyhraněnými strategiemi: jeden národ (hráč 0) dostane povahu dobyvatele s daným pořadím výzkumu a tradic,
-// ostatní hrají podle svých povah. Každá varianta hraje tytéž partie (stejné mapy a národy), takže se dají srovnat.
+// Pokus s vyhraněnými strategiemi: jeden rod (hráč 0) dostane povahu dobyvatele s daným pořadím výzkumu a tradic,
+// ostatní hrají podle svých povah. Každá varianta hraje tytéž partie (stejné mapy a rody), takže se dají srovnat.
 //   node scripts/strategy.mjs [partií na variantu=24] [--jobs N] [--all] [--base] [--out soubor.json] [--log složka]
 // --base: jen výchozí strategie. --log: do složky zapíše ladicí záznam každé partie.
 // --all: variantu dostanou všichni dobyvatelé ve hře, ne jen hráč 0.
@@ -22,8 +22,8 @@ export const RESEARCH = {
   'ocel': ['mining', 'bronze', 'archery', 'iron', 'tactics', 'armory', 'steel', 'agriculture', 'writing', 'husbandry', 'wheel', 'currency', 'math', 'masonry', 'construction', 'engineering', 'siegecraft', 'riding', 'chivalry'],
   // Nejdřív hospodářství a věda, vojsko až s převahou.
   'hospodářství': ['agriculture', 'pottery', 'writing', 'husbandry', 'wheel', 'mining', 'currency', 'mysticism', 'masonry', 'math', 'construction', 'commerce', 'philosophy', 'bronze', 'archery', 'iron', 'tactics', 'armory', 'engineering', 'steel', 'siegecraft', 'riding', 'chivalry'],
-  // Jízda: koně a rytíři.
-  'jízda': ['husbandry', 'wheel', 'riding', 'mining', 'bronze', 'archery', 'agriculture', 'iron', 'tactics', 'armory', 'steel', 'chivalry', 'writing', 'currency', 'math', 'masonry', 'construction', 'engineering', 'siegecraft'],
+  // Rychlí útočníci: kozli a rytíři.
+  'rychlí útočníci': ['husbandry', 'wheel', 'riding', 'mining', 'bronze', 'archery', 'agriculture', 'iron', 'tactics', 'armory', 'steel', 'chivalry', 'writing', 'currency', 'math', 'masonry', 'construction', 'engineering', 'siegecraft'],
 }
 const B = { war: ['militia', 'warrior', 'raiders', 'campaign'], land: ['stores', 'settlers', 'builders', 'craft'], lore: ['scribes', 'feasts', 'chroniclers', 'stargazers'], trade: ['trade', 'merchants', 'sea', 'fishers'] }
 export const TRADS = {
@@ -122,7 +122,7 @@ async function runGame(spec) {
   }
   const sc = majors.map(p => R.score(s, p.id))
   const order = majors.map(p => p.id).sort((a, b) => (Number(s.players[b].alive) - Number(s.players[a].alive)) || sc[b] - sc[a])
-  const kind = !s.over ? 'nedohráno' : s.over.how === 'wonder' ? 'chrám' : s.over.how === 'score' ? 'skóre' : 'dobytí'
+  const kind = !s.over ? 'nedohráno' : s.over.how === 'wonder' ? 'sněm' : s.over.how === 'score' ? 'skóre' : 'dobytí'
   const winner = s.over ? (s.over.winner >= 0 ? s.over.winner : order[0]) : -1
   const p = majors[0]
   return { spec, error, camp, kind, winner, turn: s.turn, won: winner === 0, alive: p.alive, rank: order.indexOf(0) + 1, took, lost, firstWar, firstTake, mil,
@@ -166,13 +166,13 @@ if (args.includes('--worker')) {
   const lows = results.flatMap(r => r.camp.minHp)
   console.log(`\nTažení hráče 0 (průměr na partii): plánů ${(sum(c => c.plans) / results.length).toFixed(2)}, výprav ${(sum(c => c.gos) / results.length).toFixed(2)}, dobytých měst z výprav ${(sum(c => c.taken) / results.length).toFixed(2)}, vzdaných výprav ${(sum(c => c.dropped) / results.length).toFixed(2)}, plánů bez výpravy ${(sum(c => c.expired) / results.length).toFixed(2)}, ztracených jednotek ${(sum(c => c.lostUnits) / results.length).toFixed(1)}.`)
   console.log(`První plán v tahu ${avg(results.filter(r => r.camp.firstPlan), r => r.camp.firstPlan).toFixed(0)}, první výprava v tahu ${avg(results.filter(r => r.camp.firstGo), r => r.camp.firstGo).toFixed(0)} (aspoň jedna v ${results.filter(r => r.camp.firstGo).length} z ${results.length} partií).`)
-  console.log(`Při výpravě: vojsko ${(sum(c => c.sizeAtGo) / Math.max(1, sum(c => c.gos))).toFixed(1)} jednotek, z toho strojů ${(sum(c => c.engAtGo) / Math.max(1, sum(c => c.gos))).toFixed(1)}; cíl s hradbami v ${Math.round(100 * sum(c => c.wallsAtGo) / Math.max(1, sum(c => c.gos)))} %.`)
-  console.log(`Vzdané výpravy: hradby cíle klesly nejníž průměrně na ${Math.round(100 * (lows.reduce((a, b) => a + b, 0) / Math.max(1, lows.length)))} %; pod 25 % v ${lows.filter(x => x < 0.25).length} z ${lows.length}, vůbec nepoškozené (nad 90 %) v ${lows.filter(x => x > 0.9).length}.`)
+  console.log(`Při výpravě: vojsko ${(sum(c => c.sizeAtGo) / Math.max(1, sum(c => c.gos))).toFixed(1)} jednotek, z toho strojů ${(sum(c => c.engAtGo) / Math.max(1, sum(c => c.gos))).toFixed(1)}; cíl s palisádami v ${Math.round(100 * sum(c => c.wallsAtGo) / Math.max(1, sum(c => c.gos)))} %.`)
+  console.log(`Vzdané výpravy: palisády cíle klesly nejníž průměrně na ${Math.round(100 * (lows.reduce((a, b) => a + b, 0) / Math.max(1, lows.length)))} %; pod 25 % v ${lows.filter(x => x < 0.25).length} z ${lows.length}, vůbec nepoškozené (nad 90 %) v ${lows.filter(x => x > 0.9).length}.`)
   const ex = results.flatMap(r => r.camp.exp)
   const by = {}
   for (const e of ex) (by[e.why] ??= []).push(e)
-  console.log('\nVýpravy podle konce (počet; trvání; vojsko na začátku → na konci; vzdálenost cíle od vlastního města; nejblíž se třetí jednotka dostala; nejvíc jednotek do 2 polí; nejnižší stav hradeb; po moři):')
-  for (const [why, a] of Object.entries(by)) console.log(`  ${why.padEnd(16)} ${String(a.length).padStart(4)}  ${avg(a, e => e.dur).toFixed(1).padStart(5)} t.  ${avg(a, e => e.size).toFixed(1)} → ${avg(a, e => e.endSize).toFixed(1)}  vzdál. ${avg(a, e => e.dist0).toFixed(1)}  nejblíž ${avg(a, e => e.near).toFixed(1)}  u města ${avg(a, e => e.at).toFixed(1)}  hradby ${Math.round(100 * avg(a, e => e.low))} %  moře ${Math.round(100 * avg(a, e => e.sea ? 1 : 0))} %`)
+  console.log('\nVýpravy podle konce (počet; trvání; vojsko na začátku → na konci; vzdálenost cíle od vlastního města; nejblíž se třetí jednotka dostala; nejvíc jednotek do 2 polí; nejnižší stav palisád; po moři):')
+  for (const [why, a] of Object.entries(by)) console.log(`  ${why.padEnd(16)} ${String(a.length).padStart(4)}  ${avg(a, e => e.dur).toFixed(1).padStart(5)} t.  ${avg(a, e => e.size).toFixed(1)} → ${avg(a, e => e.endSize).toFixed(1)}  vzdál. ${avg(a, e => e.dist0).toFixed(1)}  nejblíž ${avg(a, e => e.near).toFixed(1)}  u města ${avg(a, e => e.at).toFixed(1)}  palisády ${Math.round(100 * avg(a, e => e.low))} %  moře ${Math.round(100 * avg(a, e => e.sea ? 1 : 0))} %`)
   const kinds = {}
   for (const r of results) kinds[r.kind] = (kinds[r.kind] ?? 0) + 1
   console.log('\nKonce partií:', JSON.stringify(kinds), ' chyby:', results.filter(r => r.error).length, results.find(r => r.error)?.error ?? '')
