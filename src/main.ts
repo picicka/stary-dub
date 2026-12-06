@@ -14,21 +14,42 @@ import { loadNationArt } from './view/nationArt.ts'
 await loadNationArt().catch(e => console.error('Nepodařilo se připravit barvy národů', e))
 
 const scene = new MapScene()
+const holder = document.getElementById('game')!
+/**
+ * Velikost plochy pro mapu v bodech okna. Bere se z obalu plátna (leží přes celé okno stejně jako rozhraní),
+ * ne z `window.innerWidth`: to se v některých prohlížečích (Chrome na Linuxu) při otevření nebo zvětšení okna
+ * rozchází se skutečným rozložením stránky a plátno pak zabíralo jen část okna.
+ */
+const area = (): [number, number] => [holder.clientWidth || window.innerWidth, holder.clientHeight || window.innerHeight]
 // Plátno má vlastní rozlišení (v jemné grafice plné rozlišení displeje, jinak bod na bod) a do okna se
 // vejde zmenšením; proto se velikost nenechává na Phaseru a přepočítává se tady.
+const [w0, h0] = area()
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#0b1020',
   pixelArt: true,
-  scale: { mode: Phaser.Scale.NONE, width: window.innerWidth * scene.dpr, height: window.innerHeight * scene.dpr, zoom: 1 / scene.dpr },
+  scale: { mode: Phaser.Scale.NONE, width: w0 * scene.dpr, height: h0 * scene.dpr, zoom: 1 / scene.dpr },
   scene: [scene],
 })
 const fit = (): void => {
-  game.scale.setZoom(1 / scene.dpr)
-  game.scale.resize(window.innerWidth * scene.dpr, window.innerHeight * scene.dpr)
+  if (!game.canvas) return
+  const [w, h] = area()
+  const style = game.canvas.style
+  if (game.scale.zoom !== 1 / scene.dpr || game.scale.width !== w * scene.dpr || game.scale.height !== h * scene.dpr) {
+    game.scale.setZoom(1 / scene.dpr)
+    game.scale.resize(w * scene.dpr, h * scene.dpr)
+  }
+  // Phaser při měřítku 1 velikost ve stylu nepřepisuje, takže by po přepnutí z jemné grafiky zůstala stará.
+  if (style.width !== w + 'px') style.width = w + 'px'
+  if (style.height !== h + 'px') style.height = h + 'px'
 }
 window.addEventListener('resize', fit)
+window.visualViewport?.addEventListener('resize', fit)
+// Hlídá přímo rozměr obalu: zachytí i změnu, ke které žádná událost okna nepřišla nebo přišla dřív než nové rozměry.
+new ResizeObserver(fit).observe(holder)
+// Okno se mohlo změnit dřív, než hra naběhla (plátno do té doby neexistuje).
+game.events.once(Phaser.Core.Events.READY, fit)
 scene.onResolution = fit
 setUiFine(scene.fine)
 const app = new App(scene)
