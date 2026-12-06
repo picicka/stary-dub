@@ -12,8 +12,6 @@ await page.goto(url)
 await page.waitForFunction(() => window.game?.isRunning)
 await page.waitForTimeout(500)
 await page.click('[data-a="m-new"]')
-// Pátý parametr 'beasts' = zvířecí svět.
-if (process.argv[5] === 'beasts') await page.click('[data-a="m-world"][data-v="beasts"]')
 await page.click('[data-a="m-next"]')
 await page.click(`[data-a="m-nation"][data-v="${nation}"]`)
 await page.click('[data-a="m-start"]')

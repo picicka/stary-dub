@@ -7,7 +7,6 @@ import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, embassyBl
 import { EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
-import { currentWorld } from '../game/world.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
 export function showDiplo(h: Hud, msg = ''): void {
@@ -16,7 +15,7 @@ export function showDiplo(h: Hud, msg = ''): void {
   const my = h.my
   const em = (pid: number) => `<img class="em" src="${UI}em_${s.players[pid].nation}.png" alt="">`
   // Ve zvířecím světě má zlato vlastní kresbu (Doubrava).
-  const resIc = (r: string) => `<i class="resic" style="background-image:url(${UI}r_${r}${currentWorld() === 'beasts' && r === 'gold' ? '_b' : ''}.png)"></i>`
+  const resIc = (r: string) => `<i class="resic" style="background-image:url(${UI}r_${r}${r === 'gold' ? '_b' : ''}.png)"></i>`
   const cards = h.rivals.map(p => {
     const n = NATIONS[p.nation]
     if (!h.me.met.includes(p.id)) return `<div class="rival unknown" style="--c:#667"${tip('Neznámý národ|Tento národ jste zatím nepotkali. Pošlete zvědy za hory.')}><div class="top"><div class="p q">?</div><div class="who"><h3>Neznámý národ</h3><small>zatím jste se nepotkali</small></div></div></div>`

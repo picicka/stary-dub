@@ -8,8 +8,8 @@ import {
   openBorders, reachable, shiftAttitude, signOpenBorders, unitsOf, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, VIEW_RADIUS, allied, embassyWord, hasEmbassy, updateVisibility,
 } from '../src/game/rules.ts'
 import { hexDist } from '../src/game/hex.ts'
-import { applyWorld } from '../src/game/world.ts'
 import type { GameState } from '../src/game/types.ts'
+import { plain } from './plain.ts'
 
 /** Louka: hráč 0 a soupeř 1 mají po městě, znají se a mají mír. Ostatní jednotky jsou pryč. */
 function field(seed = 7) {
@@ -105,7 +105,7 @@ test('vztahy: válka kazí vztah i mezi počítači a přítel napadeného se zl
   assert.equal(s.players[c].attitude[a], ATT.friendWar)
 })
 
-test('vztahy: vojsko u hranic a město těsně u souseda vztah zhoršují', () => {
+test('vztahy: vojsko u hranic a město těsně u souseda vztah zhoršují', () => plain(() => {
   const { s, b } = field()
   const ai = s.players[1]
   ai.attitude[0] = 0
@@ -126,13 +126,13 @@ test('vztahy: vojsko u hranic a město těsně u souseda vztah zhoršují', () =
   const st = makeUnit(s, 0, 'settler', spot![0], spot![1])
   assert.ok(foundCity(s, st))
   assert.equal(ai.attitude[0], ATT.settle)
-})
+}))
 
 test('smlouva o otevřených hranicích: počítač přijme od vstřícného vztahu, žádost člověku se odpovídá', () => {
   const { s } = field()
   const ai = s.players[1]
   ai.attitude[0] = OPEN_AT
-  assert.match(askOpenBorders(s, 1, 0).text, /vyslanectví/, 'bez vyslanectví ne')
+  assert.match(askOpenBorders(s, 1, 0).text, /pachovou značku/, 'bez pachové značky ne')
   s.players[0].embassy[1] = 1; ai.embassy[0] = 1
   ai.attitude[0] = OPEN_AT - 1
   assert.ok(!askOpenBorders(s, 1, 0).ok)
@@ -198,10 +198,8 @@ test('vyslanectví: počítač ho při nízkém vztahu vyhostí, válka ho zavř
   assert.ok(!hasEmbassy(s, 0, 1), 'válka zavírá')
 })
 
-test('vyslanectví má ve zvířecím světě vlastní jméno', () => {
-  applyWorld('beasts')
-  try { assert.equal(embassyWord().nom, 'Pachová značka') } finally { applyWorld('folk') }
-  assert.equal(embassyWord().nom, 'Vyslanectví')
+test('vyslanectví je pachová značka', () => {
+  assert.equal(embassyWord().nom, 'Pachová značka')
 })
 
 test('výměna pohledu: počítač přijme od vztahu 0, odkryje jejich města s okolím; při setkání ji nabídne sám', () => {

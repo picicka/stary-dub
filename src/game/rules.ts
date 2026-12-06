@@ -7,7 +7,6 @@ import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
 import { log } from './log.ts'
 import { discoverStates, guardStrength, questBuilding, questCamp, questTech, settleFates, stateAttacked, stateBonus, stateCaptured, stateFallen, stateHostile } from './states.ts'
-import { currentWorld } from './world.ts'
 import { establishRoute, pruneRoutes, raidRoute, routeFree, routeIncome, routeSlots, routeToRaid, routesBetween, tradeBlock } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameEvent, type GameState, type JobId, type Note, type Player, type Tile, type Unit } from './types.ts'
 
@@ -1030,7 +1029,7 @@ export function unitStats(p: Player | undefined, type: UnitId): { str: number; r
 // ---------------------------------------------------------------- zvířecí svět: čím druhy hrají jinak (viz ZVIRATA.md)
 
 /** Je hráč ve zvířecím světě druhem, který odpovídá danému národu? (Bobři = aur, jezevci = khar, vydry = thal, lišky = sylv, vlci = tark, křečci = zahi, medvědi = morv, sovy = lume.) */
-export function kin(p: Player | undefined, nation: NationId): boolean { return !!p && p.nation === nation && currentWorld() === 'beasts' }
+export function kin(p: Player | undefined, nation: NationId): boolean { return TUNE.kin && !!p && p.nation === nation }
 /** Čísla zvířecích pravidel na jednom místě, ať se dají ladit. */
 export const KIN_RULES = {
   /** Bobři: záhon u řeky je hráz a dává tolik jídla navíc. */
@@ -1089,7 +1088,7 @@ export function seasonAt(turn: number): Season {
   return k < SEASON.winter + SEASON.spring ? 'spring' : k < SEASON.winter + SEASON.spring + SEASON.summer ? 'summer' : 'autumn'
 }
 /** Roční období, které právě platí; v lidském světě (a při vypnutých obdobích) žádné. */
-export function seasonOf(s: GameState): Season | null { return TUNE.seasons && currentWorld() === 'beasts' ? seasonAt(s.turn) : null }
+export function seasonOf(s: GameState): Season | null { return TUNE.seasons ? seasonAt(s.turn) : null }
 /** Kolik tahů zbývá do konce období (včetně tohoto) a které přijde po něm. */
 export function seasonLeft(s: GameState): { left: number; next: Season } {
   const now = seasonAt(s.turn)
@@ -2305,19 +2304,17 @@ export function unitStrength(s: GameState, u: Unit, ctx: StrengthCtx = {}): numb
   if (!ctx.vsCity && ctx.ranged && d.siege && !ctx.defending) m *= SIEGE_VS_UNIT
   if (ctx.vsCity && d.mounted && !ctx.ranged) m *= MOUNTED_VS_CITY
   if (ctx.vsCity && ctx.ram && !ctx.ranged) m *= RAM_BONUS
-  // Zvířecí svět: čím druhy bojují jinak.
-  if (currentWorld() === 'beasts') {
-    if (kin(owner, 'sylv') && !ctx.defending && t.forest) m += KIN_RULES.ambush * (isWinter(s) ? SEASON.foxWinter : 1)
-    if (kin(owner, 'tark')) {
-      let mates = 0
-      for (const [nx, ny] of neighbors(s, u.x, u.y)) { const o = militaryAt(s, nx, ny); if (o && o.owner === u.owner) mates++ }
-      m += Math.min(KIN_RULES.packMax, mates * KIN_RULES.pack)
-      if (isWinter(s)) m += SEASON.wolfWinter
-    }
-    if (kin(owner, 'zahi')) m *= KIN_RULES.hoardWeak
-    if (kin(owner, 'morv')) m *= KIN_RULES.bearStr
-    if (kin(owner, 'lume') && !ctx.ranged) m *= KIN_RULES.owlMelee
+  // Čím druhy bojují jinak.
+  if (kin(owner, 'sylv') && !ctx.defending && t.forest) m += KIN_RULES.ambush * (isWinter(s) ? SEASON.foxWinter : 1)
+  if (kin(owner, 'tark')) {
+    let mates = 0
+    for (const [nx, ny] of neighbors(s, u.x, u.y)) { const o = militaryAt(s, nx, ny); if (o && o.owner === u.owner) mates++ }
+    m += Math.min(KIN_RULES.packMax, mates * KIN_RULES.pack)
+    if (isWinter(s)) m += SEASON.wolfWinter
   }
+  if (kin(owner, 'zahi')) m *= KIN_RULES.hoardWeak
+  if (kin(owner, 'morv')) m *= KIN_RULES.bearStr
+  if (kin(owner, 'lume') && !ctx.ranged) m *= KIN_RULES.owlMelee
   if (base <= 0) base = 1
   return base * m * formation * hurt(u)
 }
@@ -2745,11 +2742,9 @@ export const EMBASSY_SIGHT = 2
 export const VIEW_RADIUS = 6
 export const VIEW_ATT = 3
 
-/** Jak se vyslanectví jmenuje a skloňuje: ve zvířecím světě je to pachová značka (ženský rod). */
+/** Jak se vyslanectví jmenuje a skloňuje: je to pachová značka (ženský rod). */
 export function embassyWord(): { nom: string; acc: string; gen: string; made: string; expelled: string; expel: string } {
-  return currentWorld() === 'beasts'
-    ? { nom: 'Pachová značka', acc: 'pachovou značku', gen: 'pachové značky', made: 'vytyčena', expelled: 'smyli', expel: 'Smýt značku' }
-    : { nom: 'Vyslanectví', acc: 'vyslanectví', gen: 'vyslanectví', made: 'zřízeno', expelled: 'vyhostili', expel: 'Vyhostit' }
+  return { nom: 'Pachová značka', acc: 'pachovou značku', gen: 'pachové značky', made: 'vytyčena', expelled: 'smyli', expel: 'Smýt značku' }
 }
 
 export function hasEmbassy(s: GameState, a: number, b: number): boolean { return !!s.players[a]?.embassy?.[b] }

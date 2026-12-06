@@ -5,6 +5,7 @@ import { exec, type Command } from '../src/game/commands.ts'
 import { NATIONS, PLAYABLE, UNITS, unitFor, type NationId } from '../src/game/data.ts'
 import { buyPrice, salePrice } from '../src/game/diplo.ts'
 import {
+  KIN_RULES,
   availableTechs, citiesOf, cityStrength, cityYields, drainEvents, foundCity, idx, itemCost, makeUnit, maxMoves, tileYield, unitStrength, unitsOf,
 } from '../src/game/rules.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
@@ -111,7 +112,8 @@ test('nové národy: vlastnosti', () => {
   const me = s.players[0], they = s.players[1]
   assert.equal(itemCost({ kind: 'building', id: 'library' }, me), Math.round(itemCost({ kind: 'building', id: 'library' }, they) * 0.85))
   assert.equal(itemCost({ kind: 'building', id: 'wonder' }, me), itemCost({ kind: 'building', id: 'wonder' }, they))
-  assert.equal(itemCost({ kind: 'unit', id: 'warrior' }, me), itemCost({ kind: 'unit', id: 'warrior' }, they))
+  // Jednotky jsou naopak dražší: medvědí velikost (vlastní pravidlo druhu).
+  assert.equal(itemCost({ kind: 'unit', id: 'warrior' }, me), Math.round(itemCost({ kind: 'unit', id: 'warrior' }, they) * KIN_RULES.bearCost))
   const mine = foundCity(s, settler(s, 0))!, theirs = foundCity(s, settler(s, 1))!
   mine.pop = theirs.pop = 3
   for (const u of [...s.units]) if (u.type !== 'settler') s.units.splice(s.units.indexOf(u), 1)

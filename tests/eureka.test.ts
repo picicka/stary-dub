@@ -81,10 +81,10 @@ test('národní stavba: jiné jméno a přínos navíc, uložená pod běžnou s
   const { s, c } = game('lume')
   const before = cityYields(s, c).sci
   c.buildings.push('library')
-  // Knihovna +3, vlastnost Lumenů +2, Skriptorium +1.
+  // Síň svitků +3, vlastnost sov +2, Svitkovna +1.
   assert.equal(cityYields(s, c).sci, before + SCI.library + 2 + 1)
-  assert.equal(buildingName('library', 'lume'), 'Skriptorium')
-  assert.equal(buildingName('library', 'aur'), 'Knihovna')
+  assert.equal(buildingName('library', 'lume'), 'Svitkovna')
+  assert.equal(buildingName('library', 'aur'), 'Síň svitků')
 })
 
 test('národní jednotka nestárne: s věkem jí roste síla i cena, cizí ani běžné ne', async () => {

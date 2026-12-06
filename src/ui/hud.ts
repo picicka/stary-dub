@@ -9,7 +9,7 @@ import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePric
 
 import { ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, PROMO_IDS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { GAIN_KEYS, techBuildings, techIcons, techNow } from './techGain.ts'
-import { applyWorld, currentViewer, currentWorld, KIN, kinUnitName, kinWay, setViewer, worldHtml, worldText, WORLDS, type World } from '../game/world.ts'
+import { currentViewer, KIN, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
@@ -80,16 +80,16 @@ export const iconize = (html: string): string => html.replace(/([+−-]?\d+(?:,\
 /** Atribut s bublinovou nápovědou. Tvar „Nadpis|text“, řádky odděluje \n. */
 export const tip = (s: string) => ` data-tip="${typo(worldText(s)).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`
 /** Portrét vůdce: ve zvířecím světě zvířecí podoba (`p_b_<národ>`). */
-export const portraitUrl = (nation: string): string => `${UI}p_${currentWorld() === 'beasts' && KIN[nation as NationId]?.leader ? 'b_' : ''}${nation}.png`
-/** Ikona rozhraní. Ve zvířecím světě se platí žaludy, takže místo mince se kreslí žalud, a obyvatele zastupuje hlava druhu hráče. */
+export const portraitUrl = (nation: string): string => `${UI}p_${KIN[nation as NationId]?.leader ? 'b_' : ''}${nation}.png`
+/** Ikona rozhraní. Platí se žaludy, takže místo mince se kreslí žalud, a obyvatele zastupuje hlava druhu hráče. */
 export const ic = (n: string, cls = '') => `<img class="ic ${cls}" src="${UI}ic_${n === 'gold' ? goldIcon() : n === 'pop' ? popIcon() : n}.png" alt="">`
-export const goldIcon = (): string => (currentWorld() === 'beasts' ? 'acorn' : 'gold')
+export const goldIcon = (): string => 'acorn'
 /** Hlavička obyvatele podle druhu hráče (art/heads.px.js); jinak lidská. */
 const popIcon = (): string => { const v = currentViewer(); return v && KIN[v]?.leader ? `pop_${v}` : 'pop' }
-/** Jméno role v řeči platného světa. */
-export const roleName = (r: RoleId): string => (currentWorld() === 'beasts' ? ROLES[r].beast : ROLES[r].folk)
-const TARGET_NAMES: Record<Target, [string, string]> = { foot: ['pěchota', 'pěchota'], spike: ['kopí', 'bodce'], fast: ['jízda', 'rychlí'], bow: ['střelci', 'střelci'], city: ['města', 'města'] }
-const targetName = (t: Target): string => TARGET_NAMES[t][currentWorld() === 'beasts' ? 1 : 0]
+/** Jméno role. */
+export const roleName = (r: RoleId): string => ROLES[r].beast
+const TARGET_NAMES: Record<Target, string> = { foot: 'pěchota', spike: 'bodce', fast: 'rychlí', bow: 'střelci', city: 'města' }
+const targetName = (t: Target): string => TARGET_NAMES[t]
 const GRADE = { up: '▲', even: '●', down: '▼' } as const
 const factor = (m: number): string => `×${String(Math.round(m * 100) / 100).replace('.', ',')}`
 /** Účinnost proti cílům jedním řádkem textu (do bublinové nápovědy); prázdná, když jednotka sama neútočí. */
@@ -178,7 +178,7 @@ export class Hud {
   private chatUnread = 0
   private chatOn = false
   private overview = h('div', { id: 'overview', class: 'panel hidden' })
-  private overviewOn = (() => { try { return localStorage.getItem('hex4x-overview') === '1' } catch { return false } })()
+  private overviewOn = (() => { try { return localStorage.getItem('stary-dub-overview') === '1' } catch { return false } })()
   private tipFor: HTMLElement | null = null
   private cityLabels = new Map<number, HTMLElement>()
   private campLabels = new Map<number, HTMLElement>()
@@ -187,7 +187,7 @@ export class Hud {
   private toastTimer = 0
   private modalKind = ''
   /** Ukazovat ve výrobě města i jednotky, které už mají lepšího nástupce? */
-  private showOldUnits = (() => { try { return localStorage.getItem('hex4x-oldunits') === '1' } catch { return false } })()
+  private showOldUnits = (() => { try { return localStorage.getItem('stary-dub-oldunits') === '1' } catch { return false } })()
   private pickNation: NationId = 'aur'
   private pickDiff: Difficulty = 'normal'
   private pickScenario: ScenarioId = 'valley'
@@ -198,9 +198,7 @@ export class Hud {
   /** Národů ve hře celkem (lidé + soupeři vedení počítačem). */
   private pickNations = 3
   private pickTurns = 160
-  /** Svět zvolený přepínačem v hlavním menu: řídí se jím nová hra, pozadí menu i encyklopedie. Pamatuje se. */
-  private pickWorld: World = (() => { try { return localStorage.getItem('hex4x-world') === 'beasts' ? 'beasts' : 'folk' } catch { return 'folk' } })()
-  /** Rod, jehož očima encyklopedie ukazuje jednotky (zvířecí svět): každý rod je má nakreslené i pojmenované po svém. */
+  /** Rod, jehož očima encyklopedie ukazuje jednotky: každý rod je má nakreslené i pojmenované po svém. */
   private pediaKin: NationId = 'aur'
   private pediaTab: PediaTab = 'units'
   /** Síťová hra: hráči, kteří se ještě nepotkali, táhnou zároveň. */
@@ -416,7 +414,7 @@ export class Hud {
       }
       case 'grid': sfx('click'); app.scene.setGrid(!app.scene.grid); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
       case 'badges': sfx('click'); app.scene.setBadges(!app.scene.badges); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
-      case 'old-units': sfx('click'); this.showOldUnits = !this.showOldUnits; try { localStorage.setItem('hex4x-oldunits', this.showOldUnits ? '1' : '0') } catch { /* nic */ } this.render(); break
+      case 'old-units': sfx('click'); this.showOldUnits = !this.showOldUnits; try { localStorage.setItem('stary-dub-oldunits', this.showOldUnits ? '1' : '0') } catch { /* nic */ } this.render(); break
       case 'settings': sfx('click'); this.showSettings(); break
       case 'hints': app.toggleHints(); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'note': {
@@ -449,7 +447,7 @@ export class Hud {
         const n = this.pickNations
         void app.hostGame({
           difficulty: this.pickDiff, scenario: this.pickScenario, max: n,
-          opts: { nations: n, maxTurns: this.pickTurns, world: this.pickWorld, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
+          opts: { nations: n, maxTurns: this.pickTurns, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
           seed: random && this.pickSeed ? Number(this.pickSeed) : undefined,
           info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'národy' : 'národů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy do setkání' : 'tahy po řadě'}`,
         })
@@ -469,8 +467,6 @@ export class Hud {
       case 'm-humans': this.pickHumans = Number(arg); sfx('click'); this.showSetup(); break
       case 'm-nations': this.pickNations = Number(arg); this.pickHumans = Math.min(this.pickHumans, this.pickNations); if (SCENARIOS[this.pickScenario].nations && SCENARIOS[this.pickScenario].nations !== this.pickNations) this.pickScenario = 'valley'; sfx('click'); this.showSetup(); break
       case 'm-turns': this.pickTurns = Number(arg); sfx('click'); this.showSetup(); break
-      case 'm-world': this.setWorld(arg as World); sfx('select'); this.showSetup(); break
-      case 't-world': this.setWorld(arg as World); sfx('select'); this.showTitle(); break
       case 'pedia-kin': {
         sfx('click')
         this.pediaKin = arg as NationId
@@ -499,7 +495,7 @@ export class Hud {
         this.picks = []
         const random = this.pickScenario === 'random'
         app.newGame(nations, this.pickDiff, this.pickScenario, {
-          nations: this.pickNations, maxTurns: this.pickTurns, world: this.pickWorld,
+          nations: this.pickNations, maxTurns: this.pickTurns,
           map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) },
         }, random && this.pickSeed ? Number(this.pickSeed) : undefined)
         break
@@ -541,42 +537,15 @@ export class Hud {
   /** Informace o hře: co to je, v jaké verzi, jak se ukládá a z čeho je postavená. */
   showAbout(): void { help.showAbout(this) }
 
-  /** Zvolí svět pro celé menu (nová hra, pozadí, encyklopedie) a zapamatuje si ho. */
-  private setWorld(w: World): void {
-    this.pickWorld = w
-    try { localStorage.setItem('hex4x-world', w) } catch { /* bez úložiště */ }
-    this.previewCache.clear()
-    this.menuWorld(w)
-  }
-
-  /** Menu mluví a vypadá podle světa: jména z jeho slovníku, na pozadí město s chrámem, nebo Starý dub. */
-  private menuWorld(w: World = currentWorld()): void {
-    applyWorld(w)
-    document.body.classList.toggle('beasts', currentWorld() === 'beasts')
-  }
-
-  /** Přepínač světa: lidem hoplít, zvířatům sova, která si co chvíli otočí hlavu a vyvrhne vývržek (jako na mapě). */
-  private worldSwitch(action: string): string {
-    const fine = fineIconsOn() ? ' fine' : ''
-    const owl = (sfx = '') => frameIconUrl('u_blumespearman', 'lume', sfx)
-    const icon = (w: World): string => (w === 'folk' ? `<i class="wic${fine}"><img src="${frameIconUrl('u_hoplite', 'thal')}" alt=""></i>`
-      : `<i class="wic owl${fine}"><span><img class="t0" src="${owl()}" alt=""><img class="t1" src="${owl('_t1')}" alt=""><img class="t2" src="${owl('_t2')}" alt=""></span><u class="pel"></u></i>`)
-    // Jména světů jsou pevná: slovník zvířecího světa by z „Národů“ udělal „Rody“.
-    return `<div class="seg">${(Object.keys(WORLDS) as World[]).map(w => `<button class="${w === this.pickWorld ? 'on' : ''}" data-a="${action}" data-v="${w}">${icon(w)}${w === 'folk' ? 'Lidé' : 'Zvířata'}</button>`).join('')}</div>`
-  }
-
   showTitle(): void {
     setMusicMood('menu')
     this.setGameUi(false)
     this.modal.classList.add('hidden')
     this.menu.className = ''
     setViewer(null)
-    this.menuWorld(this.pickWorld)
-    const beasts = this.pickWorld === 'beasts'
     this.menu.innerHTML = worldHtml(`
-      <div class="title"><h1>STARÝ TRŮN</h1><div class="subtitle">${esc(beasts ? 'Hexová tahová strategie o Starý dub uprostřed hvozdu' : 'Hexová tahová strategie o dědictví staré říše')}</div></div>
+      <div class="title"><h1>STARÝ DUB</h1><div class="subtitle">${esc('Hexová tahová strategie o Starý dub uprostřed hvozdu')}</div></div>
       <div class="buttons">
-        <div class="worldsw"${tip(`Svět hry|${WORLDS[this.pickWorld].desc} Podle volby se zakládá nová hra a mluví encyklopedie.`)}>${this.worldSwitch('t-world')}</div>
         ${hasSave() ? `<button class="btn" data-a="m-continue">Pokračovat v${NB}misi</button>` : ''}
         ${this.app.rejoinCode ? `<button class="btn" data-a="n-rejoin" data-v="${this.app.rejoinCode}">Vrátit se do hry po síti</button>` : ''}
         <button class="btn" data-a="m-new">Nová hra</button>
@@ -586,7 +555,7 @@ export class Hud {
         <button class="btn" data-a="settings">Nastavení</button>
         <button class="btn" data-a="about">O${NB}hře</button>
       </div>
-      <div class="credit">Šest scénářů · osm národů · až osm hráčů<small>${buildHtml()}</small></div>`)
+      <div class="credit">Šest scénářů · osm rodů · až osm hráčů<small>${buildHtml()}</small></div>`)
   }
 
   // ------------------------------------------------------------ hra po síti
@@ -671,8 +640,6 @@ export class Hud {
   }
 
   private showSetup(): void {
-    // Výběr hry ukazuje národy a názvy zvoleného světa.
-    this.menuWorld(this.pickWorld)
     this.menu.className = 'setup'
     if (this.netMode) this.pickHumans = 1
     const multi = this.pickHumans > 1
@@ -691,8 +658,8 @@ export class Hud {
         <img class="p" src="${portraitUrl(id)}" alt=""><span><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</span></button>`
     }).join('')
     const id = this.pickNation, n = NATIONS[id], u = UNITS[n.unique]
-    // Ve zvířecím světě mluví popis rodu jeho vlastními slovy (jména jednotek a sídla), stejně jako potom hra.
-    setViewer(currentWorld() === 'beasts' && this.setupStep > 0 ? id : null)
+    // Popis rodu mluví jeho vlastními slovy (jména jednotek a sídla), stejně jako potom hra.
+    setViewer(this.setupStep > 0 ? id : null)
     const detail = `<div class="ndetail panel" style="--c:${n.css}">
         <img class="p" src="${portraitUrl(id)}" alt="">
         <div class="who"><h3><img class="e" src="${UI}em_${id}.png" alt="">${n.name}</h3><div class="leader">${esc(`${n.leader}, ${n.title.toLowerCase()}`)}</div><div class="lore">${esc(n.lore)}</div>
@@ -728,12 +695,10 @@ export class Hud {
       ${info(landInfo)}`
     this.menu.innerHTML = worldHtml(this.setupStep === 0 ? `
       <h2>${this.netMode ? 'Nová hra po síti' : 'Nová hra'}</h2>
-      <div class="lead">${esc('Stará říše padla a její trůn osiřel. Kolik národů se o něj utká a kde?')}</div>
+      <div class="lead">${esc('Lidé z kraje odešli a Starý dub zůstal bez pána. Kolik rodů se o něj utká a kde?')}</div>
       <div class="setupgrid">
         <div class="scens many">${scens}</div>
         <div class="opts panel">
-          ${opt('Svět:', this.worldSwitch('m-world'), 'world', WORLDS[this.pickWorld].desc)}
-          ${info(WORLDS[this.pickWorld].desc)}
           ${opt('Národů:', seg('m-nations', players, [2, 3, 4, 5, 6, 7, 8].map(k => [k, String(k)]), v => (sd.nations && v !== sd.nations ? `Scénář ${sd.name} je jen pro ${sd.nations} národy. Pro jiný počet zvolte jiný scénář.` : undefined)))}
           ${this.netMode ? '' : opt(`Z${NB}toho lidí:`, seg('m-humans', this.pickHumans, Array.from({ length: players }, (_, k) => [k + 1, String(k + 1)])), '', humansInfo)}
           ${info(humansInfo)}${randomRows}
@@ -795,8 +760,6 @@ export class Hud {
     this.notes.classList.toggle('hidden', !on)
     this.labels.classList.toggle('hidden', !on)
     this.menu.classList.toggle('hidden', on)
-    // Pozadí menu podle světa, který právě platí (v místnosti síťové hry ho určuje hostitel).
-    if (!on) document.body.classList.toggle('beasts', currentWorld() === 'beasts')
   }
 
   enterGame(): void {
@@ -1298,7 +1261,7 @@ export class Hud {
 
   toggleOverview(): void {
     this.overviewOn = !this.overviewOn
-    try { localStorage.setItem('hex4x-overview', this.overviewOn ? '1' : '0') } catch { /* bez úložiště */ }
+    try { localStorage.setItem('stary-dub-overview', this.overviewOn ? '1' : '0') } catch { /* bez úložiště */ }
     this.render()
   }
 
@@ -2019,11 +1982,11 @@ export class Hud {
     // Ve hře se encyklopedie otevírá očima vlastního rodu; přepnutí na jiný vydrží, dokud je okno otevřené.
     if (this.app.inGame && this.modalKind !== 'pedia') this.pediaKin = this.me.nation
     // Odkaz na zvláštní jednotku jiného rodu (z karty rodu) přepne encyklopedii na něj, jinak by heslo chybělo.
-    if (tab === 'units' && id && currentWorld() === 'beasts' && UNITS[id as UnitId]?.nation) this.pediaKin = UNITS[id as UnitId].nation!
+    if (tab === 'units' && id && UNITS[id as UnitId]?.nation) this.pediaKin = UNITS[id as UnitId].nation!
     this.pediaTab = tab
     // Jména jednotek a slovo pro sídlo patří zvolenému rodu jen po dobu kreslení okna, hra dál mluví řečí hráče.
     const before = currentViewer()
-    setViewer(currentWorld() === 'beasts' ? this.pediaKin : null)
+    setViewer(this.pediaKin)
     this.open('pedia', `${ic('book')}Encyklopedie`, pediaHtml(tab, this.pediaKin), undefined, '1180px')
     setViewer(before)
     const el = id ? this.modal.querySelector<HTMLElement>(`#pd-${tab}-${id}`) : null

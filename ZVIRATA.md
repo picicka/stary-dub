@@ -1,10 +1,10 @@
 # Zvířecí svět – návrh
 
-Druhý svět hry Starý trůn: místo lidských národů spolu soupeří zvířecí říše. Tento soubor drží rozhodnutí a návrh; co se udělá, přesune se do `ROADMAP.md`.
+Svět hry Starý dub. Vznikl jako druhý svět Starého trůnu; 6. 12. 2026 se z něj stala samostatná hra a lidský svět zůstal jen ve Starém trůnu. Tento soubor drží rozhodnutí a návrh; co se udělá, přesune se do `ROADMAP.md`.
 
 ## Co je rozhodnuto (30. 11. 2026)
 
-- **Podoba:** volba světa při zakládání hry – Národy, nebo Zvířata. Jeden kód, jedna adresa. Světy se nemíchají: hra je celá lidská, nebo celá zvířecí.
+- **Podoba:** ~~volba světa při zakládání hry – Národy, nebo Zvířata~~. Od 6. 12. 2026 je hra jen zvířecí (samostatný repozitář `stary-dub`); přepínač světa, lidská varianta textů a pravidla bez rodů a období jsou pryč.
 - **Pojetí:** zvířecí říše s kulturou (lišky s luky, jezevci v brnění, hrady a tržiště), ve stylu bajek.
 - **Rozsah:** převlek a vlastní pravidla; každý druh má hrát jinak.
 - **Druhy:** osm, z lesa a louky, každý naváže na jeden dnešní národ.

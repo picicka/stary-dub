@@ -12,7 +12,7 @@ import { sfx } from '../audio.ts'
 
 import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
 import { moveWalkers, syncRoutes } from './routeArt.ts'
-import { currentWorld, kinUnitName } from '../game/world.ts'
+import { kinUnitName } from '../game/world.ts'
 import { roleOf } from '../game/roles.ts'
 import { shotFor } from './shots.ts'
 
@@ -92,21 +92,21 @@ export class MapScene extends Phaser.Scene {
   /** Dvě vrstvy měkkých vln, které se pomalu posouvají přes moře proti sobě. */
   private shimmer: Phaser.GameObjects.TileSprite[] = []
   /** Mřížka: orámování hexů přes celou mapu; zapíná se v nastavení. */
-  grid = (() => { try { return localStorage.getItem('hex4x-grid') === '1' } catch { return false } })()
+  grid = (() => { try { return localStorage.getItem('stary-dub-grid') === '1' } catch { return false } })()
   private gridLayer?: Phaser.GameObjects.Image
   private gridKey = ''
 
   /** Odznaky rolí u jednotek na mapě; vypínají se v nastavení. */
-  badges = (() => { try { return localStorage.getItem('hex4x-badges') !== '0' } catch { return true } })()
+  badges = (() => { try { return localStorage.getItem('stary-dub-badges') !== '0' } catch { return true } })()
   setBadges(on: boolean): void {
     this.badges = on
-    try { localStorage.setItem('hex4x-badges', on ? '1' : '0') } catch { /* nic */ }
+    try { localStorage.setItem('stary-dub-badges', on ? '1' : '0') } catch { /* nic */ }
     if (this.ready && this.host?.state) this.syncUnits()
   }
 
   setGrid(on: boolean): void {
     this.grid = on
-    try { localStorage.setItem('hex4x-grid', on ? '1' : '0') } catch { /* nic */ }
+    try { localStorage.setItem('stary-dub-grid', on ? '1' : '0') } catch { /* nic */ }
     if (this.ready && this.host?.state) this.syncGrid()
   }
 
@@ -134,7 +134,7 @@ export class MapScene extends Phaser.Scene {
    * Jemná grafika: krajina ve dvojnásobné hustotě a k ní hladké prvky v rozlišení obrazovky (měkké světlo a stíny,
    * plynulá hloubka moře, měkké stíny mraků). Pixelová kresba jednotek a staveb se nemění.
    */
-  fine = (() => { try { return localStorage.getItem('hex4x-fine') !== '0' } catch { return true } })()
+  fine = (() => { try { return localStorage.getItem('stary-dub-fine') !== '0' } catch { return true } })()
 
   /**
    * Kolik bodů plátna připadá na jeden bod okna: 2 v jemné grafice na displeji s dvojnásobnou hustotou (jemná
@@ -165,7 +165,7 @@ export class MapScene extends Phaser.Scene {
       this.onResolution?.()
       if (this.ready) { this.applyZoom(); if (mid) this.cameras.main.centerOn(mid.centerX, mid.centerY) }
     }
-    try { localStorage.setItem('hex4x-fine', on ? '1' : '0') } catch { /* nic */ }
+    try { localStorage.setItem('stary-dub-fine', on ? '1' : '0') } catch { /* nic */ }
     document.body.classList.toggle('fine', on)
     if (!this.ready || !this.host?.state) return
     this.groundSig = ''
@@ -683,7 +683,7 @@ export class MapScene extends Phaser.Scene {
         objs.push(img); this.wheat.set(i, { img, on: false })
       } else if (res) {
         // Ve zvířecím světě má surovina vlastní kresbu, pokud ji má (Doubrava místo zlata).
-        const rb = `r_${res}_b`, rf = currentWorld() === 'beasts' && this.textures.get(A).has(rb) ? rb : `r_${res}`
+        const rb = `r_${res}_b`, rf = this.textures.get(A).has(rb) ? rb : `r_${res}`
         objs.push(this.pic(px, py, A, this.an(rf)).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4))
       }
       if (t.imp && t.imp !== 'farm') { if (this.fine) objs.push(this.blob(px + 20, py + 25, 30, 16, 0x0a1024, 0.28, d + 0.35)); ruined(tall(`i_${t.imp}`, 4, impFine(t.imp))) }
@@ -1132,7 +1132,7 @@ export class MapScene extends Phaser.Scene {
     v.lift = kin(s.players[u.owner], 'lume') && isEmbarked(s, u) ? -7 : 0
     // Drobné výjevy mají jen živá zvířata na souši: ne stroje, vory ani plavci.
     const pn = s.players[u.owner].nation
-    v.kin = currentWorld() === 'beasts' && KIN_GAGS.includes(pn) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege ? pn : undefined
+    v.kin = KIN_GAGS.includes(pn) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege ? pn : undefined
     v.spr.y = v.lift
     const spent = u.owner === this.host.me && u.moves <= 0
     v.spr.setTint(spent ? 0xa9adbd : 0xffffff)
@@ -1200,7 +1200,7 @@ export class MapScene extends Phaser.Scene {
     }
     v.fort?.setVisible(fort)
     // Medvědi v zimním spánku: nad každou jednotkou stoupají „z“.
-    const zzz = currentWorld() === 'beasts' && asleep(s, u.owner)
+    const zzz = asleep(s, u.owner)
     if (zzz && !v.zzz) {
       v.zzz = [0, 1, 2].map(k => {
         const z = this.pic(5 + k * 3, -9 - k * 5, A, 'mk_z'), base = z.scaleX
@@ -1337,7 +1337,7 @@ export class MapScene extends Phaser.Scene {
   showWorked(tiles: number[], owned: number[], nation: string): void {
     this.clearMarks()
     const own = `mark_worked_${nation}`
-    const head = currentWorld() === 'beasts' && this.textures.get(A).has(own) ? own : 'mark_worked'
+    const head = this.textures.get(A).has(own) ? own : 'mark_worked'
     for (const i of owned) {
       const [, y, px, py] = this.tilePos(i)
       if (tiles.includes(i)) {
@@ -1493,7 +1493,7 @@ export class MapScene extends Phaser.Scene {
             // Střelec se při výstřelu zakloní a trhne sebou zpět.
             if (v && !this.calm) this.tweens.add({ targets: v.spr, angle: (tx < fx ? 1 : -1) * 9, x: (tx < fx ? 1 : -1) * 1.5, duration: 70 * sp, yoyo: true, hold: 60, ease: 'Quad.easeOut', onComplete: () => { if (v.spr.active) { v.spr.setAngle(0); v.spr.x = 0 } } })
             // Stroj vrhá jeden kámen vysokým obloukem, střelci salvu šípů; zvířecí střelci to, co mají v tlapě.
-            const shot = shotFor(currentWorld() === 'beasts', this.host.state.players[ev.owner]?.nation, ev.kind, !!ev.siege)
+            const shot = shotFor(this.host.state.players[ev.owner]?.nation, ev.kind, !!ev.siege)
             await this.lob(fx, fy - 4, tx, ty - 4, shot.frame, shot.n, (shot.n === 1 ? 420 : 300) * sp, shot.arc, shot.spin)
           } else if (v) {
             const ox = v.c.x, oy = v.c.y, dir = tx < fx ? -1 : 1

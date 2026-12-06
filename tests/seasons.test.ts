@@ -8,11 +8,10 @@ import {
   seasonAt, seasonLeft, seasonOf, tileYield, unitStrength, yearOf, kinSeasons, seasonKinText,
 } from '../src/game/rules.ts'
 import { PLAYABLE, type NationId } from '../src/game/data.ts'
-import { applyWorld } from '../src/game/world.ts'
 import type { GameState } from '../src/game/types.ts'
 
 const beasts = (nation: NationId) => {
-  const s = createGame(nation, 'normal', 'valley', 7, 0, [], { nations: 3, world: 'beasts' })
+  const s = createGame(nation, 'normal', 'valley', 7, 0, [], { nations: 3 })
   return { s, p: s.players[0] }
 }
 const TURN = { spring: 5, summer: 10, autumn: 16, winter: 21 }
@@ -42,19 +41,14 @@ test('roční období: rok má dvacet tahů, hra začíná na jaře a první zim
   s.turn = 20
   assert.deepEqual(seasonLeft(s), { left: 5, next: 'spring' })
   assert.equal(yearOf(s), 2)
-  applyWorld('folk')
 })
 
-test('roční období platí jen ve zvířecím světě a dají se vypnout', () => {
-  const f = createGame('tark', 'normal', 'valley', 7)
-  f.turn = TURN.winter
-  assert.equal(seasonOf(f), null)
+test('roční období platí vždy a dají se vypnout', () => {
   const { s } = beasts('tark')
   s.turn = TURN.winter
   assert.equal(seasonOf(s), 'winter')
   TUNE.seasons = false
   try { assert.equal(seasonOf(s), null); assert.ok(bearsAsleep(s), 'medvědi spí i bez období') } finally { TUNE.seasons = true }
-  applyWorld('folk')
 })
 
 test('pole: na podzim sklizeň, v zimě méně jídla; křečci a bobří hráze o jídlo nepřijdou', () => {
@@ -77,7 +71,6 @@ test('pole: na podzim sklizeň, v zimě méně jídla; křečci a bobří hráze
   assert.equal(dam.winter, dam.summer, 'hráz drží vodu')
   const dry = field('aur', false)
   assert.equal(dry.winter, dry.summer - SEASON.winterFarm, 'bobří pole bez řeky mrzne jako každé jiné')
-  applyWorld('folk')
 })
 
 test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržení a útok přes ně není těžší', () => {
@@ -98,7 +91,6 @@ test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržen
   assert.equal(previewAttack(s, u, foe.x, foe.y)!.river, true)
   s.turn = TURN.winter
   assert.equal(previewAttack(s, u, foe.x, foe.y)!.river, false)
-  applyWorld('folk')
 })
 
 test('led: zamrzlé pobřeží unese pozemní jednotky bez Plavby, jdou po něm plnou rychlostí a bojují jako na souši', () => {
@@ -138,7 +130,6 @@ test('led: zamrzlé pobřeží unese pozemní jednotky bez Plavby, jdou po něm 
     assert.notEqual(pathMap(s, u, 99).dist[shore], Infinity, `${nation}: po tání se dostane na břeh`)
     drainEvents()
   }
-  applyWorld('folk')
 })
 
 test('led: dobývací stroje na něj nesmějí, oceán nezamrzá a z ledu se na něj nenalodí, plavidla v ledu stojí', () => {
@@ -175,7 +166,6 @@ test('led: dobývací stroje na něj nesmějí, oceán nezamrzá a z ledu se na 
   s.turn = TURN.summer
   assert.equal(moveUnit(s, ship, ...xy(b)), true, 'v létě pluje')
   drainEvents()
-  applyWorld('folk')
 })
 
 test('zima: mimo vlastní území se jednotky neléčí, doma ano', () => {
@@ -192,7 +182,6 @@ test('zima: mimo vlastní území se jednotky neléčí, doma ano', () => {
   s.turn = TURN.summer
   endPlayerTurn(s, 0)
   assert.ok(out.hp > 50, 'v létě se léčí i venku')
-  applyWorld('folk')
 })
 
 test('vlci: zimní smečka je silnější', () => {
@@ -203,11 +192,10 @@ test('vlci: zimní smečka je silnější', () => {
   const summer = unitStrength(s, w)
   s.turn = TURN.winter
   assert.ok(Math.abs(unitStrength(s, w) / summer - (1 + SEASON.wolfWinter)) < 0.01)
-  applyWorld('folk')
 })
 
 test('roční období: hráč se o změně dozví a počítač odehraje dva roky bez chyby', () => {
-  const s = createGame('morv', 'normal', 'valley', 11, 0, [], { nations: 4, world: 'beasts' })
+  const s = createGame('morv', 'normal', 'valley', 11, 0, [], { nations: 4 })
   const seen: string[] = []
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   while (!s.over && s.turn <= 45) {
@@ -220,7 +208,6 @@ test('roční období: hráč se o změně dozví a počítač odehraje dva roky
   assert.ok(notes.some(t => /^Blíží se zima/.test(t) && /Medvědi/.test(t)))
   assert.ok(notes.some(t => /^Přišla zima/.test(t)))
   assert.ok(notes.some(t => /^Přišel podzim/.test(t)))
-  applyWorld('folk')
 })
 
 test('každý rod má popsané všechna čtyři období a zimní text na liště', () => {
@@ -230,8 +217,6 @@ test('každý rod má popsané všechna čtyři období a zimní text na liště
     for (const sn of ['spring', 'summer', 'autumn', 'winter'] as const) assert.ok(year[sn].length > 10, `${n}: ${sn}`)
     const { p } = beasts(n)
     assert.ok(seasonKinText(p, 'winter'), `${n}: zima na liště`)
-    applyWorld('folk')
-    assert.equal(seasonKinText(p, 'winter'), '', 'v lidském světě nic')
   }
   assert.equal(kinSeasons('barb'), null)
 })

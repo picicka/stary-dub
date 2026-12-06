@@ -574,10 +574,6 @@ body.beasts #menu { background-image: url(/assets/title_b_fg.png), url(/assets/t
 body.beasts #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_b_fg.png), url(/assets/title_sky.svg); }
 body.beasts.fine #menu { background-image: url(/assets/title_b_fg2.png), url(/assets/title_sky.svg); }
 body.beasts.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2), url(/assets/title_b_fg2.png), url(/assets/title_sky.svg); }
-/* Přepínač světa v hlavním menu. */
-#menu .worldsw { margin-bottom: 8px; box-shadow: 0 4px 0 #0008; }
-#menu .worldsw .seg button { display: inline-flex; align-items: center; gap: 8px; min-width: 151px; padding: 2px 18px 2px 8px; font-size: 24px; background: #0f1530e6; }
-#menu .worldsw .seg button.on { background: var(--bronze); }
 /* Encyklopedie zvířecího světa: čí podobu jednotek okno ukazuje. */
 .pkin { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
 .pkin > span { color: var(--muted); margin-right: 4px; }
@@ -627,39 +623,6 @@ body.beasts.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1
 #topbar .stat.season.spring { color: #a8e07a; }
 #topbar .stat.season.summer { color: #ffe08a; }
 #topbar .stat.season.soon { outline: 2px solid #cfe4ff; outline-offset: 2px; animation: pillpulse 1.6s ease-in-out infinite; }
-
-/* Volba světa v nové hře: u lidí hoplít, u zvířat sova, která vyvrhuje vývržek (stejný výjev jako na mapě). */
-.opt.world .seg button { display: inline-flex; align-items: center; gap: 8px; padding: 2px 18px 2px 8px; }
-.wic { position: relative; display: block; width: 44px; height: 44px; flex: none; }
-.wic img { position: absolute; left: 0; top: 0; width: 44px; height: 44px; image-rendering: pixelated; }
-.wic.fine img { left: 1px; top: 1px; width: 42px; height: 42px; }
-.wic span { position: absolute; inset: 0; display: block; }
-.seg button:not(.on) .wic { filter: saturate(.75) brightness(.9); }
-.wic.owl .t1, .wic.owl .t2 { opacity: 0; }
-.wic.owl .t0 { animation: owl-t0 6s step-end infinite; }
-.wic.owl .t1 { animation: owl-t1 6s step-end infinite; }
-.wic.owl .t2 { animation: owl-t2 6s step-end infinite; }
-.wic.owl span { animation: owl-gulp 6s linear infinite; }
-/* vývržek s myším ocáskem */
-.wic .pel { position: absolute; left: 20px; top: 20px; width: 4px; height: 4px; background: #3d3540; opacity: 0; animation: owl-pel 6s linear infinite; }
-.wic .pel::after { content: ''; position: absolute; left: -2px; top: 0; width: 2px; height: 2px; background: #c9a0a0; }
-@keyframes owl-t0 { 0% { opacity: 1; } 3.3% { opacity: 0; } 16.3%, 100% { opacity: 1; } }
-@keyframes owl-t1 { 0% { opacity: 0; } 3.3% { opacity: 1; } 7% { opacity: 0; } 13.7% { opacity: 1; } 16.3%, 100% { opacity: 0; } }
-@keyframes owl-t2 { 0% { opacity: 0; } 7% { opacity: 1; } 13.7%, 100% { opacity: 0; } }
-@keyframes owl-gulp { 0%, 16.7%, 20.3%, 24%, 27.7%, 100% { transform: none; } 18.5%, 22.2%, 25.8% { transform: translateY(-4px); } }
-@keyframes owl-pel {
-  0%, 25% { opacity: 0; transform: none; }
-  25.1% { opacity: 1; transform: none; }
-  27% { transform: translate(2px, -2px); }
-  29% { transform: translate(4px, 2px); }
-  31.5% { opacity: 1; transform: translate(6px, 10px); }
-  33.7%, 100% { opacity: 0; transform: translate(8px, 20px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wic.owl .t0, .wic.owl .t1, .wic.owl .t2, .wic.owl span { animation: none; }
-  .wic .pel { animation: none; opacity: 1; transform: translate(6px, 10px); }
-}
-
 /* Nová hra: vlevo mřížka map (3 × 2), vpravo sloupec s možnostmi; na úzké obrazovce pod sebou. */
 .setupgrid { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 12px; width: min(1800px, calc(100vw - 24px)); align-items: stretch; }
 .setupgrid .scens.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin: 0 !important; }
@@ -686,7 +649,6 @@ body.beasts.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1
 .opt .seg button { flex: 1; padding: 4px 4px; font-size: 20px; white-space: nowrap; }
 .opt .seg button small { display: block; font-family: var(--font); font-size: 15px; line-height: 1; opacity: .8; }
 .opt.tight .seg button { font-size: 17px; }
-.opt.world .seg button { justify-content: center; padding: 2px 10px 2px 4px; font-size: 22px; }
 .opt input.seed { justify-self: start; width: 130px; }
 .optinfo { color: var(--muted); font-size: 17px; line-height: 1.15; margin: -2px 0 6px 120px; min-height: 20px; }
 .optbtns { display: flex; gap: 10px; justify-content: flex-end; margin-top: auto; padding-top: 8px; }

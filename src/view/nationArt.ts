@@ -5,7 +5,7 @@
 // Národy i snímky se berou z dat a z atlasu, nic se tu nevypisuje ručně.
 import Phaser from 'phaser'
 import { NATIONS, type NationId } from '../game/data.ts'
-import { currentWorld, kinFur } from '../game/world.ts'
+import { kinFur } from '../game/world.ts'
 
 /** Zástupné barvy z palety grafiky (art/art.px.js, klíče N a M). */
 const LIGHT = [255, 0, 255] as const
@@ -99,9 +99,9 @@ export const frameIconUrl = (base: string, nation: NationId, suffix = ''): strin
   nationIconUrl(fineIcons && atlas?.frames.has(`${base}h${suffix}`) ? `${base}h${suffix}` : `${base}${suffix}`, nation)
 /** Odznak role jednotky v barvách národa (art/roles.px.js). */
 export const roleIconUrl = (role: string, nation: NationId): string => nationIconUrl(`${fineIcons ? 'h2_' : ''}role_${role}`, nation)
-/** Základní snímek jednotky: ve zvířecím světě její zvířecí podoba (`u_b<typ>`), pokud ji má. */
+/** Základní snímek jednotky: její zvířecí podoba (`u_b<typ>`), pokud ji má. */
 export const unitBase = (type: string, nation = ''): string => {
-  if (currentWorld() !== 'beasts' || !atlas) return `u_${type}`
+  if (!atlas) return `u_${type}`
   // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, lodě).
   return atlas.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : atlas.frames.has(`u_b${type}`) ? `u_b${type}` : `u_${type}`
 }
@@ -112,8 +112,8 @@ export const cityIconUrl = (size: number, nation: NationId): string => {
   const k = cityBase(size, nation)
   return nationIconUrl(k.startsWith('kcity_') ? (fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k) : fineFrame(k), nation)
 }
-/** Základní snímek sídla: ve zvířecím světě vlastní podoba druhu (`kcity_<národ>_<n>`), pokud ji má. */
-export const cityBase = (size: number, nation: string): string => (currentWorld() === 'beasts' && atlas?.frames.has(`kcity_${nation}_${size}`) ? `kcity_${nation}_${size}` : `city_${size}`)
+/** Základní snímek sídla: vlastní podoba druhu (`kcity_<národ>_<n>`), pokud ji má. */
+export const cityBase = (size: number, nation: string): string => (atlas?.frames.has(`kcity_${nation}_${size}`) ? `kcity_${nation}_${size}` : `city_${size}`)
 
 /** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny národy (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {
@@ -121,7 +121,6 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   const tex = textures.get(key)
   const nations = Object.keys(NATIONS) as NationId[]
   const todo: { name: string; frame: string; nation: NationId; r: Rect }[] = []
-  const beasts = currentWorld() === 'beasts'
   let x = PAD, y = PAD, rowH = 0
   for (const nation of nations) for (const [frame, f] of atlas.frames) {
     const name = `${frame}_${nation}`
@@ -129,14 +128,14 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
     // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní národy by textura zbytečně narostla přes limit karty.
     const kc = /^(?:h2_)?w?kcity_([a-z]+)_/.exec(frame)
     if (kc && kc[1] !== nation) continue
-    // Jen snímky světa, který se právě hraje: lidské jednotky v lidském, zvířecí ve zvířecím (při změně světa se doplní zbytek).
+    // Jen zvířecí snímky: lidská kresba, která má zvířecí obdobu, se do textury nedává.
     const ku = KIN_UNIT.exec(frame)
     // Jednotky druhu jen v jeho barvách; obecné zvíře jen pro ty, kdo vlastní podobu nemají (krysáci, svobodné kmeny).
     if (ku && ku[1] !== nation) continue
     const beastUnit = !!ku || (frame.startsWith('u_b') && atlas.frames.has(`u_${frame.slice(3)}`))
     if (beastUnit && !ku && atlas.frames.has(`u_b${nation}${frame.slice(3)}`)) continue
     const hasTwin = frame.startsWith('u_') && !beastUnit && atlas.frames.has(`u_b${frame.slice(2)}`)
-    if (beasts ? hasTwin : beastUnit || !!kc) continue
+    if (hasTwin) continue
     if (x + f.w + PAD > SHEET_W) { x = PAD; y += rowH + PAD; rowH = 0 }
     todo.push({ name, frame, nation, r: { x, y, w: f.w, h: f.h } })
     x += f.w + PAD; rowH = Math.max(rowH, f.h)

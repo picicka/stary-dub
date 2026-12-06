@@ -1,17 +1,13 @@
-// Svět hry: lidské národy, nebo zvířecí říše (viz ZVIRATA.md).
-// Zvířecí svět je převlek nad stejnými pravidly: každý druh je jeden z národů pod jiným jménem a s jiným příběhem.
-// Jména a popisy jednotek, staveb, technologií, tradic a národů se při přepnutí světa vymění přímo v tabulkách z data.ts,
-// takže je zbytek hry čte beze změny; pravidla se podle jmen nikdy neřídí. Světy se nemíchají – v jednu chvíli platí jeden.
+// Zvířecí svět (viz ZVIRATA.md). Hra vznikla jako Starý trůn s lidskými národy; data.ts proto drží původní lidská jména
+// a každý druh je jeden z někdejších národů. Jména a popisy jednotek, staveb, technologií, tradic a druhů se při načtení
+// modulu vymění přímo v tabulkách z data.ts, takže je zbytek hry čte beze změny; texty psané lidskými slovy převádí worldText.
 import {
   BRANCHES, BUILDINGS, ERAS, EUREKA, ROAD, IMPROVEMENTS, NATIONS, NATION_BUILDING, RESOURCES, SCENARIOS, TECHS, TRADITIONS, UNITS, PERSONAS,
   type BranchId, type BuildingId, type ImprovementId, type NationId, type PersonaId, type ResourceId, type ScenarioId, type TechId, type TraditionId, type UnitId,
 } from './data.ts'
 
-export type World = 'folk' | 'beasts'
-export const WORLDS: Record<World, { name: string; desc: string }> = {
-  folk: { name: 'Národy', desc: 'Osm lidských národů se utká o Starý trůn.' },
-  beasts: { name: 'Zvířata', desc: 'Lidé z kraje odešli. Osm zvířecích říší se pře o Starý dub uprostřed hvozdu – kdo pod ním svolá Velký sněm, tomu se ostatní podřídí.' },
-}
+/** Úvod světa pro encyklopedii a menu. */
+export const WORLD_DESC = 'Lidé z kraje odešli. Osm zvířecích říší se pře o Starý dub uprostřed hvozdu – kdo pod ním svolá Velký sněm, tomu se ostatní podřídí.'
 
 /** Zvířecí druh: kterému národu odpovídá a jak se jmenuje. Barvy srsti jsou pro kresbu jednotek. */
 interface Kin {
@@ -137,7 +133,7 @@ const KIN_UNITS: Partial<Record<NationId, Partial<Record<UnitId, string>>>> = {
   lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', trader: 'Brašnář', scout: 'Bystrozrak', warrior: 'Pařát', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
 }
 /** Jméno jednotky, jak jí říká daný druh (ve zvířecím světě; jinak platné jméno z tabulky). */
-export function kinUnitName(nation: NationId, id: UnitId): string { return (current === 'beasts' ? KIN_UNITS[nation]?.[id] ?? UNIT_B[id]?.[0] : undefined) ?? UNITS[id].name }
+export function kinUnitName(nation: NationId, id: UnitId): string { return KIN_UNITS[nation]?.[id] ?? UNIT_B[id]?.[0] ?? UNITS[id].name }
 
 const BUILDING_B: Partial<Record<BuildingId, Names>> = {
   monument: ['Totem'], granary: ['Zásobárna'], workshop: ['Hrabárna'], market: ['Trh pod lípou'], library: ['Síň svitků'], walls: ['Palisády', 'Palisády se 100 body, které berou rány místo obránců, a +40 % obrana města, dokud stojí.'],
@@ -299,7 +295,7 @@ function herd(n: string): string[] {
 function buildUnitTerms(): void {
   unitTerms = []
   textCache.clear()
-  if (current !== 'beasts') return
+  if (!ready) return
   const low = (x: string) => x[0].toLowerCase() + x.slice(1)
   // Lidské jméno, které je součástí některého zvířecího (Kopiník na kozlu, Noční lovec), se nepřevádí – rozbilo by ho.
   const names = [...Object.values(UNITS), ...Object.values(BUILDINGS), ...Object.values(TECHS)].map(x => x.name).concat(Object.values(KIN_UNITS).flatMap(k => Object.values(k ?? {})), Object.values(UNIT_B).map(n => n[0]))
@@ -330,7 +326,7 @@ export function setViewer(nation: NationId | null): void {
   viewer = nation
   // Jména jednotek po svém: nejdřív zpět obecná, pak jména druhu; s nimi i texty „co technologie odemyká“.
   while (viewSaved.length) viewSaved.pop()!()
-  const own = current === 'beasts' && nation ? KIN_UNITS[nation] : undefined
+  const own = nation ? KIN_UNITS[nation] : undefined
   if (own) {
     const low = (x: string) => x[0].toLowerCase() + x.slice(1)
     // Texty „co technologie odemyká“ se převádějí naráz a po celých slovech, od nejdelšího jména:
@@ -371,18 +367,18 @@ export function setViewer(nation: NationId | null): void {
   for (const [f, to] of order) cityTerms.push([new RegExp(`(?<![\\p{L}])${f}(?![\\p{L}])`, 'gu'), to], [new RegExp(`(?<![\\p{L}])${cap(f)}(?![\\p{L}])`, 'gu'), cap(to)])
 }
 
-/** Druh hráče, jehož očima se texty a ikony ukazují (jen ve zvířecím světě). */
-export const currentViewer = (): NationId | null => (current === 'beasts' ? viewer : null)
+/** Druh hráče, jehož očima se texty a ikony ukazují. */
+export const currentViewer = (): NationId | null => viewer
 
-let current: World = 'folk'
-export const currentWorld = (): World => current
+// Zvířecí jména se do tabulek dosadí až na konci modulu; do té doby se texty nepřevádějí.
+let ready = false
 
 // Převedené texty: rozhraní se překresluje často a pořád stejnými větami. Zahodí se při změně světa nebo hráče.
 const textCache = new Map<string, string>()
 
-/** Text z pravidel či rozhraní ve znění platného světa (v lidském beze změny). Opakovaný převod už nic nemění. */
+/** Text z pravidel či rozhraní psaný lidskými slovy ve zvířecím znění. Opakovaný převod už nic nemění. */
 export function worldText(text: string): string {
-  if (current !== 'beasts') return text
+  if (!ready) return text
   const known = textCache.get(text)
   if (known !== undefined) return known
   if (textCache.size > 4000) textCache.clear()
@@ -391,9 +387,8 @@ export function worldText(text: string): string {
   return out
 }
 
-/** Hotové HTML rozhraní ve znění platného světa: převede texty mezi značkami a bublinové nápovědy, značky nechá být. */
+/** Hotové HTML rozhraní ve zvířecím znění: převede texty mezi značkami a bublinové nápovědy, značky nechá být. */
 export function worldHtml(html: string): string {
-  if (current !== 'beasts') return html
   return html.replace(/<[^>]*>|[^<]+/g, part => (part[0] !== '<' ? worldText(part)
     : part.replace(/(\s(?:data-tip|title|alt|placeholder)=")([^"]*)/g, (_, attr: string, val: string) => attr + worldText(val))))
 }
@@ -405,34 +400,24 @@ function convert(text: string): string {
   return text
 }
 
-/** Pravidlo, kterým druh hraje jinak (jen ve zvířecím světě). */
+/** Pravidlo, kterým druh hraje jinak. */
 export function kinWay(nation: NationId): { name: string; desc: string } | null {
-  const k = current === 'beasts' ? KIN[nation] : undefined
+  const k = KIN[nation]
   return k?.way ? { name: k.way, desc: k.wayDesc } : null
 }
-/** Barvy srsti druhu pro kresbu jednotek (jen ve zvířecím světě). */
+/** Barvy srsti druhu pro kresbu jednotek. */
 export function kinFur(nation: NationId): [number, number] | null {
   const k = KIN[nation]
   return k ? [k.fur, k.furDark] : null
 }
 
-// Původní (lidská) znění, aby se dal svět přepnout zpět.
-const saved: (() => void)[] = []
 function swap<T extends object, K extends keyof T>(obj: T, key: K, value: T[K]): void {
-  const old = obj[key]
-  saved.push(() => { obj[key] = old })
   obj[key] = value
 }
 
-/** Přepne svět: vymění jména a popisy v datových tabulkách. Volá se při založení či načtení hry a ve výběru nové hry. */
-export function applyWorld(world: World = 'folk'): void {
-  if (world === current) return
-  // Jména podle druhu hráče se vracejí dřív než jména světa.
-  setViewer(null)
-  while (saved.length) saved.pop()!()
-  current = world
-  buildUnitTerms()
-  if (world !== 'beasts') return
+/** Dosadí zvířecí jména a popisy do datových tabulek (jednou, při načtení modulu). */
+function enterBeasts(): void {
+  ready = true
   for (const [id, k] of Object.entries(KIN) as [NationId, Kin][]) {
     const n = NATIONS[id]
     swap(n, 'name', k.name); swap(n, 'adjective', k.adjective); swap(n, 'leader', k.leader); swap(n, 'title', k.title)
@@ -457,3 +442,4 @@ export function applyWorld(world: World = 'folk'): void {
     swap(sc, 'over', b?.over ?? worldText(sc.over)); swap(sc, 'ruinsWhere', b?.ruinsWhere ?? sc.ruinsWhere)
   }
 }
+enterBeasts()

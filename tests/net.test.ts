@@ -341,13 +341,12 @@ test('odešlého hráče převezme počítač; po návratu hraje od dalšího ko
   await until(() => r.same() && s.cur === 2, 'Anna odehrála')
 })
 
-test('místnost: hráč se dozví svět hry a spojení si píše poznámky do záznamu', async () => {
+test('místnost: spojení si píše poznámky do záznamu', async () => {
   const end: HostEnd = { onLink: () => {}, close: () => {} }
   const host = new Seat()
   const notes: string[] = []
-  const hs = new HostSession(end, { code: 'ABCDE', name: 'Host', token: 'h', max: 3, info: '', world: 'beasts', version: '1' }, host, { ...host.ev, note: t => { notes.push(t) } })
+  const hs = new HostSession(end, { code: 'ABCDE', name: 'Host', token: 'h', max: 3, info: '', version: '1' }, host, { ...host.ev, note: t => { notes.push(t) } })
   host.net = hs
-  assert.equal(hs.lobby().world, 'beasts')
   const join = (name: string, version: string) => {
     const g = new Seat()
     const cs = new ClientSession(async () => { const [a, b] = pair(); end.onLink(b); return a }, { name, token: name, version }, g, { ...g.ev, note: t => { notes.push(t) } })
@@ -357,18 +356,14 @@ test('místnost: hráč se dozví svět hry a spojení si píše poznámky do z�
   const a = join('Anna', '1')
   await a.cs.open()
   await until(() => !!a.g.lobby, 'Anna vidí místnost')
-  assert.equal(a.g.lobby!.world, 'beasts')
   const b = join('Bob', '2')
   await b.cs.open()
   await until(() => !!b.g.closed, 'Bob je odmítnut')
   const has = (part: string) => assert.ok(notes.some(n => n.includes(part)), `v záznamu chybí „${part}“:\n${notes.join('\n')}`)
   has('ohlásil se Anna, verze 1 (moje 1)')
-  has('svět beasts')
   has('ohlásil se Bob, verze 2 (moje 1)')
   has('odmítám spojení')
   has('konec síťové hry')
-  // Bez zadaného světa platí lidské národy.
-  assert.equal(new HostSession({ onLink: () => {}, close: () => {} }, { code: 'ABCDE', name: 'Host', token: 'h', max: 2, info: '', version: '1' }, host, host.ev).lobby().world, 'folk')
 })
 
 test('stav pro spoluhráče nenese okna ostatních hráčů (okno nového věku se po srovnání neukáže znovu)', () => {

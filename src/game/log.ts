@@ -39,7 +39,7 @@ export function logNotes(k: string): string[] { return buf.filter(e => e.k === k
 /** Záznam jako text: jeden řádek na událost, čitelný bez hry. Volitelně jen některé druhy nebo jeden národ. */
 export function logText(s: GameState, only?: { kinds?: string[]; pid?: number }): string {
   const name = (pid: number) => (pid < 0 ? '–' : pid === s.players.length - 1 ? 'Barbaři' : `${NATIONS[s.players[pid]?.nation]?.name ?? '?'}#${pid}`)
-  const head = `Starý trůn – ladicí záznam. Tah ${s.turn}, národy: ${s.players.slice(0, -1).map(p => `${name(p.id)} (${p.human ? 'hráč' : p.personality}${p.alive ? '' : ', vyřazen'})`).join(', ')}.`
+  const head = `Starý dub – ladicí záznam. Tah ${s.turn}, národy: ${s.players.slice(0, -1).map(p => `${name(p.id)} (${p.human ? 'hráč' : p.personality}${p.alive ? '' : ', vyřazen'})`).join(', ')}.`
   const rows = buf.filter(e => (!only?.kinds || only.kinds.includes(e.k)) && (only?.pid === undefined || e.pid === only.pid))
   return [head, ...rows.map(e => `t${String(e.t).padStart(3, '0')}  ${name(e.pid).padEnd(14)} ${e.k.padEnd(8)} ${e.text}`)].join('\n') + '\n'
 }

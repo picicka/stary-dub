@@ -6,7 +6,6 @@ import { TRADE } from '../src/game/data.ts'
 import { hexDist, neighborXY } from '../src/game/hex.ts'
 import { atWar, canBuildUnit, declareWar, drainEvents, foundCity, idx, killUnit, makeUnit, pillage, pillageBlock, playerIncome, unitsOf } from '../src/game/rules.ts'
 import { establishRoute, routeFree, routePath, routeSlots, routeYield, routesBetween, routesOf, tradeBlock, tradeTargets } from '../src/game/trade.ts'
-import { applyWorld } from '../src/game/world.ts'
 import type { GameState, Unit } from '../src/game/types.ts'
 
 /** Hra na samé louce: hráč 0 a soupeř 1 mají po jednom městě, hráč umí Měnu. Ostatní jednotky jsou pryč. */
@@ -140,11 +139,10 @@ test('obchodní cesta: příkazem kupec k městu dojde a cestu založí sám', (
   assert.equal(s.routes.length, 0)
 })
 
-test('obchodní cesta: ve zvířecím světě vodní trasa v zimě stojí', () => {
+test('obchodní cesta: vodní trasa v zimě stojí', () => {
   const { s, a, b } = field()
   const r = establishRoute(s, traderAt(s, a, b), b)!
-  applyWorld('beasts')
-  try {
+  {
     s.turn = 21
     const land = routeYield(s, r).gold
     assert.ok(land > 0, 'suchá trasa vynáší i v zimě')
@@ -153,5 +151,5 @@ test('obchodní cesta: ve zvířecím světě vodní trasa v zimě stojí', () =
     assert.match(routeYield(s, r).idle ?? '', /zamrzla/)
     s.turn = 30
     assert.equal(routeYield(s, r).gold, land)
-  } finally { applyWorld('folk') }
+  }
 })

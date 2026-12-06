@@ -179,6 +179,8 @@ export const TUNE = {
   cityHeal: 10,
   /** Roční období ve zvířecím světě (viz SEASON v rules.ts). Vypnuté = jen zimní spánek medvědů jako dřív. */
   seasons: true,
+  /** Vlastní pravidla druhů (hráze, smečka, zásoby, zimní spánek…). Vypíná se jen pro srovnání v testech a měření. */
+  kin: true,
 }
 
 /** Cesta: v lese a pahorkatině se staví déle; řeku překlene až most, který umí národ se Stavitelstvím. */

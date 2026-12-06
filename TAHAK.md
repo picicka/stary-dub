@@ -1,6 +1,6 @@
-# Tahák pro hraní Starého trůnu
+# Tahák pro hraní – jádro pravidel
 
-Výtah z encyklopedie a nápovědy hry (lidský svět) pro toho, kdo hraje přes MCP nebo ladí počítačové hráče. Úplné znění vypíše `node scripts/pedia-dump.mjs folk sylv` (potřebuje běžící `npm run dev`); čísla tady jsou opsaná odtud 1. 12. 2026 a při změně pravidel zastarají. Co se při hraní osvědčilo a co ne, je v `NAPADY.md`.
+Výtah z encyklopedie a nápovědy hry pro toho, kdo hraje přes MCP nebo ladí počítačové hráče. Vznikl ještě ve Starém trůnu, proto používá původní lidská jména (shodují se s id v příkazech); zvířecí jména, roční období a pravidla rodů jsou v `TAHAK-ZVIRATA.md`. Úplné znění vypíše `node scripts/pedia-dump.mjs sylv` (potřebuje běžící `npm run dev`); čísla tady jsou opsaná odtud 1. 12. 2026 a při změně pravidel zastarají. Co se při hraní osvědčilo a co ne, je v `NAPADY.md`.
 
 ## Před první partií
 

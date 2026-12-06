@@ -14,9 +14,9 @@ let sfxVol = 0.6
 const MUSIC_FULL = 0.5, SFX_FULL = 0.85
 
 try {
-  muted = localStorage.getItem('hex4x-muted') === '1'
-  musicOn = localStorage.getItem('hex4x-music') !== '0'
-  const mv = Number(localStorage.getItem('hex4x-music-vol') ?? NaN), sv = Number(localStorage.getItem('hex4x-sfx-vol') ?? NaN)
+  muted = localStorage.getItem('stary-dub-muted') === '1'
+  musicOn = localStorage.getItem('stary-dub-music') !== '0'
+  const mv = Number(localStorage.getItem('stary-dub-music-vol') ?? NaN), sv = Number(localStorage.getItem('stary-dub-sfx-vol') ?? NaN)
   if (mv >= 0 && mv <= 1) musicVol = mv
   if (sv >= 0 && sv <= 1) sfxVol = sv
 } catch { /* bez úložiště */ }
@@ -43,25 +43,25 @@ export function unlockAudio(): void {
 export function isMuted(): boolean { return muted }
 export function setMuted(m: boolean): void {
   muted = m
-  try { localStorage.setItem('hex4x-muted', m ? '1' : '0') } catch { /* nic */ }
+  try { localStorage.setItem('stary-dub-muted', m ? '1' : '0') } catch { /* nic */ }
   if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.03)
 }
 export function isMusicOn(): boolean { return musicOn }
 export function setMusic(on: boolean): void {
   musicOn = on
-  try { localStorage.setItem('hex4x-music', on ? '1' : '0') } catch { /* nic */ }
+  try { localStorage.setItem('stary-dub-music', on ? '1' : '0') } catch { /* nic */ }
   if (musicGain && ctx) musicGain.gain.setTargetAtTime(on ? musicVol * MUSIC_FULL : 0, ctx.currentTime, 0.2)
 }
 export function musicVolume(): number { return musicVol }
 export function sfxVolume(): number { return sfxVol }
 export function setMusicVolume(v: number): void {
   musicVol = Math.max(0, Math.min(1, v))
-  try { localStorage.setItem('hex4x-music-vol', String(musicVol)) } catch { /* nic */ }
+  try { localStorage.setItem('stary-dub-music-vol', String(musicVol)) } catch { /* nic */ }
   if (musicGain && ctx && musicOn) musicGain.gain.setTargetAtTime(musicVol * MUSIC_FULL, ctx.currentTime, 0.05)
 }
 export function setSfxVolume(v: number): void {
   sfxVol = Math.max(0, Math.min(1, v))
-  try { localStorage.setItem('hex4x-sfx-vol', String(sfxVol)) } catch { /* nic */ }
+  try { localStorage.setItem('stary-dub-sfx-vol', String(sfxVol)) } catch { /* nic */ }
   if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(sfxVol * SFX_FULL, ctx.currentTime, 0.05)
 }
 

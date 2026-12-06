@@ -7,6 +7,7 @@ import {
   attack, buyItem, buyItemBlock, buyItemCost, canFoundCity, citiesOf, hasRoad, impOptions, ownSources, pillage, pillageBlock, recommendJob, startWork, tileYield, unitsAt, cityYields, declareWar, drainEvents, foundCity, idx, makeUnit, moveUnit, previewAttack, reachable, score, unitsOf,
 } from '../src/game/rules.ts'
 import { TERRAIN, UNITS } from '../src/game/data.ts'
+import { plain } from './plain.ts'
 
 test('hex: sousedé jsou ve vzdálenosti 1 a pixelToHex je inverzní k hexCenter', () => {
   for (const [x, y] of [[5, 4], [6, 7], [0, 1], [12, 13]]) {
@@ -115,7 +116,7 @@ test('fronta výroby: řazení, přednost a pokračování po dokončení', () =
   assert.deepEqual(back.cities[0].queue, [])
 })
 
-test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobřeží', () => {
+test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobřeží', () => plain(() => {
   const s = createGame('aur', 'normal')
   const me = s.players[0]
   // Válečníka postavíme na břeh.
@@ -149,7 +150,7 @@ test('plavba: nalodění ukončí tah, na vodě se neútočí, lodě jen z pobř
   const far = pathTo2(s, u)
   assert.ok(far >= 0)
   drainEvents()
-})
+}))
 
 function pathTo2(s: ReturnType<typeof createGame>, u: ReturnType<typeof makeUnit>): number {
   const m = pm2(s, u)
@@ -179,7 +180,7 @@ test('lodě a automatika: galéra jen v pobřežním městě, dělníci sami pra
 import { moveCost as mc2, riverBetween, hasResource as hr2, promoteUnit, pendingPromos as pp2, upgradeTarget as ut2, upgradeUnit as uu2, upgradeBlock as ub2, roadStep, tileJobs as tj2, playerIncome as pi2, startWork as sw2 } from '../src/game/rules.ts'
 import { sellResource, askAlliance, giveGold } from '../src/game/diplo.ts'
 
-test('cesty a řeky: půl bodu po cestě, brod stojí bod navíc, most ho ruší', () => {
+test('cesty a řeky: půl bodu po cestě, brod stojí bod navíc, most ho ruší', () => plain(() => {
   const s = createGame('aur', 'normal')
   assert.ok(s.tiles.filter(t => t.river).length > 20, 'mapa má řeky')
   // Každá řeka je zapsaná z obou stran hrany.
@@ -210,9 +211,9 @@ test('cesty a řeky: půl bodu po cestě, brod stojí bod navíc, most ho ruší
   // Vypleněná cesta nezrychluje.
   s.tiles[pair![1]].roadRuin = true
   assert.equal(mc2(s, u, pair![0], pair![1]), 2)
-})
+}))
 
-test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na poli, vymýcení', () => {
+test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na poli, vymýcení', () => plain(() => {
   const s = createGame('aur', 'normal')
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   const c = citiesOf(s, 0)[0], p = s.players[0]
@@ -248,7 +249,7 @@ test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na pol
   // Přestavba stojícího vylepšení trvá déle.
   t.imp = 'farm'; delete t.job; delete t.jobLeft
   assert.equal(tj2(s, flat, 0).find(j => j.job === 'village')!.turns, 5 + 2)
-})
+}))
 
 test('plenění: vyřadí vylepšení a surovinu, pak cestu, a přeruší spojení měst', () => {
   const s = createGame('aur', 'normal')
@@ -438,7 +439,7 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   assert.equal(s.eraFirst[1], 0)
   assert.ok(p.goldenUntil > s.turn)
   assert.equal(p.gold, gold + 30)
-  assert.ok(s.popups.some(o => o.pid === 0 && o.title.includes('Bronzový')))
+  assert.ok(s.popups.some(o => o.pid === 0 && o.title.includes(ERAS[1].name)))
   // Druhý národ už zlatý věk nedostane.
   const q = s.players[1]
   while (q.techs.length < ERAS[1].techs) gt2(s, q, (['agriculture', 'husbandry', 'mining', 'archery', 'pottery', 'wheel', 'bronze'] as const).find(t => !q.techs.includes(t))!)
@@ -676,8 +677,8 @@ test('šik a voj: spojení stejných jednotek, průměr životů, síla, žold a
   for (const u of unitsOf(s, 0).filter(v => v.type === 'warrior')) s.units.splice(s.units.indexOf(u), 1)
   const a = makeUnit(s, 0, 'warrior', c.x, c.y), b = makeUnit(s, 0, 'warrior', spots[0][0], spots[0][1])
   a.hp = 100; b.hp = 60; b.xp = 12; b.promos = ['drill']
-  // Bez Válečnictví to nejde, s jinou jednotkou také ne.
-  assert.match(mergeBlock(s, b, a) ?? '', /Válečnictví/)
+  // Bez Válečného šiku (Válečnictví) to nejde, s jinou jednotkou také ne.
+  assert.match(mergeBlock(s, b, a) ?? '', /Válečný šik/)
   p.techs.push('tactics')
   const arch = makeUnit(s, 0, 'archer', spots[1][0], spots[1][1])
   assert.match(mergeBlock(s, arch, a) ?? '', /stejného druhu/)
@@ -698,7 +699,7 @@ test('šik a voj: spojení stejných jednotek, průměr životů, síla, žold a
   assert.equal(pi2(s, 0).upkeep, upkeepBefore)
   // Voj až se Zbrojířstvím.
   const d = makeUnit(s, 0, 'warrior', spots[0][0], spots[0][1])
-  assert.match(mergeBlock(s, d, a) ?? '', /Zbrojířství/)
+  assert.match(mergeBlock(s, d, a) ?? '', /Krunýře/)
   p.techs.push('armory')
   assert.ok(mergeUnits(s, d, a))
   assert.equal(unitSize(a), 3)
@@ -779,6 +780,6 @@ test('surovina se rezervuje i pro jednotky ve frontě; když dojde, výroba se z
   s.tiles[i].ruin = true
   s.notes = []
   R.endPlayerTurn(s, 0)
-  assert.ok(s.notes.some(n => n.pid === 0 && n.act && n.text.includes('zastavila') && n.text.includes('železo')), JSON.stringify(s.notes.map(n => n.text)))
+  assert.ok(s.notes.some(n => n.pid === 0 && n.act && n.text.includes('zastavila') && n.text.includes('křemen')), JSON.stringify(s.notes.map(n => n.text)))
   assert.notEqual(JSON.stringify(c.build), JSON.stringify({ kind: 'unit', id: 'swordsman' }))
 })

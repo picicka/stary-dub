@@ -8,14 +8,14 @@ import {
   pathMap, pillageBlock, endPlayerTurn, reachable, tileYield, unitStrength, unitsOf, previewAttack, attackBlock, SLEEP_ATTACK,
 } from '../src/game/rules.ts'
 import type { NationId } from '../src/game/data.ts'
-import { applyWorld, setViewer, worldText } from '../src/game/world.ts'
+import { setViewer, worldText } from '../src/game/world.ts'
+import { plain } from './plain.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
 
 const beasts = (nation: NationId) => {
-  const s = createGame(nation, 'normal', 'valley', 7, 0, [], { nations: 3, world: 'beasts' })
+  const s = createGame(nation, 'normal', 'valley', 7, 0, [], { nations: 3 })
   return { s, p: s.players[0] }
 }
-const folk = (nation: NationId) => { const s = createGame(nation, 'normal', 'valley', 7); return { s, p: s.players[0] } }
 /** Volné pole daného druhu daleko od všeho. */
 const spot = (s: GameState, ok: (x: number, y: number) => boolean): [number, number] => {
   for (let y = 3; y < s.H - 3; y++) for (let x = 3; x < s.W - 3; x++) if (ok(x, y) && !s.units.some(u => hexDist(u.x, u.y, x, y) <= 2) && !s.cities.some(c => hexDist(c.x, c.y, x, y) <= 4)) return [x, y]
@@ -23,12 +23,14 @@ const spot = (s: GameState, ok: (x: number, y: number) => boolean): [number, num
 }
 const land = (s: GameState, x: number, y: number) => ['grass', 'plains'].includes(s.tiles[idx(s, x, y)].t) && !s.tiles[idx(s, x, y)].forest && !s.tiles[idx(s, x, y)].special
 
-test('zvířecí pravidla platí jen ve zvířecím světě', () => {
+test('pravidla druhů platí vždy; vypínač pro srovnání je opravdu vypne', () => {
   const b = beasts('tark')
   assert.ok(kin(b.p, 'tark'))
-  const f = folk('tark')
-  assert.ok(!kin(f.p, 'tark'))
-  assert.equal(itemCost({ kind: 'unit', id: 'settler' }, f.p), UNITS.settler.cost)
+  assert.ok(itemCost({ kind: 'unit', id: 'settler' }, b.p) < UNITS.settler.cost)
+  plain(() => {
+    assert.ok(!kin(b.p, 'tark'))
+    assert.equal(itemCost({ kind: 'unit', id: 'settler' }, b.p), UNITS.settler.cost)
+  })
 })
 
 test('bobři: sídlo jen u řeky či vody a záhon u řeky je hráz', () => {
@@ -109,13 +111,13 @@ test('lišky útočí z lesa silněji, vlci ve smečce, křečci a sovy jsou zbl
 test('vlčí sídla rostou pomaleji; křečci mají úrok, levnější nákup a pole, která nejdou vyplenit', () => {
   const wolf = beasts('tark')
   const wc = foundCity(wolf.s, unitsOf(wolf.s, 0).find(u => u.type === 'settler')!)!
-  applyWorld('folk'); const plain = growthNeed(wolf.s, wc); applyWorld('beasts')
-  assert.equal(growthNeed(wolf.s, wc), Math.round(plain * KIN_RULES.wolfGrowth))
+  const need = plain(() => growthNeed(wolf.s, wc))
+  assert.equal(growthNeed(wolf.s, wc), Math.round(need * KIN_RULES.wolfGrowth))
 
   const { s, p } = beasts('zahi')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   c.build = { kind: 'building', id: 'monument' }
-  applyWorld('folk'); const full = buyCost(s, c); applyWorld('beasts')
+  const full = plain(() => buyCost(s, c))
   assert.equal(buyCost(s, c), Math.ceil(full * KIN_RULES.hoardBuy))
   // Úrok: po odehraném kole má víc, než kolik dává samotný příjem.
   // Úrok: 3 % z pokladny, nejvýš 15 za tah – proti stejnému tahu bez zvířecích pravidel.
@@ -123,7 +125,7 @@ test('vlčí sídla rostou pomaleji; křečci mají úrok, levnější nákup a 
   for (const gold of [200, 5000]) {
     p.gold = gold
     const twin = deserialize(serialize(s))!
-    applyWorld('folk'); endPlayerTurn(twin, 0); applyWorld('beasts')
+    plain(() => endPlayerTurn(twin, 0))
     const base = twin.players[0].gold
     const live = deserialize(serialize(s))!
     endPlayerTurn(live, 0)
@@ -188,20 +190,17 @@ test('medvědi ve spánku neútočí, jen se brání; sídla nevyrábějí; mimo
 })
 
 test('slovo pro sídlo: každý druh má své a skloňuje se', () => {
-  applyWorld('beasts')
   setViewer('lume')
   assert.equal(worldText('Založit město. Ve městě není posádka. Vládněte třem městům.'), 'Založit hnízdo. Ve hnízdě není posádka. Vládněte třem hnízdům.')
   setViewer('aur')
   assert.equal(worldText('Vaše města rostou; bez měst nejde hrát.'), 'Vaše hradiště rostou; bez hradišť nejde hrát.')
   setViewer(null)
   assert.equal(worldText('Založit město.'), 'Založit město.')
-  applyWorld('folk')
 })
 
-test('zvířecí svět: počítač odehraje šedesát tahů bez chyby a každý druh má sídlo', () => {
-  const s = createGame('aur', 'normal', 'valley', undefined, 0, [], { nations: 8, world: 'beasts' })
+test('počítač odehraje šedesát tahů bez chyby a každý druh má sídlo', () => {
+  const s = createGame('aur', 'normal', 'valley', undefined, 0, [], { nations: 8 })
   for (const p of s.players) p.human = false
   while (!s.over && s.turn <= 60) { aiRound(s); drainEvents() }
   for (let pid = 0; pid < barbId(s); pid++) assert.ok(!s.players[pid].alive || citiesOf(s, pid).length >= 1, `druh ${s.players[pid].nation} má sídlo`)
-  applyWorld('folk')
 })

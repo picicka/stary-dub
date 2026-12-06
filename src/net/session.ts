@@ -6,7 +6,6 @@
 // Vrstva nezná prohlížeč ani způsob spojení.
 import type { Command } from '../game/commands.ts'
 import { PLAYABLE, type NationId } from '../game/data.ts'
-import type { World } from '../game/world.ts'
 
 export type Msg =
   | { t: 'hello'; name: string; token: string; v: string }
@@ -41,7 +40,7 @@ export interface HostEnd {
 export interface Member { name: string; nation: NationId; online: boolean; host: boolean }
 
 /** Místnost, jak ji vidí jeden hráč (`you` = jeho pořadí, zároveň číslo hráče ve hře). */
-export interface Lobby { code: string; info: string; /** Svět hry, který zvolil hostitel: podle něj se hráči ukážou národy, nebo zvířecí říše. */ world: World; max: number; members: Member[]; /** Národy soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
+export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Národy soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
 
 /** Co síťová vrstva potřebuje od hry. */
 export interface NetGame {
@@ -98,13 +97,12 @@ export class HostSession {
   private end: HostEnd
   private max: number
   private info: string
-  private world: World
   private version: string
   private game: NetGame
   private ev: NetEvents
 
-  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; world?: World; version: string; resume?: SavedSeat[] }, game: NetGame, ev: NetEvents) {
-    this.end = end; this.code = o.code; this.max = o.max; this.info = o.info; this.world = o.world ?? 'folk'; this.version = o.version; this.game = game; this.ev = ev
+  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; version: string; resume?: SavedSeat[] }, game: NetGame, ev: NetEvents) {
+    this.end = end; this.code = o.code; this.max = o.max; this.info = o.info; this.version = o.version; this.game = game; this.ev = ev
     const blank = { link: null, ready: false, pending: [] }
     if (o.resume) { this.peers = o.resume.map(m => ({ ...m, ...blank, pending: [] })); this.started = true }
     else this.peers = [{ token: o.token, name: o.name, nation: PLAYABLE[0], ...blank }]
@@ -118,7 +116,7 @@ export class HostSession {
   seats(): SavedSeat[] { return this.peers.map(p => ({ token: p.token, name: p.name, nation: p.nation })) }
 
   lobby(you = 0): Lobby {
-    return { code: this.code, info: this.info, world: this.world, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === 0 })) }
+    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === 0 })) }
   }
 
   private announce(): void {
@@ -337,7 +335,7 @@ export class ClientSession {
 
   private recv(m: Msg): void {
     if (this.stopped) return
-    if (m.t === 'lobby') { if (!this.view) this.ev.note?.(`hráč: jsem v místnosti ${m.lobby.code}, místo ${m.lobby.you}, svět ${m.lobby.world}`); this.view = m.lobby; this.seat = m.lobby.you; this.ev.lobby(m.lobby) }
+    if (m.t === 'lobby') { if (!this.view) this.ev.note?.(`hráč: jsem v místnosti ${m.lobby.code}, místo ${m.lobby.you}`); this.view = m.lobby; this.seat = m.lobby.you; this.ev.lobby(m.lobby) }
     else if (m.t === 'deny') this.finish(m.why)
     else if (m.t === 'bye') this.finish('Hostitel hru ukončil.')
     else if (m.t === 'chat') this.ev.chat(m.from ?? 0, m.text)

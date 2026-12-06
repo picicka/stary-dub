@@ -1,6 +1,6 @@
-# Tahák pro zvířecí svět
+# Tahák: rody, roční období a zvířecí jména
 
-Doplněk k `TAHAK.md`: zvířecí svět (Zvířata, „Starý dub“) má stejné jádro pravidel jako lidský, ale jiná jména, roční období a pro každý rod vlastní pravidlo, které mění způsob hry. Tady je jen to, co je jinak. Úplné znění vypíše `node scripts/pedia-dump.mjs beasts aur` (potřebuje běžící `npm run dev`); čísla jsou opsaná 1. 12. 2026 z encyklopedie a z `KIN_RULES` a `SEASON` v `src/game/rules.ts`.
+Doplněk k `TAHAK.md` (jádro pravidel s původními lidskými jmény): jiná jména, roční období a pro každý rod vlastní pravidlo, které mění způsob hry. Úplné znění vypíše `node scripts/pedia-dump.mjs aur` (potřebuje běžící `npm run dev`); čísla jsou opsaná 1. 12. 2026 z encyklopedie a z `KIN_RULES` a `SEASON` v `src/game/rules.ts`.
 
 Tahák vznikl z encyklopedie a kódu, ne z odehrané partie. Co se při hraní osvědčí, patří do `NAPADY.md`.
 
@@ -10,8 +10,8 @@ Cesty k vítězství (div se jmenuje Velký sněm, 800 výroby, 15 tahů), hra
 
 ## Hraní přes MCP
 
-- Nástroj `new_game` zatím neumí zvířecí svět založit (nemá volbu světa). Partii je potřeba založit ve hře a načíst nástrojem `load`, nebo do MCP volbu doplnit.
-- Příkazy používají stejná id jako v lidském světě (`warrior`, `aqueduct`, `sylv`…). Jména ve hře se liší podle rodu hráče – každý rod říká jednotkám po svém – takže se v příkazech i poznámkách držet id.
+- Nástroj `new_game` zakládá rovnou zvířecí partii. Výpisy MCP (`state`, `city`…) ale zatím mluví lidskými slovy (zlato, města).
+- Příkazy používají původní lidská id (`warrior`, `aqueduct`, `sylv`…). Jména ve hře se liší podle rodu hráče – každý rod říká jednotkám po svém – takže se v příkazech i poznámkách držet id.
 
 ## Slovník (id → jméno ve zvířecím světě, bobří názvosloví)
 

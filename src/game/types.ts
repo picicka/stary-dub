@@ -264,8 +264,6 @@ export interface GameState {
   /** Lidský hráč, který je právě na tahu. */
   cur: number
   maxTurns: number
-  /** Svět hry: lidské národy (výchozí), nebo zvířecí říše. */
-  world?: 'folk' | 'beasts'
   /**
    * Souběžné tahy (síťová hra): hráči, kteří se ještě nepotkali, táhnou zároveň; kteří se znají, střídají se mezi sebou.
    * `groups[pid]` = skupina hráče v tomto kole (nejnižší id ve skupině), `done` = kdo už kolo ukončil, `begun` = komu kolo začalo.

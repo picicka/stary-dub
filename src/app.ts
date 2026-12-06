@@ -12,7 +12,6 @@ import {
  swapBlock, slotOf } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
-import { applyWorld } from './game/world.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
 import { logClear, logEntries, logging, logNote, logNotes, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
@@ -30,9 +29,9 @@ export type Attention = { kind: 'research' } | { kind: 'tradition' } | { kind: '
 /** Nastavení síťové hry, které hostitel zvolil před otevřením místnosti. */
 export interface NetConfig { difficulty: Difficulty; scenario: ScenarioId; opts: GameOptions; seed?: number; info: string; max: number }
 
-const NET_KEY = 'hex4x-net'
-const JOIN_KEY = 'hex4x-join'
-const NAME_KEY = 'hex4x-name'
+const NET_KEY = 'stary-dub-net'
+const JOIN_KEY = 'stary-dub-join'
+const NAME_KEY = 'stary-dub-name'
 /** Obě strany musí mít stejná pravidla; číslo sestavení dosazuje Vite. */
 const NET_VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
 /** Druh řádků ladicího záznamu, které popisují síťové spojení. */
@@ -71,7 +70,7 @@ export class App implements MapHost {
   /** Za kolik tahů dorazí vybraná jednotka na pole pod kurzorem (0 = letos), nebo -1. */
   hoverEta = -1
   /** Tipy rádce: doporučení na mapě i v oknech a panel s radami. Platí pro všechny hry. */
-  hints = (() => { try { return localStorage.getItem('hex4x-hints') !== '0' } catch { return true } })()
+  hints = (() => { try { return localStorage.getItem('stary-dub-hints') !== '0' } catch { return true } })()
   /** Další klik na mapu určí cíl cesty, kterou mají dělníci postavit. */
   roadMode = false
   /** Pole, kde mohou vybraní dělníci stavět vylepšení (index → práce). */
@@ -255,7 +254,7 @@ export class App implements MapHost {
   }
 
   /** Stáhne záznam jako textový soubor – stránka nemá server, soubor vznikne přímo v prohlížeči. */
-  downloadLog(): void { this.saveFile(`stary-trun-zaznam-tah${this.state.turn}.txt`, logText(this.state), 'text/plain;charset=utf-8') }
+  downloadLog(): void { this.saveFile(`stary-dub-zaznam-tah${this.state.turn}.txt`, logText(this.state), 'text/plain;charset=utf-8') }
 
   /**
    * Stáhne balíček pro diagnostiku: uloženou hru, ladicí záznam (je-li zapnutý), sestavení a nastavení.
@@ -263,14 +262,14 @@ export class App implements MapHost {
    */
   downloadDiag(): void {
     const diag = {
-      kind: 'stary-trun-diag',
+      kind: 'stary-dub-diag',
       build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', version: typeof __VERSION__ === 'string' ? __VERSION__ : '', buildInfo: BUILD_INFO,
       when: new Date().toISOString(), turn: this.state.turn, me: this.me, net: this.net ? this.net.role : null,
       settings: { fine: this.scene.fine, zoom: this.scene.zoom, dpr: window.devicePixelRatio, screen: [window.innerWidth, window.innerHeight], hints: this.hints, agent: navigator.userAgent },
       log: logText(this.state),
       save: JSON.parse(serialize(this.state)),
     }
-    this.saveFile(`stary-trun-diagnostika-tah${this.state.turn}.json`, JSON.stringify(diag), 'application/json')
+    this.saveFile(`stary-dub-diagnostika-tah${this.state.turn}.json`, JSON.stringify(diag), 'application/json')
   }
 
   /** Řádek o síťovém spojení do ladicího záznamu, s časem na hodinách hráče. */
@@ -287,7 +286,7 @@ export class App implements MapHost {
    */
   downloadNetLog(): void {
     const head = [
-      'Starý trůn – záznam o síťovém spojení',
+      'Starý dub – záznam o síťovém spojení',
       `Sestavení: ${buildLabel()} (značka ${NET_VERSION})`,
       `Staženo: ${new Date().toISOString()}`,
       `Prohlížeč: ${navigator.userAgent}`,
@@ -295,7 +294,7 @@ export class App implements MapHost {
       `Role: ${this.net ? (this.net.role === 'host' ? 'hostitel' : 'připojený hráč') : 'mimo místnost'}${LOCAL_NET ? ', zkušební spojení mezi panely' : ''}`,
       '',
     ]
-    this.saveFile('stary-trun-spojeni.txt', [...head, ...logNotes(NET_LOG)].join('\n') + '\n', 'text/plain;charset=utf-8')
+    this.saveFile('stary-dub-spojeni.txt', [...head, ...logNotes(NET_LOG)].join('\n') + '\n', 'text/plain;charset=utf-8')
   }
 
   private saveFile(name: string, text: string, type: string): void {
@@ -370,7 +369,7 @@ export class App implements MapHost {
         // Hráč, který má hru na pozadí, to uvidí v názvu panelu.
         if (document.hidden) {
           const title = document.title
-          document.title = '🔔 Zvoní na vás – Starý trůn'
+          document.title = '🔔 Zvoní na vás – Starý dub'
           const back = () => { if (!document.hidden) { document.title = title; document.removeEventListener('visibilitychange', back) } }
           document.addEventListener('visibilitychange', back)
         }
@@ -381,8 +380,6 @@ export class App implements MapHost {
   private onLobby(l: Lobby): void {
     if (this.inGame) this.hud.render()
     else if (!this.net?.started) {
-      // Připojený hráč svět nevolil: jména a obrázky národů se mu ukážou podle světa, který zvolil hostitel.
-      if (this.net?.role === 'client') applyWorld(l.world)
       this.hud.showLobby()
     }
   }
@@ -391,13 +388,13 @@ export class App implements MapHost {
   async hostGame(cfg: NetConfig): Promise<void> {
     this.leaveNet()
     this.netCfg = cfg
-    this.netNote(`zakládám hru: ${cfg.info}, svět ${cfg.opts.world ?? 'folk'}, verze ${NET_VERSION}`)
+    this.netNote(`zakládám hru: ${cfg.info}, verze ${NET_VERSION}`)
     this.hud.showConnecting('Otevírám místnost…')
     for (let k = 0; k < 4; k++) {
       const code = roomCode()
       try {
         const end = await this.transport.host(code)
-        this.net = new HostSession(end, { code, name: this.playerName || 'Hostitel', token: newToken(), max: cfg.max, info: cfg.info, world: cfg.opts.world ?? 'folk', version: NET_VERSION }, this.netGame(), this.netEvents())
+        this.net = new HostSession(end, { code, name: this.playerName || 'Hostitel', token: newToken(), max: cfg.max, info: cfg.info, version: NET_VERSION }, this.netGame(), this.netEvents())
         this.hud.showLobby()
         return
       } catch (e) {
@@ -449,7 +446,7 @@ export class App implements MapHost {
     this.hud.showConnecting('Otevírám místnost…')
     try {
       const end = await this.transport.host(code)
-      this.net = new HostSession(end, { code, name: seats[0].name, token: seats[0].token, max: seats.length, info: '', world: s.world, version: NET_VERSION, resume: seats }, this.netGame(), this.netEvents())
+      this.net = new HostSession(end, { code, name: seats[0].name, token: seats[0].token, max: seats.length, info: '', version: NET_VERSION, resume: seats }, this.netGame(), this.netEvents())
       this.begin(s)
       this.hud.toast(`Místnost ${code} je znovu otevřená. Spoluhráči se vrátí stejným kódem.`)
     } catch (e) {
@@ -649,8 +646,6 @@ export class App implements MapHost {
 
   private begin(s: GameState, then?: () => void): void {
     this.state = s
-    // Jména a texty podle světa hry (lidské národy, nebo zvířecí říše).
-    applyWorld(s.world)
     // Setkání z dřívějška (načtená hra) se znovu neohlašují.
     this.greeted.clear()
     for (const p of s.players) for (const m of p.met) this.greeted.add(`${p.id}:${m}`)
@@ -1232,7 +1227,7 @@ export class App implements MapHost {
 
   toggleHints(on = !this.hints): void {
     this.hints = on
-    try { localStorage.setItem('hex4x-hints', on ? '1' : '0') } catch { /* bez úložiště */ }
+    try { localStorage.setItem('stary-dub-hints', on ? '1' : '0') } catch { /* bez úložiště */ }
     sfx('click')
     this.hud.toast(on ? 'Tipy zapnuty: žárovka označuje doporučenou volbu.' : 'Tipy vypnuty. Zapnete je žárovkou v horní liště (klávesa I).')
     this.refresh()

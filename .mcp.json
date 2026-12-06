@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "stary-trun": {
+    "stary-dub": {
       "command": "node",
       "args": ["scripts/mcp.mjs"]
     }

@@ -1,7 +1,7 @@
 // Měření: jak často barbaři vyrazí na jednotku, která jde kolem jejich tábora.
 // Hra se nechá dohrát počítači do zvoleného tahu, pak se ke každému táboru zkusmo postaví cizí jednotka
 // ve vzdálenosti 1–3 pole a tři kola obchází tábor. Počítá se, jak často byla napadena a v jaké síle tábor byl.
-//   node scripts/barb-probe.mjs [svět folk|beasts] [počet semínek] [tahy, např. 12,30]
+//   node scripts/barb-probe.mjs [počet semínek] [tahy, např. 12,30]
 import { createGame, endTurn, serialize, deserialize } from '../src/game/state.ts'
 import { aiTurn } from '../src/game/ai.ts'
 import { drainEvents, makeUnit, unitsOf, unitsAt, cityAt, idx, tilesWithin, moveUnit } from '../src/game/rules.ts'
@@ -9,9 +9,8 @@ import { TERRAIN, DIFFICULTY } from '../src/game/data.ts'
 import { hexDist } from '../src/game/hex.ts'
 import { barbId } from '../src/game/types.ts'
 
-const world = process.argv[2] || 'folk'
-const seeds = +(process.argv[3] || 6)
-const TURNS = (process.argv[4] || '12,30,60').split(',').map(Number)
+const seeds = +(process.argv[2] || 6)
+const TURNS = (process.argv[3] || '12,30,60').split(',').map(Number)
 const TYPES = ['warrior', 'settler', 'spearman']
 const ring = (s, cx, cy, d) => tilesWithin(s, cx, cy, d).filter(([x, y]) => hexDist(x, y, cx, cy) === d && TERRAIN[s.tiles[idx(s, x, y)].t].passable && !unitsAt(s, x, y).length && !cityAt(s, x, y))
 
@@ -19,7 +18,7 @@ for (const diff of Object.keys(DIFFICULTY)) {
   const stat = {}
   const camp = { n: 0, guard: 0, raiders: 0 }
   for (let seed = 1; seed <= seeds; seed++) {
-    const s = createGame('aur', diff, 'random', seed * 101, 0, [], { nations: 4, world })
+    const s = createGame('aur', diff, 'random', seed * 101, 0, [], { nations: 4 })
     for (const stop of TURNS) {
       while (!s.over && s.turn < stop) { aiTurn(s, 0); endTurn(s); drainEvents() }
       if (s.over) break

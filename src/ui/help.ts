@@ -88,7 +88,7 @@ export function showAbout(h: Hud): void {
   const inGame = h.app.inGame
   const version = typeof __VERSION__ === 'string' && __VERSION__ ? __VERSION__ : ''
   h.open('about', `${ic('star')}O${NB}hře`, `
-    <h4>Starý trůn</h4>
+    <h4>Starý dub</h4>
     <p>${esc('Hexová tahová strategie v pixel artu, která běží celá v prohlížeči. Původní hra s vlastními pravidly, národy i grafikou.')}</p>
     <ul>
       <li>${esc('Šest scénářů: Údolí Starého trůnu, Souostroví Sedmi větrů, Souboj v\u00a0průsmyku pro dva, Velká řeka, Trůnní město a\u00a0náhodná Neznámá země.')}</li>

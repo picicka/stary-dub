@@ -21,7 +21,7 @@ const KIN_SHOTS: Partial<Record<NationId, Partial<Record<UnitId, Shot>>>> = {
 }
 
 /** Střela pro útok na dálku. Stroje vrhají kámen, střelci šípy; zvířecí střelci podle `KIN_SHOTS`. */
-export function shotFor(beasts: boolean, nation: NationId | undefined, type: UnitId | undefined, siege: boolean): Shot {
+export function shotFor(nation: NationId | undefined, type: UnitId | undefined, siege: boolean): Shot {
   if (siege) return ROCK
-  return (beasts && nation && type && KIN_SHOTS[nation]?.[type]) || ARROW
+  return (nation && type && KIN_SHOTS[nation]?.[type]) || ARROW
 }

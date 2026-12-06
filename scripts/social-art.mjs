@@ -17,7 +17,7 @@ const og = `<style>${css}
   p { position: absolute; bottom: 104px; width: 100%; text-align: center; font-size: 46px; color: #fff; text-shadow: 3px 3px 0 #0b1020; }
   .em { position: absolute; bottom: 22px; width: 100%; display: flex; justify-content: center; gap: 18px; }
   .em img { width: 72px; height: 72px; }
-</style><div class="shade"></div><h1>Starý trůn</h1><p>Hexová tahová strategie v prohlížeči</p>
+</style><div class="shade"></div><h1>Starý dub</h1><p>Hexová tahová strategie v prohlížeči</p>
 <div class="em">${['aur', 'khar', 'lume', 'morv', 'sylv', 'tark', 'thal', 'zahi'].map(n => { try { return `<img src="${png(`public/assets/ui/em_${n}.png`)}">` } catch { return '' } }).join('')}</div>`
 
 const icon = n => `<style>${css}

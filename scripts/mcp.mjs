@@ -279,7 +279,7 @@ const TOOLS = [
       // Umí i balíček pro diagnostiku stažený ze hry (Menu → Diagnostika): partie je v něm pod klíčem save, záznam se uloží vedle.
       let text = readFileSync(a.path, 'utf8'), head = ''
       const raw = JSON.parse(text)
-      if (raw?.kind === 'stary-trun-diag') {
+      if (raw?.kind === 'stary-dub-diag') {
         text = JSON.stringify(raw.save)
         head = `Balíček pro diagnostiku: sestavení ${raw.build}, staženo ${raw.when}, tah ${raw.turn}, hráč ${raw.me}${raw.net ? `, síťová hra (${raw.net})` : ''}; zobrazení ${JSON.stringify(raw.settings)}.\n`
         if (raw.log) { writeFileSync(a.path + '.log.txt', raw.log); head += `Ladicí záznam (${raw.log.split('\n').length} řádků) uložen do ${a.path}.log.txt.\n` } else head += 'Ladicí záznam v balíčku není (hráč ho neměl zapnutý).\n'
@@ -302,7 +302,7 @@ const TOOLS = [
       const browser = await chromium.launch()
       try {
         const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: a.scale === 2 ? 2 : 1 })
-        await page.addInitScript(([key, save, fine]) => { localStorage.setItem(key, save); localStorage.setItem('hex4x-fine', fine ? '1' : '0') }, [`hex4x-save-v${s.version}`, serialize(s), a.fine !== false])
+        await page.addInitScript(([key, save, fine]) => { localStorage.setItem(key, save); localStorage.setItem('stary-dub-fine', fine ? '1' : '0') }, [`stary-dub-save-v${s.version}`, serialize(s), a.fine !== false])
         await page.goto(url, { timeout: 8000 }).catch(() => { throw new Error(`Vývojový server na ${url} neodpovídá. Spusťte npm run dev, nebo zadejte jeho adresu v url.`) })
         await page.waitForFunction(() => window.game?.isRunning, null, { timeout: 15000 })
         await page.click('[data-a="m-continue"]')
@@ -324,7 +324,7 @@ const TOOLS = [
 // ---------------------------------------------------------------- protokol MCP (JSON-RPC 2.0 po řádcích)
 const send = msg => process.stdout.write(JSON.stringify(msg) + '\n')
 async function handle(m) {
-  if (m.method === 'initialize') return { protocolVersion: m.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'stary-trun', version: '0.1.0' }, instructions: 'Nástroje pro hraní a zkoušení hry Starý trůn přímo nad jejími pravidly. Začněte new_game, pak state; hraje se nástrojem command a tahy se ukončují end_turn. Souřadnice polí jsou x,y od levého horního rohu.' }
+  if (m.method === 'initialize') return { protocolVersion: m.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'stary-dub', version: '0.1.0' }, instructions: 'Nástroje pro hraní a zkoušení hry Starý dub přímo nad jejími pravidly. Začněte new_game, pak state; hraje se nástrojem command a tahy se ukončují end_turn. Souřadnice polí jsou x,y od levého horního rohu.' }
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) }
   if (m.method === 'tools/call') {

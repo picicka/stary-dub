@@ -1,4 +1,6 @@
-# Starý trůn – roadmapa
+# Starý dub – roadmapa
+
+Odbočka ze Starého trůnu (6. 12. 2026): hotové body níže pocházejí ze společné historie a část z nich mluví o lidském světě, který tu už není.
 
 Co chceme ve hře udělat a v jakém pořadí. Hotové body odškrtáváme, nové připisujeme tam, kam patří podle priority.
 

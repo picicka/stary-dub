@@ -37,14 +37,13 @@ mkdirSync(dir, { recursive: true })
 if (!args.includes('--report')) for (const [name, set] of VARIANTS) {
   if (existsSync(file(name))) continue
   console.error(`▶ ${name}`)
-  const a = ['scripts/balance.mjs', per, '--quick', '--world', 'beasts', '--out', file(name)]
+  const a = ['scripts/balance.mjs', per, '--quick', '--out', file(name)]
   if (set === null) a.push('--no-seasons'); else if (set) a.push('--set', set)
   spawnSync('node', a, { stdio: ['ignore', 'ignore', 'inherit'] })
 }
 
 const { NATIONS } = await import('../src/game/data.ts')
-const { applyWorld } = await import('../src/game/world.ts')
-applyWorld('beasts')
+await import('../src/game/world.ts')
 const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN)
 const f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '–')
 const kins = new Set()

@@ -92,7 +92,7 @@ out.afterTurns = [await st(host), await st(p1), await st(p2)]
 out.loads = await Promise.all(pages.map(p => p.evaluate(() => window.app.hud ? 1 : 0)))
 await p1.screenshot({ path: `${dir}/8-anna-turn.png` })
 // Výpadek: Anna zavře panel, když je na tahu hostitel; hostitel dohraje, pak ukončí tah za ni.
-const seat = await p1.evaluate(() => sessionStorage.getItem('hex4x-join') ?? localStorage.getItem('hex4x-join'))
+const seat = await p1.evaluate(() => sessionStorage.getItem('stary-dub-join') ?? localStorage.getItem('stary-dub-join'))
 await p1.close()
 await host.bringToFront()
 await host.waitForFunction(() => !window.app.net.online(1), null, { timeout: 30000 })
@@ -107,7 +107,7 @@ await host.click('#confirm-yes')
 await host.waitForFunction(() => window.app.state.cur === 2 && !window.app.busy, null, { timeout: 15000 })
 // Anna se vrací odkazem na totéž místo.
 const p1b = await open('anna2', out.url)
-await p1b.evaluate(([v, r]) => (r ? localStorage : sessionStorage).setItem('hex4x-join', v), [seat, real])
+await p1b.evaluate(([v, r]) => (r ? localStorage : sessionStorage).setItem('stary-dub-join', v), [seat, real])
 out.rejoinButton = await p1b.evaluate(() => !!document.querySelector('[data-a="n-rejoin"]') || document.querySelector('#netcode')?.value)
 await p1b.click('[data-a="n-join"]')
 await p1b.waitForFunction(() => window.app.inGame && window.app.net?.ready, null, { timeout: 30000 })
