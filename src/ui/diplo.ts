@@ -56,7 +56,7 @@ export function showDiplo(h: Hud, msg = ''): void {
     const embassy = emb
       ? `<button class="ibtn" data-a="dip" data-v="expel:${p.id}"${tip(`${w.expel}|Zruší ${w.acc} a s ním otevřené hranice${p.human ? '' : '; vztah se zhorší o 10'}.`)}>${ic('chat', 's')}${w.expel}</button>`
       : `<button class="ibtn" data-a="dip" data-v="embassy:${p.id}" ${eb ? 'disabled' : ''}${tip(`${w.nom}|Každá strana zaplatí ${EMBASSY_COST} žaludů${p.human ? '' : `, vztah se zlepší o ${EMBASSY_ATT}`}. Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; bez něj nejde sjednat otevřené hranice ani spojenectví.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Nepřijmou při vztahu pod ${EMBASSY_MIN}.`}${eb ? `\nNelze: ${eb}` : ''}`)}>${ic('chat', 's')}${EMBASSY_COST}</button>`
-    const view = h.me.viewed?.[p.id] ? '' : `<button class="ibtn" data-a="dip" data-v="view:${p.id}" ${vb ? 'disabled' : ''}${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ' Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).'}${vb ? `\nNelze: ${vb}` : ''}`)}>${ic('road', 's')}</button>`
+    const view = h.me.viewed?.[p.id] ? '' : `<button class="ibtn" data-a="dip" data-v="view:${p.id}" ${vb ? 'disabled' : ''}${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).${(p.attitude[my] ?? 0) < 0 ? `\nTeď odmítnou: vztah k vám je ${p.attitude[my]}.` : ''}`}${vb ? `\nNelze: ${vb}` : ''}`)}>${ic('road', 's')}</button>`
     const ob = openBlock(s, p.id, my)
     const borders = pact ? '' : `<button class="ibtn" data-a="dip" data-v="borders:${p.id}" ${ob ? 'disabled' : ''}${tip(`Otevřít hranice|Na ${OPEN_TURNS} tahů smí vojsko obou rodů na území toho druhého. Bez smlouvy se na cizí území v míru vstupuje jen s civilními jednotkami a průzkumníky.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když jsou k vám aspoň vstřícní (vztah ${OPEN_AT}+).`}${ob ? `\nNelze: ${ob}` : ''}`)}>${ic('flag', 's')}Hranice</button>`
     const targets = p.human ? [] : h.rivals.filter(q => q.id !== p.id && q.alive && h.me.met.includes(q.id))
@@ -102,9 +102,10 @@ export function checkContacts(h: Hud): void {
 
 /**
  * Okno prvního setkání: kdo to je, jak si stojí a co s tím. Nabízí jen kroky, které hra už umí (dar, okno
- * diplomacie), takže nemění pravidla ani rovnováhu.
+ * diplomacie), takže nemění pravidla ani rovnováhu. `msg` je odpověď na krok, který hráč v okně právě udělal
+ * (výměna pohledu, dar); okno po něm zůstane otevřené, aby se odpověď nedala přehlédnout.
  */
-export function showContact(h: Hud, pid: number): void {
+export function showContact(h: Hud, pid: number, msg = ''): void {
   const s = h.s, p = s.players[pid], n = NATIONS[p.nation], my = h.my
   const GREET: Record<string, string> = {
     aggressive: 'Tak vy jste ti noví sousedé. Držte se svých hranic a nebude zle.',
@@ -118,8 +119,8 @@ export function showContact(h: Hud, pid: number): void {
   const mine = militaryPower(s, my), theirs = militaryPower(s, pid)
   const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
   const att = p.attitude[my] ?? 0
-  sfx('quest')
-  h.open('contact', `První setkání: ${n.name}`, `
+  if (!msg) sfx('quest')
+  h.open('contact', `První setkání: ${n.name}`, `${msg ? `<p style="color:var(--gold);margin-top:0">${esc(msg)}</p>` : ''}
     <div class="contact" style="--c:${n.css}">
       <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>
@@ -135,7 +136,7 @@ export function showContact(h: Hud, pid: number): void {
         ${p.human ? '' : `<p class="sub">${esc(PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>`}
       </div>
     </div>`,
-    `${s.players[my].viewed?.[pid] || atWar(s, my, pid) ? '' : `<button class="btn" data-a="contact-view" data-v="${pid}"${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? ' Sami ji nabízejí.' : p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ' Přijmou, když k vám nejsou nedůvěřiví.'}`)}>${ic('road', 's')}${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? 'Přijmout výměnu pohledu' : 'Výměna pohledu'}</button>`}
+    `${s.players[my].viewed?.[pid] || atWar(s, my, pid) ? '' : `<button class="btn" data-a="contact-view" data-v="${pid}"${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? ' Sami ji nabízejí.' : p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).${att < 0 ? `\nTeď odmítnou: vztah k vám je ${signed(att)}.` : ''}`}`)}>${ic('road', 's')}${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? 'Přijmout výměnu pohledu' : 'Výměna pohledu'}</button>`}
      <button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
      <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi rody, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
      <button class="btn" data-a="close">Pozdravit</button>`, '780px')

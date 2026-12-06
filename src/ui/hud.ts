@@ -374,8 +374,8 @@ export class Hud {
       case 'log-save': sfx('click'); app.downloadLog(); break
       case 'pedia': sfx('click'); this.showPedia(arg); break
       case 'close': sfx('click'); this.closeModal(); break
-      case 'contact-view': { const msg = app.diplo('view', Number(arg), ''); this.closeModal(); if (msg) this.toast(msg); this.checkOffers(); break }
-      case 'contact-gift': { const msg = app.diplo('gift', Number(arg), ''); this.closeModal(); if (msg) this.toast(msg); break }
+      // Odpověď zůstane v okně prvního setkání (dřív bliklo jen na dvě vteřiny v poli dole a dalo se přehlédnout).
+      case 'contact-view': case 'contact-gift': this.showContact(Number(arg), app.diplo(a === 'contact-view' ? 'view' : 'gift', Number(arg), '')); break
       case 'seat': this.seatTaken(); break
       case 'city-close': app.openCity(null); break
       case 'build': {
@@ -1925,7 +1925,7 @@ export class Hud {
    * Okno prvního setkání: kdo to je, jak si stojí a co s tím. Nabízí jen kroky, které hra už umí (dar, okno
    * diplomacie), takže nemění pravidla ani rovnováhu.
    */
-  showContact(pid: number): void { diplo.showContact(this, pid) }
+  showContact(pid: number, msg = ''): void { diplo.showContact(this, pid, msg) }
 
   /** Ukáže další nabídku (mír, spojenectví), která čeká na hráče u počítače. */
   checkOffers(): void {
