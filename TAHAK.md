@@ -52,7 +52,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 
 ## Pole a suroviny
 
-- Záhon +1 jídlo (4 tahy), lom +1 výroba (5), ohrada +1 jídlo a +1 výroba (4), dřevárna +1 výroba (4), trhová ves +1 žalud (5), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
+- Hrabáči stojí 55 výroby. Záhon +1 jídlo (6 tahů), lom +1 výroba (7), ohrada +1 jídlo a +1 výroba (6), dřevárna +1 výroba (6), trhová ves +1 žalud (7), loviště +1 jídlo (6), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
 - Kozli a křemen jsou strategické: každý vylepšený zdroj uživí 2 jednotky (běžec, kopiník na kozlu; drápník, pancéřník). Chybějící surovinu lze koupit v diplomacii.
 - Pahorkatina a les: krok stojí 2 body pohybu, obránce má +25 %. Přechod řeky stojí bod navíc.
 

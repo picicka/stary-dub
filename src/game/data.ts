@@ -96,12 +96,12 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
 
 export interface ImprovementDef { name: string; verb: string; turns: number; tech: TechId; food: number; prod: number; gold: number }
 export const IMPROVEMENTS: Record<ImprovementId, ImprovementDef> = {
-  farm: { name: 'Záhon', verb: 'Založit záhon', turns: 4, tech: 'agriculture', food: 1, prod: 0, gold: 0 },
-  mine: { name: 'Lom', verb: 'Vyhrabat lom', turns: 5, tech: 'mining', food: 0, prod: 1, gold: 0 },
-  pasture: { name: 'Ohrada', verb: 'Postavit ohradu', turns: 4, tech: 'husbandry', food: 1, prod: 1, gold: 0 },
-  lumber: { name: 'Dřevárna', verb: 'Postavit dřevárnu', turns: 4, tech: 'forestry', food: 0, prod: 1, gold: 0 },
-  village: { name: 'Trhová ves', verb: 'Založit trhovou ves', turns: 5, tech: 'currency', food: 0, prod: 0, gold: 1 },
-  fishery: { name: 'Loviště', verb: 'Zřídit loviště', turns: 4, tech: 'fishing', food: 1, prod: 0, gold: 0 },
+  farm: { name: 'Záhon', verb: 'Založit záhon', turns: 6, tech: 'agriculture', food: 1, prod: 0, gold: 0 },
+  mine: { name: 'Lom', verb: 'Vyhrabat lom', turns: 7, tech: 'mining', food: 0, prod: 1, gold: 0 },
+  pasture: { name: 'Ohrada', verb: 'Postavit ohradu', turns: 6, tech: 'husbandry', food: 1, prod: 1, gold: 0 },
+  lumber: { name: 'Dřevárna', verb: 'Postavit dřevárnu', turns: 6, tech: 'forestry', food: 0, prod: 1, gold: 0 },
+  village: { name: 'Trhová ves', verb: 'Založit trhovou ves', turns: 7, tech: 'currency', food: 0, prod: 0, gold: 1 },
+  fishery: { name: 'Loviště', verb: 'Zřídit loviště', turns: 6, tech: 'fishing', food: 1, prod: 0, gold: 0 },
 }
 /** Vymýcení lesa: les zmizí a nejbližší město dostane jednorázově výrobu. */
 export const CLEAR = { name: 'Vymýcení lesa', verb: 'Vymýtit les', turns: 3, tech: 'bronze' as TechId, prod: 20 }
@@ -255,7 +255,7 @@ export interface UnitDef {
 export const UNITS: Record<UnitId, UnitDef> = {
   settler: { name: 'Stěhovaví', desc: 'Založí nové město.', cost: 62, move: 2, str: 0, civilian: true },
   trader: { name: 'Krosnář', desc: 'Dojde k jinému sídlu a založí obchodní stezku ze sídla, kde vznikl. Stezka pak každý tah vynáší žaludy.', cost: 40, move: 2, str: 0, civilian: true, tech: 'currency' },
-  worker: { name: 'Hrabáči', desc: 'Vylepšují pole, stavějí stezky a opravují, co nepřítel vyplenil.', cost: 36, move: 2, str: 0, civilian: true },
+  worker: { name: 'Hrabáči', desc: 'Vylepšují pole, stavějí stezky a opravují, co nepřítel vyplenil.', cost: 55, move: 2, str: 0, civilian: true },
   scout: { name: 'Čenich', desc: 'Rychlý průzkumník, terén ho nezpomaluje.', cost: 22, move: 3, str: 5, ignoreTerrain: true, sight: 3, upgrade: ['horseman'] },
   warrior: { name: 'Rváč', desc: 'Základní pěchota.', cost: 28, move: 2, str: 8, upgrade: ['swordsman', 'spearman'] },
   spearman: { name: 'Bodlinář', desc: 'Pěchota s bodci, +50 % proti rychlým útočníkům.', cost: 42, move: 2, str: 11, tech: 'bronze', antiMounted: true, upgrade: ['swordsman'] },

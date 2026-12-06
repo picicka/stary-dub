@@ -248,7 +248,7 @@ test('pole: volba vylepšení, zavlažování jen u řeky, rozpracovanost na pol
   assert.equal(w.workLeft, full - 1)
   // Přestavba stojícího vylepšení trvá déle.
   t.imp = 'farm'; delete t.job; delete t.jobLeft
-  assert.equal(tj2(s, flat, 0).find(j => j.job === 'village')!.turns, 5 + 2)
+  assert.equal(tj2(s, flat, 0).find(j => j.job === 'village')!.turns, 7 + 2)
 }))
 
 test('plenění: vyřadí vylepšení a surovinu, pak stezku, a přeruší spojení měst', () => {
