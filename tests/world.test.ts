@@ -61,6 +61,13 @@ test('zvířecí svět: každý druh říká jednotkám po svém a po odchodu hr
   setViewer('tark')
   assert.equal(UNITS.scout.name, 'Čenich', 'čenich patří šelmám')
   assert.equal(kinUnitName('lume', 'scout'), 'Bystrozrak', 'jméno cizí jednotky podle jejího druhu')
+  // Cizí jméno, které je zároveň obecné (liščí Čenich, krysí Rváč), převod rodu, který se dívá, nepřepíše.
+  setViewer('aur')
+  const plainText = (t: string) => worldText(t).replace(/\u2060/g, '')
+  assert.equal(plainText(`Na poli stojí ${kinUnitName('sylv', 'scout')} a ${kinUnitName('barb', 'warrior')}.`), 'Na poli stojí Čenich a Rváč.')
+  assert.equal(plainText('Rváč a Čenich'), 'Pleskač a Potápěč', 'obecná jména v textu se dál převádějí')
+  assert.equal(kinUnitName('aur', 'scout'), 'Potápěč', 'vlastní jméno beze značky')
+  setViewer('tark')
   // Uvnitř jednoho druhu se žádné jméno neopakuje.
   for (const n of PLAYABLE) { setViewer(n); const names = UNIT_IDS.map(id => UNITS[id].name); assert.equal(new Set(names).size, names.length, `${n}: ${names.filter((x, i) => names.indexOf(x) !== i).join(', ')}`) }
   setViewer(null)

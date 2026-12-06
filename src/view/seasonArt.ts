@@ -144,7 +144,7 @@ function add(sc: Phaser.Scene, s: Sheet, atlas: string, frame: string, how: stri
   ctx.clearRect(s.x, s.y, w, h)
   ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, s.x, s.y, w, h)
   const img = ctx.getImageData(s.x, s.y, w, h)
-  paint(img.data, w, h, how, /^(h2_|trh_|riverh_|fh_|ih_|rh_)/.test(frame) || /^city_\dh/.test(frame), nationColors(frame))
+  paint(img.data, w, h, how, /^(h2_|trh_|riverh_|fh_|ih_|rh_)/.test(frame), nationColors(frame))
   ctx.putImageData(img, s.x, s.y)
   s.tex.add(frame, 0, s.x, s.y, w, h)
   s.x += w + PAD; s.row = Math.max(s.row, h); s.dirty = true

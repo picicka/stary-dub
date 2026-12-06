@@ -716,29 +716,10 @@ const drawnWalk = (g, spec) => Object.entries(spec).filter(([k]) => k !== "from"
   return [k, all.join("\n")]
 })
 
-// Každá jednotka má i jemnou podobu `u_<typ>h` (a její snímky chůze `u_<typ>h_wN`), převedenou z téže kresby.
-// Ruční detaily jemné podoby, které automatický převod nepřidá: [x, y, barva] v bodech jemné kresby 40 × 40.
-// Platí i pro snímky chůze, proto se týkají jen horní poloviny postavy (nohy se mezi snímky hýbou).
-const HD_DETAIL = {
-  warrior: [
-    // přezka na opasku a záhyby haleny
-    [18, 26, "y"], [19, 26, "x"], [18, 27, "Y"], [19, 27, "y"],
-    [19, 19, "M"], [19, 21, "M"], [19, 23, "M"], [22, 20, "M"], [22, 22, "M"],
-    // cvoky na štítu a kovová puklice uprostřed
-    [4, 19, "W"], [9, 18, "W"], [3, 25, "W"], [10, 26, "W"], [6, 28, "W"],
-    [6, 22, "u"], [7, 22, "W"], [6, 23, "t"], [7, 23, "u"],
-    // suky a otlučená hlava kyje
-    [30, 5, "B"], [32, 8, "B"], [29, 8, "b"], [31, 3, "w"],
-    // ústa a stín pod bradou
-    [21, 13, "R"], [20, 13, "F"], [18, 15, "F"], [19, 15, "F"],
-  ],
-}
+// Každá jednotka má i jemnou podobu `u_…h` (a její snímky chůze `u_…h_wN`), převedenou z téže kresby.
 const unitPair = (name, g) => {
   sprite(name, { w: 20, h: 20, outline: "k" }, g)
-  const type = name.replace(/^u_([a-z]+).*/, "$1")
-  const rows = hdGrid(g, 20, 20).split("\n").map((r) => r.split(""))
-  for (const [x, y, k] of HD_DETAIL[type] ?? []) if (rows[y]?.[x] && rows[y][x] !== ".") rows[y][x] = k
-  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, rows.map((r) => r.join("")).join("\n"))
+  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, hdGrid(g, 20, 20))
 }
 // Zvířecí svět: jednotky každého druhu vznikají z lidských kreseb, ale každý druh je jiné zvíře. Kůže se změní v srst
 // (zástupné barvy $ a !, které hra přebarví podle druhu), hlava dostane uši, čenich a znaky druhu, za postavou je jeho ocas.
@@ -840,12 +821,7 @@ const beastSwim = (rows, ey) => {
   return out
 }
 const joinRows = (rows) => rows.map((r) => r.join("")).join("\n")
-for (const [type, g] of Object.entries(UNITS)) {
-  unitPair("u_" + type, g) // zástupné barvy N/M; národní barvy dosadí hra za běhu
-  if (WALK_ROWS[type]) { for (const [k, w] of drawnWalk(g, WALK_ROWS[type])) unitPair(`u_${type}_${k}`, w); continue }
-  const walk = NO_LEGS.includes(type) ? null : walkFrames(g)
-  if (walk) walk.forEach((w, i) => unitPair(`u_${type}_w${i + 1}`, w))
-}
+// Kresby v UNITS jsou jen předloha: samy se jako snímky neukládají, zvířata z nich vznikají níž (beastBody, KIN_HAND).
 // ---------------------------------------------------------------- ručně kreslená zvířata (všech osm druhů)
 // Tělo zvířete je nakreslené jednou a každá jednotka na něj obléká svou výstroj.
 //  – Čtyřnožci (vlci, lišky, medvědi, jezevci) běhají po čtyřech a zbraně nesou na hřbetě nebo v zubech.
@@ -1335,6 +1311,13 @@ for (const kin of KINS) {
     const s = kinShip(kin, size), name = `u_b${kin}${type}`
     if (Array.isArray(s)) { unitPair(name, s[0]); unitPair(`${name}_w1`, s[0]); unitPair(`${name}_w2`, s[1]) } else unitPair(name, s)
   }
+}
+// Obecné stroje (`u_b<typ>`) pro krysáky a svobodné kmeny: sami je nestaví a ukořistěné rozbijí, ale ať mají vždy obrázek.
+// Tlačí je vlčí tahoun; srst přebarví hra podle rodu, takže u krysáků je šedý.
+unitPair("u_btower", kinPosed("tark", false)); unitPair("u_btower_o", kinPosed("tark", true))
+for (const type of ["catapult", "trebuchet", "ram", "ballista"]) {
+  const s = kinSiege("tark", type === "ballista" ? "trebuchet" : type), name = `u_b${type}`
+  if (Array.isArray(s)) { unitPair(name, s[0]); unitPair(`${name}_w1`, s[0]); unitPair(`${name}_w2`, s[1]) } else unitPair(name, s)
 }
 
 // Vory se zvířecí posádkou místo lodí (srst posádky přebarví hra podle druhu).

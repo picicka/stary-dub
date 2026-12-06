@@ -53,7 +53,7 @@ export function showGuide(h: Hud, page = 0): void {
   const upic = (type: string, w = 72) => img(unitIconUrl(type, nat), w)
   const li = (items: string[]) => `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
   const pages: [string, string, string][] = [
-    ['O co jde', pic(`p_${nat}`, 120) + pic('f_ruins', 96) + pic('b_wonder', 80),
+    ['O co jde', pic(`p_b_${nat}`, 120) + pic('f_ruins', 96) + pic('b_wonder', 80),
       `<p>${esc('Vedete svůj rod v zemi, kde osiřel Starý dub. Hraje se na tahy: nejdřív rozdáte rozkazy vy, potom táhnou soupeři a krysáci. Délku hry volíte při zakládání (běžně 120 tahů).')}</p>` +
       li(['Dobytí: držte své sídelní město a většinu cizích po 5 tahů.', `Div: vyzkoumejte Kalendář hvozdu, dostavte Velký sněm jako první a udržte jeho město ${WONDER_TURNS} tahů. Kdo město dobude, získá sněm pro sebe.`, 'Sláva: mějte po posledním tahu nejvyšší skóre.']) +
       `<p>${esc('Stačí jedna z cest. Prohrajete, když ztratíte všechna města nebo když Velký sněm dostaví a udrží soupeř.')}</p>`],

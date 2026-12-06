@@ -217,6 +217,73 @@ const KCITY = {
       banner(c, 24, 2, 8, wave)
     }
   },
+  // Krysáci – smetiště: hromady haraburdí s trčícími prkny, zahrabaným kolem a hrncem, nora, ze které svítí rudé oči,
+  // rozbité bedny, kosti a stan ze záplatovaných hadrů; u největšího vratká hláska z prken a hadrová stříška.
+  barb: (n, wave, win) => (c) => {
+    const wheel = (x, y, r) => { c.ring(x, y, r, "B"); c.px(x, y, "t"); c.line(x - r + 1, y, x + r - 1, y, "b"); c.line(x, y - r + 1, x, y + r - 1, "b"); c.px(x - r + 1, y - r + 1, "l") }
+    const plank = (x0, y0, x1, y1) => { c.line(x0, y0, x1, y1, "l"); c.line(x0 + 1, y0, x1 + 1, y1, "b"); c.px(x1, y1, "L") }
+    const pot = (x, yb) => { c.rect(x, yb - 3, 4, 3, "T"); c.hline(x - 1, yb - 3, 6, "t"); c.px(x, yb - 2, "u"); c.px(x + 3, yb - 1, "r") }
+    // hromada: špinavá hlína, z ní trčí prkno a kolo, po povrchu střepy, plechovky a kosti; dole nora s očima
+    const heap = (cx, yb, rx, ry, hole, flip = 1) => {
+      plank(cx - flip * Math.round(rx * 0.5), yb - Math.round(ry * 0.5), cx - flip * Math.round(rx * 0.9), yb - ry - 3)
+      kDome(c, cx, yb, rx, ry, "b", "B"); c.hline(cx - rx + 2, yb, rx * 2 - 3, "E")
+      wheel(cx + flip * Math.round(rx * 0.75), yb - Math.round(ry * 0.35), Math.max(2, Math.round(ry * 0.3)))
+      // zubatý vršek: hroudy a odpadky přes obrys
+      for (const fx of [-0.6, -0.15, 0.35]) { const x = Math.round(cx + fx * rx), y = yb - Math.round(Math.sqrt(1 - fx * fx) * ry); c.rect(x, y - 1, 2, 2, "l"); c.px(x + 1, y - 1, "L") }
+      const junk = [[-0.55, 0.45, "t"], [-0.25, 0.7, "W"], [0.25, 0.5, "u"], [0.5, 0.25, "r"], [-0.45, 0.2, "L"], [0.05, 0.82, "T"], [0.6, 0.6, "W"], [-0.75, 0.1, "E"], [0.2, 0.25, "l"], [-0.05, 0.4, "E"], [0.4, 0.75, "l"]]
+      for (const [fx, fy, k] of junk) { const x = Math.round(cx + fx * rx), y = Math.round(yb - fy * ry); if (y < yb - 1) c.px(x, y, k) }
+      c.line(cx - Math.round(rx * 0.35), yb - Math.round(ry * 0.62), cx - Math.round(rx * 0.05), yb - Math.round(ry * 0.72), "w")   // kost
+      if (win) kSnowCap(c, cx, yb, rx, ry, 0.45)
+      if (hole) {
+        kDome(c, cx, yb, 3, 3, "E", "E"); c.px(cx - 3, yb - 1, "l"); c.px(cx + 3, yb - 1, "B")
+        c.px(cx - 1, yb - 2, "r"); c.px(cx + 1, yb - 2, "r"); c.px(cx - 1, yb - 3, "x")
+      }
+    }
+    const crate = (x, yb, w, h) => {
+      c.rect(x, yb - h, w, h, "l"); c.rect(x, yb - h, w, 1, "L"); c.rect(x + w - 1, yb - h, 1, h, "B"); c.hline(x, yb - 1, w, "B"); c.vline(x, yb - h, h, "b")
+      c.line(x + 1, yb - 2, x + w - 2, yb - h + 1, "b")
+      c.px(x + w - 1, yb - h, "_"); c.px(x + w - 2, yb - h, "_"); c.px(x + w - 1, yb - h + 1, "_")   // vyražený roh
+      if (win) c.hline(x, yb - h - 1, w - 2, "w")
+    }
+    const bone = (x, y) => { c.hline(x, y, 4, "W"); c.px(x - 1, y - 1, "w"); c.px(x - 1, y + 1, "w"); c.px(x + 4, y - 1, "w"); c.px(x + 4, y + 1, "w") }
+    // stan z hadrů přes dva klacky: barva rodu, záplaty z pytloviny a roztřepený okraj
+    const rag = (x, yb, w, h) => {
+      const top = Math.round(x + w * 0.45)
+      c.line(top - 2, yb - h - 2, top + 1, yb - h + 1, "b"); c.line(top + 2, yb - h - 2, top - 1, yb - h + 1, "B")
+      c.poly([x, yb, top, yb - h, x + w, yb], "N"); c.poly([top, yb - h, x + w, yb, top + 1, yb], "M")
+      c.rect(Math.round(x + w * 0.2), yb - Math.round(h * 0.45), 3, 2, "s"); c.px(Math.round(x + w * 0.2) + 1, yb - Math.round(h * 0.45), "S")
+      c.rect(Math.round(x + w * 0.62), yb - Math.round(h * 0.6), 2, 2, "t")
+      c.line(Math.round(x + w * 0.3), yb - Math.round(h * 0.15), Math.round(x + w * 0.4), yb - Math.round(h * 0.75), "M")
+      for (let k = 1; k < w; k += 3) c.px(x + k, yb - 1, "_")
+      c.rect(top - 1, yb - 4, 3, 4, "E"); c.px(top, yb - 3, "r")
+      if (win) kSnowRoof(c, x + w * 0.12, yb - h * 0.3, top, yb - h, x + w * 0.82, yb - h * 0.38)
+    }
+    if (n === 1) {
+      crate(0, 43, 6, 6)
+      heap(16, 43, 9, 9, true)
+      bone(23, 44)
+      banner(c, 17, 23, 10, wave)
+    } else if (n === 2) {
+      rag(0, 43, 13, 14)
+      heap(19, 43, 9, 11, true, -1)
+      crate(24, 45, 6, 5)
+      bone(10, 45); pot(12, 45)
+      banner(c, 20, 18, 10, wave)
+    } else {
+      // hláska: dva křivé kůly se zavětrováním, plošina z prken a hadrová stříška
+      c.line(11, 33, 12, 13, "b"); c.line(19, 33, 18, 13, "B"); c.line(12, 27, 18, 20, "b"); c.line(12, 20, 18, 27, "B")
+      c.rect(9, 12, 13, 2, "l"); c.hline(9, 13, 13, "b"); c.px(12, 12, "B"); c.px(17, 12, "L"); c.px(9, 11, "l"); c.px(21, 11, "b"); c.px(15, 11, "l")
+      c.poly([9, 12, 15, 5, 22, 12], "N"); c.poly([15, 5, 22, 12, 16, 12], "M"); c.px(11, 11, "_"); c.px(20, 11, "_"); c.rect(12, 9, 3, 2, "s"); c.px(17, 8, "t")
+      c.rect(14, 10, 2, 2, "E"); c.px(14, 10, "r"); c.px(15, 10, "r")
+      if (win) kSnowRoof(c, 9, 12, 15, 5, 22, 12)
+      heap(15, 43, 11, 10, true)
+      heap(4, 45, 4, 5, false)
+      rag(19, 45, 11, 11)
+      crate(1, 38, 6, 5)
+      bone(9, 45); pot(24, 34)
+      banner(c, 15, 0, 6, wave)
+    }
+  },
 }
 for (const [kin, art] of Object.entries(KCITY)) for (let i = 1; i <= 3; i++) for (const wave of [0, 1]) for (const win of [0, 1]) {
   const pre = win ? "wkcity" : "kcity"

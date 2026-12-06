@@ -1,4 +1,4 @@
-// Barvy rodů až v prohlížeči. Jednotky (u_<typ>) a města (city_<n>) jsou v atlasu jen jednou se dvěma
+// Barvy rodů až v prohlížeči. Jednotky (u_b…) a sídla (kcity_<rod>_<n>) jsou v atlasu jen jednou se dvěma
 // zástupnými barvami; pro každý rod z NATIONS z nich tady vzniká varianta `<snímek>_<národ>`:
 //  – pro mapu jako další snímky textury atlasu (addNationFrames),
 //  – pro HTML rozhraní jako data URL (unitIconUrl, cityIconUrl).
@@ -14,7 +14,7 @@ const DARK = [160, 0, 160] as const
 const FUR = [0, 255, 255] as const
 const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
-const RECOLORED = /^(u|city|kcity|h2_kcity|wkcity|h2_wkcity|role|h2_role)_/
+const RECOLORED = /^(u|kcity|h2_kcity|wkcity|h2_wkcity|role|h2_role)_/
 const PAD = 2
 // Šířka listu národních snímků: při 1024 px vycházel list zvířecího světa přes 4096 px na výšku (limit slabších karet), při 2048 px má zhruba 2300.
 const SHEET_W = 2048
@@ -46,7 +46,7 @@ export function loadNationArt(base = `${import.meta.env.BASE_URL}assets/`): Prom
   return loading
 }
 
-/** Názvy snímků se zástupnými barvami (např. `u_warrior`, `city_2`). */
+/** Názvy snímků se zástupnými barvami (např. `u_bwarrior`, `kcity_aur_2`). */
 export function nationBaseFrames(): string[] { return atlas ? [...atlas.frames.keys()] : [] }
 
 const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
@@ -83,7 +83,7 @@ export function nationIconUrl(frame: string, nation: NationId): string {
   urls.set(key, url)
   return url
 }
-/** Jemná grafika: ikony jednotek a měst v rozhraní se berou z podob ve dvojnásobném rozlišení (`u_<typ>h`, `city_<n>h`). */
+/** Jemná grafika: ikony jednotek a sídel v rozhraní se berou z podob ve dvojnásobném rozlišení (`u_…h`, `h2_kcity_…`). */
 let fineIcons = false
 export function setFineIcons(on: boolean): void { fineIcons = on }
 const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
@@ -91,29 +91,19 @@ const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${
 export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(unitBase(type, nation)), nation)
 /** Jsou ikony rozhraní v jemné podobě (dvojnásobné rozlišení)? */
 export const fineIconsOn = (): boolean => fineIcons
-/**
- * Ikona přesně daného snímku jednotky bez ohledu na zvolený svět (volba světa v nové hře ukazuje člověka i zvíře
- * vedle sebe). `suffix` je fáze pohybu (`_t1`, `_w1`…); jemná podoba ji má až za `h` (`u_<typ>h_t1`).
- */
-export const frameIconUrl = (base: string, nation: NationId, suffix = ''): string =>
-  nationIconUrl(fineIcons && atlas?.frames.has(`${base}h${suffix}`) ? `${base}h${suffix}` : `${base}${suffix}`, nation)
 /** Odznak role jednotky v barvách rodu (art/roles.px.js). */
 export const roleIconUrl = (role: string, nation: NationId): string => nationIconUrl(`${fineIcons ? 'h2_' : ''}role_${role}`, nation)
-/** Základní snímek jednotky: její zvířecí podoba (`u_b<typ>`), pokud ji má. */
-export const unitBase = (type: string, nation = ''): string => {
-  if (!atlas) return `u_${type}`
-  // Vlastní podoba druhu (`u_b<druh><typ>`), jinak obecné zvíře (`u_b<typ>`), jinak společná kresba (stroje, plavidla).
-  return atlas.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : atlas.frames.has(`u_b${type}`) ? `u_b${type}` : `u_${type}`
-}
+/** Základní snímek jednotky: vlastní podoba rodu (`u_b<rod><typ>`), jinak obecné zvíře (`u_b<typ>`, krysáci a svobodné kmeny). */
+export const unitBase = (type: string, nation = ''): string => (atlas?.frames.has(`u_b${nation}${type}`) ? `u_b${nation}${type}` : `u_b${type}`)
 /** Druhy s vlastní kresbou jednotek (snímky `u_b<druh>…`), včetně krysáků (`barb`) a veverek svobodných kmenů (`free`). */
 const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume|barb|free)/
-/** Obrázek města velikosti 1–3 v barvách rodu. */
+/** Obrázek sídla velikosti 1–3 v barvách rodu. */
 export const cityIconUrl = (size: number, nation: NationId): string => {
   const k = cityBase(size, nation)
-  return nationIconUrl(k.startsWith('kcity_') ? (fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k) : fineFrame(k), nation)
+  return nationIconUrl(fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k, nation)
 }
-/** Základní snímek sídla: vlastní podoba druhu (`kcity_<národ>_<n>`), pokud ji má. */
-export const cityBase = (size: number, nation: string): string => (atlas?.frames.has(`kcity_${nation}_${size}`) ? `kcity_${nation}_${size}` : `city_${size}`)
+/** Základní snímek sídla: každý rod (i krysáci a svobodné kmeny) staví po svém (`kcity_<rod>_<n>`). */
+export const cityBase = (size: number, nation: string): string => `kcity_${nation}_${size}`
 
 /** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny rody (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {
@@ -128,14 +118,10 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
     // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní rody by textura zbytečně narostla přes limit karty.
     const kc = /^(?:h2_)?w?kcity_([a-z]+)_/.exec(frame)
     if (kc && kc[1] !== nation) continue
-    // Jen zvířecí snímky: lidská kresba, která má zvířecí obdobu, se do textury nedává.
+    // Jednotky rodu jen v jeho barvách; obecné zvíře (`u_b<typ>`) jen pro ty, kdo vlastní podobu nemají (krysáci, svobodné kmeny).
     const ku = KIN_UNIT.exec(frame)
-    // Jednotky druhu jen v jeho barvách; obecné zvíře jen pro ty, kdo vlastní podobu nemají (krysáci, svobodné kmeny).
     if (ku && ku[1] !== nation) continue
-    const beastUnit = !!ku || (frame.startsWith('u_b') && atlas.frames.has(`u_${frame.slice(3)}`))
-    if (beastUnit && !ku && atlas.frames.has(`u_b${nation}${frame.slice(3)}`)) continue
-    const hasTwin = frame.startsWith('u_') && !beastUnit && atlas.frames.has(`u_b${frame.slice(2)}`)
-    if (hasTwin) continue
+    if (!ku && frame.startsWith('u_b') && atlas.frames.has(`u_b${nation}${frame.slice(3)}`)) continue
     if (x + f.w + PAD > SHEET_W) { x = PAD; y += rowH + PAD; rowH = 0 }
     todo.push({ name, frame, nation, r: { x, y, w: f.w, h: f.h } })
     x += f.w + PAD; rowH = Math.max(rowH, f.h)

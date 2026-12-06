@@ -2,6 +2,7 @@
 import Phaser from 'phaser'
 import type { MapScene } from './MapScene.ts'
 import { A } from './mapData.ts'
+import { PLAYABLE } from '../game/data.ts'
 
 /** Drobné textury pro oživení mapy: pták ve dvou snímcích a stín mraku. */
 export function makeAmbientTextures(sc: MapScene): void {
@@ -51,10 +52,10 @@ export function makeAmbientTextures(sc: MapScene): void {
   if (!sc.anims.exists('bird')) sc.anims.create({ key: 'bird', frames: [{ key: 'bird', frame: 'up' }, { key: 'bird', frame: 'down' }], frameRate: 5, repeat: -1 })
 }
 
-/** Šedobílé obrázky vylepšení a města pro návrhy na mapě (textura „ghost“). */
+/** Šedobílé obrázky vylepšení a sídel rodů pro návrhy na mapě (textura „ghost“). */
 export function makeGhosts(sc: MapScene): void {
   if (sc.textures.exists('ghost')) return
-  const names = ['i_farm', 'i_mine', 'i_pasture', 'i_lumber', 'city_1'].filter(n => sc.textures.get(A).has(n))
+  const names = ['i_farm', 'i_mine', 'i_pasture', 'i_lumber', ...PLAYABLE.map(n => `kcity_${n}_1`)].filter(n => sc.textures.get(A).has(n))
   const frames = names.map(n => sc.textures.getFrame(A, n))
   const tex = sc.textures.createCanvas('ghost', frames.reduce((a, f) => a + f.cutWidth + 2, 0), Math.max(...frames.map(f => f.cutHeight)))!
   const ctx = tex.getContext()

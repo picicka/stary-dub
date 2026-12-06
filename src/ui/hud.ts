@@ -28,7 +28,7 @@ import { barbId, type BuildItem, type City, type GameState, type CityFocus, type
 import { isMusicOn, isMuted, setMusic, setMusicMood, setMusicVolume, setMuted, setSfxVolume, sfx } from '../audio.ts'
 import type { App } from '../app.ts'
 
-import { roleIconUrl, fineIconsOn, frameIconUrl, setFineIcons, unitIconUrl } from '../view/nationArt.ts'
+import { roleIconUrl, fineIconsOn, setFineIcons, unitIconUrl } from '../view/nationArt.ts'
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 
 import * as diplo from './diplo.ts'

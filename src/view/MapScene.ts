@@ -207,7 +207,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   create(): void {
-    addNationFrames(this.textures, A) // u_<typ>_<rod>, city_<n>_<rod> přebarvené za běhu
+    addNationFrames(this.textures, A) // u_b…_<rod>, kcity_<rod>_<n>_<rod> přebarvené za běhu
     const mk = (key: string, prefix: string, n: number, rate: number, repeat = -1) => {
       if (this.anims.exists(key)) return
       this.anims.create({ key, frames: this.anims.generateFrameNames(A, { prefix, start: 0, end: n - 1 }), frameRate: rate, repeat })
@@ -651,11 +651,11 @@ export class MapScene extends Phaser.Scene {
         objs.push(this.blob(px + 16, py + 22, 46 + size * 4, 30 + size * 2, 0xb99a64, 0.75, d + 0.3))
         objs.push(this.blob(px + 22, py + 25, 40 + size * 4, 22 + size * 2, 0x0a1024, 0.3, d + 0.35))
       }
-      // Ve zvířecím světě staví každý druh po svém (hradiště, sklepení, hnízdo…).
+      // Každý rod staví po svém (hradiště, sklepení, hnízdo, veverčí pařez, krysí smetiště…).
       // V zimě má sídlo druhu vlastní zimní kresbu (`wkcity_…`: sníh, led, holé stromy).
       const cb0 = cityBase(size, nation)
       const cb = this.season === 'winter' && cb0.startsWith('kcity_') && this.textures.get(A).has(`w${cb0}_${nation}`) ? `w${cb0}` : cb0
-      const cityImg = /^w?kcity_/.test(cb) ? tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`) : tall(`city_${size}_${nation}`, 4, `city_${size}h_${nation}`)
+      const cityImg = tall(`${cb}_${nation}`, 4, `h2_${cb}_${nation}`)
       this.flags.set(i, { img: cityImg, frame: cityImg.frame.name, on: false })
       // Posádka svobodného kmene: bývalí nájezdníci z brlohu stojí na stráži před městem (nejvýš dva, nejsilnější vlevo).
       ;(city.state?.guard ?? []).slice(0, 2).forEach((type, k) => {
@@ -1385,13 +1385,13 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Doporučená místa pro město: světlý rám a blikající šedobílé město, nejlepší místo větší. */
-  showSites(sites: { i: number; best: boolean }[], _nation: string): void {
+  /** Doporučená místa pro sídlo: světlý rám a blikající šedobílé sídlo hráčova rodu, nejlepší místo větší. */
+  showSites(sites: { i: number; best: boolean }[], nation: string): void {
     for (const { i, best } of sites) {
       if (best) this.tipIcon(i)
       const [, , px, py] = this.tilePos(i)
       this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(best ? 0xffffff : 0xcfd5e2).setAlpha(best ? 1 : 0.7).setDepth(D_FOG - 12))
-      this.ghost('city_1', px + 16, py + 8, best ? 0.6 : 0.45)
+      this.ghost(`kcity_${nation}_1`, px + 16, py + 8, best ? 0.6 : 0.45)
     }
   }
 

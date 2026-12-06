@@ -27,8 +27,14 @@ const KIN_UNITS: Partial<Record<NationId, Partial<Record<UnitId, string>>>> = {
   // Sovy: oči, křídla, noc.
   lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', trader: 'Brašnář', scout: 'Bystrozrak', warrior: 'Pařát', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
 }
-/** Jméno jednotky, jak jí říká daný rod. */
-export function kinUnitName(nation: NationId, id: UnitId): string { return KIN_UNITS[nation]?.[id] ?? GENERIC[id] }
+/**
+ * Jméno jednotky, jak jí říká daný rod. Cizí jméno, které se shoduje s obecným (liščí Čenich, krysí Rváč), by worldText
+ * přepsal na jméno rodu, který se dívá; proto dostane dovnitř neviditelný spojovač slov (U+2060) a převod ho mine.
+ */
+export function kinUnitName(nation: NationId, id: UnitId): string {
+  const name = KIN_UNITS[nation]?.[id] ?? GENERIC[id]
+  return nation !== viewer && unitMap.has(name) ? `${name[0]}⁠${name.slice(1)}` : name
+}
 
 /**
  * Jak druh říká svému sídlu. Všechna slova jsou středního rodu jako „město“ a mají stejný tvar ve 2. pádě jednotného

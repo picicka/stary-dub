@@ -25,82 +25,11 @@ const hHouse = (c, x, yb, w, wh, rh, roof = "N", roofD = "M") => {
   c.hline(x - 2, ty, w + 4, roofD); c.hline(x - 1, ty + 1, w + 2, "S")
 }
 // dům s plochou střechou, markýzou v barvě národa a řadou oken
-const hBlock = (c, x, yb, w, h) => {
-  c.rect(x, yb - h, w, h, "z"); c.rect(x + w - 4, yb - h, 4, h, "s"); c.rect(x, yb - h, w, 2, "w")
-  c.rect(x, yb - h + 4, w, 2, "N"); c.rect(x + w - 4, yb - h + 4, 4, 2, "M"); c.hline(x, yb - h + 6, w, "S")
-  for (let wx = x + 2; wx + 2 <= x + w - 4; wx += 5) { c.rect(wx, yb - h + 9, 2, 3, "E"); c.px(wx, yb - h + 9, "y") }
-  c.rect(x, yb - 2, w, 2, "S")
-}
-// prapor; `wave` = druhý snímek s prohnutým cípem
-const hBanner = (c, x, y, h, wave) => {
-  c.rect(x, y, 2, h, "B"); c.vline(x, y, h, "b"); c.rect(x, y - 2, 2, 2, "y")
-  if (!wave) { c.rect(x + 2, y, 8, 6, "N"); c.rect(x + 2, y + 4, 8, 2, "M"); c.rect(x + 8, y + 2, 2, 2, "M") }
-  else { c.rect(x + 2, y, 4, 6, "N"); c.rect(x + 2, y + 4, 4, 2, "M"); c.rect(x + 6, y + 2, 4, 6, "N"); c.rect(x + 6, y + 6, 4, 2, "M"); c.vline(x + 6, y + 2, 4, "M") }
-}
-const hWall = (c, x, y, w, h) => {
-  c.rect(x, y, w, h, "u"); c.rect(x, y, w, 2, "W"); c.rect(x, y + h - 4, w, 4, "t")
-  for (let i = x; i < x + w; i += 4) c.rect(i, y - 2, 2, 2, "W")                                     // cimbuří
-  for (let r = 0; r * 4 + 5 < h - 4; r++) for (let i = x + (r % 2 ? 4 : 1); i < x + w - 3; i += 7) c.hline(i, y + 5 + r * 4, 3, "t")   // spáry
-}
-const hTower = (c, x, y, w, h, roof) => {
-  c.rect(x, y, w, h, "W"); c.rect(x, y, 2, h, "w"); c.rect(x + w - 4, y, 4, h, "u"); c.rect(x, y + h - 2, w, 2, "t")
-  c.rect(x + (w >> 1) - 1, y + 6, 2, 5, "E")
-  for (let r = 14; r < h - 4; r += 6) c.hline(x + 3 + (r % 12 ? 0 : 2), y + r, 3, "u")
-  if (roof) { c.poly([x - 2, y, x + w / 2, y - roof, x + w + 2, y], "N"); c.poly([x + w / 2, y - roof, x + w + 2, y, x + w / 2 + 2, y], "M"); c.hline(x - 2, y, w + 4, "M") }
-  else for (let i = x; i < x + w; i += 4) c.rect(i, y - 2, 2, 2, "w")
-}
-// bedna, džbán, kupka sena, studna – drobnosti, které městu a vsi dodají život
 const hCrate = (c, x, y) => { c.rect(x, y, 6, 6, "l"); c.rect(x, y, 6, 2, "L"); c.vline(x + 5, y + 2, 4, "b"); c.hline(x + 1, y + 3, 4, "b") }
 const hJar = (c, x, y) => { c.rect(x, y + 1, 4, 5, "b"); c.rect(x + 1, y, 2, 1, "l"); c.vline(x, y + 1, 4, "l"); c.px(x + 3, y + 5, "B") }
 // kupka sena ve slámových barvách (jasně žlutá by vypadala jako zlato)
 const hHay = (c, x, y) => { c.rect(x, y + 2, 7, 5, "p"); c.rect(x + 1, y, 5, 2, "p"); c.hline(x + 1, y, 4, "q"); c.vline(x, y + 2, 4, "q"); c.rect(x + 5, y + 3, 2, 4, "P"); c.px(x + 2, y + 4, "P"); c.px(x + 3, y + 2, "j") }
 const hWell = (c, x, y) => { c.rect(x, y + 4, 8, 5, "u"); c.rect(x, y + 4, 8, 1, "W"); c.rect(x + 6, y + 5, 2, 4, "t"); c.rect(x + 2, y + 5, 4, 2, "O"); c.vline(x, y, 4, "b"); c.vline(x + 7, y, 4, "b"); c.rect(x - 1, y - 1, 10, 2, "l"); c.hline(x - 1, y - 1, 10, "L") }
-
-// ---- města
-const hCity1 = (wave) => (c) => {
-  hHouse(c, 8, 68, 16, 10, 10)
-  hHouse(c, 34, 66, 18, 10, 10)
-  hBanner(c, 28, 38, 28, wave)
-  hHouse(c, 20, 82, 18, 12, 10)
-  hCrate(c, 44, 76); hJar(c, 8, 76); hHay(c, 46, 84)
-}
-const hCity2 = (wave) => (c) => {
-  hBlock(c, 10, 66, 14, 18)
-  hHouse(c, 26, 62, 18, 14, 12)
-  hBanner(c, 34, 24, 16, wave)
-  hBlock(c, 44, 68, 12, 14)
-  hHouse(c, 4, 76, 16, 10, 10)
-  hHouse(c, 38, 80, 18, 12, 10)
-  hWall(c, 2, 76, 22, 10); hWall(c, 34, 80, 24, 8)
-  hHouse(c, 18, 84, 18, 12, 10)
-  hTower(c, 0, 66, 10, 20, 0)
-}
-const hCity3 = (wave) => (c) => {
-  // palác s kupolí a sloupovím
-  c.rect(20, 32, 22, 40, "z"); c.rect(36, 32, 6, 40, "s"); c.rect(20, 32, 2, 40, "w")
-  c.rect(18, 32, 26, 2, "w"); c.rect(18, 34, 26, 2, "S")
-  for (const x of [24, 30, 36]) { c.rect(x, 40, 2, 9, "E"); c.px(x, 40, "y") }
-  for (const x of [22, 28, 34, 40]) c.vline(x, 52, 20, "s")
-  c.clip((x, y) => y < 32, () => { c.ellipse(30, 32, 10, 12, "N"); c.clip((x, y) => x > 33, () => c.ellipse(30, 32, 10, 12, "M")); c.rect(25, 24, 2, 3, "w"); c.px(27, 23, "w") })
-  hBanner(c, 30, 6, 14, wave)
-  // čtvrti po stranách
-  hHouse(c, 4, 64, 14, 12, 10); hHouse(c, 42, 62, 14, 12, 10)
-  hBlock(c, 12, 72, 12, 16); hBlock(c, 38, 72, 12, 14)
-  hHouse(c, 22, 72, 16, 10, 8)
-  // hradba s bránou a věžemi
-  hWall(c, 6, 72, 48, 14)
-  c.rect(26, 76, 8, 10, "E"); c.rect(26, 76, 8, 1, "t"); c.vline(30, 77, 9, "B"); c.rect(24, 74, 12, 2, "W")
-  c.rect(26, 72, 8, 2, "N")
-  hTower(c, 0, 62, 12, 26, 8); hTower(c, 48, 62, 12, 26, 8)
-}
-// `city_Nh` a `city_Nh_f` (prohnutý prapor); barvy národů dosazuje hra stejně jako u původních měst.
-;[hCity1, hCity2, hCity3].forEach((art, k) => {
-  for (const wave of [0, 1]) {
-    const o = `_oh_city_${k + 1}${wave ? "_f" : ""}`
-    sprite(o, { w: 60, h: 92, outline: "k" }, art(wave))
-    sprite(`city_${k + 1}h${wave ? "_f" : ""}`, { w: 64, h: 96 }, stamp(o, 1, 1))
-  }
-})
 
 // ---- vylepšení polí: každé ve dvou podobách, hra mezi nimi vybírá podle pole
 // záhon bez obrysu: řádky v jednom směru a tmavší hrana dole, ať působí jako zoraná půda, ne nálepka

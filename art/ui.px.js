@@ -691,65 +691,6 @@ bicon("b_harbor", (c) => {
   c.rect(0, 14, 9, 4, "t"); c.hline(0, 14, 9, "u"); c.px(8, 14, "i"); c.px(8, 15, "i"); c.px(2, 16, "T"); c.px(5, 15, "T"); c.px(6, 17, "T"); c.rect(3, 12, 2, 2, "E")
 })
 
-// ---------------------------------------------------------------- nation emblems 22x22 + outline = 24x24
-const shieldHW = (y) => y < 11 ? 11 : Math.max(1, Math.round(11 * (1 - Math.pow((y - 10) / 11.5, 1.8))))
-const inShield = (x, y) => y >= 0 && y < 22 && Math.abs(x + 0.5 - 11) < shieldHW(y) && !(y === 0 && (x === 0 || x === 21))
-const inShieldIn = (x, y) => inShield(x - 2, y) && inShield(x + 2, y) && inShield(x, y - 2) && inShield(x, y + 2) && inShield(x - 1, y + 1) && inShield(x + 1, y + 1)
-const emblem = (name, lite, dark, hi, ...items) => sprite(name, { w: 22, h: 22, outline: "k" },
-  hexFill(dark, inShield), hexFill(lite, inShieldIn),
-  clip(inShieldIn, vline(2, 2, 12, hi), hline(2, 2, 8, hi), ...items),
-  (c) => { for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) if (inShield(x, y) && !inShield(x - 1, y - 1) ) c.px(x, y, lite) })
-emblem("em_aur", "y", "Y", "x",
-  circ(11, 7, 3, "a"), circ(11, 7, 2, "w"),
-  (c) => { for (const [x, y] of [[11, 2], [6, 7], [16, 7], [7, 3], [15, 3], [7, 11], [15, 11]]) c.px(x, y, "a") },
-  (c) => { for (let x = 0; x < 22; x++) { const y = 14 + Math.round(Math.sin(x / 2.2) * 1); c.vline(x, y, 3, "d"); c.px(x, y, "I"); c.px(x, y + 2, "D") } })
-emblem("em_khar", "r", "R", "a",
-  poly([4, 17, 11, 7, 14, 12, 16, 10, 19, 17], "t"), poly([11, 7, 14, 12, 12, 17, 4, 17], "u"),
-  poly([11, 7, 13, 10, 11, 10, 10, 11, 9, 10], "w"), px(16, 10, "w"), px(15, 11, "w"), px(16, 11, "W"),
-  vline(6, 3, 11, "B"), vline(5, 3, 11, "l"), rect(7, 3, 3, 4, "W"), vline(10, 2, 6, "w"), px(11, 3, "w"), px(11, 6, "w"), hline(7, 6, 3, "u"), rect(3, 4, 2, 2, "u"))
-emblem("em_thal", "d", "D", "I",
-  vline(11, 3, 15, "w"), vline(10, 3, 15, "W"), rect(5, 8, 12, 2, "w"), vline(5, 3, 6, "w"), vline(16, 3, 6, "w"),
-  px(5, 2, "w"), px(16, 2, "w"), px(10, 2, "w"), px(11, 2, "w"), px(4, 4, "w"), px(17, 4, "w"), px(6, 4, "W"), px(15, 4, "W"), hline(5, 9, 12, "W"),
-  (c) => { for (let x = 3; x < 19; x++) { if (x === 10 || x === 11) continue; c.px(x, 15 + ((x >> 1) % 2), "I") } })
-emblem("em_sylv", "V", "X", "#c58cf0",
-  circ(10, 8, 5, "G"), circ(9, 7, 4, "g"), circ(8, 6, 2, "h"), px(13, 11, "H"), px(12, 12, "H"), px(14, 9, "H"), px(7, 12, "H"),
-  rect(10, 12, 2, 6, "b"), vline(11, 12, 6, "B"), px(9, 17, "b"), px(12, 17, "B"),
-  circ(17, 4, 2, "x"), circ(18, 3, 2, "V"))
-emblem("em_barb", "1", "2", "t",
-  rect(6, 4, 10, 8, "w"), rect(7, 3, 8, 1, "w"), rect(8, 12, 6, 3, "w"), px(6, 4, "1"), px(15, 4, "1"),
-  rect(13, 4, 3, 8, "W"), rect(12, 12, 2, 3, "W"),
-  rect(7, 7, 3, 3, "k"), rect(12, 7, 3, 3, "k"), px(10, 11, "k"), px(11, 11, "k"), px(9, 14, "k"), px(11, 14, "k"), px(13, 14, "k"),
-  px(8, 8, "r"), px(13, 8, "r"))
-emblem("em_tark", "a", "#a8551a", "#f8b060",
-  grid(6, 3, `
-    ....w.w...
-    ...wwww...
-    ..Wwwwww..
-    .WWwwkwww.
-    WWwwwwwwww
-    WWwwwwwwWW
-    WWwwww.WW.
-    Wwwwww....
-    WWwwwww...
-    .Wwwwwww..
-    .WWwwwwww.
-    ..WWwwwww.`))
-emblem("em_zahi", "#2fc7a8", "#1a7f74", "#8eecd6",
-  vline(11, 2, 9, "x"), hline(7, 6, 9, "x"), rect(10, 5, 3, 3, "w"), px(9, 4, "y"), px(13, 4, "y"), px(9, 8, "y"), px(13, 8, "y"),
-  px(5, 3, "w"), px(17, 10, "w"), px(16, 3, "x"),
-  poly([0, 16, 6, 12, 12, 15, 17, 12, 22, 14, 22, 22, 0, 22], "S"), poly([0, 16, 6, 12, 10, 14, 5, 15, 2, 18], "z"), poly([12, 15, 17, 12, 19, 13, 16, 14], "s"))
-emblem("em_morv", "#e8e6d8", "#9a9788", "w",
-  rect(7, 6, 8, 11, "t"), rect(6, 3, 10, 3, "t"), rect(8, 3, 2, 1, "_"), rect(12, 3, 2, 1, "_"),
-  rect(8, 3, 2, 1, "#e8e6d8"), rect(12, 3, 2, 1, "#e8e6d8"),
-  vline(6, 3, 3, "u"), vline(7, 6, 11, "u"), vline(10, 3, 1, "u"), vline(14, 3, 1, "u"), rect(13, 6, 2, 11, "T"), vline(15, 4, 2, "T"), hline(6, 5, 10, "T"),
-  rect(10, 13, 2, 4, "k"), px(10, 12, "U"), px(11, 12, "U"), rect(10, 8, 2, 2, "U"),
-  hline(4, 17, 14, "T"), hline(5, 16, 2, "t"), hline(15, 16, 2, "T"))
-emblem("em_lume", "#f06aa8", "#a83a70", "#f8a8cc",
-  rect(6, 10, 10, 6, "w"), rect(5, 9, 12, 2, "z"), hline(5, 10, 12, "S"), rect(5, 15, 12, 2, "z"), hline(5, 16, 12, "S"),
-  px(4, 9, "S"), px(17, 9, "S"), px(4, 16, "S"), px(17, 16, "S"), px(4, 10, "Z"), px(17, 10, "Z"), px(4, 15, "Z"), px(17, 15, "Z"),
-  hline(8, 12, 6, "t"), hline(8, 13, 4, "t"),
-  poly([11, 1, 14, 5, 13, 8, 9, 8, 8, 5], "a"), rect(10, 5, 3, 3, "y"), px(11, 4, "y"), px(11, 3, "y"), rect(10, 6, 2, 2, "x"), px(11, 1, "a"), px(11, 2, "a"))
-
 // ---------------------------------------------------------------- 9-slice frames 24x24 (8px borders)
 pal({ "7": "#2a3352", "8": "#1e2540", "9": "#3a4670", "0": "#c9902e", "@": "#7a4a16", "%": "#dba842", "&": "#a86e20" })
 sprite("ui_panel", { w: 24, h: 24 },
