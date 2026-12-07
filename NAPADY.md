@@ -4,6 +4,51 @@ Zásobník nápadů, které zatím nejsou ve hře, a poznámek z měření vyv
 
 Měření: `scripts/balance.mjs` (počítač proti počítači). Čísla níže jsou z 96 partií na střední obtížnosti (3, 4 a 6 národů, čtyři typy map, povahy losované), 29. 11. 2026. Poměr výher povahy kolísá mezi běhy asi o ±0,3, takže jemné rozdíly chtějí 300 a víc partií.
 
+## Projekt Starý dub (nový cíl hry)
+
+Návrh ze 7. 12. 2026, zatím jen na papíře. Anabáze po vzoru projektu Manhattan: na konci výzkumu se rod naučí vypěstovat obří dub s obřím žaludem. Krycí jméno Starý dub. Žalud je atomovka – nevyhrává sám, ale dělá dosažitelné vítězství dobytím.
+
+**Rozhodnuto (uživatel):**
+
+- **Vyhrává se dobytím nebo na skóre.** Žalud je zbraň, ne vítězství. Vítězství divem zaniká.
+- **Velký sněm** se později vrátí jako prvek diplomacie; teď se nedělá. Do té doby ze hry vypadne jako vítězná stavba.
+- **Strom jde pokácet.**
+- **Tón: vážná parodie.** Krycí jména, strohá hlášení, žádné pomrkávání.
+
+**Pravidla (návrh, čísla jsou výchozí odhad k měření):**
+
+- **Výzkum.** Žádný 8. stupeň, hra se neprodlužuje (uživatel: nemá být moc dlouhá). Projekt Starý dub odemyká Kalendář hvozdu místo sněmu. Projekt není div – může ho mít každý rod, je to závod ve zbrojení.
+- **Sazenice.** Stavba v sídle za 800 výroby (cena dnešního sněmu), koupit nelze. Po dostavění si hráč vybere lesní pole na území sídla a tam strom zasadí. Jeden strom na rod.
+- **Růst.** Sazenice → doubek → dub → Starý dub, 3 tahy na stupeň, tedy 9 tahů do prvního žaludu (kratší než dnešních 15 tahů držení sněmu, aby zbyl čas střílet). Strom je na mapě vidět všem, stupeň také. V zimě neroste.
+- **Kácení.** Nepřátelská vojenská jednotka, která na poli stromu začne svůj tah, ubere jeden stupeň; sazenici zničí. Kdo dobude sídlo, získá strom i s růstem.
+- **Žalud a prak.** Dospělý dub dává rodu právo střílet; obří žaludy se nepočítají na kusy. Odpaluje je **Velký žaludový prak – stacionární stavba na poli** (uživatel): sídlo ho postaví za výrobu (pro začátek 200) a hráč ho umístí na pole svého území; nehýbe se a nepřítel ho může vyplenit. **Dostřel po celé mapě. Praků může být víc**, kolik výroba unese. Každý prak se po výstřelu 5 tahů nabíjí a **odpal stojí žaludy** (měnu), pro začátek 120 – velký žalud se platí malými. Když strom kácením klesne pod dospělost, praky mlčí, dokud nedoroste.
+- **Dopad.** Jednotky na cílovém poli zničí, na sousedních jim vezme 60 životů. **Sídlo ztratí 6 obyvatel** (uživatel), hradby a dvě náhodné stavby. **Sídlo se 6 a méně obyvateli zásah zničí** – zůstane zdivočelý hvozd.
+- **Spad: zdivočelý hvozd.** Cílové pole a sousedé na 10 tahů zarostou houštím: vylepšení zničena, pole nejde obdělávat, pohyb stojí všechno. Hvozd si bere zpět, co mu patřilo.
+- **Diplomacie.** První použití: všechny rody −20 ke vztahu s útočníkem, každé další −10. Rod s dospělým stromem počítač nenapadá tak ochotně (zastrašení).
+- **Dobytí rozstřílením** (uživatel): práh se nemění, ale sídelní město zničené žaludem se počítá střelci stejně jako dobyté. Kdo má strom, prak a žaludy na odpaly, může soupeře doslova rozstřílet; vojsko k tomu nepotřebuje, jen ubránit strom a praky.
+
+**Počítač:**
+
+- Dnešní reakce „někdo staví div, jdeme na něj“ (1 527 z 1 713 tažení) se přepne na strom: cílem je sídlo se stromem, a kdo nemá na dobytí, pošle jezdce kácet.
+- Vlastní strom hlídá posádkou na poli stromu. Žalud míří na sídelní město nejsilnějšího soupeře těsně před útokem výpravy.
+- Povahy bez `wonderInWar` projekt staví až v míru; stavitel a učenec k němu míří výzkumem.
+
+**Tón a texty:**
+
+- Hlášení ostatním jen kusá: „Zvědové hlásí neobvyklý ruch u sídla X.“ Až strom vyraší: „Rod X sází Starý dub.“
+- Vlastní hlášení úředně: „Projekt Starý dub, hlášení č. 3: kmen dosáhl výšky strážní věže.“
+- První odpal ve hře má vlastní okno pro všechny hráče (zkouška Trojice). Stará sova: „Stala jsem se pádem, bořitelkou hnízd.“
+
+**Pořadí prací:** pravidla a testy (výzkum, strom, růst, kácení, žalud, dopad, spad) → vypnutí vítězství sněmem a úprava skóre → počítač → grafika (čtyři stupně stromu, let žaludu, dopad, houští) → texty, nápověda, encyklopedie, MCP → měření `balance.mjs`.
+
+**K měření a otevřené:**
+
+- Stihne se strom a aspoň pět šest odpalů do tahu 160? Kalendář hvozdu bývá kolem tahu 110–130; když ne, zlevnit sazenici nebo zkrátit nabíjení praku.
+- Podíl konců dobytí : skóre po zavedení žaludu; cíl aspoň čtvrtina partií dobytím.
+- Jestli kácení jedním jezdcem není příliš levné (možná dva tahy stání nebo jen pěchota).
+- Skóre za strom a za žaludy (zatím nic, aby strom nebyl sněm v převleku).
+- Obrana proti žaludu: nic, nebo stavba typu kryt (nory) se slabším účinkem dopadu.
+
 ## Výzkum
 
 - **Obměna heurék mezi partiemi** (`civ6-inspirace.md`, kapitola 5). Úkoly jsou teď pevné, stejné v každé hře; při opakovaném hraní se z nich stane seznam k odškrtání. Později dva tři možné úkoly na technologii a losovat jeden při založení hry.
