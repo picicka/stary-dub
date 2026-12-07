@@ -15,7 +15,7 @@ import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } fro
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 import { routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome } from '../game/trade.ts'
 
@@ -413,6 +413,7 @@ export class Hud {
         break
       }
       case 'grid': sfx('click'); app.scene.setGrid(!app.scene.grid); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
+      case 'yields': app.toggleYields(); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
       case 'badges': sfx('click'); app.scene.setBadges(!app.scene.badges); if (this.modalKind === 'gmenu') this.showGameMenu(); else if (this.modalKind === 'settings') this.showSettings(); break
       case 'old-units': sfx('click'); this.showOldUnits = !this.showOldUnits; try { localStorage.setItem('stary-dub-oldunits', this.showOldUnits ? '1' : '0') } catch { /* nic */ } this.render(); break
       case 'settings': sfx('click'); this.showSettings(); break
@@ -967,8 +968,9 @@ export class Hud {
     if (resting) acts.push(btn('wake', ward ? 'Zrušit doprovod' : u.auto ? 'Zrušit automatiku' : u.roadTo ? 'Zrušit stavbu stezky' : u.work ? 'Přerušit práci' : u.goto ? 'Zrušit cestu' : 'Probudit', '', '', false, 'Jednotka zruší dosavadní rozkaz a počká na nový.'))
     else {
       if (u.type === 'worker') acts.push(btn('auto', 'Automaticky', 'E', 'work', false, 'Automatika|Hrabáči budou sami chodit po vašem území a stavět vylepšení, která se zrovna hodí. Před nepřítelem utečou do města.'))
-      else if (u.type === 'scout' || isNaval(u)) acts.push(btn('auto', 'Zkoumat', 'E', 'move', false, 'Automatický průzkum|Jednotka bude sama odkrývat neznámá pole, dokud je co zkoumat.'))
+      else if (u.type === 'scout' || isNaval(u) || !civ) acts.push(btn('auto', 'Zkoumat', 'E', 'move', false, 'Automatický průzkum|Jednotka bude sama odkrývat neznámá pole, dokud je co zkoumat. Nepříteli se vyhýbá; pod polovinou životů počká, než se doléčí.'))
       if (!civ && !emb) acts.push(btn('fortify', 'Opevnit', 'F', 'shield', false, u.attacked || u.moves <= 0 ? '+25 % k obraně, jednotka čeká. Protože v tomto tahu útočila nebo už nemá pohyb, začne opevnění platit až od příštího tahu.' : '+25 % k obraně, jednotka čeká. Platí hned.'))
+      if (!civ && !emb && u.hp < 100) acts.push(btn('heal', 'Do uzdravení', 'Shift+F', 'hp', false, 'Opevnit do uzdravení|Jednotka se opevní (+25 % k obraně) a léčí. Jakmile má zase 100 životů, sama se ozve a čeká na rozkaz. Ozve se i dřív, když se objeví nepřítel na dohled.'))
       // Spojení se sousední stejnou jednotkou a rozdělení zpět.
       if (!civ && mergeTargets(s, u).length) { const n = unitSize(u) + unitSize(mergeTargets(s, u)[0]); acts.push(btn('merge', isNaval(u) ? (n === 3 ? 'Spojit v loďstvo' : 'Spojit ve flotilu') : n === 3 ? 'Spojit ve voj' : 'Spojit v šik', 'J', 'shield', false, `${formationName(n, isNaval(u))}|Jednotka se připojí k sousední stejné jednotce. Vznikne jedna jednotka na jednom poli se silou +${Math.round(((FORMATION[n] ?? 1) - 1) * 100)} %. Životy se zprůměrují, zkušenosti se berou od zkušenější. Žold i suroviny se dál počítají za každou zvlášť. Stojí zbytek tahu.`)) }
       if (!civ && unitSize(u) > 1) { const why = splitBlock(s, u); acts.push(btn('split', 'Rozdělit', '', 'move', !!why, `Rozdělit ${formationName(unitSize(u), isNaval(u)).toLowerCase()}|Jednotky se rozestoupí na volná sousední pole, každá se stejnými životy a zkušenostmi. Jde jen na vlastním území.${why ? `\nNelze: ${why}` : ''}`)) }
@@ -979,7 +981,7 @@ export class Hud {
     }
     acts.push(`<button class="btn small danger" data-a="unit" data-v="disband" data-tip="Rozpustit jednotku">✕</button>`)
     const eta = this.app.gotoEta
-    const status = [ward ? `doprovází: ${UNITS[ward.type].name}` : guard ? `chrání je: ${UNITS[guard.type].name}` : u.auto ? 'automatika' : u.roadTo ? 'staví stezku' : u.todo === 'found' ? 'jde založit město' : u.tradeTo !== undefined ? 'jde založit obchodní stezku' : u.todo ? 'jde za prací' : u.work ? 'pracuje' : u.fortified ? (u.fortWait ? 'opevňuje se – bonus od příštího tahu' : 'opevněna, +25 % obrana') : u.sleep ? 'spí' : u.goto ? `na cestě${eta > 0 ? `, dorazí za ${eta} ${turnsWord(eta)}` : ''}${u.way.length ? `, pak ještě ${u.way.length} ${u.way.length === 1 ? 'bod' : u.way.length < 5 ? 'body' : 'bodů'}` : ''}` : u.moves <= 0 ? 'bez pohybu' : '', emb ? 'naloděna' : '', !civ && d.siege && d.ranged && u.moved ? 'po přesunu, střílet může až příští tah' : ''].filter(Boolean).join(', ')
+    const status = [ward ? `doprovází: ${UNITS[ward.type].name}` : guard ? `chrání je: ${UNITS[guard.type].name}` : u.auto ? 'automatika' : u.roadTo ? 'staví stezku' : u.todo === 'found' ? 'jde založit město' : u.tradeTo !== undefined ? 'jde založit obchodní stezku' : u.todo ? 'jde za prací' : u.work ? 'pracuje' : u.fortified ? `${u.fortWait ? 'opevňuje se – bonus od příštího tahu' : 'opevněna, +25 % obrana'}${u.heal ? ', do uzdravení' : ''}` : u.sleep ? 'spí' : u.goto ? `na cestě${eta > 0 ? `, dorazí za ${eta} ${turnsWord(eta)}` : ''}${u.way.length ? `, pak ještě ${u.way.length} ${u.way.length === 1 ? 'bod' : u.way.length < 5 ? 'body' : 'bodů'}` : ''}` : u.moves <= 0 ? 'bez pohybu' : '', emb ? 'naloděna' : '', !civ && d.siege && d.ranged && u.moved ? 'po přesunu, střílet může až příští tah' : ''].filter(Boolean).join(', ')
     // Šik a voj: síla se násobí, jméno to říká.
     const size = unitSize(u), fm = FORMATION[size] ?? 1
     const one = (v: number) => Math.round(v * fm * 10) / 10
@@ -1281,7 +1283,7 @@ export class Hud {
     if (u.tradeTo !== undefined) return [`jde založit obchodní stezku${cityNameOf(s, u.tradeTo)}`, false]
     if (u.todo) return [`jde za prací: ${u.todo === 'road' ? 'cesta' : jobInfo(u.todo).name.toLowerCase()}`, false]
     if (u.goto) { const c = cityAt(s, u.goto[0], u.goto[1]); return [`na cestě${c ? ` do města ${c.name}` : ''}${u.way.length ? ` (+${u.way.length} body)` : ''}`, false] }
-    if (u.fortified) { const c = cityAt(s, u.x, u.y); return [c ? `posádka: ${c.name}` : u.fortWait ? 'opevňuje se' : 'opevněna', false] }
+    if (u.fortified) { const c = cityAt(s, u.x, u.y); return [u.heal ? `léčí se (${u.hp} životů)` : c ? `posádka: ${c.name}` : u.fortWait ? 'opevňuje se' : 'opevněna', false] }
     if (u.sleep) return ['spí', false]
     if (u.skip) return ['tento tah přeskočena', false]
     if (u.moves <= 0) return ['bez pohybu', false]
@@ -1949,7 +1951,7 @@ export class Hud {
       if (atWar(this.s, my, o.from) || hasEmbassy(this.s, my, o.from)) { stale(); return }
       const w = embassyWord(), poor = this.me.gold < EMBASSY_COST
       sfx('quest')
-      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} žaludů.${p.human ? '' : ` Vztah se zlepší o ${EMBASSY_ATT}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} žaludů.` : ''}`)}</p></div></div>`,
+      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} žaludů.${p.human ? '' : ` Vztah se zlepší o ${attitudeGain(p, EMBASSY_ATT)}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} žaludů.` : ''}`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}" ${poor ? 'disabled' : ''}>${esc(`Přijmout (−${EMBASSY_COST})`)}</button>`, '640px')
       return
     }

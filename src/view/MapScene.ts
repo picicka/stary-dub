@@ -4,7 +4,7 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, asleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
+import { tileYield, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, asleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
@@ -102,6 +102,88 @@ export class MapScene extends Phaser.Scene {
     this.badges = on
     try { localStorage.setItem('stary-dub-badges', on ? '1' : '0') } catch { /* nic */ }
     if (this.ready && this.host?.state) this.syncUnits()
+  }
+
+  /** Výnosy polí: ikony jídla, výroby a žaludů přímo na mapě; zapíná se v nastavení nebo klávesou V. */
+  yields = (() => { try { return localStorage.getItem('stary-dub-yields') === '1' } catch { return false } })()
+  private yieldLayer?: Phaser.GameObjects.Image
+  private yieldSig = ''
+  setYields(on: boolean): void {
+    this.yields = on
+    try { localStorage.setItem('stary-dub-yields', on ? '1' : '0') } catch { /* nic */ }
+    if (this.ready && this.host?.state) this.syncYields()
+  }
+
+  /**
+   * Překreslí vrstvu výnosů, když se některý výnos změnil (vylepšení, roční období, nový výzkum, prozkoumaná pole).
+   * Kreslí se do plátna ve dvojnásobné hustotě, takže ikona 12 bodů zabere na mapě 6 bodů a zůstane ostrá.
+   * Každý druh výnosu má vlastní řádek s tolika ikonami, kolik dává; od čtyř kusů číslo a ikona. Obdělávaná pole mají žlutý rámeček.
+   */
+  private syncYields(): void {
+    if (!this.yields) { this.yieldLayer?.setVisible(false); return }
+    const s = this.host.state, me = s.players[this.host.me]
+    const R = 2, cityTiles = new Set(s.cities.map(c => idx(s, c.x, c.y)))
+    // Pole, která obdělávají hráčova sídla, dostanou žlutý rámeček.
+    const worked = new Set(s.cities.filter(c => c.owner === this.host.me).flatMap(c => c.worked))
+    const rows: number[][] = []
+    let sig = `${s.W}x${s.H}:`
+    for (let i = 0; i < s.tiles.length; i++) {
+      if (!me.explored[i] || cityTiles.has(i)) { rows.push([]); sig += 'x'; continue }
+      const y = tileYield(s, i, this.host.me)
+      rows.push([y.food, y.prod, y.gold])
+      sig += `${y.food}${y.prod}${y.gold}${worked.has(i) ? '*' : ''},`
+    }
+    if (sig !== this.yieldSig || !this.yieldLayer?.active) {
+      this.yieldSig = sig
+      const w = (s.W * TILE_W + 16) * R, h = (s.H * ROW_H + 8) * R
+      let tex = this.textures.exists('yields') ? this.textures.get('yields') as Phaser.Textures.CanvasTexture : null
+      if (tex && (tex.width !== w || tex.height !== h)) { this.yieldLayer?.destroy(); this.yieldLayer = undefined; this.textures.remove('yields'); tex = null }
+      tex ??= this.textures.createCanvas('yields', w, h)!
+      const ctx = tex.getContext()
+      ctx.clearRect(0, 0, w, h)
+      ctx.imageSmoothingEnabled = false
+      const icons = ['yield_food', 'yield_prod', 'yield_gold'].map(k => this.textures.get(k).getSourceImage() as HTMLImageElement)
+      const ICON = 12, ROW = 13, MANY = 4
+      // Číslice 3 × 5 bodů (každý bod 2 × 2 v plátně), bílé s tmavým obrysem: od čtyř kusů se místo řady ikon píše číslo a ikona.
+      const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001010010', '111101111101111', '111101111001111']
+      const digitW = (n: number) => String(n).length * 8 - 2
+      const digits = (n: number, x: number, y: number) => {
+        for (const [pass, col] of [[1, '#1a1426'], [0, '#fff6d8']] as const) {
+          ctx.fillStyle = col
+          String(n).split('').forEach((ch, k) => {
+            const g = DIGITS[+ch]
+            for (let p = 0; p < 15; p++) if (g[p] === '1') {
+              const dx = x + k * 8 + (p % 3) * 2, dy = y + Math.floor(p / 3) * 2
+              if (pass) ctx.fillRect(dx - 1, dy - 1, 4, 4); else ctx.fillRect(dx, dy, 2, 2)
+            }
+          })
+        }
+      }
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i]
+        const kinds = [0, 1, 2].filter(k => (r[k] ?? 0) > 0)
+        if (!kinds.length) continue
+        const [, , px, py] = this.tilePos(i)
+        const cx = (px + 16) * R, top = (py + 16) * R - (kinds.length * ROW) / 2
+        const lay = kinds.map(k => { const n = r[k]; return { k, n, w: n >= MANY ? digitW(n) + 2 + ICON : n * ICON } })
+        // Tmavý průsvitný podklad, aby ikony nesplývaly s lesem, poli a jablky na mapě; obdělávané pole ho má žlutě orámovaný.
+        const bw = Math.max(...lay.map(l => l.w)) + 4, bh = kinds.length * ROW + 3
+        const bx = Math.round(cx - bw / 2), by = Math.round(top - 2)
+        ctx.fillStyle = 'rgba(10, 16, 36, 0.55)'
+        ctx.beginPath(); ctx.roundRect(bx, by, Math.round(bw), bh, 4); ctx.fill()
+        if (worked.has(i)) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(bx - 1, by - 1, Math.round(bw) + 2, bh + 2, 5); ctx.stroke() }
+        lay.forEach(({ k, n, w }, row) => {
+          const x0 = Math.round(cx - w / 2), y0 = Math.round(top + row * ROW)
+          if (n >= MANY) { digits(n, x0 + 1, y0 + 1); ctx.drawImage(icons[k], x0 + digitW(n) + 2, y0) }
+          else for (let j = 0; j < n; j++) ctx.drawImage(icons[k], x0 + j * ICON, y0)
+        })
+      }
+      tex.refresh()
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST)
+      // Nad jednotkami a stavbami, aby byly výnosy vidět všude; pod mlhou a ztmavením nedohledných polí.
+      if (!this.yieldLayer?.active) this.yieldLayer = this.add.image(0, 0, 'yields').setOrigin(0, 0).setScale(1 / R).setDepth(D_FOG - 14)
+    }
+    this.yieldLayer.setVisible(true)
   }
 
   setGrid(on: boolean): void {
@@ -204,6 +286,10 @@ export class MapScene extends Phaser.Scene {
 
   preload(): void {
     this.load.atlas(A, 'assets/atlas.png', 'assets/atlas.json')
+    // Ikony pro vrstvu výnosů polí (stejné jako v rozhraní).
+    this.load.image('yield_food', 'assets/ui/ic_food.png')
+    this.load.image('yield_prod', 'assets/ui/ic_prod.png')
+    this.load.image('yield_gold', 'assets/ui/ic_acorn.png')
   }
 
   create(): void {
@@ -824,6 +910,7 @@ export class MapScene extends Phaser.Scene {
     seasonFlush()
     this.syncBorders()
     this.syncUnits()
+    this.syncYields()
   }
 
   private syncBorders(): void {

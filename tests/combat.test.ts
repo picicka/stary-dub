@@ -256,3 +256,29 @@ test('povýšení: totéž povýšení jde vzít dvakrát a účinek se sečte, 
   assert.equal(maxMoves(s, u), UNITS.warrior.move + 1)
   assert.equal(pendingPromos(u), 0, 'víc povýšení než úrovní zkušeností nedostane')
 })
+
+test('opevnění do uzdravení: jednotka se léčí opevněná a po doléčení se sama ozve', () => {
+  const s = createGame('khar', 'normal')
+  const u = unitsOf(s, 0).find(v => v.type === 'warrior')!
+  assert.ok(!exec(s, 0, { t: 'order', unit: u.id, o: 'heal' }).ok, 'zdravá jednotka se do uzdravení neopevňuje')
+  u.hp = 60
+  assert.ok(exec(s, 0, { t: 'order', unit: u.id, o: 'heal' }).ok)
+  assert.ok(u.fortified && u.heal)
+  for (let k = 0; k < 10 && u.heal; k++) exec(s, 0, { t: 'endTurn' })
+  assert.equal(u.hp, 100)
+  assert.ok(!u.fortified && !u.heal, 'po uzdravení opevnění skončí a jednotka čeká na rozkaz')
+  // Obyčejné opevnění trvá i u zdravé jednotky.
+  assert.ok(exec(s, 0, { t: 'order', unit: u.id, o: 'fortify' }).ok)
+  exec(s, 0, { t: 'endTurn' })
+  assert.ok(u.fortified && !u.heal)
+})
+
+test('průzkum: automatiku Zkoumat má i bojová jednotka', () => {
+  const s = createGame('khar', 'normal')
+  const u = unitsOf(s, 0).find(v => v.type === 'warrior')!
+  const seen = s.players[0].explored.filter(Boolean).length
+  assert.ok(exec(s, 0, { t: 'order', unit: u.id, o: 'auto' }).ok)
+  for (let k = 0; k < 4; k++) exec(s, 0, { t: 'endTurn' })
+  assert.ok(u.auto || !s.units.includes(u))
+  assert.ok(s.players[0].explored.filter(Boolean).length > seen, 'jednotka sama odkryla nová pole')
+})

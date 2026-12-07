@@ -3,8 +3,8 @@
 import type { Hud } from './hud.ts'
 import { sfx } from '../audio.ts'
 import { NATIONS, PERSONAS, type PersonaId, RESOURCES } from '../game/data.ts'
-import { DEAL_TURNS, GIFT, TRADABLE, attitudeWord, buyBlock, buyPrice, embassyBlock, openBlock, saleBlock, salePrice, viewBlock } from '../game/diplo.ts'
-import { EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
+import { DEAL_TURNS, GIFT, GIFT_ATT, TRADABLE, attitudeWord, buyBlock, buyPrice, embassyBlock, openBlock, saleBlock, salePrice, viewBlock } from '../game/diplo.ts'
+import { attitudeGain, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
@@ -45,7 +45,7 @@ export function showDiplo(h: Hud, msg = ''): void {
       const sell = d.seller === my, left = d.until - s.turn
       return `<span class="chip deal"${tip(`${sell ? 'Prodáváte' : 'Kupujete'}: ${RESOURCES[d.res].name.toLowerCase()}|${sell ? '+' : '−'}${d.gpt} žaludů za tah, ještě ${left} ${turnsWord(left)}.`)}>${resIc(d.res)}${sell ? '+' : '−'}${d.gpt}${ic('gold', 's')}<small>${left}${NB}t.</small></span>`
     }).join('')
-    const gift = `<button class="ibtn" data-a="dip" data-v="gift:${p.id}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o 12 bodů.`)}>${ic('gold', 's')}${GIFT}</button>`
+    const gift = `<button class="ibtn" data-a="dip" data-v="gift:${p.id}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o ${attitudeGain(p, GIFT_ATT)} bodů${attitudeGain(p, GIFT_ATT) < GIFT_ATT ? ' (výbojný rod si dobré skutky pamatuje méně)' : ''}.`)}>${ic('gold', 's')}${GIFT}</button>`
     // Lidský soupeř: jen válka, mír a dar; ostatní si hráči domluví sami.
     const trade = p.human ? '' : TRADABLE.map(r => {
       const sb = saleBlock(s, p.id, r, my), bb = buyBlock(s, p.id, r, my)
@@ -55,7 +55,7 @@ export function showDiplo(h: Hud, msg = ''): void {
     const eb = embassyBlock(s, p.id, my), vb = viewBlock(s, p.id, my)
     const embassy = emb
       ? `<button class="ibtn" data-a="dip" data-v="expel:${p.id}"${tip(`${w.expel}|Zruší ${w.acc} a s ním otevřené hranice${p.human ? '' : '; vztah se zhorší o 10'}.`)}>${ic('chat', 's')}${w.expel}</button>`
-      : `<button class="ibtn" data-a="dip" data-v="embassy:${p.id}" ${eb ? 'disabled' : ''}${tip(`${w.nom}|Každá strana zaplatí ${EMBASSY_COST} žaludů${p.human ? '' : `, vztah se zlepší o ${EMBASSY_ATT}`}. Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; bez něj nejde sjednat otevřené hranice ani spojenectví.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Nepřijmou při vztahu pod ${EMBASSY_MIN}.`}${eb ? `\nNelze: ${eb}` : ''}`)}>${ic('chat', 's')}${EMBASSY_COST}</button>`
+      : `<button class="ibtn" data-a="dip" data-v="embassy:${p.id}" ${eb ? 'disabled' : ''}${tip(`${w.nom}|Každá strana zaplatí ${EMBASSY_COST} žaludů${p.human ? '' : `, vztah se zlepší o ${attitudeGain(p, EMBASSY_ATT)}`}. Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; bez něj nejde sjednat otevřené hranice ani spojenectví.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Nepřijmou při vztahu pod ${EMBASSY_MIN}.`}${eb ? `\nNelze: ${eb}` : ''}`)}>${ic('chat', 's')}${EMBASSY_COST}</button>`
     const view = h.me.viewed?.[p.id] ? '' : `<button class="ibtn" data-a="dip" data-v="view:${p.id}" ${vb ? 'disabled' : ''}${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).${(p.attitude[my] ?? 0) < 0 ? `\nTeď odmítnou: vztah k vám je ${p.attitude[my]}.` : ''}`}${vb ? `\nNelze: ${vb}` : ''}`)}>${ic('road', 's')}</button>`
     const ob = openBlock(s, p.id, my)
     const borders = pact ? '' : `<button class="ibtn" data-a="dip" data-v="borders:${p.id}" ${ob ? 'disabled' : ''}${tip(`Otevřít hranice|Na ${OPEN_TURNS} tahů smí vojsko obou rodů na území toho druhého. Bez smlouvy se na cizí území v míru vstupuje jen s civilními jednotkami a průzkumníky.${p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když jsou k vám aspoň vstřícní (vztah ${OPEN_AT}+).`}${ob ? `\nNelze: ${ob}` : ''}`)}>${ic('flag', 's')}Hranice</button>`
@@ -137,7 +137,7 @@ export function showContact(h: Hud, pid: number, msg = ''): void {
       </div>
     </div>`,
     `${s.players[my].viewed?.[pid] || atWar(s, my, pid) ? '' : `<button class="btn" data-a="contact-view" data-v="${pid}"${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? ' Sami ji nabízejí.' : p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).${att < 0 ? `\nTeď odmítnou: vztah k vám je ${signed(att)}.` : ''}`}`)}>${ic('road', 's')}${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? 'Přijmout výměnu pohledu' : 'Výměna pohledu'}</button>`}
-     <button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o 12 bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
+     <button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o ${attitudeGain(p, GIFT_ATT)} bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
      <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi rody, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
      <button class="btn" data-a="close">Pozdravit</button>`, '780px')
 }

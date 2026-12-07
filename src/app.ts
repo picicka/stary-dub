@@ -1188,7 +1188,7 @@ export class App implements MapHost {
       })
       return
     }
-    if (a !== 'auto' && a !== 'fortify' && a !== 'sleep' && a !== 'skip' && a !== 'wake') return
+    if (a !== 'auto' && a !== 'fortify' && a !== 'heal' && a !== 'sleep' && a !== 'skip' && a !== 'wake') return
     if (!this.cmd({ t: 'order', unit, o: a }).ok) return
     if (a === 'wake') { this.commit(); return }
     if (a === 'auto') this.hud.toast(u.type === 'worker' ? 'Hrabáči budou sami vylepšovat pole. Zrušíte tlačítkem Probudit.' : 'Jednotka bude sama zkoumat mapu. Zrušíte tlačítkem Probudit.')
@@ -1224,6 +1224,13 @@ export class App implements MapHost {
 
   queueRemove(c: City, i: number): void { if (this.cmd({ t: 'unqueue', city: c.id, i }).ok) { sfx('click'); this.commit() } }
   queuePromote(c: City, i: number): void { if (this.cmd({ t: 'promote', city: c.id, i }).ok) { sfx('build'); this.commit() } }
+
+  /** Výnosy polí na mapě (klávesa V). */
+  toggleYields(on = !this.scene.yields): void {
+    sfx('click')
+    this.scene.setYields(on)
+    if (this.inGame) this.hud.toast(on ? 'Výnosy polí jsou vidět na mapě. Vypnete je klávesou V.' : 'Výnosy polí skryté. Zapnete je klávesou V nebo v menu.')
+  }
 
   toggleHints(on = !this.hints): void {
     this.hints = on
@@ -1365,6 +1372,7 @@ export class App implements MapHost {
     if (k === 'c') { this.hud.showTraditions(); return }
     if (k === 'l') { this.hud.toggleOverview(); return }
     if (k === 'i') { this.toggleHints(); return }
+    if (k === 'v') { this.toggleYields(); return }
     if (k === 'm') { this.hud.showMission(); return }
     if (k === 'k') { this.hud.showPedia(); return }
     if (k === 'y' && this.net) { e.preventDefault(); this.hud.toggleChat(); return }
@@ -1374,8 +1382,8 @@ export class App implements MapHost {
     const u = this.unit
     if (!u) return
     if (k === 'b' && u.type === 'settler') this.unitAction('found')
-    else if (k === 'f' && !isCivilian(u) && !isEmbarked(this.state, u)) this.unitAction('fortify')
-    else if (k === 'e' && (u.type === 'worker' || u.type === 'scout' || isNaval(u))) this.unitAction('auto')
+    else if (k === 'f' && !isCivilian(u) && !isEmbarked(this.state, u)) this.unitAction(e.shiftKey && u.hp < 100 ? 'heal' : 'fortify')
+    else if (k === 'e' && (u.type === 'worker' || u.type === 'scout' || isNaval(u) || !isCivilian(u))) this.unitAction('auto')
     else if (k === 'r' && u.type === 'worker') this.unitAction('roadto')
     else if (k === 'g' && !isCivilian(u) && !isNaval(u)) this.unitAction(u.escort === undefined ? 'escort' : 'wake')
     else if (k === 'u' && !isCivilian(u)) this.unitAction('upgrade')

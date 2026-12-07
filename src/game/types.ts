@@ -148,6 +148,8 @@ export interface Unit {
   moved?: boolean
   /** Opevnění začne platit až od příštího tahu: rozkaz přišel po útoku nebo bez zbylého pohybu. */
   fortWait?: boolean
+  /** Opevněna do uzdravení: po doléčení (nebo když se objeví nepřítel) se opevnění zruší a jednotka čeká na rozkaz. */
+  heal?: boolean
   /** Soupeř či krysák smí na vodu (výsadek, nájezd z moře). */
   sea: boolean
   workLeft: number

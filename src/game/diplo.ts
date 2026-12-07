@@ -1,11 +1,13 @@
 // Diplomacie hráče se soupeři: dary, obchod se surovinami a spojenectví.
 import { NATIONS, RESOURCES, type ResourceId } from './data.ts'
-import { ATT, EMBASSY_COST, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, atWar, closeEmbassy, declareWar, embassyWord, exchangeView, hasEmbassy, militaryPower, note, openBorders, openEmbassy, ownsResource, playerIncome, resourceFree, shiftAttitude, signOpenBorders, UNITS_PER_SOURCE } from './rules.ts'
+import { ATT, attitudeGain, EMBASSY_COST, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, atWar, closeEmbassy, declareWar, embassyWord, exchangeView, hasEmbassy, militaryPower, note, openBorders, openEmbassy, ownsResource, playerIncome, resourceFree, shiftAttitude, signOpenBorders, UNITS_PER_SOURCE } from './rules.ts'
 import type { GameState, Player } from './types.ts'
 
 export const TRADABLE: ResourceId[] = ['horses', 'iron']
 export const DEAL_TURNS = 20
 export const GIFT = 40
+/** O kolik dar zlepší vztah (výbojným povahám méně, viz `attitudeGain`). */
+export const GIFT_ATT = 12
 
 /** Slovní vyjádření vztahu soupeře `p` k hráči `to`. */
 export function attitudeWord(p: Player, to = 0): string {
@@ -27,8 +29,8 @@ export function giveGold(s: GameState, aiId: number, me = 0): Reply {
     note(s, aiId, `${name(my)} vám poslali dar: ${GIFT} žaludů.`, 'good')
     return { ok: true, text: `Dar odeslán: ${GIFT} žaludů.` }
   }
-  warm(p, me, 12, s)
-  return { ok: true, text: `„Štědrost se pamatuje.“ Vztah se zlepšil (${attitudeWord(p, me)}).` }
+  warm(p, me, GIFT_ATT, s)
+  return { ok: true, text: `„Štědrost se pamatuje.“ Vztah se zlepšil o ${attitudeGain(p, GIFT_ATT)} na ${p.attitude[me] < 0 ? '−' : ''}${Math.abs(p.attitude[me])} (${attitudeWord(p, me)}).` }
 }
 
 /** Cena, za kterou soupeř surovinu koupí / prodá (žaludy za tah). */

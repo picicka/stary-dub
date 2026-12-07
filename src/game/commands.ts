@@ -37,7 +37,7 @@ export type Command =
   | { t: 'promo'; unit: number; id: PromoId }
   /** Přezbrojení; `all` = všechny jednotky téhož druhu, u kterých to jde. */
   | { t: 'upgrade'; unit: number; all?: boolean }
-  | { t: 'order'; unit: number; o: 'auto' | 'fortify' | 'sleep' | 'skip' | 'wake' }
+  | { t: 'order'; unit: number; o: 'auto' | 'fortify' | 'heal' | 'sleep' | 'skip' | 'wake' }
   | { t: 'disband'; unit: number }
   /** Doprovod: vojenská jednotka bude následovat a chránit vlastní civilní jednotku `ward`. */
   | { t: 'escort'; unit: number; ward: number }
@@ -233,16 +233,18 @@ function run(s: GameState, pid: number, c: Command): Result {
         return upgradeUnit(s, u) ? OK : no()
       }
       case 'order':
-        if (c.o === 'auto') { stopUnit(u); u.auto = true; u.sleep = false; u.fortified = false }
-        else if (c.o === 'fortify') {
+        if (c.o === 'auto') { stopUnit(u); u.auto = true; u.sleep = false; u.fortified = false; delete u.heal }
+        else if (c.o === 'fortify' || c.o === 'heal') {
           if (isCivilian(u)) return no()
+          if (c.o === 'heal' && u.hp >= 100) return no('Jednotka je zdravá.')
           // Kdo v tahu útočil nebo už nemá pohyb, zakope se až do příštího tahu.
           if (!u.fortified) { u.fortified = true; if (u.attacked || u.moves <= 0) u.fortWait = true; else delete u.fortWait }
-          stopUnit(u); u.sleep = false
+          if (c.o === 'heal') u.heal = true; else delete u.heal
+          stopUnit(u); u.sleep = false; u.auto = false
         }
         else if (c.o === 'sleep') { u.sleep = true; stopUnit(u) }
         else if (c.o === 'skip') u.skip = true
-        else if (c.o === 'wake') { u.sleep = false; u.fortified = false; u.work = null; stopUnit(u); u.auto = false; u.skip = false }
+        else if (c.o === 'wake') { u.sleep = false; u.fortified = false; delete u.heal; u.work = null; stopUnit(u); u.auto = false; u.skip = false }
         else return no()
         return OK
       case 'disband':

@@ -739,7 +739,7 @@ export function reachable(s: GameState, u: Unit): number[] {
   return out
 }
 
-function clearOrders(u: Unit): void { u.fortified = false; delete u.fortWait; u.sleep = false; u.work = null; u.workLeft = 0 }
+function clearOrders(u: Unit): void { u.fortified = false; delete u.fortWait; delete u.heal; u.sleep = false; u.work = null; u.workLeft = 0 }
 /** Zruší cestu i frontu průjezdních bodů. */
 export function stopUnit(u: Unit): void { u.goto = null; u.way = []; u.todo = null; u.roadTo = null; delete u.stuck; delete u.tradeTo }
 
@@ -2846,9 +2846,12 @@ export function attitudeBase(personality: Player['personality']): number {
 export function shiftAttitude(s: GameState, who: number, to: number, by: number): void {
   const p = s.players[who]
   if (!p || p.human || who === to || who === barbId(s) || to === barbId(s)) return
-  const k = PERSONAS[p.personality as PersonaId]
-  const d = by > 0 && k?.martial ? Math.max(1, Math.round(by * 0.75)) : by
-  p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + d))
+  p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + attitudeGain(p, by)))
+}
+
+/** O kolik se rodu `p` vztah skutečně změní, když dostane změnu `by` (výbojné povahy kladnou krátí na tři čtvrtiny). */
+export function attitudeGain(p: Player, by: number): number {
+  return by > 0 && PERSONAS[p.personality as PersonaId]?.martial ? Math.max(1, Math.round(by * 0.75)) : by
 }
 
 /** Platí mezi dvěma rody smlouva o otevřených hranicích (nebo spojenectví, které hranice otevírá samo)? */
@@ -3251,6 +3254,15 @@ export function beginTurn(s: GameState, pid: number): void {
       // Spící jednotku probudí nepřítel na dohled.
       // Budí jen nepřítel, kterého hráč opravdu vidí – a hráč se dozví proč.
       if (u.sleep && enemySeen(s, u, 2)) { u.sleep = false; note(s, pid, `${UNITS[u.type].name} se probudil: nepřítel je na dohled.`, 'info', u.x, u.y) }
+      // Opevnění do uzdravení: zdravá jednotka (nebo ta, ke které se blíží nepřítel) se hlásí o nový rozkaz.
+      if (u.heal) {
+        if (!u.fortified) delete u.heal
+        else if (u.hp >= 100 || enemySeen(s, u, 2)) {
+          const healed = u.hp >= 100
+          u.fortified = false; delete u.fortWait; delete u.heal
+          note(s, pid, healed ? `${UNITS[u.type].name} je zase zdravý a čeká na rozkaz.` : `${UNITS[u.type].name} přerušil léčení: nepřítel je na dohled (${u.hp} životů).`, 'info', u.x, u.y)
+        }
+      }
       if (!u.goto || u.escort !== undefined) continue
       // Nepřítel cestu přeruší, ať hráč rozhodne sám – ale jen ten, kterého hráč vidí, a u vojenské jednotky až
       // když stojí hned vedle (kolem stráže krysího brlohu o dvě pole dál má jít dál). Hráč se o tom dozví.

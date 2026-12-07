@@ -294,10 +294,10 @@ const KEYS: [string, [string, string][]][] = [
     ['T', 'Technologie.'], ['C', 'Tradice.'], ['M', 'Cíle mise.'], ['L', 'Přehled měst a jednotek.'], ['K', 'Encyklopedie.'], ['H, ?', 'Nápověda.'], ['I', 'Tipy rádce zapnout a vypnout.'],
   ]],
   ['Mapa', [
-    ['W A S D, šipky', 'Posun mapy.'], ['+ −', 'Přiblížit a oddálit.'],
+    ['W A S D, šipky', 'Posun mapy.'], ['+ −', 'Přiblížit a oddálit.'], ['V', 'Výnosy polí na mapě zapnout a vypnout.'],
   ]],
   ['Vybraná jednotka', [
-    ['B', 'Založit město (stěhovaví).'], ['F', 'Opevnit se (vojenské jednotky).'], ['E', 'Automatika: hrabáči vylepšují pole, čenich a plavidla zkoumají mapu.'],
+    ['B', 'Založit město (stěhovaví).'], ['F', 'Opevnit se (vojenské jednotky).'], ['Shift + F', 'Opevnit do uzdravení: zdravá jednotka se sama ozve.'], ['E', 'Automatika: hrabáči vylepšují pole, ostatní jednotky zkoumají mapu.'],
     ['R', 'Stezka do… (hrabáči postaví celou trasu).'], ['G', 'Doprovázet civilní jednotku na stejném nebo sousedním poli; znovu G doprovod zruší.'], ['U', 'Přezbrojit na novější jednotku.'], ['Z', 'Spát: jednotka přestane čekat na rozkaz.'], ['X', 'Přeskočit tah.'],
   ]],
   ['Myš', [

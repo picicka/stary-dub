@@ -782,3 +782,20 @@ test('surovina se rezervuje i pro jednotky ve frontě; když dojde, výroba se z
   assert.ok(s.notes.some(n => n.pid === 0 && n.act && n.text.includes('zastavila') && n.text.includes('křemen')), JSON.stringify(s.notes.map(n => n.text)))
   assert.notEqual(JSON.stringify(c.build), JSON.stringify({ kind: 'unit', id: 'swordsman' }))
 })
+
+test('dar: vztah se zlepší přesně o tolik, kolik slibuje bublina (výbojným méně)', async () => {
+  const { exec } = await import('../src/game/commands.ts')
+  const { GIFT_ATT } = await import('../src/game/diplo.ts')
+  const { attitudeGain } = await import('../src/game/rules.ts')
+  const s = createGame('aur', 'normal', 'valley', 1, 0, [], { nations: 4 })
+  s.players[0].gold = 1000
+  for (const p of s.players.slice(1, -1)) {
+    const before = p.attitude[0]
+    const r = exec(s, 0, { t: 'diplo', kind: 'gift', vs: p.id })
+    assert.ok(r.ok)
+    assert.equal(p.attitude[0] - before, attitudeGain(p, GIFT_ATT))
+    assert.match(r.text ?? '', new RegExp(`o ${attitudeGain(p, GIFT_ATT)} `))
+  }
+  const martial = s.players.find(p => p.personality === 'aggressive' || p.personality === 'opportunist')!
+  assert.ok(attitudeGain(martial, GIFT_ATT) < GIFT_ATT)
+})
