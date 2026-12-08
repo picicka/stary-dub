@@ -49,6 +49,16 @@ Návrh ze 7. 12. 2026, zatím jen na papíře. Anabáze po vzoru projektu Manh
 - Skóre za strom a za žaludy (zatím nic, aby strom nebyl sněm v převleku).
 - Obrana proti žaludu: nic, nebo stavba typu kryt (nory) se slabším účinkem dopadu.
 
+## Tón textů: vážná parodie i v diplomacii (8. 12. 2026)
+
+Rozhodnuto (uživatel): hra má být cyničtější v textech, hlavně v diplomacii; kresba zůstává milá. Rejstřík je stejný jako u Projektu Starý dub: každý rod věří, že je v právu, mluví úředně a eufemismy, bez pomrkávání.
+
+- **Hotovo:** hlasy rodů v `src/game/voice.ts` – každý z osmi druhů má vlastní repliku pro první setkání, vyhlášení války hráči, odpověď na válku od hráče, nabídku míru, dar, žádost o pomoc, odmítnutí a epitaf po vyhlazení (v hlášení i na kartě v Diplomacii). Repliky jdou podle druhu, ne podle povahy (dřív pozdrav podle povahy). Čísla a pravidla stojí vždy až za replikou; rod vedený člověkem mluví stejnými replikami (uživatel: stejně jen kliká na tlačítko).
+- **Každý druh má jinou povahu** (uživatel: první verze byla dobrá, ale všech osm rodů znělo stejně cynicky a chybělo citové zabarvení): bobři svědomití a omluvní, jezevci vzteklí a urážliví, vydry veselé (válka je hra), lišky cynické, vlci hrdí a čestní, křečci úzkostní, medvědi rozespalí dobráci, sovy smutné a moudré. Cynické zůstaly jen lišky.
+- **Občasný vtip** (uživatel): každá replika kromě epitafu má vtipnou obměnu (`JOKES`), která zazní zhruba jednou ze tří podle tahu a čísla hráče; drží povahu rodu.
+- **Zbývá:** nabídky vyslanectví, výměny pohledu a otevření hranic mají pořád jednu společnou větu; hlášení třetím stranám („X vyhlásili válku rodu Y“) a závěrečné obrazovky jsou věcné; svobodné kmeny a krysáci hlas nemají.
+- **Pozor:** test „žádný text ve zdroji nemluví slovy lidského světa“ hlídá i části slov (zvěd → „zvědavost“ neprojde).
+
 ## Výzkum
 
 - **Obměna heurék mezi partiemi** (`civ6-inspirace.md`, kapitola 5). Úkoly jsou teď pevné, stejné v každé hře; při opakovaném hraní se z nich stane seznam k odškrtání. Později dva tři možné úkoly na technologii a losovat jeden při založení hry.

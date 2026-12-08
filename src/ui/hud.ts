@@ -32,6 +32,7 @@ import { roleIconUrl, fineIconsOn, setFineIcons, unitIconUrl } from '../view/nat
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 
 import * as diplo from './diplo.ts'
+import { voice } from '../game/voice.ts'
 import * as help from './help.ts'
 import * as settings from './settings.ts'
 import { buildLabel, buildUrl } from '../build.ts'
@@ -1941,7 +1942,7 @@ export class Hud {
       // Zastaralou nabídku příkaz jen odklidí.
       if (!foe.alive || !atWar(this.s, o.from, o.vs!) || atWar(this.s, my, o.from) || atWar(this.s, my, o.vs!)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
       sfx('quest')
-      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Válčíme s rodem ${NATIONS[foe.nation].name},“ vzkazuje ${n.leader}. „Přidejte se k nám a budeme vám přáteli.“`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s rodem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
+      this.open('offer', `${n.name} žádají o pomoc`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„${voice(p.nation, 'help', 'Válčíme s rodem {foe}. Přidejte se k nám a budeme vám přáteli.', this.s.turn + o.from).replace('{foe}', NATIONS[foe.nation].name)}“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Přijetí znamená válku s rodem ${NATIONS[foe.nation].name}; ${n.name} vás pak 25 tahů nenapadnou a vztah se výrazně zlepší. Odmítnutí vztah mírně zhorší.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přidat se do války</button>`, '640px')
       return
     }
@@ -1971,7 +1972,7 @@ export class Hud {
     }
     if (!atWar(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
     sfx('quest')
-    this.open('offer', `${n.name} nabízejí mír`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><p>${esc(`„Dost krve bylo prolito,“ vzkazuje ${n.leader}. „Složme zbraně a každý ať si ponechá, co drží.“`)}</p></div>`,
+    this.open('offer', `${n.name} nabízejí mír`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><p>${esc(`„${voice(p.nation, 'peace', 'Dost krve bylo prolito. Složme zbraně a každý ať si ponechá, co drží.', this.s.turn + o.from)}“ vzkazuje ${n.leader}.`)}<br><span style="color:var(--muted)">${esc('Mír: boje skončí a každý si ponechá, co drží.')}</span></p></div>`,
       `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Přijmout mír</button>`, '600px')
   }
 

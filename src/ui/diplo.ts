@@ -7,6 +7,7 @@ import { DEAL_TURNS, GIFT, GIFT_ATT, TRADABLE, attitudeWord, buyBlock, buyPrice,
 import { attitudeGain, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
+import { voice } from '../game/voice.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
 export function showDiplo(h: Hud, msg = ''): void {
@@ -19,7 +20,7 @@ export function showDiplo(h: Hud, msg = ''): void {
   const cards = h.rivals.map(p => {
     const n = NATIONS[p.nation]
     if (!h.me.met.includes(p.id)) return `<div class="rival unknown" style="--c:#667"${tip('Neznámý rod|Tento rod jste zatím nepotkali. Pošlete průzkumníky za hory.')}><div class="top"><div class="p q">?</div><div class="who"><h3>Neznámý rod</h3><small>zatím jste se nepotkali</small></div></div></div>`
-    if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"><div class="top"><img class="p" src="${portraitUrl(p.nation)}" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>rod byl vyhlazen</small></div></div></div>`
+    if (!p.alive) return `<div class="rival unknown" style="--c:${n.css}"${tip('Rod byl vyhlazen')}><div class="top"><img class="p" src="${portraitUrl(p.nation)}" alt="" style="filter:grayscale(1)"><div class="who"><h3>${n.name} †</h3><small>${esc(voice(p.nation, 'epitaph', 'rod byl vyhlazen'))}</small></div></div></div>`
     const war = atWar(s, my, p.id)
     const theirs = militaryPower(s, p.id)
     // Síla vojska proti vašemu: šipky místo věty.
@@ -107,15 +108,7 @@ export function checkContacts(h: Hud): void {
  */
 export function showContact(h: Hud, pid: number, msg = ''): void {
   const s = h.s, p = s.players[pid], n = NATIONS[p.nation], my = h.my
-  const GREET: Record<string, string> = {
-    aggressive: 'Tak vy jste ti noví sousedé. Držte se svých hranic a nebude zle.',
-    builder: 'Vítejte. Stavíme, co přetrvá věky – snad i vy máte lepší plány než válku.',
-    expansionist: 'Země je dost pro všechny. Zatím. Uvidíme, kdo ji osídlí dřív.',
-    scholar: 'Nové tváře, nové vědění. Rádi se od vás něčemu přiučíme.',
-    opportunist: 'Těší nás. Kdo ví, třeba spolu ještě uděláme dobrý obchod.',
-    defender: 'Naše palisády jsou pevné a naše slovo také. Přicházíte-li v míru, buďte vítáni.',
-  }
-  const quote = p.human ? `Rod vede ${h.app.seatName(p.id) || 'jiný hráč'}.` : `„${GREET[p.personality as string] ?? 'Buďte pozdraveni.'}“`
+  const quote = `„${voice(p.nation, 'greet', 'Buďte pozdraveni.', s.turn + pid)}“`
   const mine = militaryPower(s, my), theirs = militaryPower(s, pid)
   const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
   const att = p.attitude[my] ?? 0
@@ -133,7 +126,7 @@ export function showContact(h: Hud, pid: number, msg = ''): void {
           ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
           <span class="chip"${tip(`${n.trait}|${n.traitDesc}`)}>${ic('tip', 's')}${esc(n.trait)}</span>
         </div>
-        ${p.human ? '' : `<p class="sub">${esc(PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>`}
+        <p class="sub">${esc(p.human ? `Rod vede ${h.app.seatName(p.id) || 'jiný hráč'}.` : PERSONAS[p.personality as PersonaId]?.desc ?? '')}</p>
       </div>
     </div>`,
     `${s.players[my].viewed?.[pid] || atWar(s, my, pid) ? '' : `<button class="btn" data-a="contact-view" data-v="${pid}"${tip(`Výměna pohledu na města|Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? ' Sami ji nabízejí.' : p.human ? ' Druhý hráč odpoví, až bude na tahu.' : ` Přijmou, když k vám nejsou nedůvěřiví (vztah 0+).${att < 0 ? `\nTeď odmítnou: vztah k vám je ${signed(att)}.` : ''}`}`)}>${ic('road', 's')}${s.offers.some(o => o.kind === 'view' && o.from === pid && o.to === my) ? 'Přijmout výměnu pohledu' : 'Výměna pohledu'}</button>`}

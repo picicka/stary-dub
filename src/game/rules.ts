@@ -1,4 +1,5 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
+import { voice } from './voice.ts'
 import {
   acornWord, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, PROMO_MAX, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
@@ -2715,10 +2716,16 @@ function checkElimination(s: GameState, pid: number): void {
   for (const o of s.players) { o.war = o.war.filter(w => w !== pid) }
   p.war = []
   s.offers = s.offers.filter(o => o.from !== pid && o.to !== pid)
-  noteAll(s, `Rod ${NATIONS[p.nation].name} byl vyhlazen.`, 'war')
+  noteAll(s, `Rod ${NATIONS[p.nation].name} byl vyhlazen.${voice(p.nation, 'epitaph') ? ` ${voice(p.nation, 'epitaph')}` : ''}`, 'war')
 }
 
 // ---------------------------------------------------------------- diplomacie
+
+/** Replika vůdce za hlášením; rod vedený člověkem mluví stejně jako rod počítače. Krysáci hlas nemají. */
+function said(s: GameState, p: Player, key: 'war' | 'warOn'): string {
+  const line = voice(p.nation, key, '', s.turn + p.id)
+  return line ? ` ${NATIONS[p.nation].leader}: „${line}“` : ''
+}
 
 export function declareWar(s: GameState, a: number, b: number): void {
   if (a === b || atWar(s, a, b)) return
@@ -2740,8 +2747,8 @@ export function declareWar(s: GameState, a: number, b: number): void {
   }
   if (!pa.met.includes(b)) { pa.met.push(b); pb.met.push(a) }
   noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku rodu ${NATIONS[pb.nation].name}.`, 'war', undefined, undefined, {
-    [b]: `${NATIONS[pa.nation].name} vám vyhlásili válku!`,
-    [a]: `Vyhlásili jste válku rodu ${NATIONS[pb.nation].name}.`,
+    [b]: `${NATIONS[pa.nation].name} vám vyhlásili válku!${said(s, pa, 'war')}`,
+    [a]: `Vyhlásili jste válku rodu ${NATIONS[pb.nation].name}.${said(s, pb, 'warOn')}`,
   })
   emit({ e: 'sound', id: 'war' })
 }
