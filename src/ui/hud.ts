@@ -1246,7 +1246,7 @@ export class Hud {
       ['sail', hasTech(me, 'sailing') && s.turn > 3, 'Vorařství',
         'Umíte plout! Pozemní jednotky teď smějí vstoupit na pobřežní vody – nalodí se na vory (nalodění i vylodění ukončí tah) a obeplují hory i nepřítele. Na vodě se ale skoro neubrání, proto je doprovázejte lehkým plavidlem z pobřežního města.'],
       ['oak', hasTech(me, 'calendar') && !s.oaks?.some(o => o.owner === me.id), 'Projekt Starý dub',
-        `Znáte Kalendář hvozdu – můžete zahájit Projekt Starý dub. Sídlo zasadí strom na svém území; až dospěje, střílejí Velké žaludové praky obřími žaludy přes celou mapu. Stavte jej v sídle s nejvyšší výrobou a na strom postavte stráž: všichni ho uvidí a nepřítel, který na něm začne tah, ho pokácí.`],
+        `Znáte Kalendář hvozdu – můžete zahájit Projekt Starý dub. Sídlo zasadí strom na svém území; až dospěje, střílejí Velké žaludové praky obřími žaludy přes celou mapu. Stavte jej v sídle s nejvyšší výrobou a na strom postavte stráž: všichni ho uvidí a nepřítel, který na něm začne tah, ho pokácí. Dokud roste, soupeři na dosah proti němu vytáhnou do války bez ohledu na smlouvy; vojsko mějte připravené dřív, než ho zasadíte.`],
     ]
     for (const [id, cond, title, text] of tips) if (cond && !done(id)) return { id, title, text }
     return null

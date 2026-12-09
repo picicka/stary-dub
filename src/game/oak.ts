@@ -82,7 +82,7 @@ export function oakBuilt(s: GameState, c: City, id: 'oak' | 'sling'): boolean {
     // O stromu se dozví celý svět: kdo sázejícího dosud neznal, teď ho zná.
     for (const o of s.players) if (o.id !== me && o.id !== barbId(s) && o.alive) meet(s, me, o.id)
     noteAll(s, `Čenichové hlásí: ${nm(s, me)} sázejí u sídla ${c.name} Starý dub. Až dospěje, ponese obří žaludy pro praky s dostřelem přes celý kraj. Kdo na strom postaví vojsko, pokácí ho.`, 'war', x, y,
-      { [me]: `Projekt Starý dub, hlášení č. 1: sazenice zasazena u sídla ${c.name}. Do dospělosti zbývá ${oakLeft(oakOf(s, me)!)} tahů růstu (v zimě neroste). Střežte ji: nepřítel, který na ní začne tah, ji zničí.` })
+      { [me]: `Projekt Starý dub, hlášení č. 1: sazenice zasazena u sídla ${c.name}. Do dospělosti zbývá ${oakLeft(oakOf(s, me)!)} tahů růstu (v zimě neroste). Střežte ji: nepřítel, který na ní začne tah, ji zničí. Soupeři na dosah proti ní vytáhnou hned, smlouvy je nezastaví.` })
     for (const o of s.players) if (o.human && o.alive && o.id !== me) s.popups.push({ pid: o.id, title: 'Projekt Starý dub', text: `Hlášení čenichů: ${nm(s, me)} zasadili u sídla ${c.name} Starý dub. Až dospěje (${oakLeft(oakOf(s, me)!)} tahů růstu, v zimě neroste), ponese obří žaludy a jejich praky dostřelí kamkoli. Strom lze pokácet: stačí, aby na něm vaše vojsko začalo tah.`, oak: { by: me, kind: 'planted' } })
     emit({ e: 'sound', id: 'wonder' })
   } else {

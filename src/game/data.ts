@@ -334,7 +334,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   pantry: { name: 'Zimní spíž', desc: '+3 jídlo. V zimě město nepřijde hladem o obyvatele.', cost: 160, tech: 'engineering', maint: 1 },
   sewer: { name: 'Odvodňovací stoka', desc: 'Město smí růst přes 12 obyvatel. Vyžaduje strouhu.', cost: 198, tech: 'engineering', maint: 1 },
   wonder: { name: 'Velký sněm', desc: 'Div hvozdu. Stavět se nedá; stojí jen v Dubové tvrzi, a kdo ji dobude a udrží 15 tahů, vyhrává.', cost: 800, tech: 'calendar', maint: 0 },
-  oak: { name: 'Projekt Starý dub', desc: 'Sídlo zasadí na svém území Starý dub. Dorůstá ve třech stupních po 3 tazích (v zimě neroste) a je vidět všem. Dospělý dub dává rodu obří žaludy pro žaludové praky. Rod smí mít jeden; nepřítel ho může pokácet.', cost: 500, tech: 'calendar', maint: 0 },
+  oak: { name: 'Projekt Starý dub', desc: 'Sídlo zasadí na svém území Starý dub. Dorůstá ve třech stupních po 3 tazích (v zimě neroste) a je vidět všem. Dospělý dub dává rodu obří žaludy pro žaludové praky. Rod smí mít jeden; nepřítel ho může pokácet. Pozor: dokud strom roste, soupeři na dosah proti němu vytáhnou do války bez ohledu na smlouvy. Vojsko si připravte předem.', cost: 500, tech: 'calendar', maint: 0 },
   sling: { name: 'Velký žaludový prak', desc: 'Nepohyblivý prak na poli u sídla. S dospělým Starým dubem dostřelí obřím žaludem kamkoli na mapě: zásah zničí jednotky, sídlu vezme 6 obyvatel a palisády a kraj zaroste houštím. Odpal stojí 120 žaludů a prak se pak 5 tahů nabíjí. Praků smí být víc.', cost: 200, tech: 'astronomy', maint: 0 },
 }
 

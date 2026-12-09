@@ -41,7 +41,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 ## Cesty k vítězství
 
 - **Dobytí:** držet své sídelní město a většinu cizích sídelních měst po 5 tahů.
-- **Projekt Starý dub:** 500 výroby (Kalendář hvozdu), nejde koupit, rod smí mít jeden. Sídlo zasadí strom na své pole (les, má-li ho); roste 3 stupně po 3 tazích, v zimě stojí, vidí ho všichni. Nepřátelské vojsko, které na něm začne tah, mu vezme stupeň; sazenici zničí. Kdo dobude sídlo, získá strom.
+- **Projekt Starý dub:** 500 výroby (Kalendář hvozdu), nejde koupit, rod smí mít jeden. Sídlo zasadí strom na své pole (les, má-li ho); roste 3 stupně po 3 tazích, v zimě stojí, vidí ho všichni. **Dokud roste, každý soupeř na dosah s aspoň dvěma jednotkami vyhlásí válku hned po zasazení, i přes smlouvu a přátelství; dospělý strom s prakem naopak odrazuje. Vojsko je třeba mít před zasazením.** Nepřátelské vojsko, které na něm začne tah, mu vezme stupeň; sazenici zničí. Kdo dobude sídlo, získá strom.
 - **Velký žaludový prak:** 200 výroby (Hvězdopravectví), stojí na poli sídla, může jich být víc, nepřítel ho může vyplenit. S dospělým dubem dostřelí kamkoli: odpal 120 žaludů, pak 5 tahů nabíjení. Zásah zničí jednotky na poli, sousedním vezme 60 životů, sídlu 6 obyvatel, palisády a 2 stavby; sídlo s nejvýš 6 obyvateli zanikne a sídelní město se střelci počítá jako dobyté. Kraj na 10 tahů zaroste houštím (nejde obdělávat, vstup stojí celý pohyb). První odpal −20 ke vztahu všech rodů, další −10. Přímý zásah zničí i cizí strom.
 - **Velký sněm** se nestaví; stojí jen ve scénáři Dubová tvrz (kdo ji dobude a udrží 15 tahů, vyhrál).
 - **Skóre** po posledním tahu.
