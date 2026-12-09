@@ -262,9 +262,40 @@ tall("i_clear", [shadowBlob(16, 42, 10, 3)], (c) => {
   c.px(6, 40, "L"); c.px(23, 39, "L"); c.px(8, 38, "l"); c.px(21, 41, "l")
 })
 
+// Rozdělaná práce hrabáčů: vytyčené kolíky s provázkem, praporek, hromádka hlíny a zapíchnutý rýč.
+sprite("i_job", { w: 32, h: 48 }, (c) => {
+  const stakes = [[8, 31], [23, 30], [11, 39], [22, 39]]
+  for (const [a2, b2] of [[0, 1], [1, 3], [3, 2], [2, 0]]) c.line(stakes[a2][0], stakes[a2][1] - 3, stakes[b2][0], stakes[b2][1] - 3, "w")
+  for (const [x, y] of stakes) { c.vline(x, y - 4, 5, "l"); c.px(x, y - 4, "L"); c.px(x + 1, y, "k") }
+  c.vline(23, 22, 5, "l"); c.rect(24, 22, 3, 2, "r"); c.px(26, 23, "R")                    // praporek na zadním kolíku
+  c.rect(13, 34, 5, 2, "b"); c.rect(14, 33, 3, 1, "l"); c.px(13, 35, "B"); c.px(17, 35, "B")   // hromádka hlíny
+  c.line(19, 29, 18, 34, "l"); c.rect(17, 34, 3, 2, "u"); c.px(17, 34, "W")                 // rýč
+})
 // Vypleněné vylepšení: dým a doutnající trosky přes obrázek vylepšení.
 sprite("i_ruin", { w: 32, h: 48 }, (c) => {
   for (const [x, y, r] of [[15, 24, 3], [18, 19, 3], [14, 15, 2], [20, 13, 2]]) c.circ(x, y, r, "#3c4058b0")
   for (const [x, y] of [[16, 21], [19, 16], [13, 25]]) c.px(x, y, "#5c6278c0")
   c.px(14, 34, "a"); c.px(15, 35, "r"); c.px(13, 35, "y"); c.px(17, 34, "a"); c.px(18, 35, "R"); c.px(16, 33, "y")
 })
+
+// Slunečnicové pole (jen na poušti): zkypřený záhon v písku a řady slunečnic. Rodí jen v létě a na podzim, a tak má
+// čtyři podoby: na jaře klíčky, v létě žlutý lán, na podzim suché stonky se svěšenými hlavami, v zimě holé brázdy.
+const sunSpots = [[9, 31], [14, 30], [19, 31], [24, 30], [7, 35], [12, 35], [17, 34], [22, 35], [26, 34], [10, 39], [15, 39], [20, 38], [24, 39]]
+const sunSoil = (a, b) => (c) => {
+  for (let y = 27; y < 43; y++) for (let x = 3; x < 30; x++) {
+    const d = ((x - 16.5) / 13) ** 2 + ((y - 35) / 7.5) ** 2
+    if (d > 1 || (d > 0.8 && hash2(x, y, 5) < 0.4) || !inHexT(x, y)) continue
+    c.px(x, y, (y - 27) % 4 === 3 ? b : a)
+  }
+}
+const sunField = (name, soil, plant) => sprite(name, { w: 32, h: 48 }, sunSoil(...soil), (c) => { for (const [x, y] of sunSpots) plant(c, x, y) })
+sunField("i_sunflower", ["b", "B"], (c, x, y) => {
+  c.vline(x, y + 1, 3, "H"); c.px(x + 1, y + 2, "g")
+  c.rect(x - 1, y - 2, 3, 3, "y"); c.px(x - 1, y - 2, "x"); c.px(x, y - 2, "x"); c.px(x + 1, y, "Y"); c.px(x, y - 1, "B")
+})
+sunField("i_sunflower_spring", ["b", "B"], (c, x, y) => { c.px(x, y + 2, "G"); c.px(x, y + 1, "h"); c.px(x + 1, y + 1, "m") })
+sunField("i_sunflower_autumn", ["l", "b"], (c, x, y) => {
+  c.vline(x, y, 4, "Y"); c.px(x, y + 3, "B")
+  c.rect(x + 1, y - 1, 2, 2, "B"); c.px(x + 1, y - 1, "b"); c.px(x + 2, y + 1, "E"); c.px(x - 1, y + 2, "Z")
+})
+sunField("i_sunflower_winter", ["w", "W"], (c, x, y) => { if ((x + y) % 2) c.px(x, y + 2, "b") })

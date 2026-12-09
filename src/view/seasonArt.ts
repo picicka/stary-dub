@@ -37,7 +37,13 @@ function recipe(frame: string, season: SeasonId): string | null {
   if (/^trh?_p/.test(n)) return season === 'winter' ? 'pine' : null
   if (/^riverh?_/.test(n)) return season === 'winter' ? 'ice' : null
   if (/^fh?_mountain/.test(n)) return season === 'winter' ? 'peak' : null
+  // Starý dub žije s lesem: na jaře kvete, na podzim zlátne, v zimě stojí pod sněhem (zlatý žalud zůstává). Houští na podzim rudne.
+  if (/^f_oak_/.test(n)) return season === 'winter' ? 'cap' : season === 'autumn' ? 'amber' : 'bloomW'
+  if (/^f_wild_/.test(n)) return season === 'winter' ? 'cap' : season === 'autumn' ? 'red' : null
+  if (/^f_sling/.test(n)) return season === 'winter' ? 'cap' : null
   if (/^d_/.test(n)) return season === 'winter' ? 'frost' : season === 'autumn' ? 'dry' : null
+  // Slunečnicové pole má všechna období nakreslená ručně.
+  if (/^ih?_sunflower/.test(n)) return null
   if (/^ih?_farm/.test(n)) return season === 'winter' ? 'field' : season === 'autumn' ? 'stubble' : 'sprout'
   if (/^rh?_wheat/.test(n)) return season === 'winter' ? 'field' : null
   // Sídla zvířat stojí ve stromech a mezi nimi: jejich zeleň se mění s lesem.

@@ -688,6 +688,34 @@ bicon("b_mill", (c) => {
   for (const [x, y] of [[5, 4], [11, 10], [5, 16], [0, 10], [1, 6], [9, 6], [1, 14], [9, 14]]) c.px(x, y, "L")   // lopatky
   c.px(1, 15, "w"); c.px(9, 15, "w"); c.px(10, 14, "v")                                                         // šplouchanec
 })
+bicon("b_dryer", (c) => {
+  c.rect(0, 16, 18, 2, "G"); c.hline(0, 16, 18, "g")                                                            // tráva
+  c.vline(2, 5, 12, "b"); c.vline(15, 5, 12, "B"); c.vline(3, 5, 12, "l")                                       // kůly
+  c.poly([0, 5, 9, 0, 18, 5], "S"); c.poly([9, 0, 18, 5, 10, 5], "Z"); c.hline(0, 5, 18, "Z"); c.line(0, 5, 9, 0, "s")  // došková stříška
+  for (const y of [7, 11]) c.hline(2, y, 14, "E")                                                               // šňůry
+  for (const [x, col, hi] of [[5, "r", "a"], [8, "Y", "y"], [11, "r", "a"]]) { c.rect(x, 8, 2, 2, col); c.px(x, 8, hi) }      // sušené plody
+  for (const [x, col, hi] of [[6, "b", "l"], [9, "S", "z"], [12, "b", "l"]]) { c.rect(x, 12, 2, 2, col); c.px(x, 12, hi); c.px(x, 14, col) }  // houby a klasy
+})
+bicon("b_sawmill", (c) => {
+  c.rect(0, 16, 18, 2, "B"); c.hline(0, 16, 18, "b")                                                            // zem
+  c.rect(1, 9, 16, 4, "l"); c.hline(1, 9, 16, "L"); c.hline(1, 12, 16, "b")                                     // kláda
+  c.ellipse(15, 11, 2, 2, "L"); c.px(15, 11, "b"); c.ellipse(2, 11, 1, 2, "b")                                  // řez s letokruhy
+  for (const x of [3, 12]) { c.line(x - 2, 16, x, 12, "B"); c.line(x + 2, 16, x, 12, "E") }                     // koza
+  c.poly([5, 2, 12, 2, 11, 9, 6, 9], "W"); c.vline(11, 3, 6, "u"); c.vline(6, 3, 6, "w")                        // list pily
+  for (let x = 6; x <= 10; x += 2) c.px(x, 9, "t")                                                              // zuby
+  c.rect(4, 0, 10, 2, "b"); c.hline(4, 0, 10, "l"); c.px(4, 1, "E"); c.px(13, 1, "E")                           // rukojeť
+  c.px(8, 13, "z"); c.px(9, 14, "s"); c.px(7, 15, "z"); c.px(10, 15, "s"); c.px(8, 15, "S")                     // piliny
+})
+bicon("b_pantry", (c) => {
+  c.rect(0, 0, 18, 18, "B"); c.clip((x, y) => y <= 9, () => c.ellipse(9, 9, 8, 8, "E")); c.rect(1, 9, 16, 9, "E")   // nora pod kořeny
+  c.hline(0, 0, 18, "w"); c.hline(0, 1, 18, "W"); c.px(3, 2, "w"); c.px(12, 2, "w"); c.px(15, 2, "W")           // sníh nahoře
+  for (const y of [8, 13]) { c.hline(1, y, 16, "l"); c.hline(1, y + 1, 16, "b") }                               // police
+  for (const [x, y] of [[3, 5], [7, 5], [11, 5]]) { c.rect(x, y, 3, 3, "Y"); c.hline(x, y, 3, "b"); c.px(x, y + 1, "y") }   // žaludy
+  c.rect(14, 4, 2, 4, "r"); c.px(14, 4, "a")                                                                    // šípky
+  for (const x of [2, 6]) { c.rect(x, 10, 3, 3, "t"); c.hline(x, 10, 3, "l"); c.px(x, 11, "u") }                // hrnce
+  c.rect(10, 10, 5, 3, "S"); c.hline(10, 10, 5, "z"); c.px(12, 11, "Z")                                         // pytel zrní
+  c.rect(3, 15, 4, 3, "a"); c.px(3, 15, "x"); c.rect(9, 15, 6, 3, "l"); c.hline(9, 15, 6, "L"); c.vline(12, 15, 3, "b")  // dýně a bedna
+})
 bicon("b_harbor", (c) => {
   c.rect(0, 14, 18, 4, "i"); c.rect(7, 11, 11, 3, "i"); c.hline(0, 16, 18, "o"); c.hline(0, 17, 18, "O")       // water
   c.rect(9, 8, 9, 3, "B"); c.hline(9, 8, 9, "l"); c.hline(10, 10, 7, "E"); c.px(9, 10, "i"); c.px(17, 10, "i"); c.px(9, 9, "b") // moored boat

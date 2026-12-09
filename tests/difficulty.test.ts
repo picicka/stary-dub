@@ -22,7 +22,7 @@ test('obtížnost: čtyři stupně, výhoda i chytrost rostou', () => {
   assert.equal(DIFFICULTY.hard.brain, DIFFICULTY.brutal.brain, 'krutá přidává jen násobič')
 })
 
-/** Počítač s jedním vyspělým městem, které může začít Velký sněm. Vrací, co si město vybralo. */
+/** Počítač s jedním vyspělým městem, které může začít Projekt Starý dub. Vrací, co si město vybralo. */
 function wonderChoice(level: Difficulty): string {
   const s = createGame('aur', level)
   const p = s.players[1]
@@ -36,7 +36,7 @@ function wonderChoice(level: Difficulty): string {
   drainEvents()
   const seen = new Set<string>()
   // Město se rozhoduje pokaždé, když nemá rozestavěno; stačí první volby.
-  for (let i = 0; i < 3 && !seen.has('wonder'); i++) {
+  for (let i = 0; i < 3 && !seen.has('oak'); i++) {
     aiTurn(s, 1)
     const b = c.build as BuildItem | null
     if (b?.kind === 'building') { seen.add(b.id); c.buildings.push(b.id) }
@@ -45,10 +45,10 @@ function wonderChoice(level: Difficulty): string {
   return [...seen].join(',')
 }
 
-test('obtížnost: před sněmem staví počítač palisády, chytrý i trnitý val, neopatrný nic', () => {
-  assert.equal(wonderChoice('easy'), 'wonder')
-  assert.equal(wonderChoice('normal'), 'walls,wonder')
-  assert.equal(wonderChoice('hard'), 'walls,bastion,wonder')
+test('obtížnost: před Projektem Starý dub staví počítač palisády, chytrý i trnitý val, neopatrný nic', () => {
+  assert.equal(wonderChoice('easy'), 'oak')
+  assert.equal(wonderChoice('normal'), 'walls,oak')
+  assert.equal(wonderChoice('hard'), 'walls,bastion,oak')
 })
 
 test('obtížnost: na každém stupni odehrají počítače 40 kol bez chyby', () => {

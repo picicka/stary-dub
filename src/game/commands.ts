@@ -1,15 +1,17 @@
 // Příkazy hráče: jediná cesta, kterou rozhraní mění stav hry.
 // Příkaz jsou čistá data (jdou poslat po síti i zapsat do záznamu) a provádí se vždy stejně:
 // stejný stav + stejné příkazy ve stejném pořadí = stejný výsledek.
-import { NATIONS, TRADITION_IDS, traditionCost, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
+import { NATIONS, UNITS, TRADITION_IDS, traditionCost, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
 import { adviseBuild, aiAcceptsPeace } from './ai.ts'
 import { answerAlly, answerBorders, answerEmbassy, answerView, askAlliance, askEmbassy, askOpenBorders, askView, buyResource, expelEmbassy, giveGold, sellResource } from './diplo.ts'
 import {
+  strangersInSight,
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
+  asleep, SLEEP_MOVE, swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
 } from './rules.ts'
+import { acornBlock, fireAcorn, oakSites, slingSites } from './oak.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
 import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
@@ -47,6 +49,10 @@ export type Command =
   | { t: 'advise'; city: number }
   /** Střelba z palisád na jednotku na daném poli; město střílí jednou za tah. */
   | { t: 'cityShoot'; city: number; x: number; y: number }
+  /** Pole pro Starý dub nebo prak, až je sídlo dostaví. */
+  | { t: 'site'; city: number; tile: number }
+  /** Odpal obřího žaludu z praku na poli `from` na pole x, y. */
+  | { t: 'acorn'; from: number; x: number; y: number }
   /** Zaměření města na jídlo, výrobu, nebo žaludy; null = vyváženě (automatika). */
   | { t: 'focus'; city: number; focus: CityFocus | null }
   /** Růst hranic města: přepnutí režimu (sám / vybírá hráč) a volba dalšího pole. */
@@ -111,6 +117,8 @@ function run(s: GameState, pid: number, c: Command): Result {
     const u = unitById(s, c.unit)
     if (!u || u.owner !== pid) return no('Tato jednotka vám nepatří.')
     // Vlastní rozkaz doprovod ruší; povýšení a přezbrojení ne.
+    // Medvědi v zimním spánku se nehnou: pohyb, práce, zakládání ani plenění nejde.
+    if (asleep(s, pid) && ['move', 'waypoint', 'swap', 'found', 'trade', 'work', 'pillage', 'roadTo', 'merge', 'split', 'escort', 'stateUnit'].includes(c.t)) return no(SLEEP_MOVE)
     if (c.t !== 'promo' && c.t !== 'upgrade') delete u.escort
     switch (c.t) {
       case 'escort': {
@@ -233,7 +241,11 @@ function run(s: GameState, pid: number, c: Command): Result {
         return upgradeUnit(s, u) ? OK : no()
       }
       case 'order':
-        if (c.o === 'auto') { stopUnit(u); u.auto = true; u.sleep = false; u.fortified = false; delete u.heal }
+        if (c.o === 'auto') {
+          if (UNITS[u.type].siege) return no('Stroje samy zkoumat neumějí.')
+          stopUnit(u); u.auto = true; u.sleep = false; u.fortified = false; delete u.heal
+          if (u.type !== 'worker') u.seen = strangersInSight(s, u).map(o => o.id)
+        }
         else if (c.o === 'fortify' || c.o === 'heal') {
           if (isCivilian(u)) return no()
           if (c.o === 'heal' && u.hp >= 100) return no('Jednotka je zdravá.')
@@ -271,6 +283,13 @@ function run(s: GameState, pid: number, c: Command): Result {
         // Je-li kultury dost, pole připadne městu hned.
         growBorders(s, city); assignWorkers(s, city)
         return OK
+      case 'site': {
+        const it = [city.build, ...city.queue].find(b => b?.kind === 'building' && (b.id === 'oak' || b.id === 'sling'))
+        if (!it || it.kind !== 'building') return no('Sídlo nestaví Starý dub ani prak.')
+        if (!(it.id === 'oak' ? oakSites(s, city) : slingSites(s, city)).includes(c.tile)) return no(it.id === 'oak' ? 'Sem strom zasadit nejde: musí to být volné pole na území sídla (les, má-li ho).' : 'Sem prak postavit nejde: musí to být volné pole na území sídla.')
+        city.site = c.tile
+        return OK
+      }
       case 'cityShoot': {
         if (city.fired) return no('Město už v tomto tahu střílelo.')
         const target = cityTargets(s, city).find(u => u.x === c.x && u.y === c.y && me.visible[c.y * s.W + c.x])
@@ -287,7 +306,7 @@ function run(s: GameState, pid: number, c: Command): Result {
       case 'buy': {
         const err = c.item ? buyItemBlock(s, city, c.item)
           : !city.build ? 'Město nic nestaví.' : city.build.kind === 'project' ? 'Projekt se nekupuje, běží průběžně.'
-          : city.build.kind === 'building' && city.build.id === 'wonder' ? 'Velký sněm koupit nelze.'
+          : city.build.kind === 'building' && city.build.id === 'oak' ? 'Projekt Starý dub koupit nelze.'
           : me.gold < buyCost(s, city) ? `Chybí žaludy: stojí ${buyCost(s, city)}, máte ${me.gold}.` : null
         if (err) return no(err)
         return (c.item ? buyItem(s, city, c.item) : buy(s, city)) ? OK : no()
@@ -296,6 +315,10 @@ function run(s: GameState, pid: number, c: Command): Result {
   }
 
   switch (c.t) {
+    case 'acorn': {
+      const err = acornBlock(s, pid, c.from, c.x, c.y)
+      return err ? no(err) : fireAcorn(s, pid, c.from, c.x, c.y) ? OK : no()
+    }
     case 'stateGift': { const err = giftGold(s, pid, cityById(s, c.state)); return err ? no(err) : OK }
     case 'stateFate': { const city = cityById(s, c.city); if (city?.fallen?.by !== pid) return no('O tomhle městě nerozhodujete.'); const err = resolveFate(s, city, c.fate); return err ? no(err) : OK }
     case 'unroute': return cancelRoute(s, pid, c.from, c.to) ? OK : no()

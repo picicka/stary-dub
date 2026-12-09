@@ -25,12 +25,15 @@ Obecné jméno je to, co ukazují tabulky, MCP a encyklopedie bez hráče; ve h
 | catapult / trebuchet / ram / tower | Vrhač šišek / Velký prak / Kláda / Posed | Kácič / Stromolam / Podhryz / Posed |
 | galley / trireme | Vor / Velký vor | Plť / Plovoucí hráz |
 | monument / granary / workshop / mill | Totem / Zásobárna / Hrabárna / Vodní mlýnek | |
+| dryer / sawmill / pantry | Sušárna / Pila / Zimní spíž | +1 jídlo ze záhonu a ohrady / +1 výroba z dřevárny a lomu / +3 jídlo a v zimě bez úbytku hladem |
 | library / academy / university / observatory | Síň svitků / Sovinec / Vysoká síň / Hvězdná větev | |
 | market / bank / court / caravanserai | Trh pod lípou / Žaludnice / Sněmovní pařez / Hospoda u stezky | |
 | walls / bastion / barracks / armory | Palisády / Trnitý val / Cvičiště / Zbrojná nora | |
 | aqueduct / sewer / harbor / shipyard | Strouha / Odvodňovací stoka / Přístaviště / Vorárna | |
-| temple / amphitheater / guildhall / wonder | Svatyně / Zpěvná mýtina / Řemeslné doupě / Velký sněm | |
+| temple / amphitheater / guildhall / wonder | Svatyně / Zpěvná mýtina / Řemeslné doupě / Velký sněm (jen Dubová tvrz) | |
+| oak / sling | Projekt Starý dub / Velký žaludový prak | strom a prak stojí na poli, ne v sídle |
 | farm / mine / lumber / pasture / road | Záhon / Lom / Dřevárna / Ohrada / Stezka | |
+| village / fishery / sunflower | Trhová ves / Loviště / Slunečnicové pole | slunečnice jen na poušti |
 | horses / iron / gold (surovina) / gold (měna) | Kozli / Křemen / Doubrava / žaludy | |
 
 Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápník), Praky (prakovník), Sedlání (běžec), Válečný šik (šik, cvičiště), Krunýře (voj, zbrojná nora, vrhač žaludů), Počty (vrhač šišek), Tesařství (strouha, lávky), Zemní práce (stoka, trnitý val, posed), Tvrzený krunýř (pancéřník), Čest hvozdu (kopiník na kozlu), Dobývání (velký prak), Kalendář hvozdu (div). Věky podle počtu technologií: bodců 6, ostří 12, sněmů 18, krunýřů 24.
@@ -38,21 +41,24 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 ## Cesty k vítězství
 
 - **Dobytí:** držet své sídelní město a většinu cizích sídelních měst po 5 tahů.
-- **Velký sněm:** div za 800 výroby (Kalendář hvozdu, vyžaduje Hvězdopravectví a Klenby z kořenů), nejde koupit; kdo ho dostaví a udrží jeho město 15 tahů, vyhrál. Kdo město dobude, přebírá sněm i odpočet.
+- **Projekt Starý dub:** 500 výroby (Kalendář hvozdu), nejde koupit, rod smí mít jeden. Sídlo zasadí strom na své pole (les, má-li ho); roste 3 stupně po 3 tazích, v zimě stojí, vidí ho všichni. Nepřátelské vojsko, které na něm začne tah, mu vezme stupeň; sazenici zničí. Kdo dobude sídlo, získá strom.
+- **Velký žaludový prak:** 200 výroby (Hvězdopravectví), stojí na poli sídla, může jich být víc, nepřítel ho může vyplenit. S dospělým dubem dostřelí kamkoli: odpal 120 žaludů, pak 5 tahů nabíjení. Zásah zničí jednotky na poli, sousedním vezme 60 životů, sídlu 6 obyvatel, palisády a 2 stavby; sídlo s nejvýš 6 obyvateli zanikne a sídelní město se střelci počítá jako dobyté. Kraj na 10 tahů zaroste houštím (nejde obdělávat, vstup stojí celý pohyb). První odpal −20 ke vztahu všech rodů, další −10. Přímý zásah zničí i cizí strom.
+- **Velký sněm** se nestaví; stojí jen ve scénáři Dubová tvrz (kdo ji dobude a udrží 15 tahů, vyhrál).
 - **Skóre** po posledním tahu.
 
 ## Město
 
 - Obyvatel sní 2 jídla; dva obyvatelé dávají 1 vědu. Bez strouhy město neporoste přes 6 obyvatel, bez stoky přes 12.
 - Hranice rostou za kulturu města po jednom poli, nejdál 3 pole; první pole stojí 8 kultury, každé další o 2 víc.
-- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Velký sněm ne.
+- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Projekt Starý dub ne.
 - Údržba: některé stavby 1–2 žaludy za tah; vojenská jednotka nad limit 3 + 2 za město stojí 1 žalud. Prázdná pokladna brzdí výzkum.
 - Město má 200 životů, opravuje si 10 za tah a jednou za tah vrhá do 2 polí. Palisády a trnitý val přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s kládou u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské bojové jednotky, neopravuje se.
 - Dobyté město: obráncům zbude čtvrtina životů, palisády zůstanou pobořené, zhruba polovina staveb se poškodí (oprava za 35 % ceny).
 
 ## Pole a suroviny
 
-- Hrabáči stojí 55 výroby. Záhon +1 jídlo (6 tahů), lom +1 výroba (7), ohrada +1 jídlo a +1 výroba (6), dřevárna +1 výroba (6), trhová ves +1 žalud (7), loviště +1 jídlo (6), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
+- Hrabáči stojí 45 výroby. Záhon +1 jídlo (6 tahů), lom +1 výroba (7), ohrada +1 jídlo a +1 výroba (6), dřevárna +1 výroba (6), trhová ves +1 žalud (7), loviště +1 jídlo (6), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
+- **Slunečnicové pole** (Stružky, 6 tahů, jen na poušti, i bez řeky): v létě +6 jídlo, na podzim +2 výroba a +1 žalud, na jaře a v zimě nic. Sušárna na ně nepůsobí; křečci mají z obdělávané pouště +1 žalud navíc. Obyvatelé se na ně v létě přesunou sami. Na poušti u řeky nebo na obilí jde místo nich záhon.
 - Kozli a křemen jsou strategické: každý vylepšený zdroj uživí 2 jednotky (běžec, kopiník na kozlu; drápník, pancéřník). Chybějící surovinu lze koupit v diplomacii.
 - Pahorkatina a les: krok stojí 2 body pohybu, obránce má +25 %. Přechod řeky stojí bod navíc.
 
@@ -85,7 +91,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 - Těžká pěchota (drápník, sekáč, pancéřník) +25 % proti pěchotě s bodci; pěchota s bodci +50 % proti rychlým útočníkům; rychlí útočníci +25 % proti střelcům a strojům.
 - **Šik a voj:** dvě stejné jednotky vedle sebe se spojí v šik (+50 % síly, Válečný šik), tři ve voj (+90 %, Krunýře). Životy se zprůměrují, zůstává jich nejvýš 100; spojení stojí celý pohyb a rozdělit jde jen na vlastním území. Spojená jednotka padá celá.
 - Léčení: jednotka, která se celý tah nehýbe, se léčí, nejrychleji ve městě; na území nepřítele jen o 5 za tah.
-- Povýšení při 10, 25 a 45 zkušenostech stojí 1 bod pohybu a vyléčí 25 životů: Výcvik (+15 % útok), Zocelení (+20 % obrana), Ranhojič (+10 léčení), Pochodník (+1 pohyb).
+- Povýšení při 10, 25 a 45 zkušenostech stojí 1 bod pohybu a vyléčí 25 životů: Výcvik (+15 % síly vždy), Zocelení (+20 % síly při napadení, s Výcvikem se sčítá), Ranhojič (+10 životů každý tah, i po pochodu a boji, i v zimě v cizině), Pochodník (+1 pohyb, les, kopce ani brod ji nezdrží).
 - Rodové jednotky nestárnou – s každým věkem sílí.
 
 ## Jednotky (cena výroby · síla · pohyb)
@@ -105,6 +111,16 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 | Kláda (ram) | 40 | 4 | 2 | Bodce | → posed |
 | Posed (tower) | 64 | 6 | 2 | Zemní práce | |
 
+## Havěť
+
+- **Krysáci** vyrážejí z brlohů, plení pole a napadají jednotky i sídla; vypálený brloh dá 35 žaludů.
+- **Krysí piráti:** plavidlo doveze nájezdníky k sídlu u moře. Po výsadku napadá plavidla, plení loviště a přepadá obchodní stezky na dosah; když nemá co dělat, po čtyřech tazích odpluje na moře a zmizí.
+- **Veverky** nebojují a nic neplení, jen kradou žaludy. Veverka (síla 3, pohyb 3, terén ji nezdrží) vyleze z lesa u sídla rodu, který má aspoň 30 žaludů; rod dostane zprávu a má jeden tah na to, aby ji chytil. Pak doběhne k sídlu a každý tah u něj ukradne desetinu pokladnice (5–25 žaludů); po dvou krádežích uteče mimo území a zmizí i s lupem.
+- Kdo veverku chytí, dostane všechno, co nese – i to, co nakradla jinde. Stačí jakákoli bojová jednotka u sídla.
+- Na podzim chodí dvakrát častěji, v zimě vůbec. Střední obtížnost: jedna zhruba po 11 tazích, na mapě nejvýš 1 + polovina počtu rodů.
+- **Sovy loví hlodavce:** proti krysákům i veverkám mají +50 % síly v útoku i obraně.
+- Nastavení **Havěť** při zakládání hry (žádná, málo, běžně, hodně) platí pro krysáky i veverky: určuje počet brlohů a to, jak často veverky chodí (málo o polovinu řidčeji, hodně o třetinu častěji).
+
 ## Roční období
 
 Rok má 20 tahů: **jaro 5, léto 5, podzim 5, zima 5** (první jaro trvá 9 tahů). Hra začíná na jaře, první zima přijde ve 20. tahu, další vždy po 20 tazích (40, 60, 80…). Tah před zimou přijde varování.
@@ -112,8 +128,8 @@ Rok má 20 tahů: **jaro 5, léto 5, podzim 5, zima 5** (první jaro trvá 9 t
 | Období | Co platí |
 |---|---|
 | Jaro | Řeky jsou rozvodněné: brod stojí o bod pohybu víc (tedy 2 navíc). |
-| Léto | Nic neomezuje – čas tažení. |
-| Podzim | Sklizeň: každý záhon +1 jídlo. |
+| Léto | Nic neomezuje – čas tažení. Slunečnicová pole +6 jídlo. |
+| Podzim | Sklizeň: každý záhon +1 jídlo. Slunečnicová pole +2 výroba a +1 žalud. |
 | Zima | Záhon −1 jídlo. Řeky zamrzly: přechod bez zdržení a útok přes řeku není slabší. Pobřežní voda je led: pozemní jednotky po něm chodí a bojují jako na souši (bez Vorařství; dobývací stroje ne), plavidla v něm stojí. Oceán nezamrzá a z ledu ani ze břehu se na něj nikdo nenalodí; kdo po něm pluje, smí vystoupit. Kdo stojí na ledu při tání, je na voru. **Mimo vlastní území se nikdo neléčí.** |
 
 Co z toho plyne pro hru:
@@ -130,11 +146,11 @@ Co z toho plyne pro hru:
 | Bobři (aur) | Pole u vody +1 jídlo, růst o 15 % levnější | **Hráze:** záhon u řeky +2 jídlo. Jednotky plavou bez voru. Další sídla jen u řeky nebo vody. | Záhony u řeky o jídlo nepřijdou | Stavitel |
 | Jezevci (khar) | Pahorkatina nezpomaluje, lomy +1 výroba, v kopcích +15 % | **Chodby:** sídla jen na pahorkatině nebo u ní; mezi vlastními sídly do 6 polí přesun za jeden tah | Bez výjimky | Výbojný |
 | Vydry (thal) | Začínají s Vorařstvím, pobřežní vody +1 žalud, nákup o 30 % levnější | **Voda je domov:** pozemní jednotky plavou bez voru a na vodě se brání jako na souši | Po ledu chodí jako všichni, výhoda na vodě neplatí | Rozpínavý |
-| Lišky (sylv) | Les nezpomaluje, lesní pole +1 výroba, v lese +25 % obrana | **Záloha:** jednotku v lese soupeř nevidí, dokud s ní nesousedí; útok z lesa +30 % | V lese jsou vidět, +30 % zůstává | Vypočítavý |
-| Vlci (tark) | Rychlí útočníci +1 pohyb, ohrady +1 jídlo | **Smečka:** +15 % síly za každou sousední vlastní bojovou jednotku (nejvýš +45 %), kočovníci (stěhovaví) za polovinu; sídla potřebují k růstu o čtvrtinu víc jídla | +10 % síly navíc | Výbojný |
+| Lišky (sylv) | Les nezpomaluje, dřevárna +1 výroba | **Záloha:** jednotku v lese soupeř nevidí, dokud s ní nesousedí; útok z lesa +30 % | V lese jsou vidět, +30 % zůstává | Vypočítavý |
+| Vlci (tark) | Rychlí útočníci +1 pohyb, ohrady +1 jídlo | **Smečka:** +15 % síly za každou sousední vlastní bojovou jednotku (nejvýš +45 %), kočovníci (stěhovaví) o čtvrtinu levnější; sídla potřebují k růstu o čtvrtinu víc jídla | +10 % síly navíc | Výbojný |
 | Křečci (zahi) | Suchá pole +1 žalud, směna surovin +1 | **Zásoby:** úrok 3 % z pokladny za tah (nejvýš 15), nákup o pětinu levnější, pole nejdou vyplenit; jednotky o 10 % slabší | Záhony o jídlo nepřijdou | Vypočítavý |
-| Medvědi (morv) | Stavby o 15 % levnější, kámen +1 výroba, města +25 % obrana | **Velikost a zimní spánek:** jednotky stojí o 50 % víc a mají +40 % síly; celou zimu sídla nevyrábějí a jednotky neútočí, jen se brání; na vlastním území se doléčí a sídla se brání o polovinu lépe | Spí | Obránce |
-| Sovy (lume) | Síně svitků a svatyně +2 věda a +1 kultura, heuréka −50 % | **Křídla:** přelétají řeky a vodu bez zdržení, vidí o pole dál; zblízka o 10 % slabší | Nad vodu ze souše nevzlétnou, řeky přelétají dál | Učenec |
+| Medvědi (morv) | Stavby o 15 % levnější, kámen +1 výroba, města +25 % obrana | **Velikost a zimní spánek:** jednotky stojí o 50 % víc a mají +40 % síly; celou zimu se jednotky nehnou z místa a neútočí, jen se brání, a každý tah se doléčí naplno; sídla vyrábějí polovinu a brání se o 50 % lépe | Spí | Obránce |
+| Sovy (lume) | Síň svitků i svatyně +1 věda, +1 kultura a +25 % vědy sídla za každou, heuréka −50 % | **Křídla:** létají – kopce, les, houští, řeky ani voda je nezdrží, vidí o pole dál; zblízka o 10 % slabší; proti krysákům a veverkám +50 % | Nad vodu ze souše nevzlétnou, řeky přelétají dál | Učenec |
 
 První sídlo smí každý rod založit kdekoli; omezení bobrů a jezevců platí až pro další. Počítač o liškách v lese ví, záloha tedy funguje jen proti lidem.
 
@@ -154,10 +170,10 @@ Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 - **Bobři:** zakládat podél řek, záhon na každém říčním poli (hráz +2, se Stružkami +3, na podzim +4). Rostou i v zimě. Proti nim: pozor na výsadky podél břehu bez plavidel; v zimě do vody nemohou.
 - **Jezevci:** sídla do 6 polí od sebe, pak jedna armáda brání všechna a raněné jednotky se vracejí chodbou. Posádky v každém sídle nejsou potřeba – přesně případ, kdy stačí jedna pohyblivá záloha. Proti nim: útok na jedno sídlo přivolá celou armádu během tahu; rozbít nejdřív ji.
 - **Vydry:** levný nákup (−30 %) dělá ze žaludů hlavní zdroj; trhy a stezky napřed. Jednotky přeplavou zátoku a obejdou obranu. Proti nim: hlídat pobřeží, v zimě je klid.
-- **Lišky:** bojovat z lesa a v lese (útok +30 %, obrana +25 %, pohyb bez postihu), sídla do lesa (lesní pole +1 výroba). Proti lidem držet armádu v lese skrytou až do úderu; v zimě skrytá není. Proti nim: nestát vedle lesa, vylákat je na pláň.
-- **Vlci:** držet jednotky pohromadě, tři vedle sebe dávají +45 % (v zimě +55 %) a sčítá se to s šikem a vojem. Útočit v zimě přes zamrzlé řeky. Kočovníci jsou za polovinu, ale sídla rostou pomalu – víc malých sídel, ohrady. Proti nim: bít jednotky odtržené od smečky, ne smečku.
+- **Lišky:** bojovat z lesa a v lese (útok +30 %, pohyb bez postihu), sídla do lesa a stavět dřevárny (+1 výroba). Proti lidem držet armádu v lese skrytou až do úderu; v zimě skrytá není. Proti nim: nestát vedle lesa, vylákat je na pláň.
+- **Vlci:** držet jednotky pohromadě, tři vedle sebe dávají +45 % (v zimě +55 %) a sčítá se to s šikem a vojem. Útočit v zimě přes zamrzlé řeky. Kočovníci jsou o čtvrtinu levnější, ale sídla rostou pomalu – víc malých sídel, ohrady. Proti nim: bít jednotky odtržené od smečky, ne smečku.
 - **Křečci:** držet v pokladně kolem 500 žaludů (strop úroku 15 za tah) a nakupovat nad tuto hranici; nákup je o pětinu levnější. Jednotky jsou o 10 % slabší, bojovat tedy přesilou a střelci. Proti nim: plenit nemá smysl, pole vyplenit nejdou.
-- **Medvědi:** málo drahých silných jednotek (+40 %), levné stavby. **Zimu plánovat:** celou zimu (5 tahů) bez výroby a bez útoků, takže stavby dotáhnout nebo dokoupit na podzim a tažení dokončit před zimou. Ve spánku se jednotky smějí hýbat a bránit; doma se doléčí, mimo území jen ty, které stály. Proti nim: v zimě nevyrábějí ani neútočí, ale sídla se brání o polovinu lépe; v zimě jim plenit pole a vyhýbat se sídlům.
+- **Medvědi:** málo drahých silných jednotek (+40 %), levné stavby. **Zimu plánovat:** celou zimu (5 tahů) stojí vojsko na místě, kde ho zastihla, a neútočí; výroba klesne na polovinu. Tažení dokončit nebo stáhnout na podzim. Spící medvěd se každý tah doléčí naplno, takže ho soupeř musí zabít najednou.
 - **Sovy:** věda a kultura z levných staveb (svitkovna 58, svatyně 70) hned od začátku, řeky je nebrzdí ani na jaře. Zblízka jsou slabší, opřít obranu o střelce, palisády a strážce svitků na vlastním území. Proti nim: jdou na div, hlídat Kalendář hvozdu a útočit dřív.
 
 ## Stavby, které stojí za zapamatování

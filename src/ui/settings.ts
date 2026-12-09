@@ -1,6 +1,6 @@
 // Nastavení a menu ve hře: volba grafiky, mřížka, zvuk, odkazy na nápovědu a odchod do hlavního menu.
 import type { Hud } from './hud.ts'
-import { isMusicOn, isMuted, musicVolume, nowPlaying, sfxVolume } from '../audio.ts'
+import { isMusicOn, isMuted, musicVolume, nowPlaying, sfxVolume, trackList } from '../audio.ts'
 import { NB, esc, ic, tip } from './hud.ts'
 
 /** Řádek nastavení grafiky: volba ze dvou podob, obě se dají přepnout kdykoli za běhu. */
@@ -38,7 +38,22 @@ export function showSettings(h: Hud): void {
     ${yieldsRow(h)}
     ${badgesRow(h)}
     <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
-    <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>`, undefined, '560px')
+    <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
+    ${tracksRow()}`, undefined, '560px')
+}
+
+/** Řádek s tlačítkem na seznam skladeb. */
+function tracksRow(): string {
+  return `<div class="volrow"><span>Skladby</span><p class="grow">${esc(`Ve hře zní ${trackList().length} skladeb; kteroukoli si můžete pustit.`)}</p><button class="btn small" data-a="tracks"${tip('Skladby|Seznam všech skladeb hry s přehráváním.')}>Seznam</button></div>`
+}
+
+/** Seznam všech skladeb: kdy běžně hrají a tlačítko, které skladbu hned pustí. `back` = okno, ze kterého hráč přišel. */
+export function showTracks(h: Hud): void {
+  const now = isMusicOn() && !isMuted() ? nowPlaying() : ''
+  const rows = trackList().map((t, i) => `<div class="volrow"${t.name === now ? ' style="color:var(--gold)"' : ''}><span style="min-width:190px">${esc(t.name)}</span><p class="grow">${esc(t.name === now ? 'právě hraje' : t.when)}</p><button class="btn small" data-a="track" data-v="${i}"${tip(`Přehrát|${t.name}`)}>${t.name === now ? 'Znovu' : 'Přehrát'}</button></div>`).join('')
+  h.open('tracks', `${ic('sound')}Skladby`, `${rows}
+    ${isMuted() ? `<p class="sub">${esc('Zvuk je ztlumený – skladbu neuslyšíte, dokud ho nezapnete.')}</p>` : ''}`,
+    `<button class="btn" data-a="sound">Zvuk a hudba</button><button class="btn" data-a="close">Zavřít</button>`, '560px')
 }
 
 /**
@@ -64,6 +79,7 @@ export function showGameMenu(h: Hud): void {
     <div class="volrow"><span>Mapa</span><p class="grow">${esc(`Přiblížení ${h.app.scene.zoom}×`)}</p><button class="btn small sq" data-a="zoom" data-v="-1"${tip('Oddálit (−)|Jde i kolečkem myši.')}>−</button><button class="btn small sq" data-a="zoom" data-v="1"${tip('Přiblížit (+)|Jde i kolečkem myši.')}>+</button></div>
     <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
     <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
+    ${tracksRow()}
     <p class="sub">${esc(!isMusicOn() || isMuted() ? 'Hudba je vypnutá.' : track ? `Právě hraje: ${track}.` : 'Mezi skladbami je chvíle ticha.')}</p>`,
     `<button class="btn" data-a="quit"${tip('Hlavní menu|Hra se ukládá sama, můžete v ní později pokračovat.')}>Odejít do hlavního menu</button><button class="btn" data-a="close">Zpět do hry</button>`, '560px')
 }
@@ -74,6 +90,7 @@ export function showSound(h: Hud): void {
   h.open('sound', `${ic('sound')}Zvuk a hudba`, `
     <div class="volrow"><span>Hudba</span><input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round(musicVolume() * 100)}"><button class="btn small" data-a="music">${isMusicOn() ? 'Vypnout' : 'Zapnout'}</button></div>
     <div class="volrow"><span>Zvuky</span><input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round(sfxVolume() * 100)}"><button class="btn small" data-a="mute">${isMuted() ? 'Zapnout vše' : 'Ztlumit vše'}</button></div>
+    ${tracksRow()}
     <p class="sub">${esc(!isMusicOn() || isMuted() ? 'Hudba je vypnutá.' : track ? `Právě hraje: ${track}.` : 'Mezi skladbami je chvíle ticha.')}</p>
     <p class="sub">${esc('Hudba se mění podle hry: jiná v míru a ve válce, jiná v každém věku. Mezi skladbami je krátká pauza.')}</p>`, undefined, '440px')
 }

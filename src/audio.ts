@@ -116,9 +116,28 @@ const SFX: Record<string, (t: number, d: AudioNode) => void> = {
   camp: (t, d) => { noise(d, t, 0.4, 0.3, 1200); tone(d, t, { f: N(5), t: 0.1, d: 0.2, v: 0.18 }); tone(d, t, { f: N(12), t: 0.22, d: 0.25, v: 0.18 }) },
   fanfare: (t, d) => { [0, 4, 7, 12, 7, 12, 16].forEach((s, i) => tone(d, t, { f: N(s + 3), t: i * 0.12, d: 0.26, v: 0.22 })) },
   wonder: (t, d) => { [0, 7, 12, 16, 19, 24].forEach((s, i) => tone(d, t, { f: N(s + 3), t: i * 0.14, d: 0.5, type: 'triangle', v: 0.28 })) },
+  // Veverka krade: rychlé švitoření dolů a dvě ťuknutí žaludů.
+  steal: (t, d) => { [24, 19, 22, 16].forEach((s, i) => tone(d, t, { f: N(s), t: i * 0.05, d: 0.06, type: 'triangle', v: 0.2 })); [0.26, 0.34].forEach(o => noise(d, t + o, 0.04, 0.18, 2400)) },
+  // Odpal obřího žaludu: zaskřípění ramene, švih a svist stoupající do výšky.
+  launch: (t, d) => {
+    tone(d, t, { f: 90, d: 0.22, slide: 1.6, type: 'sawtooth', v: 0.16 }); noise(d, t, 0.2, 0.22, 500)
+    noise(d, t + 0.2, 0.1, 0.5, 1800); tone(d, t, { f: 70, t: 0.2, d: 0.16, slide: 0.5, type: 'square', v: 0.24 })
+    tone(d, t, { f: 320, t: 0.28, d: 0.75, slide: 4.5, type: 'triangle', v: 0.2 }); noise(d, t + 0.3, 0.7, 0.14, 5200)
+  },
+  // Pád žaludu: klesající svist těsně před dopadem.
+  whistle: (t, d) => { tone(d, t, { f: 2200, d: 0.5, slide: 0.18, type: 'triangle', v: 0.2 }); noise(d, t, 0.5, 0.12, 4200) },
+  // Dopad: hluboká rána, dunění a dlouhé doznívání.
+  blast: (t, d) => {
+    noise(d, t, 0.12, 0.9, 2600); tone(d, t, { f: 120, d: 0.5, slide: 0.25, type: 'sawtooth', v: 0.42 }); tone(d, t, { f: 60, d: 1.1, slide: 0.45, type: 'sine', v: 0.5 })
+    noise(d, t + 0.08, 1.3, 0.45, 320); noise(d, t + 0.3, 1.6, 0.2, 160)
+    tone(d, t, { f: 46, t: 0.45, d: 1.2, slide: 0.7, type: 'triangle', v: 0.3 })
+  },
   error: (t, d) => { tone(d, t, { f: 180, d: 0.12, type: 'sawtooth', v: 0.16 }); tone(d, t, { f: 140, t: 0.1, d: 0.14, type: 'sawtooth', v: 0.16 }) },
   defeat: (t, d) => { [12, 8, 5, 0].forEach((s, i) => tone(d, t, { f: N(s - 5), t: i * 0.25, d: 0.45, type: 'triangle', v: 0.26 })) },
 }
+
+/** Zná hra zvuk s tímto jménem? (Pro testy: neznámé jméno by jinak mlčky nic nezahrálo.) */
+export function hasSfx(id: string): boolean { return id in SFX }
 
 export function sfx(id: string): void {
   const c = ensure()
@@ -181,7 +200,37 @@ let nextBar = 0
 let pieceBus: GainNode | null = null
 
 /** Název právě hrané skladby (prázdný v pauze mezi skladbami). */
-export function nowPlaying(): string { return piece?.name ?? '' }
+export function nowPlaying(): string { return ctx && ctx.currentTime < elegyUntil ? ELEGY_NAME : piece?.name ?? '' }
+
+/** Skladba, kterou si hráč vybral v seznamu: zahraje se jako příští, pak se hudba vrátí k náladě hry. */
+let wished: Piece | null = null
+/** Do kdy zní žalozpěv po dopadu obřího žaludu (čas zvukového kontextu). */
+let elegyUntil = 0
+export const ELEGY_NAME = 'Žalozpěv hvozdu'
+const MOOD_NAMES: Record<Mood, string> = { menu: 'Úvod', peace: 'Mír', war: 'Válka' }
+
+/** Všechny skladby hry pro seznam v menu: název a kdy běžně hrají. */
+export function trackList(): { name: string; when: string }[] {
+  return [...PIECES.map(p => ({ name: p.name, when: MOOD_NAMES[p.mood] + (p.mood === 'peace' && p.era ? (p.era[1] >= 9 ? ` od ${p.era[0] + 1}. věku` : ` do ${p.era[1] + 1}. věku`) : '') })), { name: ELEGY_NAME, when: 'Po dopadu obřího žaludu' }]
+}
+
+/** Přehraje vybranou skladbu hned (zapne hudbu, je-li vypnutá). Po dohrání pokračuje hudba podle hry. */
+export function playTrack(name: string): void {
+  const c = ensure()
+  if (!c) return
+  // Zvuk ještě spí (prohlížeč ho pustí až po prvním gestu): probudit a zkusit znovu.
+  if (c.state !== 'running') { void c.resume().then(() => { if (c.state === 'running') playTrack(name) }); return }
+  if (!musicOn) setMusic(true)
+  if (musicTimer === null) startMusic()
+  if (name === ELEGY_NAME) { elegy(0.3); return }
+  const p = PIECES.find(q => q.name === name)
+  if (!p) return
+  if (pieceBus) { pieceBus.gain.setTargetAtTime(0, c.currentTime, 0.25); pieceBus = null }
+  if (elegyBus) { elegyBus.gain.setTargetAtTime(0, c.currentTime, 0.25); elegyBus = null; elegyUntil = 0 }
+  piece = null; wished = p
+  nextBar = c.currentTime + 0.7
+}
+let elegyBus: GainNode | null = null
 
 /** Hra hlásí náladu: menu, mír (s věkem hráče) nebo válka. Změna nálady přejde do nové skladby během pár vteřin. */
 export function setMusicMood(m: Mood, e = 0): void {
@@ -312,7 +361,7 @@ function scheduleBar(): void {
   if (!bus) return
   while (nextBar < ctx.currentTime + 1.2) {
     if (!piece) {
-      piece = pickPiece(); lastPiece = piece.name; melody = compose(piece); bar = 0
+      piece = wished ?? pickPiece(); wished = null; lastPiece = piece.name; melody = compose(piece); bar = 0
       pieceBus = ctx.createGain(); pieceBus.gain.value = 1; pieceBus.connect(bus)
     }
     const p = piece, out = pieceBus!
@@ -355,6 +404,46 @@ function scheduleBar(): void {
       nextBar += 5 + Math.random() * 5
     }
   }
+}
+
+/** Smyčce: dvě rozladěné pily přes dolní propust, pomalý nástup, vibrato až po chvíli. */
+const strings = (dest: AudioNode, t: number, f: number, d: number, v: number) => {
+  voice(dest, t, f, d, { type: 'sawtooth', v, attack: 0.9, release: 1.6, cutoff: 1500, detune: -6, vibrato: f * 0.004 })
+  voice(dest, t, f, d, { type: 'sawtooth', v: v * 0.8, attack: 1.1, release: 1.6, cutoff: 1200, detune: 7 })
+}
+
+/**
+ * Žalozpěv po dopadu obřího žaludu: vlastní pomalá skladba pro syntetické smyčce v d moll (asi 26 vteřin).
+ * Dlouhé akordy pod melodií, která po krocích stoupá a v půli se zlomí. Běžná hudba na tu dobu utichne.
+ */
+export function elegy(lead = 1.4): void {
+  const c = ensure(), bus = musicBus()
+  if (!c || !bus || c.state !== 'running') return
+  const BAR = 3.2, t0 = c.currentTime + lead
+  // Rozehraný žalozpěv se nevrství: nový ho vystřídá.
+  if (elegyBus) elegyBus.gain.setTargetAtTime(0, c.currentTime, 0.3)
+  const D = (semi: number) => 146.83 * Math.pow(2, semi / 12)
+  // Akordy (půltóny od malého d): d moll, B dur, g moll, A se zadrženou kvartou a rozvodem, d moll, B dur, C dur, d moll.
+  const chords = [[0, 7, 15], [-4, 3, 12], [-7, 0, 8], [-5, 2, 12], [0, 7, 15], [-4, 3, 12], [-2, 5, 14], [0, 7, 12]]
+  // Melodie: [takt, doba 0–1, délka v taktech, půltón].
+  const tune: [number, number, number, number][] = [
+    [0, 0, 0.66, 19], [0, 0.66, 0.34, 20], [1, 0, 0.66, 22], [1, 0.66, 0.34, 24], [2, 0, 0.66, 24], [2, 0.66, 0.34, 20],
+    [3, 0, 0.5, 24], [3, 0.5, 0.5, 23], [4, 0, 0.66, 24], [4, 0.66, 0.34, 27], [5, 0, 0.5, 29], [5, 0.5, 0.5, 27],
+    [6, 0, 0.66, 26], [6, 0.66, 0.34, 22], [7, 0, 1.4, 24],
+  ]
+  const out = c.createGain(); out.gain.value = 1; out.connect(bus)
+  elegyBus = out; elegyUntil = t0 + chords.length * BAR + 2; wished = null
+  chords.forEach((ch, i) => {
+    const last = i === chords.length - 1, d = BAR * (last ? 1.6 : 1.02)
+    strings(out, t0 + i * BAR, D(ch[0] - 12), d, 0.05)
+    // Ve čtvrtém taktu drží střední hlasy kvartu jen půl taktu; rozvod do tercie zazní v melodii.
+    for (const n of ch) strings(out, t0 + i * BAR, D(n), i === 3 && n === 12 ? d / 2 : d, 0.034)
+  })
+  for (const [b, at, len, n] of tune) strings(out, t0 + (b + at) * BAR, D(n), len * BAR * 0.96, 0.06)
+  // Rozehraná skladba utichne a další začne až po doznění.
+  if (pieceBus) { pieceBus.gain.setTargetAtTime(0, c.currentTime, 0.6); pieceBus = null }
+  piece = null
+  nextBar = t0 + chords.length * BAR + 6
 }
 
 function startMusic(): void {

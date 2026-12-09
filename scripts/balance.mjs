@@ -1,6 +1,8 @@
 // Hromadná simulace: počítač proti počítači v mnoha partiích napříč mapami, počty rodů a povahami.
 // Ukáže, jak si vedou rody, povahy a startovní místa, čím hry končí a jak se soupeři chovají.
 //   node scripts/balance.mjs [her na kombinaci=3] [--jobs N] [--out soubor.json] [--only valley|islands|random] [--quick]
+//                            [--conquest [--cap 500]]   (hraje se do posledního rodu na mapě, nejdéle do tahu --cap; skóre ani většina sídel nerozhoduje)
+//                            [--force thal]   (v každé partii hraje daný rod)
 //                            [--no-seasons] [--no-kin]   (pro srovnání bez ročních období, bez vlastních pravidel druhů)
 //                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON a KIN_RULES v rules.ts)
 import { fork } from 'node:child_process'
@@ -17,14 +19,16 @@ const WORKER = args.includes('--worker')
 async function runGame(spec) {
   const { createGame, aiRound } = await import('../src/game/state.ts')
   const R = await import('../src/game/rules.ts')
-  const { NATIONS, PERSONA_IDS, PLAYABLE, TUNE } = await import('../src/game/data.ts')
+  const { NATIONS, PERSONA_IDS, PERSONAS, UNITS, PLAYABLE, TUNE } = await import('../src/game/data.ts')
   TUNE.seasons = spec.seasons !== false
   TUNE.kin = spec.kin !== false
+  TUNE.lastStanding = !!spec.conquest
   // Ladicí přepisy pravidel: --set winter=5,spring=5,wolfWinter=0.25 (klíče ze SEASON a KIN_RULES).
   for (const [k, v] of Object.entries(spec.set ?? {})) { if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else throw new Error('neznámý klíč ' + k) }
   const t0 = Date.now()
   const rnd = (() => { let x = spec.id * 2654435761 >>> 0; return () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
-  const first = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)]
+  const pick = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)]
+  const first = spec.force || pick
   const random = spec.scenario === 'random'
   const s = createGame(first, spec.difficulty, spec.scenario, random ? 1 + Math.floor(rnd() * 999983) : undefined, Math.floor(rnd() * 8), [], {
     nations: spec.nations, maxTurns: spec.maxTurns, map: { barbarians: spec.barbarians, ...(random ? { landform: spec.landform, size: 0 } : {}) },
@@ -46,11 +50,28 @@ async function runGame(spec) {
   const firstCity = majors.map(() => 0)
   const snap = {}
   let prevWar = majors.map(p => p.war.slice())
+  // Projekt Starý dub: kdy byl zasazen první strom, kdy první dospěl, kolik odpalů padlo, kolik sídel zaniklo a kolik stromů bylo pokáceno.
+  const oak = { planted: 0, grown: 0, trees: 0, shots: 0, razed: 0, felled: 0 }
+  let oakOwners = []
+  // Veverky: kolik krádeží a žaludů, kolik jich rody chytily a kolik uteklo s lupem.
+  const thief = { steals: 0, stolen: 0, caught: 0, back: 0, fled: 0 }
+  // Povýšení: v tazích 50, 100 a 150 se zapíše, co mají živé bojové jednotky (rody zvlášť, krysáci zvlášť).
+  const promo = []
+  const promoSnap = () => { for (const u of s.units) if (!R.isCivilian(u) && !UNITS[u.type].thief) promo.push({ t: s.turn, who: u.owner === barb ? 'barb' : s.players[u.owner].nation === 'free' ? 'free' : PERSONAS[s.players[u.owner].personality]?.martial ? 'martial' : 'calm', ranged: !!UNITS[u.type].ranged, p: u.promos.join('+') }) }
   let error = null
   try {
-    while (!s.over && s.turn <= s.maxTurns + 1) {
+    while (!s.over && s.turn <= (spec.conquest ? spec.cap : s.maxTurns + 1)) {
       aiRound(s)
-      R.drainEvents()
+      for (const e of R.drainEvents()) {
+        if (e.e === 'acorn') { oak.shots++; if (e.razed) oak.razed++ }
+        if (e.e === 'thief') { if (e.kind === 'steal') { thief.steals++; thief.stolen += e.n } else if (e.kind === 'catch') { thief.caught++; thief.back += e.n } else if (e.n > 0) thief.fled++ }
+      }
+      const trees = s.oaks ?? []
+      if (!oak.planted && trees.length) oak.planted = s.turn
+      if (!oak.grown && trees.some(o => o.stage >= 3)) oak.grown = s.turn
+      for (const pid of oakOwners) if (!trees.some(o => o.owner === pid) && !trees.some(o => !oakOwners.includes(o.owner))) oak.felled++
+      for (const o of trees) if (!oakOwners.includes(o.owner)) oak.trees++
+      oakOwners = trees.map(o => o.owner)
       for (const p of majors) {
         if (!firstCity[p.id] && R.citiesOf(s, p.id).length) firstCity[p.id] = s.turn
         for (const w of p.war) if (w !== barb && w > p.id && !prevWar[p.id].includes(w)) wars.push({ t: s.turn, a: p.id, b: w })
@@ -62,6 +83,7 @@ async function runGame(spec) {
         if (o !== undefined && o !== c.owner) captures.push({ t: s.turn, from: o, to: c.owner })
         cityOwner.set(c.id, c.owner)
       }
+      if (s.turn === 50 || s.turn === 100 || s.turn === 150) promoSnap()
       if (s.turn === 30 || s.turn === 60 || s.turn === 90) snap[s.turn] = majors.map(p => ({ c: R.citiesOf(s, p.id).length, sc: R.score(s, p.id), mil: R.unitsOf(s, p.id).filter(u => !R.isCivilian(u)).length }))
     }
   } catch (e) { error = String(e && e.stack || e).slice(0, 600) }
@@ -71,7 +93,7 @@ async function runGame(spec) {
   if (s.over) kind = s.over.how === 'wonder' ? 'sněm' : s.over.how === 'score' ? 'skóre' : 'dobytí'
   const winner = s.over ? (s.over.winner >= 0 ? s.over.winner : order[0]) : -1
   return {
-    spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H,
+    spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H, oak, thief, promo,
     wars, captures, peace, camps: s.mission.campsDestroyed, snap,
     barbCities: s.cities.filter(c => c.owner === barb).length,
     players: majors.map(p => {
@@ -105,7 +127,7 @@ if (WORKER) {
   const specs = []
   let id = 1
   for (const persona of ['nation', 'random']) for (const m of maps) for (const n of counts) for (let k = 0; k < per; k++) {
-    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 160)), barbarians: 2, seasons: !args.includes('--no-seasons'), kin: !args.includes('--no-kin'), set })
+    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 160)), barbarians: 2, force: flag('force', ''), conquest: args.includes('--conquest'), cap: Number(flag('cap', 500)), seasons: !args.includes('--no-seasons'), kin: !args.includes('--no-kin'), set })
   }
   const jobs = Math.min(specs.length, Number(flag('jobs', Math.max(1, cpus().length - 3))))
   console.error(`${specs.length} partií, ${jobs} procesů…`)
@@ -180,6 +202,25 @@ function report(res, secs) {
   }
   const kinds = by(ok, r => r.kind).map(([k, l]) => `${k} ${l.length}`).join(', ')
   console.log(`Celkem: ${kinds}. První válka průměrně v tahu ${f1(avg(ok.filter(r => r.wars.length).map(r => r.wars[0].t))).trim()}; bez jediné války ${ok.filter(r => !r.wars.length).length} partií.`)
+
+  console.log('\n--- PROJEKT STARÝ DUB ---')
+  const planted = ok.filter(r => r.oak.planted), grown = ok.filter(r => r.oak.grown), shot = ok.filter(r => r.oak.shots)
+  console.log(`Strom zasazen v ${planted.length} z ${ok.length} partií (první průměrně v tahu ${f1(avg(planted.map(r => r.oak.planted))).trim()}), dospěl v ${grown.length} (průměrně v tahu ${f1(avg(grown.map(r => r.oak.grown))).trim()}).`)
+  console.log(`Veverky na partii: krádeží ${f1(avg(ok.map(r => r.thief.steals))).trim()}, ukradeno ${f1(avg(ok.map(r => r.thief.stolen))).trim()} žaludů, chyceno ${f1(avg(ok.map(r => r.thief.caught))).trim()} (vráceno ${f1(avg(ok.map(r => r.thief.back))).trim()} žaludů), s lupem uteklo ${f1(avg(ok.map(r => r.thief.fled))).trim()}.`)
+  console.log(`Stromů na partii ${f1(avg(ok.map(r => r.oak.trees))).trim()}, ztracených (pokácení, zásah, pád sídla) ${f1(avg(ok.map(r => r.oak.felled))).trim()}. Střílelo se v ${shot.length} partiích: odpalů na partii ${f1(avg(shot.map(r => r.oak.shots))).trim()}, zničených sídel ${f1(avg(shot.map(r => r.oak.razed))).trim()}.`)
+  console.log(`Konce partií, kde se střílelo: ${by(shot, r => r.kind).map(([k, l]) => `${k} ${l.length}`).join(', ') || '–'}.`)
+
+  console.log('\n--- POVÝŠENÍ (živé bojové jednotky v tazích 50, 100 a 150) ---')
+  const pr = ok.flatMap(r => r.promo ?? [])
+  for (const [who, name] of [['martial', 'Výbojné povahy'], ['calm', 'Klidné povahy'], ['barb', 'Krysáci']]) for (const ranged of [false, true]) {
+    const l = pr.filter(x => x.who === who && x.ranged === ranged)
+    if (!l.length) continue
+    const n = k => l.filter(x => x.p.split('+').filter(Boolean).length === k).length
+    const top = by(l.filter(x => x.p), x => x.p).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([k, v]) => `${k} ${pct(v.length, l.length).trim()}`).join(', ')
+    console.log(`${pad(`${name}, ${ranged ? 'střelci' : 'zblízka'}`, 28)} jednotek ${String(l.length).padStart(6)}; bez povýšení ${pct(n(0), l.length).trim()}, jedno ${pct(n(1), l.length).trim()}, dvě ${pct(n(2), l.length).trim()}, tři a víc ${pct(l.length - n(0) - n(1) - n(2), l.length).trim()}`)
+    console.log(`    nejčastěji: ${top || '–'}`)
+  }
+  for (const t of [50, 100, 150]) { const l = pr.filter(x => x.t === t && x.who !== 'barb' && x.who !== 'free'); if (l.length) console.log(`Tah ${t}: povýšenou má ${pct(l.filter(x => x.p).length, l.length).trim()} jednotek rodů, průměrně ${f1(avg(l.map(x => x.p.split('+').filter(Boolean).length))).trim()} povýšení na jednotku.`) }
 
   console.log('\n--- PODEZŘELÉ CHOVÁNÍ ---')
   const noCity = rows.filter(x => !x.p.firstCity)

@@ -5,8 +5,9 @@ import { hexDist } from '../src/game/hex.ts'
 import { aiRound, createGame, deserialize, serialize } from '../src/game/state.ts'
 import {
   KIN_RULES, bearsAsleep, buyCost, citiesOf, cityStrength, drainEvents, foundBlock, foundCity, growthNeed, idx, itemCost, kin, makeUnit, neighbors,
-  pathMap, pillageBlock, endPlayerTurn, reachable, tileYield, unitStrength, unitsOf, previewAttack, attackBlock, SLEEP_ATTACK,
+  pathMap, pillageBlock, endPlayerTurn, reachable, tileYield, unitStrength, unitsOf, previewAttack, attackBlock, SLEEP_ATTACK, SLEEP_MOVE, beginTurn, maxMoves, cityYields,
 } from '../src/game/rules.ts'
+import { exec } from '../src/game/commands.ts'
 import type { NationId } from '../src/game/data.ts'
 import { setViewer, worldText } from '../src/game/world.ts'
 import { plain } from './plain.ts'
@@ -155,7 +156,7 @@ test('medvědi: dražší jednotky a zimní spánek', () => {
   assert.ok(!bearsAsleep(s))
 })
 
-test('medvědi ve spánku neútočí, jen se brání; sídla nevyrábějí; mimo území se léčí jen ti, kdo stáli', () => {
+test('medvědi ve spánku se nehnou a neútočí, jen se brání; sídla vyrábějí polovinu; každý tah se doléčí naplno', () => {
   const { s, p } = beasts('morv')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const foeId = s.players.findIndex((o, i) => i > 0 && o.alive && i !== barbId(s))
@@ -170,22 +171,26 @@ test('medvědi ve spánku neútočí, jen se brání; sídla nevyrábějí; mimo
   assert.equal(previewAttack(s, bear, ax, ay), null, 've spánku ne')
   assert.equal(attackBlock(s, bear, ax, ay), SLEEP_ATTACK)
   assert.ok(previewAttack(s, foe, c.x, c.y), 'na spící medvědy se útočit dá')
-  // Výroba stojí, i projekt a převod na žaludy.
+  // Spící jednotky se nehnou a hrabáči nepracují.
+  beginTurn(s, 0)
+  assert.equal(bear.moves, 0)
+  assert.equal(maxMoves(s, bear), 0)
+  assert.equal(exec(s, 0, { t: 'move', unit: bear.id, x: ax, y: ay }).text, SLEEP_MOVE)
+  // Výroba běží napůl, stejně jako převod výroby na žaludy.
+  s.turn = 15
+  const full = cityYields(s, c).prod
+  s.turn = 21
+  assert.equal(cityYields(s, c).prod, Math.ceil(full * KIN_RULES.sleepProd))
   c.build = { kind: 'unit', id: 'warrior' }; c.prod = 0
-  let gold = p.gold
   endPlayerTurn(s, 0)
-  assert.equal(c.prod, 0)
-  const withBuild = p.gold - gold
-  c.build = null; gold = p.gold
-  endPlayerTurn(s, 0)
-  assert.equal(p.gold - gold, withBuild, 'bez stavby se výroba na žaludy nemění')
-  // Mimo území: kdo se hnul, nedoléčí se.
+  assert.equal(c.prod, Math.ceil(full * KIN_RULES.sleepProd))
+  // Každý tah se doléčí naplno, doma i mimo vlastní území.
   const far = s.tiles.findIndex((t, i) => t.owner !== 0 && t.t === 'grass' && !s.units.some(u => idx(s, u.x, u.y) === i))
   const out = makeUnit(s, 0, 'warrior', far % s.W, Math.floor(far / s.W))
   out.hp = 40; out.moves = 0
   const home = makeUnit(s, 0, 'spearman', c.x, c.y); home.hp = 40; home.moves = 0
   endPlayerTurn(s, 0)
-  assert.equal(out.hp < 100, true, 'mimo území po pohybu ne')
+  assert.equal(out.hp, 100, 'mimo území také')
   assert.equal(home.hp, 100, 'doma ano')
 })
 

@@ -1,14 +1,15 @@
 // Umělá inteligence soupeřů a krysáků.
-import { TUNE, THRONE_REFILL, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, THRONE_REFILL, OAK, SQUIRREL, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
+  type PathMap, swapBlock, swapUnits, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
+import { acornBlock, fireAcorn, oakGrown, oakOf, slingsOf } from './oak.ts'
 import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
@@ -33,6 +34,8 @@ export function aiTurn(s: GameState, pid: number): void {
     else if (u.type === 'trader') aiTrader(s, p, u)
   }
   aiHuts(s, p)
+  aiAcorns(s, p)
+  if (s.over) return
   aiMilitary(s, p)
   aiNavy(s, p)
   // Komu po tažení zbyl pohyb na cizím vylepšeném poli, ten plení.
@@ -75,8 +78,8 @@ export function warDuration(s: GameState, p: Player): number { return s.turn - p
 /** Přijme AI nabídku míru od hráče `from`? */
 export function aiAcceptsPeace(s: GameState, aiId: number, from = 0): boolean {
   const p = s.players[aiId]
-  // Kdo drží Velký sněm, s tím se mír neuzavírá.
-  if (s.mission.wonderBy === from) return false
+  // Kdo drží Velký sněm nebo mu dorůstá Starý dub, s tím se mír neuzavírá.
+  if (s.mission.wonderBy === from || oakRising(s, from)) return false
   if (warDuration(s, p) < 6) return false
   const mine = militaryPower(s, aiId), theirs = militaryPower(s, from)
   if (mine < theirs * 1.35) return true
@@ -120,7 +123,7 @@ function aiDiplomacy(s: GameState, p: Player): void {
     if (atWar(s, p.id, q.id)) {
       const dur = warDuration(s, p)
       // Mír se neuzavírá s držitelem sněmu, při slibném obléhání, a mezi počítači ani tehdy, když obléhá druhá strana.
-      if (s.mission.wonderBy === q.id || pressing(s, p, q) || (!q.human && pressing(s, q, p))) continue
+      if (s.mission.wonderBy === q.id || oakRising(s, q.id) || pressing(s, p, q) || (!q.human && pressing(s, q, p))) continue
       if (mine >= theirs * 1.2 && dur < 45) continue
       if (dur >= 10 && (mine < theirs * k.peaceRatio || dur >= k.peaceAfter)) {
         if (q.human) {
@@ -134,18 +137,21 @@ function aiDiplomacy(s: GameState, p: Player): void {
     }
     // Držitel Velkého sněmu vítězí za pár tahů: proti němu se zvedne každý, kdo na něj dosáhne, bez ohledu na smlouvy.
     if (s.mission.wonderBy === q.id && myMil >= 2 && dist <= far + 12) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: drží Velký sněm`); declareWar(s, p.id, q.id); continue }
+    // Komu dorůstá Starý dub, bude brzy střílet přes celý kraj: dokud strom nedospěl, jde se ho pokácet. Dospělý dub naopak odrazuje.
+    if (oakRising(s, q.id) && myMil >= 2 && dist <= far + 12) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: dorůstá mu Starý dub`); declareWar(s, p.id, q.id); continue }
+    if (oakGrown(oakOf(s, q.id)) && slingsOf(s, q.id).length && !oakGrown(oakOf(s, p.id))) continue
     if (s.turn < (p.peaceUntil[q.id] ?? 0)) continue
     // Spojence ani přítele nenapadne.
     if (s.turn < p.pactUntil[q.id] || p.attitude[q.id] >= 40) continue
     if (p.war.length > 0) continue
     let want = false
     // Soupeř, který staví div, je hrozbou pro každého.
-    const wCity = s.cities.find(c => c.owner === q.id && c.build?.kind === 'building' && c.build.id === 'wonder')
-    const qWonder = !!wCity && wCity.prod > BUILDINGS.wonder.cost * 0.5
+    const wCity = s.cities.find(c => c.owner === q.id && c.build?.kind === 'building' && c.build.id === 'oak')
+    const qWonder = !!wCity && wCity.prod > BUILDINGS.oak.cost * 0.5
     // Na stavitele sněmu se chystá tažení hned, jak stavbu začne; válka přijde, až bude vojsko připravené nebo stavba pokročí.
     if (wCity && myMil >= 3 && dist <= far + 8 && s.turn >= (p.peaceUntil[q.id] ?? 0) && (!p.siege || (p.siege.pre && p.siege.city !== wCity.id))) {
       p.siege = { city: wCity.id, go: false, since: s.turn, pre: true }
-      log(s, p.id, 'tažení', `plán na město ${wCity.name} (${nat(s, q.id)}): staví Velký sněm; vlastních jednotek ${myMil}`)
+      log(s, p.id, 'tažení', `plán na město ${wCity.name} (${nat(s, q.id)}): staví Projekt Starý dub; vlastních jednotek ${myMil}`)
       continue
     }
     if (qWonder && mine >= theirs * 0.8 && myMil >= 3 && dist <= far + 8) want = true
@@ -375,7 +381,7 @@ function aiTrader(s: GameState, p: Player, u: Unit): void {
  * nezajmou). Lidský hráč počítá jen s jednotkami, které vidí – jinak by útěk prozrazoval skryté nepřátele.
  */
 function foesOf(s: GameState, p: Player): Unit[] {
-  return s.units.filter(o => !isCivilian(o) && !isEngine(o) && atWar(s, p.id, o.owner) && (!p.human || !!p.visible[idx(s, o.x, o.y)]))
+  return s.units.filter(o => !isCivilian(o) && !isEngine(o) && !UNITS[o.type].thief && atWar(s, p.id, o.owner) && (!p.human || !!p.visible[idx(s, o.x, o.y)]))
 }
 
 /** Dosáhne na pole `i` příští tah některý z nepřátel? Pozemní jednotka do svého pohybu a pole navíc, loď jen na vodu. */
@@ -570,8 +576,8 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   if ((threat > 0 && (!garrison || threat > 1)) || mil < cities.length) { if (setU(bestMilitary(s, p, c, !garrison))) return }
   if (cities.length === 1 && !units.some(u => u.type === 'scout') && s.turn < 12 && mil >= 1 && canBuildUnit(s, c, 'scout')) { setU('scout'); return }
   const k = per(p)
-  const targetCities = k.cities + hard
-  if (cities.length + settlers < targetCities && settlers === 0 && c.pop >= 2 && threatNear(s, p.id, c.x, c.y, 2) === 0 && s.turn < k.settleUntil) {
+  // Počet sídel strop nemá: zakládá se, dokud je v dosahu dobré místo (do tahu, kdy povaha se zakládáním končí).
+  if (settlers === 0 && c.pop >= 2 && threatNear(s, p.id, c.x, c.y, 2) === 0 && s.turn < k.settleUntil) {
     // Stojí za to jen tehdy, když je kde stavět.
     let any = false
     for (const [x, y] of tilesWithin(s, c.x, c.y, 7)) if (siteScore(s, p.id, x, y) > 16) { any = true; break }
@@ -593,18 +599,30 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
       if ((b === 'walls' || b === 'bastion') && !war && threat === 0 && !k.wallsAlways) continue
       // Mlýnek se vyplatí, až město obdělává aspoň dvě pole u řeky.
       if (b === 'mill' && c.worked.filter(i => s.tiles[i].river && TERRAIN[s.tiles[i].t].land).length < 2) continue
+      // Sušárna a pila až se dvěma poli, která zlepšují.
+      const imps = (...ids: string[]) => c.worked.filter(i => !s.tiles[i].ruin && ids.includes(s.tiles[i].imp ?? '')).length
+      if (b === 'dryer' && imps('farm', 'pasture') < 2) continue
+      if (b === 'sawmill' && imps('lumber', 'mine') < 2) continue
       if (BUILDINGS[b].maint > 0 && playerIncome(s, p.id).gold < 0 && p.gold < 30) continue
       return b
     }
     return null
   }
-  if (canBuildBuilding(s, c, 'wonder')) {
+  if (canBuildBuilding(s, c, 'oak')) {
     const bestProd = cities.slice().sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
     if (bestProd.id === c.id && (k.wonderInWar || !war)) {
       // Sněm přitáhne výpravy všech sousedů: nejdřív palisády, chytrý počítač i trnitý val.
       if (brain >= 1) for (const b of (brain >= 2 ? ['walls', 'bastion'] : ['walls']) as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-      setB('wonder'); return
+      setB('oak'); return
     }
+  }
+  // Praky ke stromu: jeden, než strom dospěje, pak podle pokladny; staví je sídla s nejvyšší výrobou.
+  const oak = oakOf(s, p.id)
+  if ((oak || hasTech(p, 'calendar')) && canBuildBuilding(s, c, 'sling')) {
+    const have = slingsOf(s, p.id).length + cities.filter(o => o.build?.kind === 'building' && o.build.id === 'sling').length
+    const want = !oak || !oakGrown(oak) ? 1 : Math.min(4, 1 + Math.floor(Math.max(0, playerIncome(s, p.id).gold) / 12) + (war ? 1 : 0))
+    const top = cities.slice().sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod).slice(0, 2)
+    if (have < want && top.some(o => o.id === c.id) && threat === 0) { setB('sling'); return }
   }
   // Pevné minimum i pro rod, který pořád válčí: na každé tři obyvatele jedna stavba (palisády se nepočítají).
   // Přednost má jen přímé ohrožení města a chybějící posádka; rozšiřování říše (stěhovaví, hrabáči) a Velký sněm se rozhodly výš.
@@ -619,9 +637,9 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
     if (ship && navy < want && playerIncome(s, p.id).gold > 0) { setU(ship); return }
   }
   // Kdo drží sněm, musí ho ubránit.
-  const holds = s.mission.wonderBy === p.id
-  if (holds && c.buildings.includes('wonder')) for (const b of ['walls', 'bastion'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(isWonderSite) ? 2 : 0)
+  const holds = s.mission.wonderBy === p.id || !!oak
+  if (holds && (c.buildings.includes('wonder') || oak?.city === c.id)) for (const b of ['walls', 'bastion'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
+  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(o => isWonderSite(s, o)) ? 2 : 0)
   // Stroje na chystané tažení se staví, i když je vojska jinak dost.
   if (p.siege && setU(wantedEngine(s, p, c))) return
   // Město má držet krok s vlastním růstem: na každých pět obyvatel aspoň tři stavby (palisády se nepočítají).
@@ -652,7 +670,7 @@ function aiSpend(s: GameState, p: Player): void {
     break
   }
   if (p.gold < reserve) return
-  const cities = citiesOf(s, p.id).filter(c => c.build && !(c.build.kind === 'building' && c.build.id === 'wonder'))
+  const cities = citiesOf(s, p.id).filter(c => c.build && !(c.build.kind === 'building' && c.build.id === 'oak'))
   const arms = (c: City) => Number(martial && c.build?.kind === 'unit' && !UNITS[c.build.id].civilian)
   cities.sort((a, b) => threatNear(s, p.id, b.x, b.y, 3) - threatNear(s, p.id, a.x, a.y, 3) || arms(b) - arms(a) || buyCost(s, b) - buyCost(s, a))
   for (const c of cities) {
@@ -788,8 +806,39 @@ function punch(s: GameState, units: Unit[], c: City, rounds: number): number {
 }
 
 /** Staví se ve městě Velký sněm, nebo už v něm stojí? */
-function isWonderSite(c: City): boolean {
-  return c.buildings.includes('wonder') || (c.build?.kind === 'building' && c.build.id === 'wonder')
+function isWonderSite(s: GameState, c: City): boolean {
+  return c.buildings.includes('wonder') || (c.build?.kind === 'building' && c.build.id === 'oak') || !!s.oaks?.some(o => o.city === c.id)
+}
+
+/** Dorůstá rodu Starý dub (zasazený, ale ještě nedospělý)? Tehdy ho jde pokácet a soupeři na něj táhnou. */
+function oakRising(s: GameState, pid: number): boolean { const o = oakOf(s, pid); return !!o && !oakGrown(o) }
+
+/**
+ * Odpaly obřích žaludů: každý nabitý prak střílí, dokud jsou žaludy. Cíle ve válce podle ceny: cizí Starý dub (přímý zásah ho zničí),
+ * sídelní město, které zásah srovná se zemí, pak ostatní sídla podle obyvatel. Na pole vedle vlastních jednotek se nestřílí.
+ */
+function aiAcorns(s: GameState, p: Player): void {
+  if (!oakGrown(oakOf(s, p.id))) return
+  for (const sl of slingsOf(s, p.id)) {
+    if (sl.ready > s.turn || p.gold < OAK.shot) continue
+    let best: [number, number] | null = null, bv = 0
+    const tryAt = (x: number, y: number, v: number) => {
+      if (v <= bv || acornBlock(s, p.id, sl.tile, x, y)) return
+      if ([[x, y] as [number, number], ...neighbors(s, x, y)].some(n => unitsAt(s, n[0], n[1]).some(u => u.owner === p.id))) return
+      bv = v; best = [x, y]
+    }
+    for (const o of s.oaks ?? []) if (o.owner !== p.id && atWar(s, p.id, o.owner)) tryAt(o.tile % s.W, (o.tile / s.W) | 0, 200 + o.stage * 20)
+    for (const c of s.cities) {
+      if (c.owner === p.id || c.owner === barbId(s) || c.state || !atWar(s, p.id, c.owner)) continue
+      const raze = c.pop <= OAK.pop
+      tryAt(c.x, c.y, (raze ? 60 : 20) + (c.seat >= 0 ? 80 : 0) + c.pop * 3 + (c.capital ? 10 : 0))
+    }
+    if (!best) continue
+    const [x, y] = best as [number, number]
+    log(s, p.id, 'dub', `odpal na ${x},${y} (hodnota ${Math.round(bv)})`)
+    fireAcorn(s, p.id, sl.tile, x, y)
+    if (s.over) return
+  }
 }
 
 /** Umí rod postavit dobývací stroj? */
@@ -864,18 +913,44 @@ function aiMilitary(s: GameState, p: Player): void {
 
   // Stráž sněmu: město, které sněm staví nebo drží, má kromě posádky ještě jednotky hned za palisádami.
   const brain = DIFFICULTY[s.difficulty].brain
-  const shrine = brain >= 1 ? cities.find(isWonderSite) : undefined
+  const shrine = brain >= 1 ? cities.find(o => isWonderSite(s, o)) : undefined
   if (shrine) {
-    const want = (shrine.buildings.includes('wonder') ? 2 : 1) + (brain >= 2 ? 1 : 0)
+    const tree = s.oaks?.find(o => o.city === shrine.id && o.owner === pid)
+    const want = (shrine.buildings.includes('wonder') || tree ? 2 : 1) + (brain >= 2 ? 1 : 0)
     const pool = army.filter(u => !assigned.has(u.id) && s.units.includes(u) && !UNITS[u.type].siege && hexDist(u.x, u.y, shrine.x, shrine.y) <= 10)
       .sort((a, b) => hexDist(a.x, a.y, shrine.x, shrine.y) - hexDist(b.x, b.y, shrine.x, shrine.y) || a.id - b.id).slice(0, want)
+    // První ze stráže stojí přímo na stromě: kdo by ho chtěl kácet, musí ji napřed porazit.
+    const tx = tree ? tree.tile % s.W : -1, ty = tree ? (tree.tile / s.W) | 0 : -1
+    let onTree = !!tree && unitsAt(s, tx, ty).some(u => u.owner === pid && !isCivilian(u) && !pool.includes(u))
     for (const u of pool) {
       assigned.add(u.id)
+      if (tree && !onTree) {
+        onTree = true
+        if (u.x !== tx || u.y !== ty) moveUnit(s, u, tx, ty)
+        if (s.units.includes(u) && u.x === tx && u.y === ty) { if (UNITS[u.type].ranged) tryAttack(s, u); if (u.moves > 0 && !u.attacked) u.fortified = true; continue }
+        if (s.units.includes(u)) tryAttack(s, u)
+        continue
+      }
       if (tryAttack(s, u) && (u.moves <= 0 || !s.units.includes(u))) continue
       if (hexDist(u.x, u.y, shrine.x, shrine.y) > 1) approach(s, u, shrine.x, shrine.y, 1)
       else if (u.moves >= UNITS[u.type].move && !u.attacked) u.fortified = true
       if (s.units.includes(u)) tryAttack(s, u)
     }
+  }
+
+  // Kácení: na cizí Starý dub, se kterým rod válčí, se postaví nejbližší jednotka a zůstane tam, dokud strom nepadne.
+  for (const o of s.oaks ?? []) {
+    if (o.owner === pid || !atWar(s, pid, o.owner)) continue
+    const ox = o.tile % s.W, oy = (o.tile / s.W) | 0
+    const on = unitsAt(s, ox, oy).find(u => !isCivilian(u))
+    if (on?.owner === pid) { assigned.add(on.id); if (UNITS[on.type].ranged) tryAttack(s, on); continue }
+    if (on) continue
+    const u = army.filter(v => !assigned.has(v.id) && s.units.includes(v) && !UNITS[v.type].siege && v.hp >= 50 && hexDist(v.x, v.y, ox, oy) <= 6)
+      .sort((a, b) => hexDist(a.x, a.y, ox, oy) - hexDist(b.x, b.y, ox, oy) || a.id - b.id)[0]
+    if (!u) continue
+    assigned.add(u.id)
+    moveUnit(s, u, ox, oy)
+    if (s.units.includes(u) && (u.x !== ox || u.y !== oy)) tryAttack(s, u)
   }
 
   const field = army.filter(u => !assigned.has(u.id) && s.units.includes(u))
@@ -895,7 +970,8 @@ function aiMilitary(s: GameState, p: Player): void {
       log(s, pid, 'tažení', `plán na ${throne.name}: strážci starého hvozdu, obrana ${cityTotal(throne)}; vlastních jednotek ${field.length}`)
     }
   }
-  const temple = s.cities.find(c => c.buildings.includes('wonder') && foeCity(s, p, c)) ?? null
+  const prize = (c: City) => c.buildings.includes('wonder') || !!s.oaks?.some(o => o.city === c.id && o.owner === c.owner)
+  const temple = s.cities.find(c => prize(c) && foeCity(s, p, c)) ?? null
   const kept = p.siege ? s.cities.find(c => c.id === p.siege!.city && foeCity(s, p, c)) ?? null : null
   const busy = !!kept && !!p.siege?.go && (cityTotal(kept) < cityFull(kept) * 0.6 || army.filter(u => hexDist(u.x, u.y, kept.x, kept.y) <= 4).length >= 3)
   let target: City | null = busy ? kept : temple ?? kept
@@ -905,7 +981,7 @@ function aiMilitary(s: GameState, p: Player): void {
     const c = s.cities.find(o => o.id === p.siege!.city)
     const o = c ? s.players[c.owner] : null
     const ok = !!c && !!o && o.id !== pid && o.id !== barbId(s) && o.alive && !p.war.some(w => w !== barbId(s))
-      && s.turn >= (p.peaceUntil[o.id] ?? 0) && !(o.human && s.turn < (p.pactUntil[o.id] ?? 0)) && (s.turn - p.siege.since <= (p.siege.go ? 45 : 36) || isWonderSite(c!))
+      && s.turn >= (p.peaceUntil[o.id] ?? 0) && !(o.human && s.turn < (p.pactUntil[o.id] ?? 0)) && (s.turn - p.siege.since <= (p.siege.go ? 45 : 36) || isWonderSite(s, c!))
     if (ok) { target = c!; pre = true } else {
       log(s, pid, 'tažení', `plán na město ${c?.name ?? '?'} zrušen před válkou: ${!c || !o || !o.alive ? 'cíl zanikl' : p.war.some(w => w !== barbId(s)) ? 'mezitím jiná válka' : s.turn - p.siege.since > (p.siege.go ? 45 : 24) ? `nestihlo se to za ${s.turn - p.siege.since} tahů (${p.siege.go ? 'na pochodu' : 'při shromažďování'})` : 'mír nebo smlouva s majitelem'}`)
       p.siege = null
@@ -918,7 +994,7 @@ function aiMilitary(s: GameState, p: Player): void {
       // Kde leží města rodu, se kterým se zná, ví každý (poslové, kupci) – bez toho by vojsko nemělo kam táhnout.
       if (!foeCity(s, p, c) || c.owner === barbId(s) && !p.explored[idx(s, c.x, c.y)]) continue
       // Město se Velkým sněmem má přednost před vším ostatním.
-      const d = hexDist(home.x, home.y, c.x, c.y) + cityTotal(c) / 80 - (c.buildings.includes('wonder') ? 100 : 0) - (c.seat >= 0 ? TUNE.seatFocus : 0)
+      const d = hexDist(home.x, home.y, c.x, c.y) + cityTotal(c) / 80 - (prize(c) ? 100 : 0) - (c.seat >= 0 ? TUNE.seatFocus : 0)
       if (d < bd) { bd = d; target = c }
     }
   }
@@ -936,7 +1012,7 @@ function aiMilitary(s: GameState, p: Player): void {
     stage = cities.slice().sort((a, b) => hexDist(a.x, a.y, target!.x, target!.y) - hexDist(b.x, b.y, target!.x, target!.y) || a.id - b.id)[0] ?? null
     const k = per(p)
     // Na sněm v rukou jiného rodu se spěchá (běží odpočet); na strážce Dubové tvrze ne, tam se čeká na plnou sílu.
-    const rush = target.owner !== barbId(s) && (target.buildings.includes('wonder') || (isWonderSite(target) && target.prod > BUILDINGS.wonder.cost * 0.5))
+    const rush = target.owner !== barbId(s) && (target.buildings.includes('wonder') || oakRising(s, target.owner) && prize(target) || (isWonderSite(s, target) && target.prod > BUILDINGS.oak.cost * 0.5))
     const need = rush ? 2 : k.marchAt
     const full = cityFull(target)
     if (!plan.go) {
@@ -1173,9 +1249,25 @@ export function autoUnits(s: GameState, pid = 0): void {
       // Automatika plánuje každý tah znovu: cesta k práci se na začátku příštího tahu nedojde naslepo
       // (mezitím se mohl přiblížit nepřítel), hrabáče vede zase až automatika.
       if (s.units.includes(u) && u.auto) { u.goto = null; delete u.stuck }
-    } else if (!explore(s, p, u)) {
-      u.auto = false; u.fortified = false
-      note(s, pid, `${UNITS[u.type].name}: není už co zkoumat, automatický průzkum končí.`, 'info', u.x, u.y)
+    } else {
+      // Nová cizí jednotka na dohled průzkum zastaví: ať už se objevila během cizích tahů, nebo na ni průzkumník právě narazil.
+      const met = (): Unit | undefined => { const known = u.seen ?? []; return strangersInSight(s, u).find(o => !known.includes(o.id)) }
+      const halt = (o: Unit) => {
+        u.auto = false; delete u.seen; stopUnit(u)
+        const who = o.owner === barbId(s) ? (UNITS[o.type].thief ? 'havěť' : 'Krysáci') : NATIONS[s.players[o.owner].nation].name
+        note(s, pid, `${UNITS[u.type].name}: na dohled je cizí jednotka (${UNITS[o.type].name}, ${who}), automatický průzkum končí.`, 'info', o.x, o.y)
+      }
+      const before = met()
+      if (before) { halt(before); continue }
+      if (!explore(s, p, u)) {
+        u.auto = false; u.fortified = false; delete u.seen
+        note(s, pid, `${UNITS[u.type].name}: není už co zkoumat, automatický průzkum končí.`, 'info', u.x, u.y)
+        continue
+      }
+      if (!s.units.includes(u)) continue
+      const after = met()
+      if (after) halt(after)
+      else u.seen = strangersInSight(s, u).map(o => o.id)
     }
   }
   followAll(s, pid)
@@ -1289,15 +1381,18 @@ export function barbTurn(s: GameState): void {
   if (s.turn >= 30 && s.turn % raidEvery === 0) seaRaid(s)
   // Dubová tvrz: posádka se pravidelně doplňuje a přezbrojuje.
   if (s.turn % THRONE_REFILL === 0) throneGuards(s)
+  spawnSquirrel(s)
   const reach = diff.reach
   for (const u of unitsOf(s, barbId(s))) {
     if (!s.units.includes(u)) continue
+    if (UNITS[u.type].thief) { squirrelTurn(s, u); continue }
     const water = isWater(s.tiles[idx(s, u.x, u.y)])
     if (u.sea && !water) u.sea = false
     if (water) {
       // Krysí piráti: loď napadá plavidla a blokuje přístaviště, nájezdníci plují k nejbližšímu městu.
       const naval = isNaval(u)
-      if (tryAttack(s, u, 3)) continue
+      if (tryAttack(s, u, 3)) { u.idle = 0; continue }
+      if (naval && pirateShip(s, u)) continue
       let prey: Unit | null = null, pd = Infinity
       if (naval) for (const o of s.units) {
         if (o.owner === barbId(s) || !isWater(s.tiles[idx(s, o.x, o.y)])) continue
@@ -1362,6 +1457,138 @@ export function barbTurn(s: GameState): void {
   }
 }
 
+/** Po kolika tazích bez kořisti pirátské plavidlo odpluje a jak daleko od sídel zmizí z mapy. */
+export const PIRATE_IDLE = 4, PIRATE_GONE = 7
+
+/**
+ * Pirátské plavidlo, které nemá na koho zaútočit. Dokud veze nájezdníky, doprovází je k sídlu (vrací false, zbytek tahu
+ * řeší barbTurn). Po výsadku plení loviště a přepadá obchodní stezky na dosah; když nic takového není, pár tahů číhá
+ * u sídla a pak odpluje na moře, kde zmizí – uvolní tím místo dalšímu nájezdu.
+ */
+function pirateShip(s: GameState, u: Unit): boolean {
+  const barb = barbId(s)
+  if (s.units.some(o => o.owner === barb && !isNaval(o) && o.sea && hexDist(o.x, o.y, u.x, u.y) <= 3)) { u.idle = 0; return false }
+  if (s.units.some(o => o.owner !== barb && isWater(s.tiles[idx(s, o.x, o.y)]) && hexDist(o.x, o.y, u.x, u.y) <= 6)) { u.idle = 0; return false }
+  if (!pillageBlock(s, u)) { pillage(s, u); u.idle = 0; return true }
+  // Nejbližší fungující loviště cizího rodu.
+  let fx = -1, fy = -1, fd = Infinity
+  for (const [x, y] of tilesWithin(s, u.x, u.y, 6)) {
+    const t = s.tiles[idx(s, x, y)]
+    if (t.imp !== 'fishery' || t.ruin || t.owner < 0 || t.owner === barb || s.players[t.owner].nation === 'zahi' || unitsAt(s, x, y).length) continue
+    const d = hexDist(u.x, u.y, x, y)
+    if (d < fd) { fd = d; fx = x; fy = y }
+  }
+  if (fx >= 0) {
+    moveUnit(s, u, fx, fy)
+    if (s.units.includes(u) && !pillageBlock(s, u)) pillage(s, u)
+    u.idle = 0
+    return true
+  }
+  u.idle = (u.idle ?? 0) + 1
+  if (u.idle <= PIRATE_IDLE) return false
+  // Odplouvá: co nejdál od sídel; dost daleko (nebo po dlouhém bloudění) zmizí.
+  const far = (x: number, y: number) => { let d = 99; for (const c of s.cities) if (c.owner !== barb || c.state) d = Math.min(d, hexDist(x, y, c.x, c.y)); return d }
+  if (far(u.x, u.y) >= PIRATE_GONE || u.idle > PIRATE_IDLE + 8) { killUnit(s, u); return true }
+  const pm = pathMap(s, u)
+  let best = -1, bv = far(u.x, u.y)
+  for (let i = 0; i < pm.dist.length; i++) {
+    if (!pm.stop[i] || pm.dist[i] > u.moves || !isWater(s.tiles[i])) continue
+    const x = i % s.W, y = (i / s.W) | 0
+    if (unitsAt(s, x, y).length) continue
+    const v = far(x, y)
+    if (v > bv) { bv = v; best = i }
+  }
+  if (best >= 0) moveUnit(s, u, best % s.W, (best / s.W) | 0)
+  if (s.units.includes(u) && far(u.x, u.y) >= PIRATE_GONE) killUnit(s, u)
+  return true
+}
+
+// ---------------------------------------------------------------- veverky
+
+/** Na podzim si veverky dělají zásoby (chodí dvakrát častěji), v zimě nevylézají. */
+function spawnSquirrel(s: GameState): void {
+  if (s.noSquirrels || isWinter(s) || s.turn < (s.squirrelAt ?? SQUIRREL.from)) return
+  const every = Math.round(SQUIRREL.every[s.difficulty] * (s.vermin === 1 ? 1.5 : s.vermin === 3 ? 0.67 : 1))
+  const live = s.players.filter(p => p.id !== barbId(s) && p.alive).length
+  if (s.units.filter(u => UNITS[u.type].thief).length >= 1 + (live >> 1)) return
+  const marks = s.cities.filter(c => !c.state && c.owner !== barbId(s) && s.players[c.owner].gold >= SQUIRREL.rich)
+  if (!marks.length) return
+  const c = marks[randInt(s, marks.length)]
+  // Vylézá z lesa pár polí od sídla, nejraději z lesa, který nikomu nepatří.
+  const spots = tilesWithin(s, c.x, c.y, 5).filter(([x, y]) => {
+    const t = s.tiles[idx(s, x, y)]
+    return t.forest && TERRAIN[t.t].passable && hexDist(x, y, c.x, c.y) >= 3 && !unitsAt(s, x, y).length && !cityAt(s, x, y) && !t.special
+  })
+  const wild = spots.filter(([x, y]) => s.tiles[idx(s, x, y)].owner < 0)
+  const pool = wild.length ? wild : spots
+  if (!pool.length) return
+  const [x, y] = pool[randInt(s, pool.length)]
+  const u = makeUnit(s, barbId(s), 'squirrel', x, y)
+  // Ten tah, kdy vyleze, se jen rozhlíží: rod má jeden tah na to, aby ji zahnal dřív, než doběhne k sídlu.
+  u.moves = 0
+  emit({ e: 'spawn', unit: u.id, x, y })
+  note(s, c.owner, `Z\u00a0lesa u\u00a0města ${c.name} vylezla veverka. Když ji nechytíte, začne krást žaludy.`, 'bad', x, y)
+  s.squirrelAt = s.turn + (seasonOf(s) === 'autumn' ? Math.ceil(every / 2) : every)
+}
+
+/** Kolik žaludů veverka při jedné krádeži odnese z pokladnice `gold`. */
+export function squirrelTake(gold: number): number {
+  return Math.max(0, Math.min(gold, SQUIRREL.max, Math.max(SQUIRREL.min, Math.round(gold * SQUIRREL.share))))
+}
+
+/**
+ * Tah veverky. Doběhne k nejbližšímu sídlu rodu, který má co ukrást, a hned u něj ukradne díl pokladnice; totéž každý další
+ * tah, který u sídla začne. Po `bag` krádežích utíká do lesa mimo cizí území a tam zmizí.
+ */
+function squirrelTurn(s: GameState, u: Unit): void {
+  const near = (o: City) => hexDist(u.x, u.y, o.x, o.y)
+  const fleeing = (u.thefts ?? 0) >= SQUIRREL.bag || u.hp < 60
+  if (!fleeing) {
+    let c: City | null = null, cd = Infinity
+    for (const o of s.cities) {
+      if (o.state || o.owner === barbId(s) || s.players[o.owner].gold < SQUIRREL.min) continue
+      const d = near(o)
+      if (d < cd) { cd = d; c = o }
+    }
+    if (c && cd <= SQUIRREL.reach) {
+      if (cd > 1) {
+        approach(s, u, c.x, c.y, 1)
+        if (!s.units.includes(u) || near(c) > 1) return
+      }
+      const p = s.players[c.owner], n = squirrelTake(p.gold)
+      p.gold -= n
+      u.loot = (u.loot ?? 0) + n; u.thefts = (u.thefts ?? 0) + 1; u.robbed = c.owner
+      note(s, c.owner, `Veverka ukradla u\u00a0města ${c.name} ${n}\u00a0žaludů. Kdo ji chytí, dostane všechno, co nese (${u.loot}).`, 'bad', u.x, u.y)
+      emit({ e: 'thief', kind: 'steal', pid: c.owner, n })
+      if (p.human) emit({ e: 'sound', id: 'steal' })
+      log(s, c.owner, 'havěť', () => `veverka ukradla ${n} žaludů u města ${c!.name}`)
+      if ((u.thefts ?? 0) < SQUIRREL.bag) return
+    }
+  }
+  // Útěk: pole, které nikomu nepatří a kde nikdo cizí není na dohled, je její les. Jinak co nejdál od sídel a jednotek.
+  u.thefts = Math.max(SQUIRREL.bag, u.thefts ?? 0) + 1
+  const chased = (x: number, y: number) => s.units.some(o => o.owner !== barbId(s) && !isCivilian(o) && hexDist(o.x, o.y, x, y) <= 2)
+  const gone = () => {
+    if (u.robbed !== undefined && (u.loot ?? 0) > 0 && s.players[u.robbed]?.alive) note(s, u.robbed, `Veverka utekla do lesa i\u00a0s\u00a0${u.loot}\u00a0žaludy.`, 'info', u.x, u.y)
+    emit({ e: 'thief', kind: 'flee', pid: u.robbed ?? -1, n: u.loot ?? 0 })
+    killUnit(s, u)
+  }
+  if ((s.tiles[idx(s, u.x, u.y)].owner < 0 && !chased(u.x, u.y)) || u.thefts > SQUIRREL.bag + SQUIRREL.lost) { gone(); return }
+  const pm = pathMap(s, u)
+  let best = -1, bv = -Infinity
+  for (let i = 0; i < pm.dist.length; i++) {
+    if (!pm.stop[i] || pm.dist[i] > u.moves || isWater(s.tiles[i])) continue
+    const x = i % s.W, y = (i / s.W) | 0
+    if (unitsAt(s, x, y).length || cityAt(s, x, y)) continue
+    let v = (s.tiles[i].owner < 0 ? 6 : 0) + (s.tiles[i].forest ? 1 : 0) - (chased(x, y) ? 4 : 0)
+    let cd = 9
+    for (const o of s.cities) if (o.owner !== barbId(s) || o.state) cd = Math.min(cd, hexDist(x, y, o.x, o.y))
+    v += cd
+    if (v > bv) { bv = v; best = i }
+  }
+  if (best >= 0 && best !== idx(s, u.x, u.y)) moveUnit(s, u, best % s.W, (best / s.W) | 0)
+}
+
 /** Nájezd z moře: pirátská vor a člun s nájezdníky se objeví u pobřežního města. */
 function seaRaid(s: GameState): void {
   if (unitsOf(s, barbId(s)).filter(isNaval).length >= 3) return
@@ -1389,8 +1616,8 @@ function seaRaid(s: GameState): void {
 
 /** Stavby, kterým dává přednost město se zvoleným zaměřením (v tomto pořadí). */
 const FOCUS_BUILD: Record<string, BuildingId[]> = {
-  food: ['granary', 'harbor', 'aqueduct', 'sewer'],
-  prod: ['workshop', 'mill', 'guildhall'],
+  food: ['granary', 'harbor', 'aqueduct', 'dryer', 'pantry', 'sewer'],
+  prod: ['workshop', 'mill', 'sawmill', 'guildhall'],
   gold: ['market', 'harbor', 'court', 'caravanserai', 'bank'],
 }
 
@@ -1424,7 +1651,7 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
     if (out.kind === 'unit' && out.id === 'settler' && c.pop < 3) out = null
   }
   // Zaměření města: je-li rada obyčejná stavba (ne div, palisády ani strouhu u stropu obyvatel), dostane přednost stavba, která zaměření slouží.
-  if (out?.kind === 'building' && c.focus && !['wonder', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(s, c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
+  if (out?.kind === 'building' && c.focus && !['oak', 'sling', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(s, c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
     const f = FOCUS_BUILD[c.focus]?.find(b => canBuildBuilding(s, c, b))
     if (f) out = { kind: 'building', id: f }
   }

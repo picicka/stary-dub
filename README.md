@@ -17,7 +17,9 @@ Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-tru
 - 36 technologií v sedmi stupních a opakovatelná Správa říše; šestnáct tradic ve čtyřech větvích.
 - Lodě a nalodění, povyšování jednotek, spojování stejných jednotek v šik a voj.
 - Diplomacie: válka a mír, obchod se surovinami, spojenectví.
-- Tři cesty k vítězství: dobytí (většina cizích sídel držená 5 tahů), Velký sněm dostavěný a udržený 15 tahů, nebo nejvyšší skóre po posledním tahu.
+- Dvě cesty k vítězství: dobytí (většina cizích sídel držená 5 tahů), nebo nejvyšší skóre po posledním tahu.
+- Projekt Starý dub: na konci výzkumu rod zasadí obří dub, jehož žaludy odpalují nepohyblivé praky přes celou mapu. Zásah bere sídlům obyvatele, malá sídla ničí a kraj zarůstá houštím; strom jde pokácet.
+- Dvojí havěť: krysáci z brlohů plení a útočí, veverky jen kradou žaludy u sídel – kdo veverku chytí, dostane její lup. Sovy loví hlodavce a jsou proti oběma o polovinu silnější.
 - Česky, s návodem, encyklopedií (jednotky, stavby, výzkum, rody, pole, pravidla, klávesy), bublinovou nápovědou, automatickým ukládáním, zvuky a hudbou.
 
 ## Spuštění

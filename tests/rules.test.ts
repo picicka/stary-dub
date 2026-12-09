@@ -602,9 +602,9 @@ test('koupě ze seznamu: položka vznikne hned, rozestavěná výroba a fronta z
   assert.deepEqual(c.build, { kind: 'building', id: 'monument' })
   assert.equal(c.prod, 7)
   assert.deepEqual(c.queue, [{ kind: 'unit', id: 'warrior' }])
-  // Rozestavěná položka se kupuje se slevou za hotovou výrobu; sněm koupit nejde nikdy.
+  // Rozestavěná položka se kupuje se slevou za hotovou výrobu; Projekt Starý dub koupit nejde nikdy.
   assert.ok(buyItemCost(s, c, { kind: 'building', id: 'monument' }) < Math.ceil(30 * 2.6))
-  assert.match(buyItemBlock(s, c, { kind: 'building', id: 'wonder' }) ?? '', /koupit nelze/)
+  assert.match(buyItemBlock(s, c, { kind: 'building', id: 'oak' }) ?? '', /koupit nelze/)
 })
 
 test('hranice: město zabírá pole po jednom, nejdřív suroviny, a hráč může vybírat sám', () => {
@@ -798,4 +798,15 @@ test('dar: vztah se zlepší přesně o tolik, kolik slibuje bublina (výbojným
   }
   const martial = s.players.find(p => p.personality === 'aggressive' || p.personality === 'opportunist')!
   assert.ok(attitudeGain(martial, GIFT_ATT) < GIFT_ATT)
+})
+
+test('hlad: úbytek obyvatel se zapíše u města a hráč dostane zprávu', () => {
+  const s = createGame('aur', 'normal')
+  const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
+  c.pop = 3; c.food = -50
+  drainEvents()
+  endTurn(s)
+  assert.equal(c.pop, 2)
+  assert.equal(c.shrunk?.why, 'hunger')
+  assert.ok(s.notes.some(n => n.pid === 0 && n.kind === 'bad' && n.text.includes('hladoví')))
 })

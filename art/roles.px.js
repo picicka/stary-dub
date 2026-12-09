@@ -116,7 +116,12 @@ const quadScout = (kin) => {
   for (let y = 9; y <= 12; y++) d.h(12, 14, y + dy, kin === "khar" ? "$" : "$")
   d.v(11, 9 + dy, 12 + dy, "N"); d.v(12, 9 + dy, 13 + dy, "N"); d.p(10, 9 + dy, "M"); d.h(8, 10, 8 + dy, "N"); d.p(7, 7 + dy, "M")
   quadHead(kin, d, 13, 10 + dy)
-  d.line(6, 8 + dy, 4, 4 + dy, "w"); d.p(5, 4 + dy, "N"); d.p(4, 3 + dy, "N")
+  // pírko za uchem: vyrůstá z hlavy mezi ušima a sklání se dozadu (dřív trčelo ze hřbetu)
+  // Pírko: tenký brk sedí mezi ušima přímo na temeni, praporek je dva body široký (bílý, zezadu stínovaný), sklání se dozadu
+  // a končí černou špičkou. Bílé proto, aby nesplynulo se šátkem v barvě rodu hned vedle.
+  d.p(15, 10 + dy, "w"); d.p(15, 9 + dy, "w")
+  for (const [x, y] of [[14, 8], [13, 7], [12, 6]]) { d.p(x, y + dy, "w"); d.p(x + 1, y + dy, "W") }
+  d.p(12, 5 + dy, "2"); d.p(11, 4 + dy, "2")
   return joinRows(g)
 }
 /** Ostny na hřbetě a na hrudi (bodce). */

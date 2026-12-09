@@ -6,7 +6,7 @@ import { buyItemCost, foundCity, itemCost, unitsOf } from '../src/game/rules.ts'
 
 /** Stupeň výzkumu, který stavbu nebo jednotku odemyká (0 = od začátku). */
 const tierOf = (tech?: string): number => (tech ? TECHS[tech as keyof typeof TECHS].tier : 0)
-const builds = BUILDING_IDS.filter(b => b !== 'wonder')
+const builds = BUILDING_IDS.filter(b => b !== 'wonder' && b !== 'oak' && b !== 'sling')
 const byTier = (t: number): BuildingId[] => builds.filter(b => tierOf(BUILDINGS[b].tech) === t)
 const avg = (ids: BuildingId[]): number => ids.reduce((a, b) => a + BUILDINGS[b].cost, 0) / ids.length
 

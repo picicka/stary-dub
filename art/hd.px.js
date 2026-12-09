@@ -226,3 +226,46 @@ for (let i = 0; i < 6; i++) {
     }
   })
 }
+
+// Slunečnicové pole ve dvojnásobném rozlišení: dvě rozložení (řady, nebo lán s košem semínek) ve čtyřech ročních obdobích.
+const hSunSpots = [
+  [[16, 62], [26, 60], [36, 62], [46, 60], [12, 70], [22, 70], [32, 68], [42, 70], [51, 68], [18, 79], [28, 78], [38, 77], [47, 78]],
+  [[20, 60], [30, 61], [41, 60], [14, 67], [25, 68], [36, 67], [47, 67], [11, 75], [21, 76], [31, 75], [42, 76], [26, 82], [37, 82]],
+]
+const hSunSoil = (a, b, hi) => (c) => {
+  for (let y = 53; y < 92; y++) for (let x = 5; x < 60; x++) {
+    const d = ((x - 32.5) / 26.5) ** 2 + ((y - 72) / 17.5) ** 2
+    if (d > 1 || (d > 0.85 && hash2(x, y, 5) < 0.4)) continue
+    const r = (y - 53) % 8
+    c.px(x, y, r === 7 ? b : r === 0 && hi ? hi : a)
+  }
+}
+const hSunPlants = {
+  // léto: velká hlava natočená ke slunci (vlevo nahoře), světlé plátky na osvětlené straně
+  "": (c, x, y) => {
+    c.vline(x, y + 2, 7, "H"); c.vline(x + 1, y + 3, 6, "G")
+    c.rect(x + 2, y + 5, 3, 2, "g"); c.px(x + 4, y + 5, "m"); c.rect(x - 3, y + 6, 3, 2, "G"); c.px(x - 3, y + 6, "g")
+    c.circ(x, y - 1, 3, "y"); c.rect(x - 2, y - 4, 3, 1, "x"); c.vline(x - 3, y - 3, 3, "x"); c.px(x - 2, y - 3, "x")
+    c.rect(x + 2, y, 2, 2, "Y"); c.px(x + 1, y + 2, "Y")
+    c.rect(x - 1, y - 2, 3, 3, "B"); c.px(x - 1, y - 2, "b"); c.px(x + 1, y, "E")
+  },
+  // jaro: klíček se dvěma lístky
+  _spring: (c, x, y) => { c.vline(x, y + 5, 3, "G"); c.rect(x - 2, y + 4, 2, 2, "h"); c.rect(x + 1, y + 3, 2, 2, "m"); c.px(x - 2, y + 5, "g"); c.px(x + 2, y + 4, "g") },
+  // podzim: suchý stonek, hlava plná semínek svěšená dolů
+  _autumn: (c, x, y) => {
+    c.vline(x, y, 9, "Y"); c.vline(x + 1, y + 1, 8, "b"); c.px(x + 1, y - 1, "Y"); c.px(x + 2, y - 1, "Y")
+    c.rect(x + 2, y, 4, 4, "B"); c.hline(x + 2, y, 3, "b"); c.px(x + 5, y, "Z"); c.rect(x + 4, y + 2, 2, 2, "E"); c.px(x + 3, y + 4, "Y")
+    c.rect(x - 3, y + 5, 3, 1, "Z"); c.px(x - 3, y + 6, "Y")
+  },
+  // zima: jen pahýl po sklizni
+  _winter: (c, x, y) => { if ((x + y) % 3) { c.vline(x, y + 5, 3, "b"); c.px(x + 1, y + 7, "B"); c.px(x, y + 5, "l") } },
+}
+const hSunSoils = { "": ["b", "B", "l"], _spring: ["b", "B", "l"], _autumn: ["l", "b", "L"], _winter: ["w", "W", "w"] }
+for (const sn of Object.keys(hSunPlants)) for (const v of [1, 2]) {
+  sprite(`ih_sunflower${sn}_${v}`, { w: 64, h: 96 }, clip(inHexT2, hSunSoil(...hSunSoils[sn]),
+    (c) => {
+      for (const [x, y] of hSunSpots[v - 1]) hSunPlants[sn](c, x + 1, y + 1)
+      // druhá podoba: na podzim koš semínek a džbán oleje u kraje pole
+      if (v === 2 && sn === "_autumn") { hCrate(c, 46, 77); c.rect(47, 76, 4, 2, "E"); hJar(c, 53, 76) }
+    }))
+}

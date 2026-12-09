@@ -611,18 +611,19 @@ sprite("tool_pick", { w: 9, h: 11, outline: "k" }, `
   ....b....
   ....b....
   ....b....`)
+// Motyka má čepel na straně úderu (vpravo), aby po máchnutí před sebe mířila ostřím do země.
 sprite("tool_hoe", { w: 7, h: 11, outline: "k" }, `
-  .uuuu..
-  .tttl..
-  .t..l..
-  ....l..
-  ....l..
-  ....l..
-  ....b..
-  ....b..
-  ....b..
-  ....b..
-  ....b..`)
+  ...uuuu
+  ...lttt
+  ...l..t
+  ...l...
+  ...l...
+  ...l...
+  ...b...
+  ...b...
+  ...b...
+  ...b...
+  ...b...`)
 sprite("tool_hammer", { w: 7, h: 10, outline: "k" }, `
   .uuuuu.
   .tTtTt.
@@ -945,7 +946,12 @@ const quadUnit = (kin) => (type, pose = 0) => {
         d.h(5, 11, 4, "Y"); d.p(6, 4, "y"); d.p(8, 4, "y"); d.p(10, 4, "y"); d.p(5, 3, "B"); d.p(7, 3, "B"); d.p(9, 3, "B"); d.p(11, 3, "B"); d.p(6, 3, "Y"); d.p(8, 3, "y"); d.p(10, 3, "Y"); d.p(6, 2, "B"); d.p(8, 2, "B"); d.p(10, 2, "B")
       }
       d.p(13, 12, "N"); break
-    case "worker": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); d.line(10, 8, 15, 2, "b"); d.p(15, 2, "t"); d.p(16, 2, "t"); d.p(16, 1, "u"); collar(); break
+    case "worker": {
+      // ranec a na něm naležato rýč: násada podél hřbetu, široký list u plecí (dřív trčela násada šikmo nad hlavu jako klacek)
+      const bx = kin === "morv" ? 9 : 10
+      d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); d.h(bx - 7, bx - 1, 5, "b")
+      d.h(bx, bx + 2, 4, "W"); d.h(bx, bx + 2, 5, "u"); d.h(bx, bx + 1, 6, "t"); collar(); break
+    }
     case "workerb": d.h(6, 9, 6, "L"); d.h(6, 9, 7, "l"); d.h(6, 9, 8, "b"); collar(); break
     default: return null
   }
@@ -1174,7 +1180,8 @@ const uprightUnit = (kin) => (type, pose = 0) => {
         d.p(14, 9, "B"); d.p(14, 10, "B")
       }
       break
-    case "worker": scarf(); d.v(X, 3, 15, "b"); d.h(X - 1, X + 1, 2, "t"); d.p(X, 1, "u"); break
+    // rýč opřený o zem: příčné držadlo nahoře, široký list dole (dřív tyč s malou hlavicí nahoře, která vypadala jako kopí)
+    case "worker": scarf(); d.v(X, 6, 11, "b"); d.h(X - 1, X + 1, 5, "l"); d.h(X - 1, X + 1, 12, "W"); for (const y of [13, 14, 15]) d.h(X - 1, X + 1, y, "u"); d.v(X - 1, 13, 15, "W"); d.p(X + 1, 15, "t"); d.p(X, 16, "t"); break
     case "workerb": scarf(); break
     case "horseman": case "chariot": case "raider": case "knight":
       if (owl) {
@@ -1207,6 +1214,31 @@ for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.ke
   else { const walk = walkFrames(g); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w)) }
   // Bobři a vydry ve vodě plavou: z vody kouká hlava s pokrývkou podle typu jednotky.
   if (kin === "aur" || kin === "thal") unitPair(`${name}_s`, joinRows(beastSwim(draw(type, 9).split("\n").map((r) => r.split("")), 6)))
+}
+// Medvěd v zimním spánku: leží stočený na břiše, hlavu na tlapách, oči zavřené, přes hřbet deku v barvách rodu.
+unitPair("u_bmorvsleep", joinRows(kGrid([
+  "", "", "", "", "", "", "", "", "", "",
+  "......!!!!!!!.......",
+  "....!!$$$$$$$!!..!!.",
+  "...!$$$$$$$$$$$!!$$!",
+  "..!$$$NNNNNN$$$$$$$$",
+  "..!$$$NNNNNN$$$$kk$L",
+  ".!$$$$NNNNNM$$$$$$LL",
+  ".!$$$$MMMMMM$$$!$$Lk",
+  ".!!$$$$$$$$$$!!$$$$.",
+  "..!!!!!!!!!!!!.!!!..",
+])))
+// Veverka zlodějka (havěť): veverka svobodných kmenů bez výstroje, v tlapkách drží ukradený žalud.
+{
+  const g = kGrid(UPRIGHT.free), d = kPen(g)
+  d.h(7, 13, 10, "B"); d.h(7, 13, 11, "b"); d.p(8, 10, "b"); d.p(10, 9, "B")                       // čepička žaludu se stopkou
+  for (const y of [12, 13]) d.h(8, 12, y, "y"); d.h(9, 11, 14, "Y"); d.p(9, 12, "x"); d.p(12, 12, "Y"); d.p(12, 13, "Y"); d.p(10, 15, "Y")
+  d.p(7, 12, "$"); d.p(13, 12, "!")                                                                 // tlapky po stranách
+  const name = "u_bfreesquirrel", gs = joinRows(g)
+  unitPair(name, gs)
+  // S prázdnýma tlapkama, dokud nic neukradla.
+  unitPair(`${name}_0`, joinRows(kGrid(UPRIGHT.free)))
+  const walk = walkFrames(gs); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w))
 }
 const HANDMADE = (kin, type) => !!KIN_HAND[kin]?.(type)
 

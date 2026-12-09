@@ -8,6 +8,7 @@ import { attitudeGain, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OP
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { voice } from '../game/voice.ts'
+import { oakLeft, oakOf } from '../game/oak.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
 export function showDiplo(h: Hud, msg = ''): void {
@@ -133,6 +134,44 @@ export function showContact(h: Hud, pid: number, msg = ''): void {
      <button class="btn" data-a="contact-gift" data-v="${pid}" ${h.me.gold < GIFT ? 'disabled' : ''}${tip(p.human ? `Dar ${GIFT} žaludů|Žaludy dostane druhý hráč hned.` : `Dar ${GIFT} žaludů|Zlepší vztah o ${attitudeGain(p, GIFT_ATT)} bodů – dobrý začátek sousedství.`)}>${ic('gold', 's')}Poslat dar ${GIFT}</button>
      <button class="btn" data-a="diplo"${tip('Diplomacie|Obchod, spojenectví, válka a mír se všemi rody, které znáte.')}>${ic('peace', 's')}Diplomacie</button>
      <button class="btn" data-a="close">Pozdravit</button>`, '780px')
+}
+
+/** Slova stařešiny rodu k Projektu Starý dub: každý druh mluví po svém. */
+const ELDER: Record<string, [string, string]> = {
+  aur: ['Stavěli jsme hráze, aby voda sloužila. Teď jsme zasadili strom, který nebude sloužit nikomu.', 'Hráz jde protrhnout a zase postavit. Tohle postavit zpátky nejde.'],
+  khar: ['Kopali jsme hluboko a našli semeno, které mělo zůstat pod zemí.', 'Celý život jsem hloubil nory. Dnes jsem viděl, jak jedna rána zasype všechny.'],
+  thal: ['Řeka všechno odnese. Tenhle strom ne, ten tu zůstane po nás všech.', 'Hladina se zavřela a je klid. Takový klid jsem ještě neslyšel.'],
+  sylv: ['Byli jsme chytřejší než ostatní. Uvidíme, jestli i moudřejší.', 'Přelstili jsme les. Les si toho všiml.'],
+  tark: ['Smečka loví, co uloví. Tenhle strom uloví všechno.', 'Vyli jsme na měsíc. Dnes poprvé nebylo proč.'],
+  zahi: ['Střádali jsme žaludy na zimu. Tenhle jeden vystačí na všechny zimy.', 'Spočítal jsem, co ten odpal stál. Účet ale přijde až potom.'],
+  morv: ['Spali jsme celé zimy. Po tomhle už nikdo spát nebude.', 'Probudil jsem se a les byl jiný. Už se nezmění zpátky.'],
+  lume: ['Viděla jsem ve tmě víc než ostatní. Tohle jsem vidět nechtěla.', 'Stala jsem se pádem, bořitelkou hnízd.'],
+}
+
+/** Projekt Starý dub: jiný rod zasadil strom (`planted`), nebo padl první obří žalud ve hře (`first`). V okně mluví stařešina rodu. */
+export function showOakAlert(h: Hud, by: number, kind: 'planted' | 'first', text: string): void {
+  const s = h.s, p = s.players[by], n = NATIONS[p.nation]
+  const o = oakOf(s, by), c = o ? s.cities.find(q => q.id === o.city) : undefined
+  const quote = (ELDER[p.nation] ?? ELDER.lume)[kind === 'first' ? 1 : 0]
+  const mine = by === h.my, war = atWar(s, h.my, by)
+  sfx('war')
+  h.open('wonderalert', `${ic('warn')}${kind === 'first' ? 'První obří žalud' : 'Projekt Starý dub'}`, `
+    <div class="contact wonderalert" style="--c:${n.css}">
+      <img class="p" src="${portraitUrl(p.nation)}" alt="" style="filter:saturate(.45) contrast(1.08)">
+      <div>
+        <h3>${esc(kind === 'first' ? `${n.name} odpálili první obří žalud` : `${n.name} zasadili Starý dub`)}</h3><small>${esc(`stařešina rodu ${n.name}`)}</small>
+        <p class="quote">${esc(`„${quote}“`)}</p>
+        ${kind === 'planted' && o ? `<div class="countdown"><b>${oakLeft(o)}</b><span>${esc('tahů růstu do dospělosti (v zimě strom stojí)')}</span></div>` : ''}
+        <div class="chips">
+          ${c ? `<span class="chip"${tip('Sídlo, u kterého strom roste')}>${ic('flag', 's')}${esc(c.name)}</span><span class="chip"${tip('Obrana sídla: obránci + palisády')}>${ic('shield', 's')}${cityTotal(c)}</span>` : ''}
+          ${mine ? '' : `<span class="chip"${tip(war ? 'Jste ve válce.' : 'Zatím s nimi máte mír.')}>${ic(war ? 'war' : 'peace', 's')}${war ? 'válka' : 'mír'}</span>`}
+        </div>
+        <p class="sub">${esc(text)}</p>
+      </div>
+    </div>`,
+    `${o ? `<button class="btn" data-a="oak-go" data-v="${o.tile}">${ic('flag', 's')}Ukázat strom</button>` : ''}
+     ${mine ? '' : `<button class="btn" data-a="diplo"${tip('Diplomacie|Válka, mír a spojenectví.')}>${ic('peace', 's')}Diplomacie</button>`}
+     <button class="btn" data-a="close">Rozumím</button>`, '700px')
 }
 
 /** Velký sněm získal jiný rod: okno, které se nedá přehlédnout – kdo, kde, kolik tahů zbývá a co s tím. */

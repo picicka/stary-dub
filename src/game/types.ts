@@ -23,6 +23,8 @@ export interface Tile {
   /** Rozpracovaná práce hrabáčů a kolik tahů zbývá; přeruší-li se, zůstane na poli. */
   job?: JobId
   jobLeft?: number
+  /** Zdivočelý hvozd po dopadu obřího žaludu: do tohoto tahu (včetně) pole nejde obdělávat ani vylepšovat a vstup na ně stojí celý pohyb. */
+  wild?: number
   /** Řeky na hranách pole: bit d = hrana směrem d (0 = V, dále po směru hodin). */
   river?: number
 }
@@ -73,6 +75,8 @@ export type CityFocus = 'food' | 'prod' | 'gold'
 export interface City {
   /** Dubová tvrz starého hvozdu (scénář Dubová tvrz): dokud patří strážcům, nikdo nevítězí; kdo ho dobude a udrží, vyhrává. */
   throne?: boolean
+  /** Poslední úbytek obyvatel (tah, kolik, proč): mapa ho hráči ukáže u jmenovky města. */
+  shrunk?: { t: number; n: number; why: 'hunger' | 'raid' | 'acorn' | 'settler' }
   id: number
   owner: number
   founder: number
@@ -114,6 +118,8 @@ export interface City {
   state?: CityState
   /** Právě dobytý svobodný kmen, o jehož osudu dobyvatel `by` ještě nerozhodl (připojit, podrobit, osvobodit). */
   fallen?: { state: CityState; by: number }
+  /** Pole, které hráč vybral pro Starý dub nebo žaludový prak, až ho sídlo dostaví (index); jinak vybere sídlo samo. */
+  site?: number
   /** Město už v tomto tahu vystřelilo z palisád (na cíl, který vybral hráč). */
   fired?: boolean
 }
@@ -162,6 +168,14 @@ export interface Unit {
   auto: boolean
   /** Domovský brloh krysáků (index pole) nebo -1. */
   home: number
+  /** Automatický průzkum: cizí jednotky, které měla jednotka na dohled po svém posledním kroku (nová ji zastaví). */
+  seen?: number[]
+  /** Pirátské plavidlo krysáků: kolik tahů už nemá co dělat (po `PIRATE_IDLE` tazích odpluje). */
+  idle?: number
+  /** Veverka: kolik žaludů nese, kolikrát už kradla (na útěku počítá tahy dál) a komu naposled. */
+  loot?: number
+  thefts?: number
+  robbed?: number
   /** Krosnář: město, kde vznikl (odtud povede stezka), a město, ke kterému jde stezku založit. */
   origin?: number
   tradeTo?: number
@@ -217,6 +231,8 @@ export interface Player {
   openUntil: number[]
   /** Vyslanectví s daným hráčem (1 = stojí; vede se u obou stran stejně), index = id hráče. */
   embassy: number[]
+  /** Kolik obřích žaludů už rod odpálil. */
+  shots?: number
   /** S daným hráčem už proběhla výměna pohledu na města (1 = ano), index = id hráče. */
   viewed: number[]
 }
@@ -251,6 +267,11 @@ export interface Mission {
   campsBy?: number
 }
 
+/** Starý dub rodu `owner`: roste na poli `tile` u sídla `city`. `stage` 0–3 (3 = dospělý), `grow` = kolik tahů už roste v tomto stupni. */
+export interface Oak { owner: number; city: number; tile: number; stage: number; grow: number }
+/** Velký žaludový prak rodu `owner` na poli `tile` u sídla `city`; od tahu `ready` smí znovu střílet. */
+export interface Sling { owner: number; city: number; tile: number; ready: number }
+
 /** Konec hry. `title` a `text` platí pro vítěze (nebo pro poražené, když nevyhrál člověk); `other` čtou lidští hráči, kteří nevyhráli. */
 export interface GameOver { won: boolean; winner: number; kind: 'conquest' | 'wonder' | 'score' | 'defeat'; /** Čím hra skončila (i když vyhrál počítač). */ how?: 'conquest' | 'wonder' | 'score'; title: string; text: string; other?: string }
 
@@ -258,6 +279,12 @@ export interface GameOver { won: boolean; winner: number; kind: 'conquest' | 'wo
 export interface PeaceOffer { from: number; to: number; kind?: 'peace' | 'ally' | 'borders' | 'embassy' | 'view'; vs?: number }
 
 export interface GameState {
+  /** Hra bez havěti (nastavení „Havěť: žádná“): veverky se neobjevují. */
+  noSquirrels?: boolean
+  /** Nastavení havěti 1 = málo, 3 = hodně (bez údaje běžně): veverky chodí o polovinu řidčeji, nebo o třetinu častěji. */
+  vermin?: 1 | 3
+  /** Od kterého tahu smí z lesa vylézt další veverka. */
+  squirrelAt?: number
   version: number
   seed: number
   scenario: ScenarioId
@@ -292,10 +319,15 @@ export interface GameState {
   routes: Route[]
   /** Kdo drží většinu cizích sídelních měst a od kterého tahu (odpočet vítězství dobytím). */
   conquest?: { by: number; since: number } | null
+  /** Staré duby rodů (Projekt Starý dub) a žaludové praky. Ve starších uložených hrách chybí. */
+  oaks?: Oak[]
+  slings?: Sling[]
+  /** Sídelní města zničená obřím žaludem: čí sídlo to bylo (`seat`) a kdo ho rozstřílel (`by`) – střelci se počítá jako dobyté. */
+  razed?: { seat: number; by: number }[]
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
   eraFirst: number[]
   /** Zprávy, které má rozhraní ukázat hráči `pid` v okně (nový věk apod.). */
-  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean } }[]
+  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean }; /** Starý dub: okno se sovou (zasazení, první odpal). */ oak?: { by: number; kind: 'planted' | 'first' } }[]
   tutorial: string[]
 }
 
@@ -310,7 +342,12 @@ export type GameEvent =
   | { e: 'found'; city: number; x: number; y: number }
   | { e: 'capture'; city: number; x: number; y: number; by: number }
   | { e: 'spawn'; unit: number; x: number; y: number }
+  /** Veverka: ukradla `n` žaludů hráči `pid`, hráč `pid` ji chytil i s `n` žaludy, nebo utekla s `n` žaludy hráče `pid`. */
+  | { e: 'thief'; kind: 'steal' | 'catch' | 'flee'; pid: number; n: number }
   | { e: 'sound'; id: string }
+  | { e: 'shrink'; city: number; x: number; y: number; n: number; why: 'hunger' | 'raid' | 'acorn' | 'settler' }
+  /** Odpal obřího žaludu z praku na pole; `razed` = zásah zničil sídlo. */
+  | { e: 'acorn'; from: [number, number]; to: [number, number]; by: number; razed?: boolean }
   /** Zvířecí svět: začalo nové roční období (mapa se přemaluje). */
   | { e: 'season'; season: 'spring' | 'summer' | 'autumn' | 'winter' }
 

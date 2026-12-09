@@ -243,8 +243,8 @@ const RIVER: Hand[] = [
 ]
 
 /** Ruční rozvržení každého scénáře (Dubová tvrz se hraje v Údolí) a pevné kódy map podle velikosti. */
-const HANDS: Record<Exclude<ScenarioId, 'random'>, Hand[]> = { valley: VALLEY, islands: ISLANDS, pass: PASS, river: RIVER, throne: VALLEY }
-export const HAND_SEEDS: Record<Exclude<ScenarioId, 'random'>, number[]> = { valley: VALLEY_SEEDS, islands: ISLANDS_SEEDS, pass: [1254], river: [1370, 1265, 1151], throne: VALLEY_SEEDS }
+const HANDS: Record<Exclude<ScenarioId, 'random'>, Hand[]> = { valley: VALLEY, islands: ISLANDS, pass: PASS, river: RIVER, throne: VALLEY, oak: VALLEY }
+export const HAND_SEEDS: Record<Exclude<ScenarioId, 'random'>, number[]> = { valley: VALLEY_SEEDS, islands: ISLANDS_SEEDS, pass: [1254], river: [1370, 1265, 1151], oak: VALLEY_SEEDS, throne: VALLEY_SEEDS }
 const handOf = (kind: ScenarioId, tier: number): Hand => { const hs = HANDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }
 /** Kód mapy ručního scénáře dané velikosti. */
 export const handSeed = (kind: ScenarioId, tier: number): number => { const hs = HAND_SEEDS[kind as Exclude<ScenarioId, 'random'>]; return hs[Math.min(tier, hs.length - 1)] }

@@ -7,7 +7,7 @@ import type { GameState, Unit } from '../src/game/types.ts'
 import { UNITS } from '../src/game/data.ts'
 import {
   attack, attackBlock, beginTurn, cityHit, cityMaxHp, cityStrength, cityWalls, declareWar, drainEvents, endPlayerTurn, foundCity, idx, killUnit,
-  lineOfSight, makeUnit, maxMoves, neighbors, pendingPromos, previewAttack, promoChoices, promoteUnit, tilesWithin, unitStrength, unitsOf, wallMax, FLANK, FORTIFY, HEAL_ENEMY, HURT_MIN, WALL_MELEE, WALL_RANGED,
+  lineOfSight, makeUnit, maxMoves, moveCost, neighbors, pendingPromos, previewAttack, promoChoices, promoteUnit, tilesWithin, unitStrength, unitsOf, wallMax, FLANK, FORTIFY, HEAL_ENEMY, HURT_MIN, WALL_MELEE, WALL_RANGED,
 } from '../src/game/rules.ts'
 
 /** Hra s městem hráče 0 a rovnou loukou kolem něj; `foe` je první soupeř, se kterým je válka. */
@@ -281,4 +281,70 @@ test('průzkum: automatiku Zkoumat má i bojová jednotka', () => {
   for (let k = 0; k < 4; k++) exec(s, 0, { t: 'endTurn' })
   assert.ok(u.auto || !s.units.includes(u))
   assert.ok(s.players[0].explored.filter(Boolean).length > seen, 'jednotka sama odkryla nová pole')
+})
+
+test('průzkum: napadená jednotka a jednotka, která narazí na novou cizí jednotku, přestane sama zkoumat; stroje zkoumat neumějí', async () => {
+  const { autoUnits } = await import('../src/game/ai.ts')
+  const { s, c } = field()
+  const spot = (d: number, k = 0) => tilesWithin(s, c.x, c.y, d).filter(([x, y]) => hexDist(x, y, c.x, c.y) === d)[k]
+  // Napadení.
+  const a = makeUnit(s, 0, 'warrior', ...spot(2))
+  assert.ok(exec(s, 0, { t: 'order', unit: a.id, o: 'auto' }).ok)
+  const nb = neighbors(s, a.x, a.y).find(([x, y]) => hexDist(x, y, c.x, c.y) === 3)!
+  const foe = makeUnit(s, 1, 'scout', nb[0], nb[1])
+  foe.moves = 2
+  assert.ok(attack(s, foe, a.x, a.y))
+  if (s.units.includes(a)) {
+    assert.ok(!a.auto, 'po napadení automatika končí')
+    assert.ok(s.notes.some(n => n.pid === 0 && n.text.includes('byla napadena')))
+  }
+  for (const u of [...s.units]) if (u.owner !== 0 || u === a) killUnit(s, u)
+  // Nová cizí jednotka na dohled.
+  const b = makeUnit(s, 0, 'warrior', ...spot(2, 3))
+  assert.ok(exec(s, 0, { t: 'order', unit: b.id, o: 'auto' }).ok)
+  assert.deepEqual(b.seen, [])
+  b.moves = 2
+  autoUnits(s, 0)
+  assert.ok(b.auto, 'bez cizích jednotek zkoumá dál')
+  const near = neighbors(s, b.x, b.y).find(([x, y]) => !s.units.some(o => o.x === x && o.y === y) && s.tiles[idx(s, x, y)].t !== 'ocean' && s.tiles[idx(s, x, y)].t !== 'coast' && s.tiles[idx(s, x, y)].t !== 'mountain')!
+  const stranger = makeUnit(s, 2 < s.players.length - 1 ? 2 : 1, 'worker', near[0], near[1])
+  s.players[0].visible[idx(s, stranger.x, stranger.y)] = 1
+  b.moves = 2
+  const at = [b.x, b.y]
+  autoUnits(s, 0)
+  assert.ok(!b.auto, 'nová cizí jednotka průzkum zastaví')
+  assert.deepEqual([b.x, b.y], at, 'jednotka zůstane stát')
+  assert.ok(s.notes.some(n => n.pid === 0 && n.text.includes('na dohled je cizí jednotka')))
+  // Znovu zapnutý průzkum už známá jednotka nezastaví.
+  assert.ok(exec(s, 0, { t: 'order', unit: b.id, o: 'auto' }).ok)
+  assert.deepEqual(b.seen, [stranger.id])
+  // Stroje.
+  const cat = makeUnit(s, 0, 'catapult', ...spot(1))
+  const r = exec(s, 0, { t: 'order', unit: cat.id, o: 'auto' })
+  assert.ok(!r.ok && !cat.auto, 'vrhač šišek sám zkoumat nesmí')
+})
+
+test('povýšení: Výcvik platí při útoku i při napadení, Zocelení jen při napadení a sčítají se', () => {
+  const { s, ring } = field()
+  const u = put(s, 0, 'warrior', ring(2)[0])
+  const att = unitStrength(s, u, {}), def = unitStrength(s, u, { defending: true })
+  u.promos = ['drill', 'drill', 'guard']
+  assert.ok(Math.abs(unitStrength(s, u, {}) / att - 1.3) < 1e-6, 'při útoku jen dva Výcviky: +30 %')
+  const m = def / att // obranné bonusy pole (terén), ke kterým se povýšení přičítá
+  assert.ok(Math.abs(unitStrength(s, u, { defending: true }) / att - (m + 0.3 + 0.2)) < 1e-6, 'při napadení +30 % za Výcviky a +20 % za Zocelení')
+})
+
+test('povýšení: Ranhojič léčí i jednotku, která bojovala; Pochodníka nezdrží les ani brod', () => {
+  const { s, ring } = field()
+  const [a, b] = [put(s, 0, 'warrior', ring(2)[0]), put(s, 0, 'warrior', ring(2)[3])]
+  a.promos = ['medic']
+  for (const u of [a, b]) { u.hp = 50; u.attacked = true; u.moves = 0 }
+  endPlayerTurn(s, 0)
+  assert.equal(a.hp, 60, 'Ranhojič se léčí i bez odpočinku')
+  assert.equal(b.hp, 50, 'bez Ranhojiče se po boji neléčí')
+  const from = idx(s, a.x, a.y), [nx, ny] = neighbors(s, a.x, a.y)[0], to = idx(s, nx, ny)
+  s.tiles[to].forest = true
+  assert.equal(moveCost(s, b, from, to), 2)
+  b.promos = ['march']
+  assert.equal(moveCost(s, b, from, to), 1)
 })

@@ -4,7 +4,9 @@ import { aiTurn, autoUnits, barbTurn } from './ai.ts'
 import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
 import { attitudeBase, eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
-import { TERRAIN } from './data.ts'
+import { TERRAIN, OAK } from './data.ts'
+import { oakBuilt, oakOf } from './oak.ts'
+import { citiesOf, cityYields, drainEvents as drainRuleEvents, grantTech, score as scoreOf, techPath, adoptTradition, atWar, evictUnits, makePeace, traditionAdvice, traditionReady } from './rules.ts'
 import { tickStates } from './states.ts'
 import './world.ts'
 import { barbId, type GameState, type Player } from './types.ts'
@@ -107,6 +109,8 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     mission: { ruinsBy: -1, campsDestroyed: 0, questRuins: false, wonderBy: -1 },
     over: null, offers: [], deals: [], routes: [], eraFirst: [0], popups: [], tutorial: [],
   }
+  if (opts.map?.barbarians === 0) s.noSquirrels = true
+  if (opts.map?.barbarians === 1 || opts.map?.barbarians === 3) s.vermin = opts.map.barbarians
   const freeNear = (x: number, y: number): [number, number] => {
     for (const n of neighbors(s, x, y)) if (TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length) return n
     return [x, y]
@@ -144,7 +148,42 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   if (opts.simul && humans.length > 1) { s.simul = true; s.done = []; s.groups = turnGroups(s); s.begun = players.filter(p => p.human).map(p => p.id) }
   for (const p of players) updateVisibility(s, p.id)
   noteAll(s, `Vítejte: ${SCENARIOS[scenario].name}. Založte první město – vyberte stěhovavé a zvolte „Založit město“.`, 'info')
+  if (SCENARIOS[scenario].oakAt) oakStart(s, SCENARIOS[scenario].oakAt!)
   return s
+}
+
+/**
+ * Zkouška Starého dubu: partii do tahu `until` odehraje za všechny počítač. Lidští hráči pak dostanou Kalendář hvozdu,
+ * dospělý strom u sídla s nejvyšší výrobou, dva nabité praky a žaludy na odpaly; nejsilnějšímu soupeři dorůstá doubek.
+ */
+function oakStart(s: GameState, until: number): void {
+  const simul = s.simul
+  delete s.simul
+  while (!s.over && s.turn < until) { aiTurn(s, s.cur); endTurn(s) }
+  if (simul) { s.simul = true; s.done = []; s.groups = turnGroups(s); s.begun = s.players.filter(p => p.human).map(p => p.id) }
+  const plant = (p: Player, stage: number, slings: number): void => {
+    for (const t of [...techPath(p, 'calendar'), 'calendar'] as TechId[]) if (!p.techs.includes(t)) grantTech(s, p, t)
+    const c = citiesOf(s, p.id).sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
+    if (!c || s.oaks?.some(o => o.owner === p.id) || !oakBuilt(s, c, 'oak')) return
+    oakOf(s, p.id)!.stage = stage
+    for (let k = 0; k < slings; k++) oakBuilt(s, c, 'sling')
+  }
+  for (const p of s.players) if (p.human && p.alive) {
+    plant(p, OAK.stages, 2); p.gold = Math.max(p.gold, 600)
+    // Tradice, které by si hráč cestou vybral sám, a deset tahů klidu: rozehrané války končí, ať zkouška nezačíná obléháním.
+    while (traditionReady(p) && traditionAdvice(p)) adoptTradition(s, p, traditionAdvice(p)!)
+    for (const q of s.players) if (q.id !== p.id && q.id !== barbId(s) && q.alive) {
+      if (atWar(s, p.id, q.id)) makePeace(s, p.id, q.id)
+      p.peaceUntil[q.id] = q.peaceUntil[p.id] = s.turn + 10
+    }
+  }
+  for (const p of s.players) if (p.id !== barbId(s) && p.alive) { if (!p.human) p.siege = null; evictUnits(s, p.id) }
+  const rival = s.players.filter(p => !p.human && p.alive && p.id !== barbId(s)).sort((a, b) => scoreOf(s, b.id) - scoreOf(s, a.id))[0]
+  if (rival) plant(rival, 1, 1)
+  s.notes = []; s.popups = []
+  drainRuleEvents()
+  for (const p of s.players) updateVisibility(s, p.id)
+  noteAll(s, `Zkouška Starého dubu, ${s.turn}. tah: váš strom dospěl a praky jsou nabité, s ostatními rody máte deset tahů klid. Přehled a míření otevřete ukazatelem stromu v horní liště nebo kliknutím na prak.${rival ? ` Rodu ${NATIONS[rival.nation].name} dorůstá vlastní strom.` : ''}`, 'good')
 }
 
 /** Odehrají všichni soupeři vedení počítačem a krysáci a začne nový tah. Samotné stačí na hru bez lidí (simulace). */

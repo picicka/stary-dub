@@ -24,7 +24,7 @@ function reach(sc: Scenario, from: [number, number]): Set<number> {
 }
 
 test('scénáře: každý má popis a ruční scénáře se staví pro každou svou velikost', () => {
-  assert.deepEqual([...SCENARIO_IDS].sort(), ['islands', 'pass', 'random', 'river', 'throne', 'valley'])
+  assert.deepEqual([...SCENARIO_IDS].sort(), ['islands', 'oak', 'pass', 'random', 'river', 'throne', 'valley'])
   for (const id of SCENARIO_IDS) {
     assert.ok(SCENARIOS[id].name && SCENARIOS[id].desc && SCENARIOS[id].intro, id)
     if (id === 'random') continue

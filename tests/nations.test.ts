@@ -86,7 +86,8 @@ function gameOf(nation: NationId): GameState {
   return createGame(nation, 'normal', 'random', 31, 0, others, { nations: 4 })
 }
 
-test('nové rody: vlastnosti', () => {
+test('nové rody: vlastnosti', async () => {
+  const { SCI } = await import('../src/game/data.ts')
   // Tarkové: rychlí útočníci +1 pohyb, ohrada +1 jídlo.
   let s = gameOf('tark'), ref = gameOf('aur')
   const st = settler(s, 0)
@@ -134,8 +135,9 @@ test('nové rody: vlastnosti', () => {
   const plainA = cityYields(s, a), plainB = cityYields(s, b)
   a.buildings.push('library', 'temple'); b.buildings.push('library', 'temple')
   const dA = cityYields(s, a), dB = cityYields(s, b)
-  // Vlastnost rodu +4 vědy a +2 kultury, Skriptorium (národní knihovna) +1 a +1.
-  assert.equal((dA.sci - plainA.sci) - (dB.sci - plainB.sci), 5)
+  // Vlastnost rodu: +1 věda za síň svitků i svatyni a každá zvedá vědu sídla o čtvrtinu; Svitkovna (rodová síň svitků) +1 vědy. Kultura +2 a +1.
+  assert.equal(dA.sci, Math.round((plainA.sci + SCI.library + 1 + 2 * SCI.owlFlat) * (1 + 2 * SCI.owlShare)))
+  assert.equal(dB.sci - plainB.sci, SCI.library, 'jiný rod má ze stejných staveb jen vědu síně svitků')
   assert.equal((dA.culture - plainA.culture) - (dB.culture - plainB.culture), 3)
   // Strážce svitků se doma brání lépe než v cizině.
   const guard = makeUnit(s, 0, 'templar', a.x, a.y)

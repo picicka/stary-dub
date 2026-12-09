@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { neighborXY } from '../src/game/hex.ts'
 import { createGame, endTurn } from '../src/game/state.ts'
-import { canBuildBuilding, cityYields, foundCity, idx, makeUnit, popCap, RIVER_CITY, updateLinks } from '../src/game/rules.ts'
+import { canBuildBuilding, cityYields, foundCity, idx, isWinter, makeUnit, popCap, tileJobs, RIVER_CITY, updateLinks } from '../src/game/rules.ts'
 import type { GameState } from '../src/game/types.ts'
 import { plain } from './plain.ts'
 
@@ -83,4 +83,42 @@ test('řeka: sídla na březích téže řeky jsou spojená s hlavním městem i
   for (let x = 6; x <= 9; x++) s.tiles[idx(s, x, 10)].road = true
   updateLinks(s)
   assert.ok(far.linked, 'stezka překlene mezeru mezi dvěma úseky řeky')
+})
+
+test('stavby na jídlo a výrobu: Sušárna, Pila, Zimní spíž a smíšená Vysoká síň', () => {
+  const s = flat(10)
+  const c = city(s, 4, 10)
+  const a = idx(s, 3, 10), b = idx(s, 5, 10)
+  c.worked = [a, b]
+  s.tiles[a].imp = 'farm'; s.tiles[b].imp = 'lumber'; s.tiles[b].forest = true
+  const y0 = cityYields(s, c)
+  c.buildings.push('dryer')
+  assert.equal(cityYields(s, c).food, y0.food + 1, 'sušárna: +1 za záhon')
+  c.buildings.push('sawmill')
+  assert.equal(cityYields(s, c).prod, y0.prod + 1, 'pila: +1 za dřevárnu')
+  s.tiles[a].ruin = true
+  assert.equal(cityYields(s, c).food, cityYields(s, { ...c, buildings: [] }).food, 'vypleněný záhon sušárně nic nedá')
+  c.buildings.push('pantry', 'university')
+  const y1 = cityYields(s, c)
+  assert.equal(y1.food, cityYields(s, { ...c, buildings: ['dryer'] }).food + 3)
+  assert.equal(y1.prod, y0.prod + 1 + 2, 'vysoká síň přidá 2 výroby')
+  // Zimní spíž: v zimě město hladem o obyvatele nepřijde.
+  while (!isWinter(s)) s.turn++
+  c.pop = 3; c.food = -50
+  endTurn(s)
+  assert.equal(c.pop, 3)
+})
+
+test('Učení mláďat: hrabáči staví vylepšení o 2 tahy rychleji, krátké práce se nezkracují', () => {
+  const s = flat(10)
+  city(s, 4, 10)
+  s.players[0].techs.push('agriculture', 'bronze')
+  const i = idx(s, 5, 10), j = idx(s, 3, 10)
+  s.tiles[j].forest = true
+  const turns = (k: number, job: string) => tileJobs(s, k, 0).find(o => o.job === job)!.turns
+  assert.equal(turns(i, 'farm'), 6)
+  assert.equal(turns(j, 'clear'), 3)
+  s.players[0].techs.push('education')
+  assert.equal(turns(i, 'farm'), 4)
+  assert.equal(turns(j, 'clear'), 3)
 })

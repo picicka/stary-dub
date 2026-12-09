@@ -9,10 +9,12 @@ import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
- swapBlock, slotOf } from './game/rules.ts'
+ swapBlock, slotOf, neighbors } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
+import { OAK } from './game/data.ts'
+import { acornBlock, oakSites, pickSite, slingAt, slingSites } from './game/oak.ts'
 import { logClear, logEntries, logging, logNote, logNotes, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
@@ -80,6 +82,10 @@ export class App implements MapHost {
   jobWhy = ''
   /** Pole, která může otevřené město zabrat (jen v ručním režimu růstu hranic). */
   borderPick = new Set<number>()
+  /** Pole, kam může vybrané sídlo zasadit Starý dub nebo postavit prak, který právě staví (klik pole vybere). */
+  sitePick = new Set<number>()
+  /** Míření obřím žaludem: pole praku, ze kterého se střílí, nebo -1. */
+  aim = -1
   /** Doporučená místa pro město pro vybrané stěhovavé (index pole → hodnocení). */
   sites = new Map<number, number>()
   /** Za kolik tahů dorazí vybraná jednotka do cíle své cesty, nebo -1. */
@@ -637,7 +643,8 @@ export class App implements MapHost {
     const pop = s.popups.find(o => o.pid === this.me)
     if (!pop) return
     s.popups = s.popups.filter(o => o.pid !== this.me)
-    if (pop.wonder) {
+    if (pop.oak) this.hud.showOakAlert(pop.oak.by, pop.oak.kind, pop.text)
+    else if (pop.wonder) {
       // Stavitele sněmu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
       this.greeted.add(`${this.me}:${pop.wonder.by}`)
       this.hud.showWonderAlert(pop.wonder.by, !!pop.wonder.taken)
@@ -714,10 +721,15 @@ export class App implements MapHost {
       this.scene.showTargets([...this.targets])
       // Hranice: kam může město růst a které pole přijde příště.
       this.borderPick = c.border === 'manual' ? new Set(borderOptions(this.state, c)) : new Set()
-      this.scene.showBorder([...this.borderPick], borderTarget(this.state, c))
+      // Sídlo staví Starý dub nebo prak: místo růstu hranic se ukazují pole, kam může přijít, a to zvolené.
+      const it = [c.build, ...c.queue].find(b => b?.kind === 'building' && (b.id === 'oak' || b.id === 'sling'))
+      const kind = it?.kind === 'building' && (it.id === 'oak' || it.id === 'sling') ? it.id : null
+      this.sitePick = kind && this.myTurn ? new Set(kind === 'oak' ? oakSites(this.state, c) : slingSites(this.state, c)) : new Set()
+      if (kind && this.sitePick.size) this.scene.showBorder([...this.sitePick], pickSite(this.state, c, kind) ?? -1)
+      else this.scene.showBorder([...this.borderPick], borderTarget(this.state, c))
       return
     }
-    this.borderPick = new Set()
+    this.borderPick = new Set(); this.sitePick = new Set()
     if (!u || u.owner !== this.me) { this.selUnit = -1; this.scene.showSelection(null, [], []); return }
     const s = this.state
     for (const i of reachable(s, u)) if (s.players[this.me].explored[i]) this.reach.add(i)
@@ -817,6 +829,18 @@ export class App implements MapHost {
     } finally { u.x = keep.x; u.y = keep.y; u.moves = keep.moves; u.moved = keep.moved }
   }
 
+  /** Odhad útoku za pochodu na (x, y): jako by vybraná jednotka už stála na poli, odkud zaútočí. */
+  chargePreview(x: number, y: number): ReturnType<typeof previewAttack> {
+    const s = this.state, u = this.unit, via = this.charge.get(idx(s, x, y)), pm = this.pm
+    if (!u || via === undefined || !pm) return null
+    const keep = { x: u.x, y: u.y, moves: u.moves, moved: u.moved }
+    try {
+      u.x = via % s.W; u.y = (via / s.W) | 0; u.moves = keep.moves - pm.dist[via]; u.moved = true
+      const pv = previewAttack(s, u, x, y)
+      return pv ? { ...pv, after: true } : null
+    } finally { u.x = keep.x; u.y = keep.y; u.moves = keep.moves; u.moved = keep.moved }
+  }
+
   /** Útok za pochodu: jednotka dojde na pole `via` a odtud zaútočí na (x, y). */
   private orderCharge(u: Unit, via: number, x: number, y: number): void {
     const s = this.state, vx = via % s.W, vy = (via / s.W) | 0
@@ -845,6 +869,7 @@ export class App implements MapHost {
     if (x < 0 || !inMap(s, x, y) || this.busy || s.over || this.hud.modalOpen) return ''
     const i = idx(s, x, y)
     const own = unitsAt(s, x, y).some(o => o.owner === this.me) || cityAt(s, x, y)?.owner === this.me
+    if (this.aim >= 0) return 'shoot'
     const u = this.myTurn ? this.unit : undefined
     if (!u && this.city && this.targets.has(i)) return 'shoot'
     if (!u) return own ? 'select' : ''
@@ -904,8 +929,13 @@ export class App implements MapHost {
     const s = this.state
     const i = idx(s, x, y)
     // Mimo svůj tah si hráč síťové hry může jen prohlížet a vybírat.
+    if (this.aim >= 0) { if (right || !this.myTurn) this.stopAim(); else this.fireAt(x, y); return }
     const u = this.myTurn ? this.unit : undefined
     const from = this.city
+    if (!u && from && this.myTurn && !right && this.sitePick.has(i)) {
+      void this.run(() => { const r = this.cmd({ t: 'site', city: from.id, tile: i }); if (!r.ok && r.text) this.hud.toast(r.text); else sfx('click') })
+      return
+    }
     if (!u && from && this.myTurn && !right && this.targets.has(i)) {
       void this.run(() => { const r = this.cmd({ t: 'cityShoot', city: from.id, x, y }); if (!r.ok && r.text) this.hud.toast(r.text) })
       return
@@ -973,6 +1003,8 @@ export class App implements MapHost {
     }
     if (right) return
     // Výběr: postupně voják, stroj, civilista, město.
+    // Vlastní žaludový prak bez jednotky na poli: otevře Projekt Starý dub.
+    if (slingAt(s, i)?.owner === this.me && !unitsAt(s, x, y).some(o => o.owner === this.me)) { sfx('select'); this.hud.showOak(); return }
     const rank = { mil: 0, eng: 1, civ: 2 } as const
     const mine = unitsAt(s, x, y).filter(o => o.owner === this.me).sort((a, b) => rank[slotOf(a)] - rank[slotOf(b)])
     const c = cityAt(s, x, y)
@@ -984,6 +1016,38 @@ export class App implements MapHost {
     sfx('select')
     if ('type' in next) this.select(next)
     else this.openCity(next)
+  }
+
+  /** Začne mířit obřím žaludem z praku na poli `tile`: další klik na mapu vybere cíl. */
+  startAim(tile: number): void {
+    if (!this.myTurn || this.busy) return
+    this.selUnit = -1; this.selCity = -1
+    this.aim = tile
+    this.hud.closeModal()
+    this.refresh()
+    this.onHover(...this.scene.lastHover)
+    this.hud.toast('Vyberte cíl obřího žaludu. Zásah dopadne na pole a šest polí kolem. Esc nebo pravé tlačítko míření zruší.')
+  }
+
+  stopAim(): void { this.aim = -1; this.scene.showAim([]); this.refresh() }
+
+  /** Odpal na pole x, y: řekne, proč to nejde, nebo se zeptá na potvrzení a vystřelí. */
+  private fireAt(x: number, y: number): void {
+    const s = this.state, from = this.aim
+    const err = acornBlock(s, this.me, from, x, y)
+    if (err) { sfx('error'); this.hud.toast(err); return }
+    const i = idx(s, x, y), seen = !!this.player.visible[i]
+    const c = this.player.explored[i] ? cityAt(s, x, y) : undefined
+    const near = [[x, y] as [number, number], ...neighbors(s, x, y)].filter(n => this.player.visible[idx(s, n[0], n[1])]).flatMap(n => unitsAt(s, n[0], n[1]))
+    const foes = near.filter(o => o.owner !== this.me).length, own = near.filter(o => o.owner === this.me).length
+    const what = c
+      ? `Sídlo ${c.name} (${c.owner === barbId(s) ? 'strážci' : NATIONS[s.players[c.owner].nation].name}) má ${c.pop} obyvatel: ${c.pop <= OAK.pop ? 'zásah ho srovná se zemí.' : `přijde o ${OAK.pop} obyvatel, palisády a ${OAK.ruin} stavby.`}`
+      : seen ? 'Na poli není sídlo.' : 'Co na poli je, nevidíte.'
+    const text = `${what}${foes ? ` V zásahu je ${foes} cizích jednotek.` : ''}${own ? ` Pozor: v zásahu jsou i vaše jednotky (${own}).` : ''} Kraj kolem na ${OAK.wild} tahů zaroste houštím a všechny rody vám to budou pamatovat. Odpal stojí ${OAK.shot} žaludů, prak se pak ${OAK.reload} tahů nabíjí.`
+    this.hud.confirm('Odpálit obří žalud?', text, 'Odpálit', () => {
+      this.aim = -1; this.scene.showAim([])
+      void this.run(() => { const r = this.cmd({ t: 'acorn', from, x, y }); if (!r.ok && r.text) this.hud.toast(r.text) })
+    })
   }
 
   private orderMove(u: Unit, x: number, y: number, append = false): void {
@@ -1319,6 +1383,7 @@ export class App implements MapHost {
     if (!this.inGame) return
     this.hud.hover(x, y)
     this.scene.setCursor(this.intent(x, y))
+    if (this.aim >= 0) { this.scene.showAim(x >= 0 && inMap(this.state, x, y) ? [idx(this.state, x, y), ...neighbors(this.state, x, y).map(n => idx(this.state, n[0], n[1]))] : []); this.scene.clearPath(); return }
     this.hoverReach(x, y)
     const u = this.unit
     this.hoverEta = -1
@@ -1366,7 +1431,7 @@ export class App implements MapHost {
     const k = e.key.toLowerCase()
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mainAction(e.shiftKey); return }
     // Esc ruší výběr; když není co rušit, otevře menu.
-    if (e.key === 'Escape') { if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
+    if (e.key === 'Escape') { if (this.aim >= 0) { this.stopAim(); return } if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
     if (k === 'n' || e.key === 'Tab') { e.preventDefault(); const a = this.idleUnits(); if (a.length) { const cur = a.findIndex(u => u.id === this.selUnit); const to = e.shiftKey ? (cur < 0 ? a.length - 1 : cur + a.length - 1) : cur + 1; this.select(a[to % a.length], 'always') } return }
     if (k === 't') { this.hud.showTech(); return }
     if (k === 'c') { this.hud.showTraditions(); return }

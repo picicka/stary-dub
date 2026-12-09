@@ -3,7 +3,7 @@
 import {
   BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
   TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost,
-  type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS } from '../game/data.ts'
+  type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS, OAK, SUNFLOWER, acornWord } from '../game/data.ts'
 import { GARRISON_SHARE, REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS, KIN_RULES, SEASON, SEASON_NAMES, SEASON_TEXT, COUNTER, kinSeasons, type Season } from '../game/rules.ts'
 import { CITY_WORD, kinUnitName, kinWay, WORLD_DESC } from '../game/world.ts'
 import { unitIconUrl } from '../view/nationArt.ts'
@@ -186,7 +186,7 @@ function landTab(nation: NationId): string {
     coast: `Pro plavidla a naloděné jednotky (technologie ${TECHS.sailing.name}). Bobři a vydry tu plavou a sovy létají bez voru. V zimě je tu led: pozemní jednotky po něm chodí jako po souši (bez Vorařství, bez obranné výhody; dobývací stroje na něj nesmějí) a plavidla v něm stojí.`,
     hills: 'Krok sem stojí 2 body pohybu.',
     mountain: 'Neprostupné.',
-    desert: 'Bez řeky či suroviny nedá nic.',
+    desert: `Sama nedá nic. U řeky a na obilí unese záhon, všude ${IMPROVEMENTS.sunflower.name.toLowerCase()} (${TECHS.irrigation.name}).`,
   }
   const terrain = (Object.keys(TERRAIN) as TerrainId[]).map(id => {
     const t = TERRAIN[id]
@@ -202,7 +202,7 @@ function landTab(nation: NationId): string {
   }).join('')
   const imps = (Object.keys(IMPROVEMENTS) as ImprovementId[]).map(id => {
     const m = IMPROVEMENTS[id]
-    return `<tr><td><img class="ri" src="${UI}i_${id}.png" alt=""><b>${esc(m.name)}</b></td><td>${yields(m)}</td><td>${esc(`${m.turns} ${m.turns < 5 ? 'tahy' : 'tahů'}`)}</td><td>${techLink(m.tech)}</td></tr>`
+    return `<tr><td><img class="ri" src="${UI}i_${id}.png" alt=""><b>${esc(m.name)}</b></td><td>${id === 'sunflower' ? `<span class="ps">${esc('léto')} ${ic('food', 's')}${SUNFLOWER.summerFood} · ${esc('podzim')} ${ic('prod', 's')}${SUNFLOWER.autumnProd} ${ic('gold', 's')}${SUNFLOWER.harvestGold}</span>` : yields(m)}</td><td>${esc(`${m.turns} ${m.turns < 5 ? 'tahy' : 'tahů'}`)}</td><td>${techLink(m.tech)}</td></tr>`
   }).join('')
   return `
     <h4>Krajina</h4>
@@ -215,6 +215,7 @@ function landTab(nation: NationId): string {
     <h4>Vylepšení polí</h4>
     <p>${esc('Staví je hrabáči na vlastním území. Na poli stojí jen jedno; na rovině se volí mezi záhonem a trhovou vsí. Výnos se přičítá k výnosu pole a suroviny. Záhon u řeky dává se Stružkami +1 jídlo navíc, dřevárna u řeky +1 výrobu, trhová ves ve městě spojeném s hlavním městem +1 žalud (s Výměnným obchodem). Přestavba na jiné vylepšení trvá o 2 tahy déle; vypleněné vylepšení nefunguje, dokud ho hrabáči za polovinu doby neopraví.')}</p>
     <p>${esc(`Roční období: ${IMPROVEMENTS.farm.name.toLowerCase()} dává na podzim +${SEASON.harvest} jídlo a v zimě −${SEASON.winterFarm}. Bobří ${IMPROVEMENTS.farm.name.toLowerCase()} u řeky je hráz: +${KIN_RULES.damFood} jídlo a v zimě o nic nepřijde; křeččí pole nepřijdou v zimě o nic a nejdou vyplenit.`)}</p>
+    <p>${esc(`${IMPROVEMENTS.sunflower.name} roste jen na poušti a rodí jen půl roku: v létě dává ${SUNFLOWER.summerFood} jídla (semínka), na podzim ${SUNFLOWER.autumnProd} výroby (olej) a místo jídla ze sklizně ${SUNFLOWER.harvestGold} ${acornWord(SUNFLOWER.harvestGold)}; na jaře a v zimě nic. Obyvatelé sídla na ně v létě sami přejdou a po podzimu se vrátí jinam. ${BUILDINGS.dryer.name} na ně nepůsobí. Na poušti u řeky nebo na obilí si vybíráte mezi nimi a záhonem.`)}</p>
     <table class="scores ptab"><tr><th>Vylepšení</th><th>Výnos</th><th>Práce</th><th>Technologie</th></tr>${imps}
       <tr><td><b>${esc(ROAD.name)}</b></td><td>–</td><td>${esc(`${ROAD.turns} tahy, v lese a pahorkatině ${ROAD.rough}`)}</td><td>${techLink(ROAD.tech)}</td></tr>
       <tr><td><b>${esc(CLEAR.name)}</b></td><td>${esc(`jednorázově +${CLEAR.prod} výroby`)}</td><td>${esc(`${CLEAR.turns} tahy`)}</td><td>${techLink(CLEAR.tech)}</td></tr>
@@ -230,7 +231,7 @@ function rulesTab(nation: NationId): string {
   return `
     <h4>Cesty k vítězství</h4><ul>
       <li>${esc(`Dobytí: držte své sídelní město a většinu cizích po ${CONQUEST_TURNS} tahů.`)}</li>
-      <li>${buildingLink('wonder')}${esc(`: dostavte ho a udržte jeho město ${WONDER_TURNS} tahů. Kdo město se sněmem dobude, přebírá sněm i odpočet.`)}</li>
+      <li>${buildingLink('oak')}${esc(`: strom roste ${OAK.stages * OAK.stageTurns} tahů (v zimě stojí). S dospělým dubem střílí `)}${buildingLink('sling')}${esc(` přes celou mapu: odpal stojí ${OAK.shot} žaludů, prak se pak ${OAK.reload} tahů nabíjí. Zásah zničí jednotky, sídlu vezme ${OAK.pop} obyvatel a palisády a kraj na ${OAK.wild} tahů zaroste houštím; sídlo s nejvýš ${OAK.pop} obyvateli zanikne a sídelní město se střelci počítá jako dobyté. Strom jde pokácet: nepřátelské vojsko, které na něm začne tah, mu vezme stupeň.`)}</li>
       <li>${esc('Skóre: po posledním tahu vyhrává rod s nejvyšším skóre.')}</li></ul>
     <h4>Roční období</h4>
     <p>${esc(`Rok má ${KIN_RULES.sleepEvery}\u00a0tahů: jaro ${SEASON.spring}, léto ${SEASON.summer}, podzim ${KIN_RULES.sleepEvery - SEASON.winter - SEASON.spring - SEASON.summer} a\u00a0zima ${SEASON.winter}. Hra začíná na jaře a\u00a0první zima přijde ve ${KIN_RULES.sleepEvery}.\u00a0tahu. Které období právě je a\u00a0kolik tahů ještě potrvá, ukazuje horní lišta.`)}</p><ul>

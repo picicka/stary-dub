@@ -6,8 +6,8 @@ import type { GameState } from '../game/types.ts'
 const BUILDING_ICONS: Record<BuildingId, string[]> = {
   monument: ['culture'], granary: ['food'], workshop: ['prod'], market: ['gold'], library: ['sci'], walls: ['shield'], barracks: ['str'],
   temple: ['culture', 'gold'], aqueduct: ['pop'], academy: ['sci'], court: ['gold'], harbor: ['food', 'gold'], bastion: ['shield'], bank: ['gold'],
-  caravanserai: ['gold', 'trade'], armory: ['str'], shipyard: ['anchor'], guildhall: ['prod'], mill: ['prod'], university: ['sci'], amphitheater: ['culture'],
-  observatory: ['sci'], sewer: ['pop'], wonder: ['star'],
+  caravanserai: ['gold', 'trade'], armory: ['str'], shipyard: ['anchor'], guildhall: ['prod'], mill: ['prod'], dryer: ['food'], sawmill: ['prod'], pantry: ['food'], university: ['sci', 'prod'], amphitheater: ['culture'],
+  observatory: ['sci'], sewer: ['pop'], wonder: ['star'], oak: ['star'], sling: ['str'],
 }
 const ICON_ORDER = ['food', 'prod', 'gold', 'sci', 'culture', 'pop', 'shield', 'str', 'anchor', 'trade', 'work', 'star']
 

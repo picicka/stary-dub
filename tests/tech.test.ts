@@ -66,7 +66,7 @@ test('povahy počítače mají v plánu výzkumu každou technologii právě jed
     assert.equal(r.length, TECH_IDS.length, k)
     assert.equal(new Set(r).size, TECH_IDS.length, k)
     for (const b of PERSONAS[k].build) assert.ok(BUILDINGS[b], `${k}: ${b}`)
-    for (const b of BUILDING_IDS) if (b !== 'wonder') assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
+    for (const b of BUILDING_IDS) if (b !== 'wonder' && b !== 'oak' && b !== 'sling') assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
   }
 })
 
