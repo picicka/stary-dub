@@ -197,6 +197,8 @@ export const TUNE = {
   seasons: true,
   /** Vlastní pravidla druhů (hráze, smečka, zásoby, zimní spánek…). Vypíná se jen pro srovnání v testech a měření. */
   kin: true,
+  /** Diplomacie ve výzkumu: 1 = pachovou značku smí nabídnout jen rod, který zná Znamení; 2 = navíc otevřené hranice a spojenectví jen rod, který zná Zvykové právo (změřeno a zamítnuto, viz NAPADY.md); 0 = vypnuto. */
+  diploTech: 1,
 }
 
 /** Cesta: v lese a pahorkatině se staví déle; řeku překlene až lávka, která umí rod s Tesařstvím. */
@@ -458,7 +460,7 @@ export const TECHS: Record<TechId, TechDef> = {
   bronze: { name: 'Bodce', tier: 2, row: 2, cost: C[2], req: ['mining'], unlocks: 'Bodlinář, kláda, mýcení lesa' },
   masonry: { name: 'Kůly', tier: 2, row: 3, cost: C[2], req: ['mining'], unlocks: 'Palisády' },
   forestry: { name: 'Okus', tier: 2, row: 4, cost: C[2], req: ['archery'], unlocks: 'Dřevárny' },
-  writing: { name: 'Znamení', tier: 2, row: 5, cost: C[2], req: ['agriculture'], unlocks: 'Síň svitků' },
+  writing: { name: 'Znamení', tier: 2, row: 5, cost: C[2], req: ['agriculture'], unlocks: 'Síň svitků, pachová značka' },
   fishing: { name: 'Vrše', tier: 2, row: 6, cost: C[2], req: ['sailing'], unlocks: 'Loviště' },
   mysticism: { name: 'Pověsti', tier: 3, row: 0, cost: C[3], req: ['pottery'], unlocks: 'Svatyně, slavnosti' },
   riding: { name: 'Sedlání', tier: 3, row: 1, cost: C[3], req: ['wheel'], unlocks: 'Běžec' },
@@ -669,7 +671,7 @@ export const NATIONS: Record<NationId, NationDef> = {
     name: 'Medvědi', adjective: 'medvědí', leader: 'Brtník Kamenný hřbet', title: 'Strážce Bílé skály',
     color: 0xe8e6d8, colorDark: 0x9a9788, css: '#eeeadc', fur: 0x6b4a32, furDark: 0x3e2520,
     trait: 'Kamenné základy', traitDesc: 'Stavby jsou o 15 % levnější, kámen dává +1 výrobu a města se brání o 25 % lépe.',
-    way: 'Velikost a zimní spánek', wayDesc: 'Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu prospí: jednotky se nehnou z místa a neútočí, jen se brání, a každý tah se doléčí naplno; sídla vyrábějí polovinu a brání se o polovinu lépe.',
+    way: 'Velikost a zimní spánek', wayDesc: 'Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu prospí: bojové jednotky se nehnou z místa a neútočí, jen se brání, a každý tah se doléčí naplno; hrabáči, stěhovaví a krosnáři nespí. Sídla vyrábějí o čtvrtinu méně a brání se o polovinu lépe.',
     unique: 'ballista',
     lore: 'Rozvážní obři z bílých skal. Nespěchají, a když usnou, je lepší je nebudit – kdo to zkusil, už to nikomu neřekl.',
     cities: ['Bílá Skála', 'Brloh', 'Medná', 'Sluj', 'Malinčí', 'Lososov', 'Hřbet', 'Stará Jeskyně'], temper: 'builder', persona: 'defender',

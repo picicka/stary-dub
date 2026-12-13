@@ -9,7 +9,7 @@ import {
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
-  asleep, SLEEP_MOVE, swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
+  unitAsleep, SLEEP_MOVE, swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
 } from './rules.ts'
 import { acornBlock, fireAcorn, oakSites, slingSites } from './oak.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
@@ -118,7 +118,7 @@ function run(s: GameState, pid: number, c: Command): Result {
     if (!u || u.owner !== pid) return no('Tato jednotka vám nepatří.')
     // Vlastní rozkaz doprovod ruší; povýšení a přezbrojení ne.
     // Medvědi v zimním spánku se nehnou: pohyb, práce, zakládání ani plenění nejde.
-    if (asleep(s, pid) && ['move', 'waypoint', 'swap', 'found', 'trade', 'work', 'pillage', 'roadTo', 'merge', 'split', 'escort', 'stateUnit'].includes(c.t)) return no(SLEEP_MOVE)
+    if (unitAsleep(s, u) && ['move', 'waypoint', 'swap', 'found', 'trade', 'work', 'pillage', 'roadTo', 'merge', 'split', 'escort', 'stateUnit'].includes(c.t)) return no(SLEEP_MOVE)
     if (c.t !== 'promo' && c.t !== 'upgrade') delete u.escort
     switch (c.t) {
       case 'escort': {

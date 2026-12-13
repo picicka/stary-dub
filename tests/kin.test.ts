@@ -156,7 +156,7 @@ test('medvědi: dražší jednotky a zimní spánek', () => {
   assert.ok(!bearsAsleep(s))
 })
 
-test('medvědi ve spánku se nehnou a neútočí, jen se brání; sídla vyrábějí polovinu; každý tah se doléčí naplno', () => {
+test('medvědí vojsko se ve spánku nehne a neútočí, jen se brání; civilní jednotky pracují; sídla vyrábějí méně; každý tah se doléčí naplno', () => {
   const { s, p } = beasts('morv')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const foeId = s.players.findIndex((o, i) => i > 0 && o.alive && i !== barbId(s))
@@ -171,12 +171,18 @@ test('medvědi ve spánku se nehnou a neútočí, jen se brání; sídla vyráb�
   assert.equal(previewAttack(s, bear, ax, ay), null, 've spánku ne')
   assert.equal(attackBlock(s, bear, ax, ay), SLEEP_ATTACK)
   assert.ok(previewAttack(s, foe, c.x, c.y), 'na spící medvědy se útočit dá')
-  // Spící jednotky se nehnou a hrabáči nepracují.
+  // Spící vojsko se nehne; hrabáči a stěhovaví nespí.
+  const digger = makeUnit(s, 0, 'worker', c.x, c.y)
   beginTurn(s, 0)
   assert.equal(bear.moves, 0)
   assert.equal(maxMoves(s, bear), 0)
+  assert.ok(maxMoves(s, digger) > 0, 'hrabáč nespí')
+  assert.ok(digger.moves > 0)
+  KIN_RULES.sleepCivil = 0
+  assert.equal(maxMoves(s, digger), 0, 'při vypnutém přepínači spí i hrabáč')
+  KIN_RULES.sleepCivil = 1
   assert.equal(exec(s, 0, { t: 'move', unit: bear.id, x: ax, y: ay }).text, SLEEP_MOVE)
-  // Výroba běží napůl, stejně jako převod výroby na žaludy.
+  // Výroba běží na tři čtvrtiny, stejně jako převod výroby na žaludy.
   s.turn = 15
   const full = cityYields(s, c).prod
   s.turn = 21

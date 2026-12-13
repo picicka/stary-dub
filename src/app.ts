@@ -9,7 +9,7 @@ import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, jobPending, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
- swapBlock, slotOf, neighbors, seasonOf } from './game/rules.ts'
+ swapBlock, slotOf, neighbors, seasonOf, asleep } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
@@ -798,7 +798,7 @@ export class App implements MapHost {
     const me = this.player
     if (me) setMusicMood(me.war.some(w => w !== this.state.players.length - 1) ? 'war' : 'peace', me.era)
     // Přelom ročního období má vlastní skladbu.
-    setMusicSeason(seasonOf(this.state), this.state.turn)
+    setMusicSeason(seasonOf(this.state), this.state.turn, !!me && asleep(this.state, me.id))
     this.computeSelection()
     this.hud.render()
     this.scene.setCursor(this.intent(...this.scene.lastHover))

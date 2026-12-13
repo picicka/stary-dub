@@ -9,6 +9,7 @@ import {
   assignWorkers, availableTechs, besieged, slotOf, canBuildBuilding, citiesOf, cityAt, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, isNaval, isWater, killUnit, note, noteAll, tilesWithin, unitsAt, updateVisibility,
 } from './rules.ts'
 import { pruneRoutes } from './trade.ts'
+import { ratVoice, tribeVoice } from './voice.ts'
 import { barbId, type City, type CityState, type GameState, type Player, type StateKind, type StateQuest, type Unit } from './types.ts'
 
 /** Od kterého tahu se první brlohy mění v svobodné kmeny; každý brloh má svůj tah dozrání (viz campRipe). */
@@ -117,7 +118,7 @@ function foundState(s: GameState, i: number): StateCity {
   s.mission.states = born + 1
   log(s, barb, 'město', () => `svobodný kmen ${c.name} (${STATE_KINDS[state.kind].name}) vznikl z brlohu na ${x},${y}`)
   emit({ e: 'found', city: c.id, x, y })
-  noteAll(s, `Krysáci se usadili: z brlohu vznikl ${STATE_KINDS[state.kind].name} svobodný kmen ${c.name}. Jeho posádku tvoří bývalí nájezdníci (${guardText(guard)}).`, 'info', x, y, {}, h => !!h.explored[i])
+  noteAll(s, `Krysáci se usadili: z brlohu vznikl ${STATE_KINDS[state.kind].name} svobodný kmen ${c.name}. Jeho posádku tvoří bývalí nájezdníci (${guardText(guard)}). Krysáci: „${ratVoice('settle', s.turn + x + y)}“`, 'info', x, y, {}, h => !!h.explored[i])
   for (const p of s.players) if (p.id !== barb && p.alive) updateVisibility(s, p.id)
   return c
 }
@@ -164,7 +165,7 @@ function updateAlly(s: GameState, c: StateCity): void {
   st.ally = best
   if (old >= 0) note(s, old, `${c.name} už není váš spojenec${best >= 0 ? ` – přetáhli ho ${NATIONS[s.players[best].nation].name}` : ''}. ${(st.rel[old] ?? 0) >= FRIEND && !stateHostile(s, c, old) ? `Zůstáváte přáteli (${bonusText(st.kind, 1)}).` : 'Výhody končí.'}`, 'bad', c.x, c.y)
   if (best >= 0) {
-    note(s, best, `${c.name} je teď váš spojenec: ${bonusText(st.kind, 2)}.`, 'good', c.x, c.y)
+    note(s, best, `${c.name} je teď váš spojenec: ${bonusText(st.kind, 2)}. „${tribeVoice(st.kind, 'ally')}“`, 'good', c.x, c.y)
     log(s, best, 'stát', () => `spojenec ${c.name} (${st.rel[best]} bodů)`)
   }
 }
@@ -176,7 +177,7 @@ function addRel(s: GameState, c: StateCity, pid: number, n: number): void {
   updateAlly(s, c)
   // U podrobeného kmene se body jen počítají; výhody má pán.
   if ((st.lord ?? -1) >= 0) return
-  if (before < FRIEND && friendNow && st.ally !== pid) note(s, pid, `${c.name} vás má za přítele: ${bonusText(st.kind, 1)}. Spojenectví přinese dvojnásobek (${ALLY} bodů a nejvíc ze všech).`, 'good', c.x, c.y)
+  if (before < FRIEND && friendNow && st.ally !== pid) note(s, pid, `${c.name} vás má za přítele: ${bonusText(st.kind, 1)}. Spojenectví přinese dvojnásobek (${ALLY} bodů a nejvíc ze všech). „${tribeVoice(st.kind, 'friend')}“`, 'good', c.x, c.y)
   if (before >= FRIEND && !friendNow) note(s, pid, `${c.name}: přátelství ochladlo, výhody končí.`, 'bad', c.x, c.y)
 }
 
@@ -189,7 +190,7 @@ function meetState(s: GameState, c: StateCity, pid: number): void {
   if (first) st.rel[pid] = (st.rel[pid] ?? 0) + 1
   const lord = st.lord ?? -1
   if (lord >= 0 && lord !== pid) { note(s, pid, `Objevili jste ${STATE_KINDS[st.kind].name} svobodný kmen ${c.name}. Je podrobený (${NATIONS[s.players[lord].nation].name}) a slouží jen svému pánovi; kdo ho dobude, může ho osvobodit.`, 'info', c.x, c.y); return }
-  note(s, pid, `Objevili jste ${STATE_KINDS[st.kind].name} svobodný kmen ${c.name}.${first ? ' Dorazili jste první: vztah +1.' : ''} Plňte jeho úkoly – přátelům dává ${bonusText(st.kind, 1)}, spojenci dvojnásobek.`, 'good', c.x, c.y)
+  note(s, pid, `Objevili jste ${STATE_KINDS[st.kind].name} svobodný kmen ${c.name}. „${tribeVoice(st.kind, 'greet')}“${first ? ' Dorazili jste první: vztah +1.' : ''} Plňte jeho úkoly – přátelům dává ${bonusText(st.kind, 1)}, spojenci dvojnásobek.`, 'good', c.x, c.y)
 }
 
 /** Voláno po přepočtu viditelnosti: hráč objeví státy, které právě vidí. */
@@ -214,7 +215,7 @@ export function stateAttacked(s: GameState, c: City, pid: number): void {
   updateAlly(s, c)
   if (was) return
   log(s, pid, 'stát', () => `útok na svobodný kmen ${c.name}`)
-  note(s, pid, `Napadli jste svobodný kmen ${c.name}. O jeho přízeň jste přišli a palisády po vás střílejí; uklidní se ${FOE_TURNS} tahů po posledním útoku.`, 'war', c.x, c.y)
+  note(s, pid, `Napadli jste svobodný kmen ${c.name}. O jeho přízeň jste přišli a palisády po vás střílejí; uklidní se ${FOE_TURNS} tahů po posledním útoku. „${tribeVoice(st.kind, 'foe')}“`, 'war', c.x, c.y)
   noteAll(s, `${who} napadli svobodný kmen ${c.name}.`, 'war', c.x, c.y, { [pid]: null, ...(lord >= 0 && lord !== pid ? { [lord]: null } : {}) }, h => st.met.includes(h.id))
 }
 
@@ -345,7 +346,7 @@ function tickLord(s: GameState, c: StateCity): void {
   st.alone = (st.alone ?? 0) + 1
   const left = REVOLT_TURNS - st.alone
   if (left > 0) { note(s, lord, `U podrobeného kmene ${c.name} nestojí vaše bojová jednotka: za ${left} ${left === 1 ? 'tah' : left < 5 ? 'tahy' : 'tahů'} se vzbouří.`, 'bad', c.x, c.y); return }
-  free(`Svobodný kmen ${c.name} se vzbouřil a je znovu svobodný; jeho odvody končí a ${FOE_TURNS} tahů s vámi nejedná.`)
+  free(`Svobodný kmen ${c.name} se vzbouřil a je znovu svobodný; jeho odvody končí a ${FOE_TURNS} tahů s vámi nejedná. „${tribeVoice(st.kind, 'revolt')}“`)
   st.foe[lord] = s.turn + FOE_TURNS
   log(s, lord, 'stát', () => `${c.name} se vzbouřil`)
   noteAll(s, `Svobodný kmen ${c.name} se vzbouřil proti svému pánovi (${NATIONS[s.players[lord].nation].name}) a je znovu svobodný.`, 'info', c.x, c.y, { [lord]: null }, h => st.met.includes(h.id))
@@ -398,7 +399,7 @@ function done(s: GameState, c: StateCity, pid: number, q: StateQuest): void {
   const pts = QUEST_POINTS[q.k]
   c.state.quest[pid] = null
   log(s, pid, 'stát', () => `úkol pro ${c.name} splněn (${q.k}), vztah ${(c.state.rel[pid] ?? 0) + pts}`)
-  note(s, pid, `Úkol pro svobodný kmen ${c.name} splněn: vztah +${pts} (nyní ${(c.state.rel[pid] ?? 0) + pts}).`, 'good', c.x, c.y)
+  note(s, pid, `Úkol pro svobodný kmen ${c.name} splněn: vztah +${pts} (nyní ${(c.state.rel[pid] ?? 0) + pts}). „${tribeVoice(c.state.kind, 'thanks')}“`, 'good', c.x, c.y)
   if (s.players[pid].human) emit({ e: 'sound', id: 'quest' })
   addRel(s, c, pid, pts)
 }

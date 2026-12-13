@@ -4,7 +4,7 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { tileYield, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, asleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
+import { tileYield, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, unitAsleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
@@ -1173,7 +1173,7 @@ export class MapScene extends Phaser.Scene {
   /** Leží jednotka v zimním spánku? Medvědi na souši, kromě strojů. */
   private sleeps(u: Unit): boolean {
     const s = this.host.state
-    return asleep(s, u.owner) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege
+    return unitAsleep(s, u) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege
   }
 
   /** Naloděná pozemní jednotka se kreslí jako člun. */
@@ -1332,8 +1332,8 @@ export class MapScene extends Phaser.Scene {
       v.fort.setTint(u.fortWait ? 0x8f96aa : 0xffffff)
     }
     v.fort?.setVisible(fort)
-    // Medvědi v zimním spánku: nad každou jednotkou stoupají „z“.
-    const zzz = asleep(s, u.owner)
+    // Medvědi v zimním spánku: nad každou spící jednotkou stoupají „z“ (civilní jednotky nespí).
+    const zzz = unitAsleep(s, u)
     // Spáč leží a pomalu oddychuje (viz frameOf); po probuzení se dech zastaví.
     const lying = zzz && this.sleeps(u)
     if (lying && !v.nap && !this.calm) v.nap = this.tweens.add({ targets: v.spr, scaleY: { from: v.spr.scaleY, to: v.spr.scaleY * 1.07 }, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })

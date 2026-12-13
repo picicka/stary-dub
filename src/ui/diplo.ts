@@ -4,10 +4,11 @@ import type { Hud } from './hud.ts'
 import { sfx } from '../audio.ts'
 import { NATIONS, PERSONAS, type PersonaId, RESOURCES } from '../game/data.ts'
 import { DEAL_TURNS, GIFT, GIFT_ATT, TRADABLE, attitudeWord, buyBlock, buyPrice, embassyBlock, openBlock, saleBlock, salePrice, viewBlock } from '../game/diplo.ts'
-import { attitudeGain, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
+import { attitudeGain, seasonOf, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, OPEN_AT, OPEN_TURNS, VIEW_RADIUS, embassyWord, hasEmbassy, UNITS_PER_SOURCE, WONDER_TURNS, atWar, citiesOf, cityTotal, militaryPower, score, wonderCity, wonderLeft } from '../game/rules.ts'
 import { ALLY, FRIEND, LORD_LEVEL, QUEST_POINTS, STATE_KINDS, questText, stateCities, stateHostile, stateLevel, stateLord } from '../game/states.ts'
 import { barbId } from '../game/types.ts'
 import { voice } from '../game/voice.ts'
+import { acornFilm, contactFilm, oakFilm, warFilm, wonderFilm } from './film.ts'
 import { oakLeft, oakOf } from '../game/oak.ts'
 import { NB, UI, esc, ic, signed, tip, turnsWord, portraitUrl } from './hud.ts'
 
@@ -33,12 +34,14 @@ export function showDiplo(h: Hud, msg = ''): void {
     const emb = hasEmbassy(s, my, p.id), w = embassyWord()
     // Vyslanectví ukáže, jak se rod staví k ostatním, které znáte.
     const rel = emb && !p.human ? h.rivals.filter(q => q.id !== p.id && q.alive && h.me.met.includes(q.id) && p.met.includes(q.id)).map(q => `${NATIONS[q.nation].name}: ${attitudeWord(p, q.id)} (${signed(p.attitude[q.id] ?? 0)})${atWar(s, p.id, q.id) ? ', válka' : s.turn < (p.pactUntil[q.id] ?? 0) ? ', spojenci' : ''}`).join('\n') : ''
+    // Paměť vztahů: co naposled vztah změnilo.
+    const memo = (p.memo?.[my] ?? []).slice().reverse().map(m => `${signed(m.by)} ${m.why} (tah ${m.t})`).join('\n')
     const who = p.human ? `Rod vede ${h.app.seatName(p.id) || 'jiný hráč'}.` : PERSONAS[p.personality as PersonaId]?.desc ?? ''
     const stats = `
       <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b></span>
       <span class="chip"${tip('Skóre')}>${ic('star', 's')}${score(s, p.id)}</span>
       <span class="chip"${tip('Počet měst')}>${ic('pop', 's')}${citiesOf(s, p.id).length}</span>
-      ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod, obchodní stezky a společný boj; kazí ho vyhlášení války, válka s jeho přítelem, vaše vojsko u jeho hranic, město založené těsně u něj a odmítnutí pomoci. Časem se vrací k výchozímu vztahu podle povahy. Od ${OPEN_AT} vám otevře hranice, přátelský rod (40+) vás nenapadne.`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
+      ${p.human ? '' : `<span class="chip"${tip(`Vztah k vám: ${attitudeWord(p, my)} (${signed(att)})|Zlepšují ho dary, obchod, obchodní stezky, pachová značka, otevřené hranice a společný nepřítel; kazí ho vyhlášení války (i cizímu rodu), porušená smlouva, dobyté sídlo, vaše vojsko u jeho hranic, město založené těsně u něj a odmítnutí pomoci. Časem se vrací k výchozímu vztahu podle povahy, ve válce ne. Od ${OPEN_AT} vám otevře hranice, přátelský rod (40+) vás nenapadne.${memo ? `\nCo si pamatují:\n${memo}` : ''}`)}><b class="heart" style="color:${att >= 15 ? 'var(--good)' : att <= -15 ? 'var(--bad)' : 'var(--muted)'}">♥</b>${signed(att)}</span>`}
       ${pact ? `<span class="chip"${tip(`Spojenec|Ještě ${pact} ${turnsWord(pact)} vás nenapadne. Spojenci mají otevřené hranice.`)}>${ic('shield', 's')}${pact}</span>` : ''}
       ${emb ? `<span class="chip"${tip(`${w.nom}|Vidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'}; lze sjednat otevřené hranice a spojenectví.${rel ? `\n${rel}` : ''}${p.human ? '' : `\nPři vztahu ${EMBASSY_EXPEL} a nižším ${w.acc} zruší.`}`)}>${ic('chat', 's')}</span>` : ''}
       ${open ? `<span class="chip"${tip(`Otevřené hranice|Ještě ${open} ${turnsWord(open)} smí vaše vojsko na jejich území a jejich na vaše.`)}>${ic('flag', 's')}${open}</span>` : ''}
@@ -114,7 +117,7 @@ export function showContact(h: Hud, pid: number, msg = ''): void {
   const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
   const att = p.attitude[my] ?? 0
   if (!msg) sfx('quest')
-  h.open('contact', `První setkání: ${n.name}`, `${msg ? `<p style="color:var(--gold);margin-top:0">${esc(msg)}</p>` : ''}
+  h.open('contact', `První setkání: ${n.name}`, `${msg ? `<p style="color:var(--gold);margin-top:0">${esc(msg)}</p>` : contactFilm(p.nation, h.me.nation, seasonOf(s))}
     <div class="contact" style="--c:${n.css}">
       <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>
@@ -155,7 +158,7 @@ export function showOakAlert(h: Hud, by: number, kind: 'planted' | 'first', text
   const quote = (ELDER[p.nation] ?? ELDER.lume)[kind === 'first' ? 1 : 0]
   const mine = by === h.my, war = atWar(s, h.my, by)
   sfx('war')
-  h.open('wonderalert', `${ic('warn')}${kind === 'first' ? 'První obří žalud' : 'Projekt Starý dub'}`, `
+  h.open('wonderalert', `${ic('warn')}${kind === 'first' ? 'První obří žalud' : 'Projekt Starý dub'}`, `${kind === 'first' ? acornFilm(p.nation, seasonOf(s)) : oakFilm(p.nation, seasonOf(s))}
     <div class="contact wonderalert" style="--c:${n.css}">
       <img class="p" src="${portraitUrl(p.nation)}" alt="" style="filter:saturate(.45) contrast(1.08)">
       <div>
@@ -191,7 +194,7 @@ export function showWarAlert(h: Hud, by: number): void {
   }
   const line = voice(p.nation, 'war', '', s.turn + p.id)
   sfx('war')
-  h.open('wonderalert', `${ic('war')}Válka`, `
+  h.open('wonderalert', `${ic('war')}Válka`, `${warFilm(p.nation, h.me.nation, seasonOf(s))}
     <div class="contact wonderalert" style="--c:${n.css}">
       <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>
@@ -237,7 +240,7 @@ export function showWonderAlert(h: Hud, by: number, taken: boolean): void {
   const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vy', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vy', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
   const seen = h.me.explored?.[c.y * s.W + c.x]
   sfx('war')
-  h.open('wonderalert', `${ic('warn')}${taken ? 'Velký sněm změnil pána' : 'Velký sněm stojí'}`, `
+  h.open('wonderalert', `${ic('warn')}${taken ? 'Velký sněm změnil pána' : 'Velký sněm stojí'}`, `${wonderFilm(p.nation, seasonOf(s), taken)}
     <div class="contact wonderalert" style="--c:${n.css}">
       <img class="p" src="${portraitUrl(p.nation)}" alt="">
       <div>

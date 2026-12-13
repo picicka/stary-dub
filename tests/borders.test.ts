@@ -166,6 +166,9 @@ test('vyslanectví: obě strany platí, vztah se zlepší, je vidět jejich hlav
   const { s, b } = field()
   const me = s.players[0], ai = s.players[1]
   me.gold = 100; ai.gold = 100; ai.attitude[0] = EMBASSY_MIN - 1
+  // Značku umí nabídnout jen rod, který zná Znamení.
+  assert.match(embassyBlock(s, 1, 0) ?? '', /Znamení/)
+  me.techs.push('writing')
   assert.ok(embassyBlock(s, 1, 0))
   ai.attitude[0] = 0
   updateVisibility(s, 0)
@@ -184,6 +187,7 @@ test('vyslanectví: počítač ho při nízkém vztahu vyhostí, válka ho zavř
   const { s } = field()
   const ai = s.players[1]
   s.players[0].gold = 100; ai.gold = 100
+  s.players[0].techs.push('writing')
   askEmbassy(s, 1, 0)
   ai.attitude[0] = EMBASSY_EXPEL
   endPlayerTurn(s, 1)

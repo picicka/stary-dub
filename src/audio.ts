@@ -470,10 +470,15 @@ const upright = (dest: AudioNode, t: number, f: number, d: number, v: number) =>
   voice(dest, t, f, d * 0.55, { type: 'triangle', v, attack: 0.012, release: 0.35, cutoff: 520 })
   voice(dest, t, f, d * 0.55, { type: 'sine', v: v * 0.8, attack: 0.012, release: 0.3 })
 }
-type Inst = 'strings' | 'twang' | 'epiano' | 'vibes' | 'glass' | 'upright'
+/** Broukání: hluboký měkký tón, který se pomalu nadechne a zase vydechne. */
+const hum = (dest: AudioNode, t: number, f: number, d: number, v: number) => {
+  voice(dest, t, f, d * 0.8, { type: 'sine', v, attack: 0.6, release: 1.3, vibrato: f * 0.003 })
+  voice(dest, t, f * 2, d * 0.7, { type: 'triangle', v: v * 0.3, attack: 0.8, release: 1.1, cutoff: 420 })
+}
+type Inst = 'strings' | 'twang' | 'epiano' | 'vibes' | 'glass' | 'upright' | 'hum'
 const INST: Record<Inst, { play: (dest: AudioNode, t: number, f: number, d: number, v: number) => void; v: number }> = {
   strings: { play: strings, v: 0.06 }, twang: { play: twang, v: 0.12 }, epiano: { play: epiano, v: 0.1 },
-  vibes: { play: vibes, v: 0.1 }, glass: { play: glass, v: 0.04 }, upright: { play: upright, v: 0.085 },
+  vibes: { play: vibes, v: 0.1 }, glass: { play: glass, v: 0.04 }, upright: { play: upright, v: 0.085 }, hum: { play: hum, v: 0.11 },
 }
 
 interface Ev { t: number; play: (dest: AudioNode, at: number) => void }
@@ -661,6 +666,33 @@ const WINTER: ScoreDef = {
   ],
 }
 
+// Zimní spánek medvědů, c moll: ukolébavka, která usíná s nimi. Hluboké broukání dýchá mezi dvěma tóny (nádech,
+// výdech), elektrické piano kolébá klesající tercií a tlukot se díl od dílu zpomaluje, až ustane. Před koncem
+// akord o půltón nad tónikou (Des dur) jako v Zimním mrazu; poslední nádech vystoupá a zůstane ležet.
+const BEAR_SLEEP: ScoreDef = {
+  name: 'Medvědí spánek', when: 'Začátek zimy u medvědů', parts: [
+    [{ u: 0.24, inst: ['hum', 'epiano'], pad: 0.5, perc: 'heart', dyn: 0.9 }, [
+      ['Cm:16', 'c2:8 g2:8', 'r:16'],
+      ['Ab/c:16', 'c2:8 ab2:8', 'r:16'],
+      ['Cm:16', 'c2:8 g2:8', 'g4:6 eb4:2 g4:8'],
+      ['Fm6/c:16', 'c2:8 ab2:8', 'ab4:6 f4:2 d4:8'],
+    ]],
+    [{ u: 0.27, inst: ['hum', 'epiano', 'glass'], pad: 0.6, perc: 'heart' }, [
+      ['Cm:16', 'c2:8 g2:8', 'g4:6 eb4:2 c5:8', 'r:16'],
+      ['Ab:16', 'ab2:8 eb2:8', 'c5:6 ab4:2 eb5:8', 'r:16'],
+      ['Fm:16', 'f2:8 c3:8', 'eb5:6 c5:2 ab4:8', 'r:8 c6:4 ab5:4'],
+      ['Gsus:8 G:8', 'g2:8 d3:8', 'g4:6 f4:2 d4:8', 'r:16'],
+      ['Cm:16', 'c2:8 g2:8', 'eb4:6 c4:2 eb4:8', 'r:16'],
+      ['Db:16', 'db2:8 ab2:8', 'f4:6 db4:2 f4:8', 'r:8 ab5:8'],
+    ]],
+    [{ u: 0.31, inst: ['hum', 'epiano', 'glass'], pad: 0.7 }, [
+      ['Gsus:8 G:8', 'g2:16', 'c4:8 b3:8', 'r:16'],
+      ['Cm:16', 'c2:16', 'c4:6 eb4:2 g4:8', 'r:16'],
+      ['Cm:16', 'c2:16', 'c4:16', 'r:4 g5:4 eb5:4 c5:4'],
+    ]],
+  ],
+}
+
 /**
  * Žalozpěv po dopadu obřího žaludu: pomalá skladba pro syntetické smyčce v d moll (asi minuta).
  * Tři díly: nářek, který po krocích stoupá a v půli se zlomí; vzpomínka v F dur, kde se přidá druhý hlas a melodie
@@ -701,7 +733,7 @@ function elegyScore(): Score {
 
 const SEASON_DEFS: Record<SeasonName, ScoreDef> = { spring: SPRING, summer: SUMMER, autumn: AUTUMN, winter: WINTER }
 let scores: Score[] | null = null
-function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), elegyScore()]) }
+function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), buildScore(BEAR_SLEEP), elegyScore()]) }
 
 /** Psané skladby s délkou ve vteřinách (pro testy a ladění). */
 export function scoreList(): { name: string; seconds: number; notes: number }[] {
@@ -758,12 +790,13 @@ let cueSeason: SeasonName | null = null, cueTurn = -1
 /**
  * Hra hlásí roční období a tah. Když se období během hry přehoupne, zazní jeho skladba (jednou, pak hudba pokračuje
  * podle nálady). Načtení jiné hry nebo skok v tazích nic nespustí; žalozpěv se nepřeruší, skladba počká, až dozní.
+ * Hráči, jehož rod zimu prospí (`asleep`, medvědi), zazní na začátku zimy místo Zimního mrazu jeho ukolébavka.
  */
-export function setMusicSeason(season: SeasonName | null, turn: number): void {
+export function setMusicSeason(season: SeasonName | null, turn: number, asleep = false): void {
   const turned = !!season && !!cueSeason && season !== cueSeason && turn > cueTurn && turn <= cueTurn + 2
   cueSeason = season; cueTurn = turn
   if (!turned || !season || mood === 'menu') return
-  const name = SEASON_DEFS[season].name
+  const name = season === 'winter' && asleep ? BEAR_SLEEP.name : SEASON_DEFS[season].name
   if (playing?.score.name === ELEGY_NAME) queued = name
   else startScore(name, 1.2)
 }

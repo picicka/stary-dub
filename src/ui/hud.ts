@@ -15,7 +15,7 @@ import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } fro
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { swanAppetite, DAMAGE_SPREAD, attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, isWinter, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, jobPending, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { swanAppetite, warFallout, DAMAGE_SPREAD, attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, isWinter, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, jobPending, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, hasSave, START_TECH } from '../game/state.ts'
 import { routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome } from '../game/trade.ts'
 
@@ -32,7 +32,8 @@ import { roleIconUrl, fineIconsOn, setFineIcons, unitIconUrl } from '../view/nat
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 
 import * as diplo from './diplo.ts'
-import { voice } from '../game/voice.ts'
+import { tribeVoice, voice } from '../game/voice.ts'
+import { overFilm } from './film.ts'
 import { isWild, oakAt, oakGrown, oakLeft, oakOf, oakStageName, slingAt, slingsOf } from '../game/oak.ts'
 import { OAK } from '../game/data.ts'
 import * as help from './help.ts'
@@ -461,7 +462,7 @@ export class Hud {
       case 'state-gift': app.stateGift(Number(arg)); break
       case 'state-fate': { const [id, fate] = String(arg).split(':'); app.stateFate(Number(id), fate as StateFate); break }
       case 'state-camp': { const i = Number(arg); this.closeModal(); app.scene.centerOn(i % this.s.W, (i / this.s.W) | 0); app.scene.ping(i % this.s.W, (i / this.s.W) | 0); break }
-      case 'war': this.confirm('Vyhlásit válku?', `Opravdu chcete vyhlásit válku rodu ${NATIONS[this.s.players[Number(arg)].nation].name}?`, 'Vyhlásit válku', () => { app.declare(Number(arg)); this.showDiplo() }); break
+      case 'war': this.confirm('Vyhlásit válku?', `Opravdu chcete vyhlásit válku rodu ${NATIONS[this.s.players[Number(arg)].nation].name}?${this.warFalloutText(Number(arg))}`, 'Vyhlásit válku', () => { app.declare(Number(arg)); this.showDiplo() }); break
       case 'peace': { const r = app.proposePeace(Number(arg)); if (!r.ok && r.text && !this.s.players[Number(arg)].human) diplo.showPeaceRefused(this, Number(arg), r.text); else this.showDiplo(r.text); break }
       case 'offer-yes': app.answerOffer(Number(arg), true); this.closeModal(); this.checkOffers(); break
       case 'offer-no': app.answerOffer(Number(arg), false); this.closeModal(); this.checkOffers(); break
@@ -1787,6 +1788,14 @@ export class Hud {
     if (this.app.inGame) { this.render(); if (this.app.myTurn) this.app.showPopups(); if (!this.modalOpen) this.checkContacts() }
   }
 
+  /** Co vyhlášení války rodu `vs` udělá se vztahy rodů, které hráč zná: věta do potvrzovacího okna. */
+  warFalloutText(vs: number): string {
+    const f = warFallout(this.s, this.my, vs)
+    const list = f.list.filter(([q]) => q === vs || this.me.met.includes(q)).map(([q, by]) => `${NATIONS[this.s.players[q].nation].name} ${by > 0 ? '+' : '−'}${Math.abs(by)}`)
+    if (!list.length) return ''
+    return ` ${f.broke ? 'Porušíte tím platnou smlouvu (mír, spojenectví nebo otevřené hranice) a to si zapamatují všichni. ' : ''}Vztah k vám: ${list.join(', ')}.`
+  }
+
   private confirmCb: (() => void) | null = null
   confirm(title: string, text: string, yes: string, cb: () => void): void {
     this.open('confirm', esc(title), `<p>${esc(text)}</p>`, `<button class="btn" data-a="close">Zpět</button><button class="btn danger" id="confirm-yes">${esc(yes)}</button>`, '520px')
@@ -1894,7 +1903,10 @@ export class Hud {
     const rows = s.players.filter(p => p.id !== barbId(s) && p.alive && st.met.includes(p.id) && (p.id === this.my || this.me.met.includes(p.id)))
       .sort((a, b) => (st.rel[b.id] ?? 0) - (st.rel[a.id] ?? 0) || a.id - b.id)
       .map(p => { const lv = stateLevel(s, c, p.id); return `<div class="goal"><img class="ic" src="${UI}em_${p.nation}.png" alt=""><div><span style="color:${NATIONS[p.nation].css}">${esc(p.id === this.my ? 'Vy' : NATIONS[p.nation].name)}</span> – ${esc(lv === LORD_LEVEL ? 'pán' : stateHostile(s, c, p.id) ? 'v nepřátelství' : `vztah ${st.rel[p.id] ?? 0}${lv === 2 ? ', spojenec' : lv === 1 ? ', přítel' : ''}`)}</div></div>` }).join('')
+    const lv = stateLevel(s, c, this.my)
+    const says = tribeVoice(st.kind, foe ? 'foe' : lord === this.my ? 'lord' : lord >= 0 ? 'greet' : lv === 2 ? 'ally' : lv === 1 ? 'friend' : 'greet')
     this.open('state', `${ic(k.icon)}${esc(`${c.name} – ${k.name} svobodný kmen`)}`, `
+      <p class="tribequote">${esc(`„${says}“`)}</p>
       <p>${esc(this.stateStanding(c))}</p>
       <p class="sub">${esc(`Přítel (${FRIEND} body): ${bonusText(st.kind, 1)}. Spojenec (aspoň ${ALLY} bodů a nejvíc ze všech, vždy jen jeden): ${bonusText(st.kind, 2)}. Body získáte plněním úkolů. Útokem o ně přijdete a kmen se bude ${FOE_TURNS} tahů bránit. Kdo kmen dobude, vybere si: připojit ho jako obyčejné město, nebo ho podrobit – pak odvádí ${bonusText(st.kind, LORD_LEVEL)}, dokud u něj stojí pánova bojová jednotka.`)}</p>
       <div class="goal">${ic('str')}<div>${esc(`Posádka: ${guardText(st.guard) || 'žádná'}. Jsou to bývalí nájezdníci z krysího brlohu, ze kterého svobodný kmen vznikl; každý přidává městu díl své síly.`)}</div></div>
@@ -2138,21 +2150,21 @@ export class Hud {
       if (atWar(this.s, my, o.from) || hasEmbassy(this.s, my, o.from)) { stale(); return }
       const w = embassyWord(), poor = this.me.gold < EMBASSY_COST
       sfx('quest')
-      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Pošleme k vám své posly a vy k nám své,“ vzkazuje ${n.leader}. „Ať spolu mluvíme dřív, než bude pozdě.“`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} žaludů.${p.human ? '' : ` Vztah se zlepší o ${attitudeGain(p, EMBASSY_ATT)}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} žaludů.` : ''}`)}</p></div></div>`,
+      this.open('offer', `${n.name}: ${w.nom.toLowerCase()}`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„${voice(p.nation, 'embassy', 'Pošleme k vám své posly a vy k nám své. Ať spolu mluvíme dřív, než bude pozdě.', this.s.turn + o.from)}“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Každá strana zaplatí ${EMBASSY_COST} žaludů.${p.human ? '' : ` Vztah se zlepší o ${attitudeGain(p, EMBASSY_ATT)}.`} Uvidíte jejich hlavní město${p.human ? '' : ' a jejich vztahy k ostatním'} a půjde sjednat otevřené hranice a spojenectví.${poor ? ` Teď máte jen ${this.me.gold} žaludů.` : ''}`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}" ${poor ? 'disabled' : ''}>${esc(`Přijmout (−${EMBASSY_COST})`)}</button>`, '640px')
       return
     }
     if (o.kind === 'view') {
       if (atWar(this.s, my, o.from) || this.me.viewed?.[o.from]) { stale(); return }
       sfx('quest')
-      this.open('offer', `${n.name} nabízejí výměnu pohledu`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„Ukážeme vám, kde stojí naše města, když nám ukážete svá,“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.`)}</p></div></div>`,
+      this.open('offer', `${n.name} nabízejí výměnu pohledu`, `<div style="display:flex;gap:14px">${face}<div><p>${esc(`„${voice(p.nation, 'view', 'Ukážeme vám, kde stojí naše města, když nám ukážete svá.', this.s.turn + o.from)}“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Oba rody uvidí polohu měst toho druhého a okolí do ${VIEW_RADIUS} polí.`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Vyměnit</button>`, '600px')
       return
     }
     if (o.kind === 'borders') {
       if (atWar(this.s, my, o.from) || openBorders(this.s, my, o.from)) { this.app.answerOffer(o.from, false); if (!this.s.offers.includes(o)) this.checkOffers(); return }
       sfx('quest')
-      this.open('offer', `${n.name} žádají o otevření hranic`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„Naše vojska potřebují projít vaší zemí,“ vzkazuje ${n.leader}. „Otevřete nám hranice a my otevřeme své vám.“`)}</p><p style="color:var(--muted)">${esc(`Na ${OPEN_TURNS} tahů smí vojsko obou rodů na území toho druhého.${p.human ? '' : ' Přijetí vztah zlepší, odmítnutí ho mírně zhorší.'}`)}</p></div></div>`,
+      this.open('offer', `${n.name} žádají o otevření hranic`, `<div style="display:flex;gap:14px"><img src="${portraitUrl(p.nation)}" style="width:96px;height:96px;border:2px solid ${n.css}" alt=""><div><p>${esc(`„${voice(p.nation, 'borders', 'Naše vojska potřebují projít vaší zemí. Otevřete nám hranice a my otevřeme své vám.', this.s.turn + o.from)}“ vzkazuje ${n.leader}.`)}</p><p style="color:var(--muted)">${esc(`Na ${OPEN_TURNS} tahů smí vojsko obou rodů na území toho druhého.${p.human ? '' : ' Přijetí vztah zlepší, odmítnutí ho mírně zhorší.'}`)}</p></div></div>`,
         `<button class="btn" data-a="offer-no" data-v="${o.from}">Odmítnout</button><button class="btn" data-a="offer-yes" data-v="${o.from}">Otevřít hranice</button>`, '640px')
       return
     }
@@ -2194,8 +2206,14 @@ export class Hud {
     const text = mine ? o.text : o.other ?? o.text
     const multi = s.players.filter(p => p.human).length > 1
     const rows = s.players.filter(p => p.id !== barbId(s)).map(p => `<tr><td style="color:${NATIONS[p.nation].css}">${NATIONS[p.nation].name}${p.alive ? '' : ' †'}</td><td>${score(s, p.id)}</td><td>${citiesOf(s, p.id).length}</td><td>${p.techs.length}</td></tr>`).join('')
-    this.open('over', esc(multi && won ? `${NATIONS[this.me.nation].name}: ${title}` : title), `<div style="display:flex;gap:16px"><img src="${won ? portraitUrl(this.me.nation) : `${UI}em_barb.png`}" style="width:144px;height:144px;flex:none;border:3px solid ${won ? 'var(--gold)' : 'var(--bad)'}" alt=""><div><p style="font-size:19px">${esc(text)}</p>
-      <p style="color:var(--muted)">${esc(`Hra skončila v tahu ${Math.min(s.turn, s.maxTurns)}. Obtížnost: ${DIFFICULTY[s.difficulty].name.toLowerCase()}.`)}</p></div></div>
+    // Poslední slovo má rod: poraženému hráči vítěz, vítězi nejsilnější soupeř, který zůstal naživu.
+    const rival = s.players.filter(p => p.id !== barbId(s) && p.id !== this.my && p.alive).sort((a, b) => score(s, b.id) - score(s, a.id) || a.id - b.id)[0]
+    const speaker = won ? rival : o.winner >= 0 && o.winner !== this.my && o.winner !== barbId(s) ? s.players[o.winner] : undefined
+    const line = speaker ? voice(speaker.nation, won ? 'lose' : 'win') : ''
+    const last = line && speaker ? `<p class="overquote" style="--c:${NATIONS[speaker.nation].css}"><img src="${portraitUrl(speaker.nation)}" alt=""><span>${esc(`„${line}“`)}<small>${esc(`${NATIONS[speaker.nation].leader}, ${NATIONS[speaker.nation].title}`)}</small></span></p>` : ''
+    const victor = o.winner >= 0 && o.winner !== barbId(s) ? s.players[o.winner].nation : null
+    this.open('over', esc(multi && won ? `${NATIONS[this.me.nation].name}: ${title}` : title), `${overFilm(won ? this.me.nation : victor, won ? null : this.me.nation, seasonOf(s))}<div style="display:flex;gap:16px"><img src="${won ? portraitUrl(this.me.nation) : `${UI}em_barb.png`}" style="width:144px;height:144px;flex:none;border:3px solid ${won ? 'var(--gold)' : 'var(--bad)'}" alt=""><div><p style="font-size:19px">${esc(text)}</p>
+      <p style="color:var(--muted)">${esc(`Hra skončila v tahu ${Math.min(s.turn, s.maxTurns)}. Obtížnost: ${DIFFICULTY[s.difficulty].name.toLowerCase()}.`)}</p></div></div>${last}
       <table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`,
     `<button class="btn big" data-a="over-menu">Hlavní menu</button>`, '760px')
   }

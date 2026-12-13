@@ -235,7 +235,12 @@ export interface Player {
   shots?: number
   /** S daným hráčem už proběhla výměna pohledu na města (1 = ano), index = id hráče. */
   viewed: number[]
+  /** Paměť vztahů: co naposled změnilo vztah rodu k danému hráči (tah, o kolik, proč), klíč = id hráče. */
+  memo?: Record<number, AttitudeMemo[]>
 }
+
+/** Záznam v paměti vztahů; stejný důvod po sobě se sčítá do jednoho záznamu. */
+export interface AttitudeMemo { t: number; by: number; why: string }
 
 /** Obchod se surovinou: prodávající dostává `gpt` žaludů za tah, kupující má k surovině přístup. */
 export interface Deal { seller: number; buyer: number; res: ResourceId; gpt: number; until: number }

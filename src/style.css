@@ -609,6 +609,12 @@ table.keys kbd { margin-left: 0; font-size: 18px; padding: 1px 7px; }
 .contact h3 { margin: 0; font-size: 24px; color: var(--c); font-weight: 600; }
 .contact small { color: var(--muted); font-size: 18px; }
 .contact .quote { font-size: 21px; margin: 8px 0; }
+/* Replika svobodného kmene v jeho okně a poslední slovo rodu na konci hry. */
+.tribequote { font-size: 21px; margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--line); }
+.overquote { display: flex; gap: 12px; align-items: center; margin: 14px 0 10px; padding: 10px 12px; border-left: 4px solid var(--c); background: rgba(0, 0, 0, .22); }
+.overquote img { width: 64px; height: 64px; flex: none; border: 2px solid var(--c); image-rendering: pixelated; }
+.overquote span { font-size: 21px; }
+.overquote small { display: block; margin-top: 4px; color: var(--muted); font-size: 17px; }
 .contact .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .contact .sub { color: var(--muted); font-size: 18px; margin: 0; }
 
@@ -827,3 +833,51 @@ button.x:hover { color: #fff; }
 .bar.hp > i { transition: width .25s ease-out; }
 /* Horní lišta v pozdní hře: čísla narostou a tlačítka vpravo nesmějí vyjet z obrazovky – ustoupí ukazatel výzkumu. */
 #topbar .research { min-width: 110px; }
+
+/* Filmečky v ohlašovacích oknech (src/ui/film.ts): pás se scénou z kreseb hry, pohyb jen přes CSS. */
+.film { position: relative; height: 150px; margin: 0 0 14px; overflow: hidden; border: 2px solid var(--line); background: #1b2436; image-rendering: pixelated; contain: layout paint; }
+.film i, .film > div { display: block; position: absolute; background-repeat: no-repeat; background-size: 100% 100%; image-rendering: pixelated; }
+.film .fsky { inset: 0; background: linear-gradient(#5b8fc0 0%, #9cc3d8 55%, #cfe2c8 100%); }
+.film.spring .fsky { background: linear-gradient(#5f97b8 0%, #a8cfd0 55%, #d5e8c0 100%); }
+.film.autumn .fsky { background: linear-gradient(#8a6a8e 0%, #d99a6c 60%, #f0cf8e 100%); }
+.film.winter .fsky { background: linear-gradient(#6d7f99 0%, #a9b8c8 60%, #dfe6ec 100%); }
+.film.war .fsky { background: linear-gradient(#3a2338 0%, #8a3a3a 55%, #d9824e 100%); }
+.film.dusk .fsky { background: linear-gradient(#1d2238 0%, #3d3a5c 55%, #7a5a6a 100%); }
+.film.meet .fsky { background: linear-gradient(#4f86b8 0%, #a5cfe0 55%, #e4efc4 100%); }
+.film .fground { left: 0; right: 0; bottom: 0; height: 26px; background-repeat: repeat-x; background-size: 64px 64px; background-position: 0 -8px; box-shadow: inset 0 3px 0 rgba(0, 0, 0, .22); }
+.film.winter .fground { filter: grayscale(1) brightness(2.1); }
+.film.autumn .fground { filter: sepia(.55) saturate(1.3); }
+.film.war .fground, .film.dusk .fground { filter: brightness(.72) saturate(.8); }
+.film .ftree { filter: brightness(.62) saturate(.7); opacity: .9; }
+.film.war .ftree, .film.dusk .ftree { filter: brightness(.34) saturate(.5); }
+.film .fp { bottom: 14px; transform-origin: 50% 100%; }
+.film .fcity { bottom: 10px; }
+.film .foak { bottom: 8px; }
+.film .fwonder, .film .fsling { bottom: 10px; }
+/* Jednotka: vnější prvek jde po zemi, vnitřní poskakuje a je případně zrcadlově otočený (--f: -1). */
+.film .fu { bottom: 12px; width: 44px; height: 44px; margin-left: -22px; }
+.film .fu > i { inset: 0; transform: scaleX(var(--f, 1)); transform-origin: 50% 100%; }
+@keyframes fwalk { from { left: var(--x0); } to { left: var(--x1); } }
+@keyframes fbob { from { transform: scaleX(var(--f, 1)) translateY(0); } to { transform: scaleX(var(--f, 1)) translateY(-4px); } }
+@keyframes fsway { 0%, 100% { transform: scaleX(var(--f, 1)) translateY(0); } 50% { transform: scaleX(var(--f, 1)) translateY(-2px); } }
+@keyframes fhop { 0%, 55%, 100% { transform: scaleX(var(--f, 1)) translateY(0); } 25% { transform: scaleX(var(--f, 1)) translateY(-10px); } 40% { transform: scaleX(var(--f, 1)) translateY(-2px) scaleY(.94); } }
+/* Střela: vnější prvek letí vodorovně, vnitřní stoupá a klesá a točí se; po dopadu do konce periody zmizí. */
+.film .fs { bottom: 34px; width: 0; height: 0; left: var(--x0); opacity: 0; }
+.film .fs > i { left: -9px; bottom: 0; }
+@keyframes ffly { 0% { left: var(--x0); opacity: 1; } 55% { left: var(--x1); opacity: 1; } 56%, 100% { left: var(--x1); opacity: 0; } }
+@keyframes farc { 0% { transform: translateY(0) rotate(0); animation-timing-function: cubic-bezier(.2, .6, .5, 1); } 27% { transform: translateY(var(--h)) rotate(200deg); animation-timing-function: cubic-bezier(.5, 0, .8, .4); } 55%, 100% { transform: translateY(8px) rotate(420deg); } }
+.film .fpuff { bottom: 16px; width: 40px; height: 28px; margin-left: -20px; border-radius: 50%; background: radial-gradient(#f4e2b8 0%, #c9a878 45%, transparent 70%); opacity: 0; }
+.film .fpuff.big { width: 110px; height: 70px; margin-left: -55px; background: radial-gradient(#fff3c4 0%, #e59a4a 35%, #7a3b2a 60%, transparent 72%); }
+@keyframes fpuff { 0%, 54% { opacity: 0; transform: scale(.3); } 56% { opacity: 1; transform: scale(.5); } 80% { opacity: .5; transform: scale(1.25) translateY(-8px); } 92%, 100% { opacity: 0; transform: scale(1.5) translateY(-14px); } }
+@keyframes fshake { 0%, 55%, 70%, 100% { transform: translate(0, 0); } 57% { transform: translate(-3px, 1px); } 60% { transform: translate(3px, 0); } 63% { transform: translate(-2px, 1px); } 66% { transform: translate(1px, 0); } }
+/* Strom roste po stupních: každý stupeň má svou čtvrtinu osmivteřinové smyčky, dospělý zůstane nejdéle. */
+.film .foak.g0, .film .foak.g1, .film .foak.g2, .film .foak.g3 { opacity: 0; animation: fgrow 9s steps(1) infinite; }
+.film .foak.g1 { animation-delay: 1.8s; }
+.film .foak.g2 { animation-delay: 3.6s; }
+.film .foak.g3 { animation-name: fgrown; animation-delay: 5.4s; }
+@keyframes fgrow { 0% { opacity: 1; } 20%, 100% { opacity: 0; } }
+@keyframes fgrown { 0% { opacity: 1; } 40%, 100% { opacity: 0; } }
+/* Žaludy padající ze stromu při vítězství. */
+.film .fdrop { top: -12px; width: 12px; height: 12px; animation: fdrop 3.4s cubic-bezier(.5, 0, .9, .5) infinite both; }
+@keyframes fdrop { 0% { transform: translateY(0) rotate(0); opacity: 1; } 70% { transform: translateY(128px) rotate(300deg); opacity: 1; } 78% { transform: translateY(118px) rotate(330deg); } 86%, 100% { transform: translateY(128px) rotate(360deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .film i { animation-duration: .01s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; } .film .fs, .film .fpuff, .film .fdrop { display: none; } .film .foak.g3 { opacity: 1; animation: none; } }

@@ -1,5 +1,5 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
-import { voice } from './voice.ts'
+import { ratVoice, voice } from './voice.ts'
 import {
   acornWord, PROMO_DRILL, PROMO_GUARD, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, PROMO_MAX, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
@@ -152,8 +152,8 @@ function warMove(s: GameState, u: Unit): number {
 export function embarkSpeed(p: Player): number { return (hasTech(p, 'navigation') ? 4 : 3) + (p.nation === 'thal' ? 1 : 0) + (p.traditions.includes('sea') ? 1 : 0) }
 
 export function maxMoves(s: GameState, u: Unit): number {
-  // Medvědi v zimním spánku se nehnou z místa.
-  if (asleep(s, u.owner)) return 0
+  // Medvědí vojsko se v zimním spánku nehne z místa (civilní jednotky nespí).
+  if (unitAsleep(s, u)) return 0
   const p = s.players[u.owner]
   if (isEmbarked(s, u)) return embarkSpeed(p)
   return UNITS[u.type].move + promoCount(u, 'march') + warMove(s, u) + (UNITS[u.type].mounted && p.nation === 'tark' ? 1 : 0) + (isNaval(u) && p.nation === 'thal' ? 1 : 0) + (isNaval(u) && p.traditions.includes('sea') ? 1 : 0)
@@ -410,7 +410,9 @@ export function cityYields(s: GameState, c: City): CityYields {
   // Medvědí sídla v zimním spánku vyrábějí jen zčásti (i projekty a převod výroby na žaludy).
   if (asleep(s, c.owner)) prod = Math.ceil(prod * KIN_RULES.sleepProd)
   const pj = projectYield(c, prod)
-  return { food, prod, gold: gold + pj.gold, sci, culture: culture + pj.culture, foodNet: food - c.pop * 2 }
+  // Spící medvědi jedí méně.
+  const eat = asleep(s, c.owner) ? Math.ceil(c.pop * 2 * KIN_RULES.sleepEat) : c.pop * 2
+  return { food, prod, gold: gold + pj.gold, sci, culture: culture + pj.culture, foodNet: food - eat }
 }
 
 /** Odkud město bere kulturu (pro výpočet i pro nápovědu). */
@@ -1053,7 +1055,7 @@ function arrive(s: GameState, u: Unit): void {
       const pl = s.players[u.owner]
       pl.gold += 35
       for (const b of s.units) if (b.owner === barbId(s) && b.home === idx(s, u.x, u.y)) b.home = -1
-      note(s, u.owner, 'Krysí brloh vypálen! Kořist: 35 žaludů.', 'good', u.x, u.y)
+      note(s, u.owner, `Krysí brloh vypálen! Kořist: 35 žaludů. Krysáci: „${ratVoice('burnt', s.turn + u.x + u.y)}“`, 'good', u.x, u.y)
       emit({ e: 'sound', id: 'camp' })
       s.mission.campsDestroyed++
       // Vedlejší úkol si plní každý hráč sám: počítají se jen brlohy, které vypálil on.
@@ -1146,7 +1148,9 @@ export const KIN_RULES = {
   /** Křečci: úrok z pokladny a jeho strop, sleva na nákup, oslabení jednotek. */
   interest: 0.03, interestMax: 15, hoardBuy: 0.8, hoardWeak: 0.9,
   /** Medvědi: cena a síla jednotek; zimní spánek – jak často, o kolik líp se pak brání města a jaký díl výroby jim zbude. */
-  bearCost: 1.5, bearStr: 1.4, sleepEvery: 20, sleepDefense: 1.5, sleepProd: 0.5,
+  bearCost: 1.5, bearStr: 1.4, sleepEvery: 20, sleepDefense: 1.5, sleepProd: 0.75,
+  /** Zimní spánek: 1 = civilní jednotky (hrabáči, stěhovaví, krosnáři) nespí a pracují dál; jaký díl jídla spící sídla snědí. Změřeno 13. 12. 2026 (NAPADY.md): se spícími civilisty a poloviční výrobou medvědi nevyhrávali. */
+  sleepCivil: 1, sleepEat: 1,
   /** Sovy: oslabení v boji zblízka a rozhled navíc. */
   owlMelee: 0.9, owlSight: 1,
   /** Sovy loví hlodavce: o tolik jsou silnější proti krysákům a veverkám (útok i obrana). */
@@ -1157,10 +1161,12 @@ export const KIN_RULES = {
 }
 /** Spí právě medvědi zimním spánkem? Spí celou zimu (od 20. tahu prvních pět tahů každé dvacítky). */
 export function bearsAsleep(s: GameState): boolean { return seasonAt(s.turn) === 'winter' }
-/** Spí rod zimním spánkem? Medvědi se v zimě nehnou z místa a neútočí (bránit se smějí), každý tah se doléčí naplno a jejich sídla vyrábějí polovinu. */
+/** Spí rod zimním spánkem? Medvědí vojsko se v zimě nehne z místa a neútočí (bránit se smí), každý tah se doléčí naplno; sídla vyrábějí o čtvrtinu méně. Civilní jednotky nespí. */
 export function asleep(s: GameState, pid: number): boolean { return kin(s.players[pid], 'morv') && bearsAsleep(s) }
+/** Spí tahle jednotka? Civilní jednotky medvědů můžou podle `KIN_RULES.sleepCivil` zůstat vzhůru. */
+export function unitAsleep(s: GameState, u: Unit): boolean { return asleep(s, u.owner) && !(KIN_RULES.sleepCivil > 0 && isCivilian(u)) }
 export const SLEEP_ATTACK = 'Medvědi spí zimním spánkem: útočit začnou až na jaře, bránit se ale můžou.'
-export const SLEEP_MOVE = 'Medvědi spí zimním spánkem: do jara se nehnou z místa. Každý tah se doléčí naplno a bránit se můžou.'
+export const SLEEP_MOVE = 'Medvědí vojsko spí zimním spánkem: do jara se nehne z místa. Každý tah se doléčí naplno a bránit se můžou.'
 
 // ---------------------------------------------------------------- zvířecí svět: roční období
 
@@ -1272,8 +1278,8 @@ export function kinSeasons(nation: NationId): Record<Season, string> | null {
     morv: {
       spring: 'Probouzejí se: jednotky se zase hýbou, sídla vyrábějí naplno a vojsko je po spánku doléčené.',
       summer: 'Nic zvláštního: čas stavět a táhnout.',
-      autumn: 'Poslední tahy před spánkem: kde jednotky zastihne zima, tam ji prospí. Výroba v\u00a0zimě klesne na polovinu.',
-      winter: 'Zimní spánek po celou zimu: jednotky se nehnou z\u00a0místa a\u00a0neútočí, jen se brání, a\u00a0každý tah se doléčí naplno, ať stojí kdekoli. Sídla vyrábějí polovinu a\u00a0brání se o\u00a0polovinu lépe.',
+      autumn: 'Poslední tahy před spánkem: kde jednotky zastihne zima, tam ji prospí. Vojsko rozestavte včas; hrabáči a\u00a0stěhovaví pracují i\u00a0v\u00a0zimě, výroba klesne o\u00a0čtvrtinu.',
+      winter: 'Zimní spánek po celou zimu: bojové jednotky se nehnou z\u00a0místa a\u00a0neútočí, jen se brání, a\u00a0každý tah se doléčí naplno, ať stojí kdekoli. Hrabáči, stěhovaví a\u00a0krosnáři nespí. Sídla vyrábějí o\u00a0čtvrtinu méně a\u00a0brání se o\u00a0polovinu lépe.',
     },
     lume: {
       spring: 'Rozvodněné řeky je nezdrží: přeletí je.',
@@ -1288,7 +1294,7 @@ export function kinSeasons(nation: NationId): Record<Season, string> | null {
 export function seasonKinText(p: Player | undefined, sn: Season): string {
   if (sn === 'spring') return kin(p, 'lume') ? 'Sovy rozvodněné řeky přeletí bez zdržení.' : kin(p, 'khar') ? 'Jezevčí chodby vedou pod řekami: přesun mezi sídly velká voda nezdrží.' : ''
   if (sn !== 'winter') return ''
-  if (kin(p, 'morv')) return 'Medvědi spí: jednotky se nehnou a\u00a0neútočí, jen se brání, a\u00a0každý tah se doléčí naplno; sídla vyrábějí polovinu a\u00a0brání se o\u00a0polovinu lépe.'
+  if (kin(p, 'morv')) return 'Medvědi spí: bojové jednotky se nehnou a\u00a0neútočí, jen se brání, a\u00a0každý tah se doléčí naplno; civilní jednotky pracují dál; sídla vyrábějí o\u00a0čtvrtinu méně a\u00a0brání se o\u00a0polovinu lépe.'
   if (kin(p, 'zahi')) return 'Křečci mají zásoby: jejich pole o\u00a0jídlo nepřijdou.'
   if (kin(p, 'tark')) return `Zimní smečka: vlci jsou o\u00a0${Math.round(SEASON.wolfWinter * 100)}\u00a0% silnější.`
   if (kin(p, 'sylv')) return 'Stopy ve sněhu: lišky v\u00a0lese jsou vidět i\u00a0z\u00a0dálky.'
@@ -2225,7 +2231,7 @@ export function canWork(s: GameState, u: Unit, job: JobId): boolean {
 
 export function startWork(s: GameState, u: Unit, job: JobId): boolean {
   const j = tileJobs(s, idx(s, u.x, u.y), u.owner).find(o => o.job === job && o.ok)
-  if (u.type !== 'worker' || !j || asleep(s, u.owner)) return false
+  if (u.type !== 'worker' || !j || unitAsleep(s, u)) return false
   const t = s.tiles[idx(s, u.x, u.y)]
   stopUnit(u)
   // Rozpracovaná práce na poli pokračuje; nová se zkrátí o tah se Stavitelským bratrstvem.
@@ -2825,7 +2831,7 @@ function captureCity(s: GameState, c: City, by: Unit): void {
     const loot = Math.min(oldP.gold, 40)
     oldP.gold -= loot
     assignWorkers(s, c)
-    note(s, old, `Krysáci vyplenili ${c.name}! Ztratili jste ${loot}\u00a0žaludů${gone ? ` a\u00a0jednoho obyvatele, zbývá jich ${c.pop}` : ''}.`, 'bad', c.x, c.y)
+    note(s, old, `Krysáci vyplenili ${c.name}! Ztratili jste ${loot}\u00a0žaludů${gone ? ` a\u00a0jednoho obyvatele, zbývá jich ${c.pop}` : ''}. Krysáci: „${ratVoice('raid', s.turn + c.x + c.y)}“`, 'bad', c.x, c.y)
     const last = s.notes[s.notes.length - 1]
     if (last && last.pid === old) last.act = true
     return
@@ -2834,6 +2840,11 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   stateCaptured(s, c, by.owner)
   oakCityLost(s, c, by.owner)
   c.owner = by.owner
+  // Dobyté sídlo si bývalý majitel pamatuje; dobyvatele si všimnou i ostatní, pokud s poraženým sami neválčí.
+  if (ATT.capture > 0 && !c.state && old !== barbId(s)) {
+    shiftAttitude(s, old, by.owner, -ATT.capture, 'dobyté sídlo')
+    for (const q of s.players) if (q.id !== old && q.id !== by.owner && q.alive && q.met.includes(by.owner) && q.met.includes(old) && !atWar(s, q.id, old) && (q.attitude[old] ?? 0) > ATT.loathe) shiftAttitude(s, q.id, by.owner, -Math.round(ATT.capture / 3), 'dobyvatel')
+  }
   c.pop = Math.max(1, c.pop - 1)
   // Obráncům zbude čtvrtina; palisády a trnitý val zůstávají stát tak pobořené, jak je útok nechal.
   c.hp = Math.floor(cityMaxHp(c) * CAPTURE_HP)
@@ -2888,9 +2899,47 @@ export function checkElimination(s: GameState, pid: number): void {
 
 // ---------------------------------------------------------------- diplomacie
 
-/** Replika vůdce za hlášením; rod vedený člověkem mluví stejně jako rod počítače. Krysáci hlas nemají. */
-function said(s: GameState, p: Player, key: 'war' | 'warOn'): string {
-  const line = voice(p.nation, key, '', s.turn + p.id)
+/** Diplomacie ve výzkumu (podle `TUNE.diploTech`): co která technologie rodu dovolí nabízet. */
+export const DIPLO_TECH: Record<'embassy' | 'treaty', TechId> = { embassy: 'writing', treaty: 'law' }
+/** Technologie, která rodu chybí k nabídce vyslanectví (`embassy`) nebo smlouvy o hranicích a spojenectví (`treaty`); null = smí. */
+export function diploLock(p: Player, what: 'embassy' | 'treaty'): TechId | null {
+  return TUNE.diploTech >= (what === 'embassy' ? 1 : 2) && !p.techs.includes(DIPLO_TECH[what]) ? DIPLO_TECH[what] : null
+}
+
+/** Platí mezi rody smlouva, kterou by válka porušila (čerstvý mír, spojenectví, otevřené hranice)? */
+export function treatyBroken(s: GameState, a: number, b: number): boolean {
+  const pa = s.players[a], pb = s.players[b]
+  return s.turn < (pa.peaceUntil[b] ?? 0) || s.turn < (pa.pactUntil[b] ?? 0) || s.turn < (pb.pactUntil[a] ?? 0) || s.turn < (pa.openUntil?.[b] ?? 0)
+}
+
+/**
+ * Jak vyhlášení války rodu `b` změní vztahy ostatních k rodu `a`: seznam [rod, změna] pro okno před vyhlášením.
+ * Počítá stejně jako `declareWar`.
+ */
+export function warFallout(s: GameState, a: number, b: number): { broke: boolean; list: [number, number][] } {
+  const broke = ATT.betray > 0 && treatyBroken(s, a, b)
+  const list: [number, number][] = []
+  for (const q of s.players) {
+    if (q.id === a || q.human || !q.alive || q.id === barbId(s)) continue
+    let by = 0
+    if (q.id === b) by = attitudeGain(q, ATT.war) - (broke ? ATT.betray : 0)
+    else {
+      if (broke && q.met.includes(a)) by -= Math.round(ATT.betray / 2)
+      if (atWar(s, q.id, b)) { if (ATT.foeOfFoe && q.met.includes(a)) by += attitudeGain(q, ATT.foeOfFoe) }
+      else if (s.turn < (q.pactUntil[b] ?? 0) || (q.attitude[b] ?? 0) >= 40) by += ATT.friendWar
+      else if (ATT.warmonger && q.met.includes(a) && q.met.includes(b) && (q.attitude[b] ?? 0) > ATT.loathe) by -= ATT.warmonger
+    }
+    if (by) list.push([q.id, by])
+  }
+  return { broke, list }
+}
+
+/**
+ * Replika vůdce za hlášením; rod vedený člověkem mluví stejně jako rod počítače. `foe` je rod, o kterém mluví
+ * ke třetím stranám. Krysáci tu hlas nemají (válku nevyhlašují, vedou ji pořád).
+ */
+function said(s: GameState, p: Player, key: 'war' | 'warOn' | 'warNews' | 'peaceNews', foe?: Player): string {
+  const line = voice(p.nation, key, '', s.turn + p.id).replace('{foe}', foe ? NATIONS[foe.nation].name : '')
   return line ? ` ${NATIONS[p.nation].leader}: „${line}“` : ''
 }
 
@@ -2905,15 +2954,21 @@ export function declareWar(s: GameState, a: number, b: number): void {
   s.deals = s.deals.filter(d => !((d.seller === a && d.buyer === b) || (d.seller === b && d.buyer === a)))
   pruneRoutes(s)
   // Napadený si to pamatuje; kdo měl napadeného za přítele nebo spojence, toho útočníka taky nemá rád.
-  shiftAttitude(s, b, a, ATT.war); pb.pactUntil[a] = 0; pa.pactUntil[b] = 0
+  const broke = ATT.betray > 0 && treatyBroken(s, a, b)
+  shiftAttitude(s, b, a, ATT.war, 'vyhlášení války'); pb.pactUntil[a] = 0; pa.pactUntil[b] = 0
+  if (broke) shiftAttitude(s, b, a, -ATT.betray, 'porušená smlouva')
   pa.openUntil[b] = 0; pb.openUntil[a] = 0
   if (hasEmbassy(s, a, b)) closeEmbassy(s, a, b, `${embassyWord().nom} se zavírá: jste ve válce.`)
   for (const q of s.players) {
-    if (q.id === a || q.id === b || q.human || !q.alive || q.id === barbId(s) || atWar(s, q.id, b)) continue
-    if (s.turn < (q.pactUntil[b] ?? 0) || (q.attitude[b] ?? 0) >= 40) { shiftAttitude(s, q.id, a, ATT.friendWar); log(s, q.id, 'vztah', () => `${lname(s, a)} napadli našeho přítele ${lname(s, b)} (${ATT.friendWar})`) }
+    if (q.id === a || q.id === b || q.human || !q.alive || q.id === barbId(s)) continue
+    if (broke && q.met.includes(a)) shiftAttitude(s, q.id, a, -Math.round(ATT.betray / 2), 'porušená smlouva')
+    // Kdo s napadeným sám válčí, útočníka vítá; ostatním, kteří napadeného nemají v nenávisti, je útočník podezřelý.
+    if (atWar(s, q.id, b)) { if (ATT.foeOfFoe && q.met.includes(a)) shiftAttitude(s, q.id, a, ATT.foeOfFoe, 'společný nepřítel'); continue }
+    if (s.turn < (q.pactUntil[b] ?? 0) || (q.attitude[b] ?? 0) >= 40) { shiftAttitude(s, q.id, a, ATT.friendWar, 'napadení přítele'); log(s, q.id, 'vztah', () => `${lname(s, a)} napadli našeho přítele ${lname(s, b)} (${ATT.friendWar})`) }
+    else if (ATT.warmonger && q.met.includes(a) && q.met.includes(b) && (q.attitude[b] ?? 0) > ATT.loathe) shiftAttitude(s, q.id, a, -ATT.warmonger, 'válečná pověst')
   }
   if (!pa.met.includes(b)) { pa.met.push(b); pb.met.push(a) }
-  noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku rodu ${NATIONS[pb.nation].name}.`, 'war', undefined, undefined, {
+  noteAll(s, `${NATIONS[pa.nation].name} vyhlásili válku rodu ${NATIONS[pb.nation].name}.${said(s, pa, 'warNews', pb)}`, 'war', undefined, undefined, {
     [b]: `${NATIONS[pa.nation].name} vám vyhlásili válku!${said(s, pa, 'war')}`,
     [a]: `Vyhlásili jste válku rodu ${NATIONS[pb.nation].name}.${said(s, pb, 'warOn')}`,
   })
@@ -2929,8 +2984,8 @@ export function makePeace(s: GameState, a: number, b: number): void {
   pa.war = pa.war.filter(w => w !== b); pb.war = pb.war.filter(w => w !== a)
   pa.peaceUntil[b] = s.turn + 12; pb.peaceUntil[a] = s.turn + 12
   s.offers = s.offers.filter(o => !(o.kind !== 'ally' && ((o.from === a && o.to === b) || (o.from === b && o.to === a))))
-  shiftAttitude(s, b, a, ATT.peace); shiftAttitude(s, a, b, ATT.peace)
-  noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} uzavřeli mír.`, 'info', undefined, undefined, {
+  shiftAttitude(s, b, a, ATT.peace, 'mír'); shiftAttitude(s, a, b, ATT.peace, 'mír')
+  noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} uzavřeli mír.${said(s, pa, 'peaceNews', pb)}`, 'info', undefined, undefined, {
     [a]: `Uzavřeli jste mír s rodem ${NATIONS[pb.nation].name}.`,
     [b]: `Uzavřeli jste mír s rodem ${NATIONS[pa.nation].name}.`,
   })
@@ -2943,7 +2998,32 @@ export const OPEN_TURNS = 20
 /** Od jakého vztahu počítač otevře hranice. */
 export const OPEN_AT = 15
 /** Vztahy: postih za vyhlášení války, za válku s přítelem a za město založené těsně u cizího. */
-export const ATT = { war: -50, friendWar: -15, settle: -10, settleDist: 6, border: -1, borderUnits: 2, decayEvery: 2, peace: 10, openAsk: 5, openRefuse: -3 }
+export const ATT = {
+  war: -50, friendWar: -15, settle: -10, settleDist: 6, border: -1, borderUnits: 2, decayEvery: 2, peace: 10, openAsk: 5, openRefuse: -3,
+  /** Válečná pověst: o tolik klesne vztah každého rodu, který útočníka zná a napadeného nemá v nenávisti (0 = vypnuto). */
+  warmonger: 10,
+  /** Společný nepřítel: o tolik stoupne vztah rodu, který s napadeným sám válčí. */
+  foeOfFoe: 5,
+  /** Věrolomnost: válka přes platný mír, spojenectví nebo otevřené hranice; napadenému tolik navíc, ostatním polovina. */
+  betray: 20,
+  /** Dobyté sídlo: o tolik klesne vztah bývalého majitele k dobyvateli; ostatním, kteří dobyvatele znají a s poraženým neválčí, třetina. */
+  capture: 9,
+  /** 1 = dokud trvá válka, vztah se k výchozímu nevrací (křivda se nepromlčí). */
+  warFreeze: 1,
+  /** Zášť počítače: o kolik víc chce válku s rodem, který nenávidí (násobek šance při vztahu −50; 0 = vztah na chuť k válce nepůsobí). */
+  hate: 2,
+  /** Od jakého vztahu dolů se rodu na pověst napadeného nehledí (válečná pověst se nepočítá). */
+  loathe: -15,
+  /** Společný nepřítel: rod, který soupeře nenávidí aspoň takhle (kladné číslo = vztah −rally a horší), se proti němu spojí i s tím, ke komu je jen neutrální (0 = vypnuto). */
+  rally: 25,
+  /** Sousedství: o tolik výš se ustálí vztah k rodu, se kterým má rod pachovou značku; otevřené hranice přidají ještě polovinu (0 = vypnuto). */
+  bond: 12,
+}
+
+/** Od jakého vztahu rod přijme spojenectví proti rodu `foe`: běžně 20, proti nenáviděnému (viz `ATT.rally`) stačí 0. */
+export function allyBar(q: Player, foe: number): number {
+  return ATT.rally > 0 && (q.attitude[foe] ?? 0) <= -ATT.rally ? 0 : 20
+}
 
 /** Vyslanectví: cena pro každou stranu, zlepšení vztahu, pod jakým vztahem nejde zřídit, kdy ho počítač vyhostí, dohled na hlavní město. */
 export const EMBASSY_COST = 20
@@ -2972,7 +3052,7 @@ export function openEmbassy(s: GameState, a: number, b: number): void {
   const pa = s.players[a], pb = s.players[b], w = embassyWord()
   pa.gold -= EMBASSY_COST; pb.gold -= EMBASSY_COST
   pa.embassy[b] = 1; pb.embassy[a] = 1
-  shiftAttitude(s, a, b, EMBASSY_ATT); shiftAttitude(s, b, a, EMBASSY_ATT)
+  shiftAttitude(s, a, b, EMBASSY_ATT, 'pachová značka'); shiftAttitude(s, b, a, EMBASSY_ATT, 'pachová značka')
   log(s, a, 'vztah', () => `vyslanectví s rodem ${lname(s, b)}`)
   log(s, b, 'vztah', () => `vyslanectví s rodem ${lname(s, a)}`)
   noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} si zřídili vyslanectví.`, 'info', undefined, undefined, {
@@ -2999,7 +3079,7 @@ export function exchangeView(s: GameState, a: number, b: number): void {
     for (const c of s.cities) if (c.owner === they.id) for (const [x, y] of tilesWithin(s, c.x, c.y, VIEW_RADIUS)) me.explored[idx(s, x, y)] = 1
   }
   pa.viewed[b] = 1; pb.viewed[a] = 1
-  shiftAttitude(s, a, b, VIEW_ATT); shiftAttitude(s, b, a, VIEW_ATT)
+  shiftAttitude(s, a, b, VIEW_ATT, 'výměna pohledu'); shiftAttitude(s, b, a, VIEW_ATT, 'výměna pohledu')
   log(s, a, 'vztah', () => `výměna pohledu na města s rodem ${lname(s, b)}`)
   log(s, b, 'vztah', () => `výměna pohledu na města s rodem ${lname(s, a)}`)
   note(s, a, `Výměna pohledu s rodem ${NATIONS[pb.nation].name}: vidíte polohu jejich měst a okolí do ${VIEW_RADIUS} polí.`, 'good')
@@ -3015,15 +3095,31 @@ export function attitudeBase(personality: Player['personality']): number {
   return k.martial ? -10 : personality === 'expansionist' ? 0 : 5
 }
 
+/** Kde se vztah rodu `p` k rodu `to` časem ustálí: výchozí vztah podle povahy, výš se sousedem, se kterým má pachovou značku a otevřené hranice. */
+export function attitudeRest(s: GameState, p: Player, to: number): number {
+  const base = attitudeBase(p.personality)
+  if (!ATT.bond || atWar(s, p.id, to)) return base
+  return base + (hasEmbassy(s, p.id, to) ? ATT.bond : 0) + (s.turn < (p.openUntil?.[to] ?? 0) ? Math.round(ATT.bond / 2) : 0)
+}
+
 /**
  * Změní vztah rodu `who` k rodu `to`. Lidský hráč ani krysáci vztahy v bodech nemají.
  * Výbojné povahy si dobré skutky pamatují méně: kladná změna se jim krátí na tři čtvrtiny.
  */
-export function shiftAttitude(s: GameState, who: number, to: number, by: number): void {
+export function shiftAttitude(s: GameState, who: number, to: number, by: number, why = ''): void {
   const p = s.players[who]
   if (!p || p.human || who === to || who === barbId(s) || to === barbId(s)) return
-  p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + attitudeGain(p, by)))
+  const gain = attitudeGain(p, by)
+  p.attitude[to] = Math.max(-100, Math.min(100, (p.attitude[to] ?? 0) + gain))
+  if (!why || !gain) return
+  // Paměť vztahů: posledních pár důvodů, stejný důvod po sobě se sčítá.
+  const list = ((p.memo ??= {})[to] ??= [])
+  const last = list[list.length - 1]
+  if (last && last.why === why) { last.by += gain; last.t = s.turn } else list.push({ t: s.turn, by: gain, why })
+  if (list.length > MEMO_MAX) list.splice(0, list.length - MEMO_MAX)
 }
+/** Kolik důvodů si rod o druhém pamatuje. */
+export const MEMO_MAX = 6
 
 /** O kolik se rodu `p` vztah skutečně změní, když dostane změnu `by` (výbojné povahy kladnou krátí na tři čtvrtiny). */
 export function attitudeGain(p: Player, by: number): number {
@@ -3114,7 +3210,7 @@ function borderTension(s: GameState, pid: number): void {
     const touches = s.tiles[i].owner === pid || neighbors(s, u.x, u.y).some(([x, y]) => s.tiles[idx(s, x, y)].owner === pid)
     if (touches) count.set(u.owner, (count.get(u.owner) ?? 0) + unitSize(u))
   }
-  for (const [o, n] of count) if (n >= ATT.borderUnits) shiftAttitude(s, pid, o, ATT.border)
+  for (const [o, n] of count) if (n >= ATT.borderUnits) shiftAttitude(s, pid, o, ATT.border, 'vojsko u hranic')
 }
 
 /** Město založené těsně u cizího rodu zhorší jeho vztah k zakladateli. */
@@ -3122,7 +3218,7 @@ function settleTension(s: GameState, c: City): void {
   const hit = new Set<number>()
   for (const o of s.cities) if (o.owner !== c.owner && !o.state && o.owner !== barbId(s) && hexDist(o.x, o.y, c.x, c.y) <= ATT.settleDist) hit.add(o.owner)
   for (const q of hit) {
-    shiftAttitude(s, q, c.owner, ATT.settle)
+    shiftAttitude(s, q, c.owner, ATT.settle, 'sídlo u hranic')
     if (!s.players[q].human) log(s, q, 'vztah', () => `${lname(s, c.owner)} založili ${c.name} těsně u našich hranic (${ATT.settle})`)
   }
 }
@@ -3144,13 +3240,15 @@ function tickRelations(s: GameState, pid: number): void {
   }
   borderTension(s, pid)
   if (s.turn % ATT.decayEvery !== 0) return
-  const base = attitudeBase(p.personality)
   for (const q of s.players) {
     if (q.id === pid || q.id === barbId(s) || !q.alive) continue
     const a = p.attitude[q.id] ?? 0
-    p.attitude[q.id] = a + (a > base ? -1 : a < base ? 1 : 0)
-    if (s.deals.some(d => (d.seller === pid && d.buyer === q.id) || (d.buyer === pid && d.seller === q.id))) shiftAttitude(s, pid, q.id, 1)
-    if (s.turn % 4 === 0 && routesBetween(s, pid, q.id) > 0) shiftAttitude(s, pid, q.id, 1)
+    // Ve válce se křivda nepromlčí: vztah se k výchozímu nevrací, dokud se bojuje.
+    const rest = attitudeRest(s, p, q.id)
+    const frozen = ATT.warFreeze > 0 && a < rest && atWar(s, pid, q.id)
+    if (!frozen) p.attitude[q.id] = a + (a > rest ? -1 : a < rest ? 1 : 0)
+    if (s.deals.some(d => (d.seller === pid && d.buyer === q.id) || (d.buyer === pid && d.seller === q.id))) shiftAttitude(s, pid, q.id, 1, 'obchod')
+    if (s.turn % 4 === 0 && routesBetween(s, pid, q.id) > 0) shiftAttitude(s, pid, q.id, 1, 'obchodní stezka')
   }
 }
 
@@ -3485,14 +3583,14 @@ export function endPlayerTurn(s: GameState, pid: number): void {
   settleFates(s, pid)
   // Tah před zimou varování: kdo je daleko od domova, ať se stáhne.
   if (p.human && seasonOf(s) && seasonAt(s.turn + 1) === 'winter' && seasonAt(s.turn) !== 'winter') {
-    note(s, pid, `Blíží se zima: ${SEASON.winter < 5 ? `příští ${SEASON.winter}\u00a0tahy` : `příštích ${SEASON.winter}\u00a0tahů`} zamrznou řeky i\u00a0pobřeží (po ledu se dá přejít, plavidla v\u00a0něm uvíznou), pole dají méně jídla a\u00a0mimo vlastní území se nikdo nevyléčí.${kin(p, 'morv') ? ' Medvědi ji celou prospí: jednotky se nehnou z\u00a0místa a\u00a0nebudou útočit, jen se bránit, a\u00a0každý tah se doléčí naplno; sídla budou vyrábět polovinu a\u00a0bránit se lépe. Kde vojsko zima zastihne, tam zůstane.' : ''}`, 'info')
+    note(s, pid, `Blíží se zima: ${SEASON.winter < 5 ? `příští ${SEASON.winter}\u00a0tahy` : `příštích ${SEASON.winter}\u00a0tahů`} zamrznou řeky i\u00a0pobřeží (po ledu se dá přejít, plavidla v\u00a0něm uvíznou), pole dají méně jídla a\u00a0mimo vlastní území se nikdo nevyléčí.${kin(p, 'morv') ? ' Medvědi ji celou prospí: bojové jednotky se nehnou z\u00a0místa a\u00a0nebudou útočit, jen se bránit, a\u00a0každý tah se doléčí naplno; sídla budou vyrábět o\u00a0čtvrtinu méně a\u00a0bránit se lépe. Kde vojsko zima zastihne, tam zůstane; hrabáči, stěhovaví a\u00a0krosnáři pracují dál.' : ''}`, 'info')
   }
   // Medvědi: zimní spánek všechno doléčí; hráč se o usnutí i probuzení dozví.
   if (kin(p, 'morv')) {
     if (bearsAsleep(s)) {
       // Spící medvěd se každý tah doléčí naplno, ať stojí kdekoli: kdo ho nezabije najednou, začíná znovu.
       for (const u of unitsOf(s, pid)) u.hp = 100
-      if (seasonAt(s.turn + 1) !== 'winter') note(s, pid, 'Medvědi se probouzejí ze zimního spánku: jednotky se zase hýbou a\u00a0smějí útočit, sídla vyrábějí naplno.', 'good')
+      if (seasonAt(s.turn + 1) !== 'winter') note(s, pid, 'Medvědi se probouzejí ze zimního spánku: vojsko se zase hýbe a\u00a0smí útočit, sídla vyrábějí naplno.', 'good')
     }
   }
   for (const u of unitsOf(s, pid)) {
@@ -3508,8 +3606,8 @@ export function endPlayerTurn(s: GameState, pid: number): void {
       const heal = rest + promoCount(u, 'medic') * MEDIC_HEAL
       if (heal) u.hp = Math.min(100, u.hp + heal)
     }
-    // Spící medvědí hrabáči nepracují: rozdělaná práce počká do jara.
-    if (u.work && !asleep(s, pid)) {
+    // Kdyby civilní jednotky spaly (KIN_RULES.sleepCivil = 0), rozdělaná práce by počkala do jara.
+    if (u.work && !unitAsleep(s, u)) {
       const t = s.tiles[idx(s, u.x, u.y)]
       u.workLeft -= 1
       if (t.job === u.work) t.jobLeft = u.workLeft

@@ -4,7 +4,7 @@
 //                            [--conquest [--cap 500]]   (hraje se do posledního rodu na mapě, nejdéle do tahu --cap; skóre ani většina sídel nerozhoduje)
 //                            [--force thal]   (v každé partii hraje daný rod)
 //                            [--no-seasons] [--no-kin]   (pro srovnání bez ročních období, bez vlastních pravidel druhů)
-//                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON a KIN_RULES v rules.ts)
+//                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON, KIN_RULES a ATT v rules.ts a z TUNE v data.ts)
 import { fork } from 'node:child_process'
 import { cpus } from 'node:os'
 import { writeFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ async function runGame(spec) {
   TUNE.kin = spec.kin !== false
   TUNE.lastStanding = !!spec.conquest
   // Ladicí přepisy pravidel: --set winter=5,spring=5,wolfWinter=0.25 (klíče ze SEASON a KIN_RULES).
-  for (const [k, v] of Object.entries(spec.set ?? {})) { if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else throw new Error('neznámý klíč ' + k) }
+  for (const [k, v] of Object.entries(spec.set ?? {})) { if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else if (k in R.ATT) R.ATT[k] = v; else if (k in TUNE) TUNE[k] = typeof TUNE[k] === 'boolean' ? !!v : v; else throw new Error('neznámý klíč ' + k) }
   const t0 = Date.now()
   const rnd = (() => { let x = spec.id * 2654435761 >>> 0; return () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
   const pick = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)]
@@ -49,6 +49,10 @@ async function runGame(spec) {
   const cityOwner = new Map()
   const firstCity = majors.map(() => 0)
   const snap = {}
+  // Diplomacie: kolik spojenectví a smluv o hranicích vzniklo a jak se v čase vyvíjely vztahy.
+  const dip = { pacts: 0, opens: 0, att: {} }
+  let prevPact = new Set(), prevOpen = new Set()
+  const attSnap = () => { const v = []; for (const p of majors) for (const q of majors) if (p.id !== q.id && p.alive && q.alive && p.met.includes(q.id)) v.push(p.attitude[q.id] ?? 0); return v }
   let prevWar = majors.map(p => p.war.slice())
   // Projekt Starý dub: kdy byl zasazen první strom, kdy první dospěl, kolik odpalů padlo, kolik sídel zaniklo a kolik stromů bylo pokáceno.
   const oak = { planted: 0, grown: 0, trees: 0, shots: 0, razed: 0, felled: 0 }
@@ -78,6 +82,15 @@ async function runGame(spec) {
         for (const w of prevWar[p.id]) if (w !== barb && w > p.id && !p.war.includes(w) && s.players[w].alive && p.alive) peace++
       }
       prevWar = majors.map(p => p.war.slice())
+      const pact = new Set(), open = new Set()
+      for (const p of majors) for (const q of majors) if (p.id < q.id && p.alive && q.alive) {
+        if (R.allied(s, p.id, q.id)) pact.add(p.id + ':' + q.id)
+        if (s.turn < (p.openUntil[q.id] ?? 0)) open.add(p.id + ':' + q.id)
+      }
+      for (const k of pact) if (!prevPact.has(k)) dip.pacts++
+      for (const k of open) if (!prevOpen.has(k)) dip.opens++
+      prevPact = pact; prevOpen = open
+      if (s.turn === 40 || s.turn === 80 || s.turn === 120 || s.turn === 160) dip.att[s.turn] = attSnap()
       for (const c of s.cities) {
         const o = cityOwner.get(c.id)
         if (o !== undefined && o !== c.owner) captures.push({ t: s.turn, from: o, to: c.owner })
@@ -93,7 +106,8 @@ async function runGame(spec) {
   if (s.over) kind = s.over.how === 'wonder' ? 'sněm' : s.over.how === 'score' ? 'skóre' : 'dobytí'
   const winner = s.over ? (s.over.winner >= 0 ? s.over.winner : order[0]) : -1
   return {
-    spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H, oak, thief, promo,
+    spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H, oak, thief, promo, dip,
+    embassies: majors.reduce((n, p) => n + majors.filter(q => q.id > p.id && p.alive && q.alive && R.hasEmbassy(s, p.id, q.id)).length, 0),
     wars, captures, peace, camps: s.mission.campsDestroyed, snap,
     barbCities: s.cities.filter(c => c.owner === barb).length,
     players: majors.map(p => {
@@ -104,6 +118,7 @@ async function runGame(spec) {
         mil: R.unitsOf(s, p.id).filter(u => !R.isCivilian(u)).length, firstCity: firstCity[p.id], wonder: cs.some(c => c.buildings.includes('wonder')),
         took: captures.filter(c => c.to === p.id).length, lost: captures.filter(c => c.from === p.id).length,
         declared: wars.filter(w => w.a === p.id || w.b === p.id).length,
+        liked: (() => { const v = majors.filter(q => q.id !== p.id && q.alive && q.met.includes(p.id)).map(q => q.attitude[p.id] ?? 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null })(),
       }
     }),
   }
@@ -202,6 +217,18 @@ function report(res, secs) {
   }
   const kinds = by(ok, r => r.kind).map(([k, l]) => `${k} ${l.length}`).join(', ')
   console.log(`Celkem: ${kinds}. První válka průměrně v tahu ${f1(avg(ok.filter(r => r.wars.length).map(r => r.wars[0].t))).trim()}; bez jediné války ${ok.filter(r => !r.wars.length).length} partií.`)
+
+  console.log('\n--- DIPLOMACIE ---')
+  console.log(`Na partii: válek ${f1(avg(ok.map(r => r.wars.length))).trim()}, mírů ${f1(avg(ok.map(r => r.peace))).trim()}, spojenectví ${f1(avg(ok.map(r => r.dip.pacts))).trim()}, smluv o hranicích ${f1(avg(ok.map(r => r.dip.opens))).trim()}, pachových značek na konci ${f1(avg(ok.map(r => r.embassies))).trim()}; vyhlazených rodů ${f1(avg(ok.map(r => r.players.filter(p => !p.alive).length))).trim()}, dobytých sídel ${f1(avg(ok.map(r => r.captures.length))).trim()}.`)
+  for (const t of [40, 80, 120, 160]) {
+    const v = ok.flatMap(r => r.dip.att[t] ?? [])
+    if (v.length) console.log(`Vztahy v tahu ${t}: průměr ${f1(avg(v)).trim()}; nepřátelských (−40 a méně) ${pct(v.filter(x => x <= -40).length, v.length).trim()}, chladných (−15 až −39) ${pct(v.filter(x => x > -40 && x <= -15).length, v.length).trim()}, vstřícných (15 až 39) ${pct(v.filter(x => x >= 15 && x < 40).length, v.length).trim()}, přátelských (40+) ${pct(v.filter(x => x >= 40).length, v.length).trim()}`)
+  }
+  console.log('Obliba na konci (průměrný vztah ostatních k rodu) a války podle povahy, vylosované povahy:')
+  for (const [name, l] of by(rows.filter(x => x.r.spec.persona === 'random'), x => PERSONAS[x.p.persona].name)) {
+    const lk = l.map(x => x.p.liked).filter(v => v !== null)
+    console.log(`  ${pad(name, 14)} obliba ${f1(avg(lk))}  válek ${f1(avg(l.map(x => x.p.declared)))}  dobyl ${f1(avg(l.map(x => x.p.took)))}  ztratil ${f1(avg(l.map(x => x.p.lost)))}  vyhlazen ${pct(l.filter(x => !x.p.alive).length, l.length)}  poměr výher ${f1(l.filter(x => x.win).length / l.reduce((a, x) => a + 1 / x.n, 0))}`)
+  }
 
   console.log('\n--- PROJEKT STARÝ DUB ---')
   const planted = ok.filter(r => r.oak.planted), grown = ok.filter(r => r.oak.grown), shot = ok.filter(r => r.oak.shots)

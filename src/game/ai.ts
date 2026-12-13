@@ -5,7 +5,7 @@ import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   adoptTradition, traditionAdvice, traditionReady, techPath, canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, isIce, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
@@ -139,7 +139,9 @@ function aiDiplomacy(s: GameState, p: Player): void {
   const top = brain >= 2 && s.turn >= 40 ? leader(s) : -1
   const lead = (q: Player) => q.id === top && top !== p.id
   // Nejdřív sousedé: nejbližší a nejslabší soupeř je nejlákavější cíl.
-  const order = majors(s, p).map(q => ({ q, d: reach(q) })).sort((a, b) => (a.d + militaryPower(s, a.q.id) / 4 - (lead(a.q) ? 6 : 0)) - (b.d + militaryPower(s, b.q.id) / 4 - (lead(b.q) ? 6 : 0)) || a.q.id - b.q.id)
+  // Zášť: koho rod nenávidí, toho bere jako bližší cíl (při ATT.hate 2 váží vztah −50 jako deset polí).
+  const spite = (q: Player) => ATT.hate * Math.max(0, -(p.attitude[q.id] ?? 0)) / 10
+  const order = majors(s, p).map(q => ({ q, d: reach(q) })).sort((a, b) => (a.d + militaryPower(s, a.q.id) / 4 - (lead(a.q) ? 6 : 0) - spite(a.q)) - (b.d + militaryPower(s, b.q.id) / 4 - (lead(b.q) ? 6 : 0) - spite(b.q)) || a.q.id - b.q.id)
   for (const { q, d: dist } of order) {
     if (!p.met.includes(q.id)) continue
     const theirs = militaryPower(s, q.id)
@@ -178,7 +180,7 @@ function aiDiplomacy(s: GameState, p: Player): void {
       continue
     }
     if (qWonder && mine >= theirs * 0.8 && myMil >= 3 && dist <= far + 8) want = true
-    if (dist <= far && s.turn >= k.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro / (lead(q) ? 1.25 : 1))) want = rand(s) < k.warChance * aggro * (lead(q) ? 1.6 : 1)
+    if (dist <= far && s.turn >= k.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro / (lead(q) ? 1.25 : 1))) want = rand(s) < k.warChance * aggro * (lead(q) ? 1.6 : 1) * (1 + ATT.hate * Math.max(0, -(p.attitude[q.id] ?? 0)) / 50)
     // Vypočítavý rod udeří na toho, kdo už válčí s někým jiným a nemá navrch.
     if (!want && k.dogpile > 0 && dist <= far && s.turn >= 20 / aggro && myMil >= 3 && mine >= theirs * 0.85 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) want = rand(s) < k.dogpile * aggro
     // Na vedoucí rod, který už s někým válčí, se přidá i povaha, která by jinak sama nezačala.
@@ -217,20 +219,20 @@ function aiDiplomacy(s: GameState, p: Player): void {
   aiBorders(s, p)
   // Žádost o pomoc: soupeř ve válce s jiným rodem zve hráče do spojenectví.
   for (const me of s.players) {
-    if (!me.human || !me.alive || !p.met.includes(me.id) || !hasEmbassy(s, p.id, me.id) || atWar(s, p.id, me.id) || p.attitude[me.id] < 0 || s.turn % 9 !== p.id % 9 || s.offers.some(o => o.from === p.id && o.to === me.id)) continue
+    if (diploLock(p, 'treaty') || !me.human || !me.alive || !p.met.includes(me.id) || !hasEmbassy(s, p.id, me.id) || atWar(s, p.id, me.id) || p.attitude[me.id] < 0 || s.turn % 9 !== p.id % 9 || s.offers.some(o => o.from === p.id && o.to === me.id)) continue
     const foe = majors(s, p).find(q => q.id !== me.id && atWar(s, p.id, q.id) && me.met.includes(q.id) && !atWar(s, me.id, q.id))
     if (foe && warDuration(s, p) >= 3) s.offers.push({ from: p.id, to: me.id, kind: 'ally', vs: foe.id })
   }
   // Spojenectví mezi počítači: kdo válčí, zve vstřícného souseda, který na společného nepřítele stačí.
-  if (s.turn % 9 === p.id % 9 && warDuration(s, p) >= 3) for (const foe of majors(s, p).filter(f => atWar(s, p.id, f.id))) {
+  if (s.turn % 9 === p.id % 9 && warDuration(s, p) >= 3 && !diploLock(p, 'treaty')) for (const foe of majors(s, p).filter(f => atWar(s, p.id, f.id))) {
     for (const q of majors(s, p)) {
       if (q.human || q.id === foe.id || !q.alive || !p.met.includes(q.id) || !q.met.includes(foe.id) || !hasEmbassy(s, p.id, q.id) || atWar(s, p.id, q.id) || allied(s, p.id, q.id)) continue
-      if (atWar(s, q.id, foe.id) || s.turn < (q.peaceUntil[foe.id] ?? 0) || s.turn < (q.pactUntil[foe.id] ?? 0) || (q.attitude[p.id] ?? 0) < 20 || (q.attitude[foe.id] ?? 0) >= 15) continue
+      if (atWar(s, q.id, foe.id) || s.turn < (q.peaceUntil[foe.id] ?? 0) || s.turn < (q.pactUntil[foe.id] ?? 0) || (q.attitude[p.id] ?? 0) < allyBar(q, foe.id) || (q.attitude[foe.id] ?? 0) >= 15) continue
       if (militaryPower(s, q.id) + mine * 0.6 < militaryPower(s, foe.id) * 0.9) continue
       log(s, q.id, 'válka', `rodu ${nat(s, foe.id)}: spojenectví s rodem ${nat(s, p.id)}`)
       declareWar(s, q.id, foe.id)
       p.pactUntil[q.id] = s.turn + 25; q.pactUntil[p.id] = s.turn + 25
-      shiftAttitude(s, p.id, q.id, 10); shiftAttitude(s, q.id, p.id, 10)
+      shiftAttitude(s, p.id, q.id, 10, 'spojenectví'); shiftAttitude(s, q.id, p.id, 10, 'spojenectví')
       noteAll(s, `${NATIONS[p.nation].name} a ${NATIONS[q.nation].name} uzavřeli spojenectví proti rodu ${NATIONS[foe.nation].name}.`, 'war')
       return
     }
@@ -275,7 +277,7 @@ function aiBorders(s: GameState, p: Player): void {
   if (s.turn % 5 !== p.id % 5) return
   // Vyslanectví: s počítačem, který s ním chce jednat, si ho zřídí; člověka o ně požádá (nejvýš jednou za patnáct tahů).
   for (const q of majors(s, p)) {
-    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || hasEmbassy(s, p.id, q.id) || p.gold < EMBASSY_COST * 2) continue
+    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || hasEmbassy(s, p.id, q.id) || p.gold < EMBASSY_COST * 2 || diploLock(p, 'embassy')) continue
     if (s.offers.some(o => o.kind === 'embassy' && ((o.from === p.id && o.to === q.id) || (o.from === q.id && o.to === p.id)))) continue
     const att = p.attitude[q.id] ?? 0
     if (q.human) {
@@ -290,7 +292,7 @@ function aiBorders(s: GameState, p: Player): void {
   const target = p.siege ? s.cities.find(c => c.id === p.siege!.city) : undefined
   const from = target ? citiesOf(s, p.id).sort((a, b) => hexDist(a.x, a.y, target.x, target.y) - hexDist(b.x, b.y, target.x, target.y))[0] : undefined
   for (const q of majors(s, p)) {
-    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || openBorders(s, p.id, q.id) || !hasEmbassy(s, p.id, q.id)) continue
+    if (!q.alive || !p.met.includes(q.id) || atWar(s, p.id, q.id) || openBorders(s, p.id, q.id) || !hasEmbassy(s, p.id, q.id) || diploLock(p, 'treaty')) continue
     if (s.offers.some(o => o.kind === 'borders' && ((o.from === p.id && o.to === q.id) || (o.from === q.id && o.to === p.id)))) continue
     // Na koho se chystá, od toho průchod nechce (nebyl by poctivý) a neotevírá mu.
     if (target?.owner === q.id) continue

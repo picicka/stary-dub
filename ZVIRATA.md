@@ -23,7 +23,7 @@ Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se o
 | Starý trůn | Starý dub |
 | Sluneční chrám (div) | Velký sněm |
 | Ruiny Starého trůnu | Opuštěná lidská ves |
-| Barbaři, piráti | Krysí tlupy; z moře připlouvají na labutích |
+| Barbaři, piráti | Krysí tlupy; z moře připlouvají na labutích |
 | Barbarský tábor | Krysí doupě |
 | Městský stát | Svobodný kmen veverek: osada v dubovém pařezu, na stráži veverky |
 | Kmenová vesnice | Poustevna starého zvířete |
@@ -41,7 +41,7 @@ Každý druh zdědí vlastnost, jednotku a stavbu svého národa (přejmenovan�
 | **Lišky** | Sylvané | Les nezpomaluje, obrana v lese | **Záloha.** Liščí jednotka v lese není pro soupeře vidět, dokud s ní nesousedí; její první útok z lesa má +50 % síly. |
 | **Vlci** | Tarkové | Rychlá jízda, ohrady +1 jídlo | **Smečka.** Každá sousední vlastní bojová jednotka přidává +15 % síly (nejvýš +45 %). Města nerostou přes osm obyvatel, zato osadníci stojí o čtvrtinu méně. |
 | **Křečci** | Zahirové | Zlato z pouště, výhodnější obchod | **Zásoby.** Neutracené zlato nese každý tah 3 % (nejvýš 15 za tah) a nákup je o pětinu levnější; jejich pole nejdou vyplenit, ale jednotky jsou o desetinu slabší. |
-| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu spí: jednotky se nehnou z místa a neútočí (bránit se smějí), každý tah se doléčí naplno, sídla vyrábějí polovinu a brání se o polovinu lépe. |
+| **Medvědi** | Morvané | Levnější stavby, obrana měst | **Velikost a zimní spánek.** Jednotky stojí o polovinu víc a mají o 40 % víc síly. Celou zimu spí: bojové jednotky se nehnou z místa a neútočí (bránit se smějí), každý tah se doléčí naplno, hrabáči, stěhovaví a krosnáři nespí, sídla vyrábějí o čtvrtinu méně a brání se o polovinu lépe. |
 | **Sovy** | Lumenové | Věda z knihoven a chrámů, heuréky 50 % | **Křídla.** Soví jednotky létají: kopce, les, houští, řeky ani pobřežní voda je nezdrží a vidí o pole dál; zblízka jsou o desetinu slabší. |
 
 Co je potřeba hlídat:
@@ -107,7 +107,7 @@ Každý druh říká jednotkám po svém (`KIN_UNITS` v `src/game/world.ts`). H
 | Medvědi | Brtníci | Kamenáři | Větřil | Tlapáč | Kůlonoš | Balvanář | Skalomet | Dupák | Drtič | Skalák | Hromotluk |
 | Sovy | Hnízdiči | Větvičkáři | Bystrozrak | Strážce svitků | Zobáč | Brkostřel | Noční střelec | Střemhlav | Spár | Výr | Noční lovec |
 
-(V tabulce je u každého druhu jednotka, kterou opravdu staví – tedy jeho rodová jednotka místo běžné. Běžnou takový druh nestaví a ve hře o ní nikde nečte.)
+(V tabulce je u každého druhu jednotka, kterou opravdu staví – tedy jeho rodová jednotka místo běžné. Běžnou takový druh nestaví a ve hře o ní nikde nečte.)
 
 ## Dobývání a plavidla podle druhu
 
@@ -149,7 +149,7 @@ Jak rok prožívá každý druh (texty jsou v `kinSeasons` v `src/game/rules.ts`
 | Lišky | Stopy roztály, v lese jsou zase skryté. | Čas záloh. | Záloha platí dál. | **Stopy ve sněhu:** v lese jsou vidět i z dálky. Útok z lesa platí dál. |
 | Vlci | Zimní síla pomine. | Nic zvláštního. | Příprava zimního tažení. | **Zimní smečka:** +10 % síly. |
 | Křečci | Nic zvláštního. | Nic zvláštního. | Sklizeň plní spižírny. | **Zásoby:** záhony o jídlo nepřijdou. |
-| Medvědi | Probouzejí se doléčení. | Nic zvláštního. | Poslední tahy výroby před spánkem. | **Zimní spánek:** nehnou se, neútočí, doléčí se naplno, výroba na polovinu. |
+| Medvědi | Probouzejí se doléčení. | Nic zvláštního. | Poslední tahy výroby před spánkem. | **Zimní spánek:** vojsko se nehne a neútočí, doléčí se naplno, výroba o čtvrtinu nižší, civilní jednotky pracují. |
 | Sovy | **Rozvodněné řeky přeletí.** | Létají přes řeky i pobřežní vodu. | Sklizeň; kdo je za vodou, ať se vrátí. | Nad vodu ze souše nevzlétnou; řeky přelétají dál. |
 
 Hráč: období a zbývající tahy ukazuje horní lišta (dva tahy před zimou bliká), tah před zimou přijde varování a změnu období ohlásí zpráva. Počítač: v zimě a tah před ní stahuje raněné jednotky z cizího území dřív; zamrzlé řeky a pobřeží bere v úvahu sám přes hledání cesty a odhad boje.
@@ -184,7 +184,7 @@ Hotovo:
 | Lišky | V lese je soupeř nevidí, dokud s nimi nesousedí; útok z lesa +30 %. |
 | Vlci | +15 % síly za každou sousední vlastní jednotku (nejvýš +45 %), Stěhovaví o čtvrtinu levnější; sídla potřebují k růstu o čtvrtinu víc jídla. |
 | Křečci | Úrok 3 % z pokladny (nejvýš 15 za tah), nákup o pětinu levnější, pole nejdou vyplenit; jednotky o desetinu slabší. |
-| Medvědi | Jednotky o polovinu dražší a o 40 % silnější. Celou zimu spí: jednotky se nehnou z místa a neútočí (bránit se smějí), každý tah se doléčí naplno, sídla vyrábějí polovinu a brání se o polovinu lépe. |
+| Medvědi | Jednotky o polovinu dražší a o 40 % silnější. Celou zimu spí: bojové jednotky se nehnou z místa a neútočí (bránit se smějí), každý tah se doléčí naplno, hrabáči, stěhovaví a krosnáři nespí, sídla vyrábějí o čtvrtinu méně a brání se o polovinu lépe. |
 | Sovy | Létají: kopce, les, houští, řeky ani voda je nezdrží, vidí o pole dál; zblízka o desetinu slabší. |
 
 Oproti návrhu: první sídlo smí stát kdekoli (start si druh nevybírá); bobří hráz nezaplavuje sousední pole; vydry zatím nestavějí sídla na vodě; liščí útok ze zálohy platí pro každý útok z lesa (+30 % místo +50 % jen napoprvé); vlci mají místo stropu osmi obyvatel pomalejší růst. Neviditelnost lišek platí jen pro lidského hráče – počítač je „vidí“.
