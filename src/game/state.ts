@@ -5,8 +5,8 @@ import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from '
 import { rand, type RngHolder } from './rng.ts'
 import { attitudeBase, eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN, OAK } from './data.ts'
-import { oakBuilt, oakOf } from './oak.ts'
-import { citiesOf, cityYields, drainEvents as drainRuleEvents, grantTech, score as scoreOf, techPath, adoptTradition, atWar, evictUnits, makePeace, traditionAdvice, traditionReady } from './rules.ts'
+import { oakBuilt, oakOf, slingsOf } from './oak.ts'
+import { citiesOf, cityById, cityYields, drainEvents as drainRuleEvents, grantTech, score as scoreOf, techPath, adoptTradition, atWar, evictUnits, makePeace, traditionAdvice, traditionReady } from './rules.ts'
 import { tickStates } from './states.ts'
 import './world.ts'
 import { barbId, type GameState, type Player } from './types.ts'
@@ -40,7 +40,12 @@ export function pickRivals(nation: NationId): [NationId, NationId] {
 export const MAX_HUMANS = MAX_NATIONS
 
 /** Nastavení nové hry nad rámec rodu, obtížnosti a scénáře. */
+/** Kolikrát Zkouška Starého dubu zkusí jinou mapu, když předehraná partie skončí před začátkem zkoušky. */
+const OAK_TRIES = 6
+
 export interface GameOptions {
+  /** Vnitřní: kolikátý pokus o založení Zkoušky Starého dubu to je. */
+  oakTries?: number
   /** Počet rodů ve hře včetně lidí (2–8). Bez udání tři, nebo tolik, kolik je lidí. */
   nations?: number
   /** Nastavení mapy (typ krajiny, velikost, krysáci). */
@@ -148,7 +153,13 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
   if (opts.simul && humans.length > 1) { s.simul = true; s.done = []; s.groups = turnGroups(s); s.begun = players.filter(p => p.human).map(p => p.id) }
   for (const p of players) updateVisibility(s, p.id)
   noteAll(s, `Vítejte: ${SCENARIOS[scenario].name}. Založte první město – vyberte stěhovavé a zvolte „Založit město“.`, 'info')
-  if (SCENARIOS[scenario].oakAt) oakStart(s, SCENARIOS[scenario].oakAt!)
+  if (SCENARIOS[scenario].oakAt) {
+    oakStart(s, SCENARIOS[scenario].oakAt!)
+    // Předehraná partie může skončit dřív, než zkouška začne (hráčův rod padl, někdo dobyl sídelní města).
+    // Taková hra by začínala porážkou: zkusí se jiná mapa.
+    const tries = opts.oakTries ?? 0
+    if ((s.over || s.players.some(p => p.human && (!p.alive || !oakOf(s, p.id)))) && tries < OAK_TRIES) return createGame(nation, difficulty, scenario, seed + 7919, startSlot, others, { ...opts, oakTries: tries + 1 })
+  }
   return s
 }
 
@@ -164,9 +175,13 @@ function oakStart(s: GameState, until: number): void {
   const plant = (p: Player, stage: number, slings: number): void => {
     for (const t of [...techPath(p, 'calendar'), 'calendar'] as TechId[]) if (!p.techs.includes(t)) grantTech(s, p, t)
     const c = citiesOf(s, p.id).sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
-    if (!c || s.oaks?.some(o => o.owner === p.id) || !oakBuilt(s, c, 'oak')) return
-    oakOf(s, p.id)!.stage = stage
-    for (let k = 0; k < slings; k++) oakBuilt(s, c, 'sling')
+    if (!c) return
+    // Rod, který si strom v předehrané partii zasadil sám, ho nedostane podruhé: jen mu doroste a doplní se praky.
+    const own = oakOf(s, p.id)
+    if (!own && !oakBuilt(s, c, 'oak')) return
+    const o = oakOf(s, p.id)!
+    o.stage = Math.max(o.stage, stage)
+    for (let k = slingsOf(s, p.id).length; k < slings; k++) oakBuilt(s, cityById(s, o.city) ?? c, 'sling')
   }
   for (const p of s.players) if (p.human && p.alive) {
     plant(p, OAK.stages, 2); p.gold = Math.max(p.gold, 600)

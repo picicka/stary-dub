@@ -10,7 +10,7 @@ Měření: `scripts/balance.mjs` (počítač proti počítači); u každého z�
 
 Podrobnosti jsou v oddílech níže; tady jen to, co čeká na rozhodnutí nebo práci.
 
-- **Vyváženost:** Učenec skoro nevyhrává (poměr 0,14), sovy bývají vyhlazeny ve 36 % partií a bobři ve 21 %; návrh na stálé vojsko v míru pro Učence a Stavitele (`alwaysArm`, `armyBase` 2) čeká na schválení. Vydry vedou (2,0); sleva na nákup je už 15 %, samostatně po změně neměřeno. Medvědy po úpravě spánku přeměřit ve smíšené sadě.
+- **Vyváženost:** po úpravách 13. 12. 2026 je Stavitel na poměru 0,9–1,1 (dřív 0,6) a Učenec na 0,6–0,7 (dřív 0,5); Učenec je pořád nejslabší povaha. Bobři se Stavitelem jsou vyhlazeni ve 13 % partií (dřív 22 %) a mají poměr 0,6, sovy s Učencem 12 % a 0,5–0,6. Vydry vedou (2,2 s vlastní povahou). Strom nikdo nevyužije k výhře: všech 200 partií končí na skóre.
 - **Tempo hry:** první válka mezi počítači kolem 107. tahu (čísla povah `warRatio`, `warFrom`); první strom kolem 130. tahu ze 160, střílí se ve čtvrtině partií.
 - **Díry v pravidlech z ručních partií:** vztah 40 jako štít pro rozestavěný strom, mír obejitý rozdělením šiků, pád sídla za jediný tah soupeře, strom zdědí dobyvatel i s růstem.
 - **Projekt Starý dub:** vlastní portréty stařešinů, rada hráči, kdy stavět prak, skóre za strom, obrana proti žaludu, kácení jedním jezdcem.
@@ -363,6 +363,43 @@ V měření po diplomacii medvědi nevyhráli ani jednu z partií, kde hráli.
 - **Rozhodnutí:** hrabáči, stěhovaví a krosnáři nespí (`KIN_RULES.sleepCivil = 1`) a spící sídla vyrábějí tři čtvrtiny (`sleepProd = 0.75`). Vojsko spí dál, takže zimní spánek zůstává tím, čím má být: čtvrt roku se medvědi jen brání. Na mapě leží a „z“ mají jen spící jednotky.
 - **Zamítnuto:** každá úprava zvlášť nestačí (0,45–0,71). Levnější jednotky nepomáhají vůbec, cena není to, co medvědy brzdí. Výroba 100 % by ze spánku udělala jen zákaz útoku. Poloviční jídlo spících sídel k vybrané variantě je už moc (1,54); místo výroby 75 % vychází stejně (1,01), ale medvědi jsou častěji vyhlazeni a pravidlo je hůř vidět. Přepínač `sleepEat` zůstal v kódu na 1.
 - Ve hře s proměnlivými sousedy (medvěd jen někde) je třeba čekat větší rozptyl; 100 partií dává u poměru výher chybu zhruba ±0,2.
+
+## Učenec zbrojí a zakládá; stálé vojsko Stavitele (13. 12. 2026)
+
+Zadání (uživatel): smyslem Učence je dojít k velkému žaludu dřív než ostatní. Musí proto zakládat sídla (víc sídel znamená rychlejší vědu) a zbrojit na obranu; dobývací stroje moc stavět nebude.
+
+Měřeno `node scripts/balance.mjs 10 --quick` (200 partií na variantu, stejné mapy a losy, 0 chyb). Učenec = všech 109 hráčů s touto povahou; sovy = 50 partií sov s vlastní povahou.
+
+| Varianta | Učenec: poměr výher | vyhlazen | sídel | výzkum | vojsko na konci | Sovy: poměr / vyhlazeny |
+|---|---|---|---|---|---|---|
+| Původní stav | 0,43 | 17 % | 2,7 | 32,8 | 14,0 | 0,38 / 20 % |
+| Stálé vojsko v míru, základ 2 (i Stavitel) | 0,47 | 17 % | 2,6 | 32,6 | 14,2 | 0,46 / 24 % |
+| + zakládání do 100. tahu, vojsko jako Obránce | 0,54 | 15 % | 3,4 | 33,3 | 16,7 | 0,54 / 22 % |
+| **+ Praky, Bodce a Kůly brzy, palisády a trnitý val dřív** | **0,64** | **7 %** | **3,8** | **34,1** | **17,4** | **0,61 / 12 %** |
+| + ještě větší vojsko (základ 4, tempo 24) | 0,61 | 8 % | 3,7 | 34,1 | 17,5 | 0,54 / 14 % |
+
+- **Rozhodnuto a zapnuto** (`PERSONAS.scholar` v `data.ts`): zakládá do 100. tahu (dřív do 70.), vojsko `armyBase` 3 a `armyPace` 30 jako Obránce a zbrojí i v míru; Praky zkoumá hned po Znamení, Bodce a Kůly v první desítce (dřív Praky a Bodce až 18. a 19.), palisády staví jako třetí stavbu a trnitý val hned po vysoké síni. Dobývací stroje se dál stavějí jen na vlastní tažení a to Učenec skoro nevede (válku začíná až při přesile 2,5×).
+- **Proč nepomohlo samotné vojsko:** v 60. tahu měl Učenec skoro stejnou sílu jako ostatní (5,8 proti 6,6), ale bránil se prvními jednotkami bez palisád; rozdíl se otevíral až potom. Obrana brzy mu vědu nezpomalila, naopak (výzkum 32,6 → 34,1), protože si udrží sídla.
+- **Zamítnuto:** ještě větší vojsko nic nepřidá. Samotné stálé vojsko se základem 2 nedělá nic; u Stavitele zůstalo zapnuté (`alwaysArm`, `armyBase` 2), ale bobrům nepomohlo (vyhlazeni ve 20–26 %, poměr 0,5–0,8) – Stavitel chce stejný rozbor jako Učenec.
+- **Co zbývá:** Učenec je pořád nejslabší povaha (0,6–0,7, ostatní 0,6–1,6) a sovy ztrácejí 2 sídla na partii. Strom se nesází dřív (první kolem 131. tahu ve všech variantách), takže náskok ve vědě se zatím nemá jak proměnit ve výhru – to je otázka tempa hry.
+- **Vedlejší výsledky (stav po medvědech a diplomacii, původní Učenec):** medvědi s vlastní povahou 0,9–1,0, s vylosovanou 1,3–1,7, vyhlazeni ve 4 % – úprava spánku drží i ve smíšené sadě. Vydry s Rozpínavým 2,2 i po snížení slevy na 15 %. Konce: dobytí 1–3 z 200, první válka v tahu 105–107, strom zasazen ve 140–144 partiích, střílelo se ve 49–56.
+- **Chyba ve Zkoušce Starého dubu, nalezená při tom:** předehraná partie mohla skončit před 120. tahem (hráčův rod padl; zhruba 1 mapa z 20, i před touto změnou) a scénář začal porážkou; rod, který si strom zasadil sám, nedostal dospělý strom ani praky. Opraveno: zkusí se jiná mapa (nejvýš šestkrát) a vlastní strom doroste a doplní se praky. Na výchozí mapě Údolí teď partie sov v jedné ze tří startovních pozic skončí před 120. tahem a v jiné mají jediné sídlo (dřív 4–6 sídel) – jedna mapa, ale stojí za pohled.
+
+## Stavitel jde za Starým dubem přes výrobu (13. 12. 2026)
+
+Zadání uživatele: Staviteli dát obranu jako Učenci a cíl Starý dub přes výrobu; na bobry jinak nesahat. Měřeno 200 partií na variantu, stejné mapy, 0 chyb.
+
+| Varianta | Stavitel: poměr | vyhlazen | sídel | vojsko | Vylosovaný Stavitel: poměr / vyhlazen | Bobři se Stavitelem: poměr / vyhlazeni / sídel |
+|---|---|---|---|---|---|---|
+| Výchozí (stálé vojsko se základem 2) | 0,56 | 14 % | 3,4 | 15,3 | 0,58 / 9 % | 0,54 / 22 % / 2,7 |
+| Obrana: zakládání do 100. tahu, vojsko jako Obránce, palisády druhé, trnitý val za mlýnek, Kůly dřív | 0,81 | 5 % | 4,3 | 19,2 | 0,93 / 1 % | 0,63 / 11 % / 3,5 |
+| **+ výroba napřed: hrabárna a mlýnek před síň svitků, pila před trnitý val (zapnuto)** | **0,92** | **6 %** | **4,5** | **21,3** | **1,10 / 1 %** | **0,63 / 13 % / 3,7** |
+
+- **Rozhodnutí:** platí poslední řádek. Popis povahy: „staví silná sídla za palisádami a Starý dub chce mít dorostlý první“; zmínka o Velkém sněmu je pryč (sněm se stavět nedá).
+- **Rádce hráče a automatika sídel** se dřív řídily pořadím Stavitele. Zůstalo jim původní klidné pořadí (`R_BUILDER`, `B_BUILDER`), Stavitel má vlastní.
+- **Co to nevyřešilo:** strom se sází ve 151 partiích z 200 (dřív 144), dorůstá ve 114 a střílí se ve 49 – beze změny. Žádná partie stromem neskončí, všech 200 jde na skóre; cíl „strom“ je tedy zatím jen pořadí staveb, k výhře nevede nikoho. Patří to k tempu hry.
+- **Bobři** zůstávají pod průměrem (0,6; s vylosovanou povahou 0,8). Podezření, že je brzdí zakládání jen u vody, nebylo ověřováno; uživatel na bobry jinak sahat nechce.
+- **Ostatní povahy** se nepohnuly (souhrnně 1,07 → 1,01), výzkum Stavitele taky ne (32,0 → 31,8).
 
 ## Zvířecí svět
 

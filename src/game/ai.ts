@@ -1,5 +1,5 @@
 // Umělá inteligence soupeřů a krysáků.
-import { TUNE, THRONE_REFILL, OAK, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, THRONE_REFILL, OAK, B_BUILDER, R_BUILDER, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
@@ -1809,7 +1809,7 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
 function calmBuilding(s: GameState, p: Player, c: City): BuildItem | null {
   if (c.pop >= popCap(s, c) - 1) for (const b of ['aqueduct', 'sewer'] as BuildingId[]) if (canBuildBuilding(s, c, b)) return { kind: 'building', id: b }
   const war = p.war.some(w => w !== barbId(s))
-  for (const b of PERSONAS.builder.build) {
+  for (const b of B_BUILDER) {
     if (!canBuildBuilding(s, c, b)) continue
     if ((b === 'walls' || b === 'bastion') && !war) continue
     return { kind: 'building', id: b }
@@ -1840,7 +1840,7 @@ export function adviseTech(s: GameState, p: Player, mode: 'peace' | 'war' = 'pea
     const step = path(tech)
     if (step) return step
   }
-  let order = PERSONAS.builder.research
+  let order = R_BUILDER
   if (seafarer(s, p)) order = ['sailing', 'fishing', ...(p.techs.length >= 5 ? ['navigation' as TechId] : []), ...order]
   return order.find(t => avail.includes(t)) ?? avail[0]
 }

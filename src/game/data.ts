@@ -558,9 +558,10 @@ export interface PersonaDef {
   peaceAfter: number
 }
 
-const R_BUILDER: TechId[] = ['agriculture', 'pottery', 'mining', 'husbandry', 'archery', 'writing', 'bronze', 'wheel', 'mysticism', 'masonry', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire']
+/** Klidné pořadí výzkumu a staveb: řídí se jím rádce hráče a automatika sídel. */
+export const R_BUILDER: TechId[] = ['agriculture', 'pottery', 'mining', 'husbandry', 'archery', 'writing', 'bronze', 'wheel', 'mysticism', 'masonry', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire']
 const R_WAR: TechId[] = ['mining', 'bronze', 'archery', 'agriculture', 'husbandry', 'wheel', 'iron', 'tactics', 'pottery', 'writing', 'currency', 'math', 'armory', 'riding', 'masonry', 'construction', 'steel', 'engineering', 'siegecraft', 'chivalry', 'sailing', 'forestry', 'fishing', 'navigation', 'mysticism', 'irrigation', 'philosophy', 'law', 'commerce', 'education', 'guilds', 'banking', 'shipbuilding', 'astronomy', 'architecture', 'calendar', 'empire']
-const B_BUILDER: BuildingId[] = ['monument', 'granary', 'library', 'workshop', 'walls', 'mill', 'temple', 'market', 'academy', 'harbor', 'aqueduct', 'dryer', 'sawmill', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'pantry', 'bank', 'barracks', 'shipyard', 'armory', 'bastion']
+export const B_BUILDER: BuildingId[] = ['monument', 'granary', 'library', 'workshop', 'walls', 'mill', 'temple', 'market', 'academy', 'harbor', 'aqueduct', 'dryer', 'sawmill', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'pantry', 'bank', 'barracks', 'shipyard', 'armory', 'bastion']
 const B_WAR: BuildingId[] = ['monument', 'granary', 'barracks', 'workshop', 'mill', 'library', 'walls', 'armory', 'market', 'temple', 'aqueduct', 'dryer', 'sawmill', 'academy', 'guildhall', 'court', 'bastion', 'university', 'caravanserai', 'sewer', 'pantry', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard']
 
 export const PERSONAS: Record<PersonaId, PersonaDef> = {
@@ -571,10 +572,12 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     martial: true, settleUntil: 85, armyBase: 5, armyPace: 12, alwaysArm: true, wonderInWar: false, wallsAlways: true,
     reserve: 60, marchAt: 3, warFrom: 24, warMil: 4, warRatio: 1.3, warChance: 0.22, dogpile: 0, peaceRatio: 0.9, peaceAfter: 26,
   },
-  // Stavitel: rozvíjí města a míří ke Velkému sněmu; válčí jen s drtivou převahou.
+  // Stavitel: jde za Starým dubem přes výrobu. Sídla si hlídá jako Obránce (palisády hned, trnitý val brzy), zakládá dlouho a válčí jen s drtivou převahou.
   builder: {
-    name: 'Stavitel', desc: 'Rod stavitelů: rozvíjí města a míří ke Velkému sněmu.', label: 'trpělivý stavitel',
-    research: R_BUILDER, build: B_BUILDER, martial: false, settleUntil: 85, armyBase: 1, armyPace: 40, alwaysArm: false, wonderInWar: true, wallsAlways: true,
+    name: 'Stavitel', desc: 'Rod stavitelů: staví silná sídla za palisádami a Starý dub chce mít dorostlý první.', label: 'trpělivý stavitel',
+    research: ['agriculture', 'pottery', 'mining', 'archery', 'husbandry', 'masonry', 'bronze', 'writing', 'wheel', 'mysticism', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire'],
+    build: ['monument', 'walls', 'granary', 'workshop', 'mill', 'library', 'sawmill', 'bastion', 'market', 'dryer', 'temple', 'aqueduct', 'academy', 'harbor', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'pantry', 'bank', 'barracks', 'shipyard', 'armory'],
+    martial: false, settleUntil: 100, armyBase: 3, armyPace: 30, alwaysArm: true, wonderInWar: true, wallsAlways: true,
     reserve: 90, marchAt: 4, warFrom: 55, warMil: 5, warRatio: 2.0, warChance: 0.1, dogpile: 0, peaceRatio: 0.9, peaceAfter: 26,
   },
   // Osadník: zabere co nejvíc země a budovy dohání později.
@@ -585,12 +588,12 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
     martial: false, settleUntil: 100, armyBase: 2, armyPace: 30, alwaysArm: true, wonderInWar: false, wallsAlways: false,
     reserve: 70, marchAt: 4, warFrom: 45, warMil: 5, warRatio: 1.6, warChance: 0.12, dogpile: 0, peaceRatio: 1.0, peaceAfter: 20,
   },
-  // Učenec: věda a kultura především, malé vojsko, sněm staví i za války.
+  // Učenec: věda především, cílem je dojít ke Starému dubu dřív než ostatní. Zakládá dlouho (víc sídel = víc vědy) a sídla si hlídá: obranné technologie brzy, vojsko jako Obránce; na cizí sídla netáhne.
   scholar: {
-    name: 'Učenec', desc: 'Rod učenců: žene vědu a kulturu, vojsko drží malé.', label: 'zahloubaný učenec',
-    research: ['agriculture', 'pottery', 'writing', 'mysticism', 'mining', 'philosophy', 'husbandry', 'wheel', 'currency', 'math', 'education', 'masonry', 'construction', 'engineering', 'astronomy', 'architecture', 'calendar', 'archery', 'bronze', 'law', 'commerce', 'guilds', 'banking', 'irrigation', 'forestry', 'sailing', 'fishing', 'iron', 'tactics', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire'],
-    build: ['library', 'monument', 'granary', 'temple', 'walls', 'academy', 'workshop', 'mill', 'university', 'market', 'aqueduct', 'dryer', 'sawmill', 'observatory', 'amphitheater', 'court', 'guildhall', 'sewer', 'pantry', 'caravanserai', 'bank', 'harbor', 'barracks', 'shipyard', 'armory', 'bastion'],
-    martial: false, settleUntil: 70, armyBase: 1, armyPace: 45, alwaysArm: false, wonderInWar: true, wallsAlways: true,
+    name: 'Učenec', desc: 'Rod učenců: žene vědu ke Starému dubu a svá sídla si hlídá.', label: 'zahloubaný učenec',
+    research: ['agriculture', 'pottery', 'writing', 'archery', 'mining', 'mysticism', 'bronze', 'husbandry', 'masonry', 'philosophy', 'wheel', 'currency', 'math', 'education', 'construction', 'engineering', 'astronomy', 'architecture', 'calendar', 'law', 'commerce', 'guilds', 'banking', 'irrigation', 'forestry', 'sailing', 'fishing', 'iron', 'tactics', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire'],
+    build: ['library', 'monument', 'walls', 'granary', 'temple', 'academy', 'workshop', 'mill', 'university', 'bastion', 'market', 'aqueduct', 'dryer', 'sawmill', 'observatory', 'amphitheater', 'court', 'guildhall', 'sewer', 'pantry', 'caravanserai', 'bank', 'harbor', 'barracks', 'shipyard', 'armory'],
+    martial: false, settleUntil: 100, armyBase: 3, armyPace: 30, alwaysArm: true, wonderInWar: true, wallsAlways: true,
     reserve: 80, marchAt: 5, warFrom: 70, warMil: 6, warRatio: 2.5, warChance: 0.05, dogpile: 0, peaceRatio: 1.1, peaceAfter: 16,
   },
   // Vypočítavý: čeká na příležitost a vrhne se na toho, kdo už krvácí jinde; z prohrané války rychle couvne.

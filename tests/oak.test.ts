@@ -371,3 +371,22 @@ test('kresby: strom ve čtyřech stupních, prak, houští a obří žalud jsou 
   }
   for (const dir of ['ui', 'ui2']) for (const f of ['b_oak.png', 'b_sling.png']) assert.ok(existsSync(new URL(`${dir}/${f}`, root)), `${dir}/${f}`)
 })
+
+test('Zkouška Starého dubu nezačne porážkou: když předehraná partie skončí dřív, vezme se jiná mapa', () => {
+  // Na těchto mapách hráčův rod (nebo všichni soupeři) před 120. tahem padl.
+  for (const seed of [115841, 179193]) {
+    const s = createGame('lume', 'normal', 'oak', seed)
+    assert.equal(s.turn, 120)
+    assert.ok(!s.over, 'hra běží')
+    assert.ok(s.players[0].alive)
+    assert.equal(oakOf(s, 0)?.stage, OAK.stages, 'hráč má dospělý strom')
+    assert.equal(slingsOf(s, 0).length, 2, 'a dva praky')
+  }
+  // Rod, který si strom v předehrané partii zasadil sám, dostane dospělý strom a praky stejně.
+  for (const slot of [1, 2]) {
+    const s = createGame('lume', 'normal', 'oak', undefined, slot)
+    assert.ok(!s.over && s.players[0].alive)
+    assert.equal(oakOf(s, 0)?.stage, OAK.stages)
+    assert.equal(slingsOf(s, 0).length, 2)
+  }
+})
