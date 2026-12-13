@@ -174,6 +174,58 @@ export function showOakAlert(h: Hud, by: number, kind: 'planted' | 'first', text
      <button class="btn" data-a="close">Rozumím</button>`, '700px')
 }
 
+/** Rod vyhlásil hráči válku: okno s vůdcem, jeho slovy, srovnáním vojsk a tím, kdo další s hráčem válčí. */
+export function showWarAlert(h: Hud, by: number): void {
+  const s = h.s, p = s.players[by], n = NATIONS[p.nation], my = h.my
+  // Mezitím mohl být uzavřen mír nebo rod padnout.
+  if (!p.alive || !atWar(s, my, by)) return
+  const mine = militaryPower(s, my), theirs = militaryPower(s, by)
+  const [arrow, cmp, col] = theirs > mine * 1.4 ? ['▲▲', 'výrazně silnější než vaše', 'var(--bad)'] : theirs > mine * 1.1 ? ['▲', 'o něco silnější než vaše', 'var(--war)'] : theirs > mine * 0.75 ? ['＝', 'vyrovnané s vaším', 'var(--text)'] : ['▼', 'slabší než vaše', 'var(--good)']
+  const others = s.players.filter(q => q.id !== by && q.id !== my && q.id !== barbId(s) && q.alive && atWar(s, my, q.id)).map(q => NATIONS[q.nation].name)
+  // Nejbližší jejich bojová jednotka, kterou hráč vidí: kam se podívat.
+  const myCities = citiesOf(s, my)
+  let near: { x: number; y: number; d: number } | null = null
+  for (const u of s.units) {
+    if (u.owner !== by || !h.me.visible[u.y * s.W + u.x]) continue
+    for (const c of myCities) { const d = Math.abs(u.x - c.x) + Math.abs(u.y - c.y); if (!near || d < near.d) near = { x: u.x, y: u.y, d } }
+  }
+  const line = voice(p.nation, 'war', '', s.turn + p.id)
+  sfx('war')
+  h.open('wonderalert', `${ic('war')}Válka`, `
+    <div class="contact wonderalert" style="--c:${n.css}">
+      <img class="p" src="${portraitUrl(p.nation)}" alt="">
+      <div>
+        <h3>${esc(`${n.name} vám vyhlásili válku`)}</h3><small>${esc(`${n.leader}, ${n.title}`)}</small>
+        ${line ? `<p class="quote">${esc(`„${line}“`)}</p>` : ''}
+        <div class="chips">
+          <span class="chip"${tip(`Vojsko|Jejich vojsko je ${cmp}.`)}>${ic('str', 's')}<b style="color:${col}">${arrow}</b> ${esc(`vojsko ${cmp}`)}</span>
+          <span class="chip"${tip('Počet jejich sídel')}>${ic('flag', 's')}${citiesOf(s, by).length}</span>
+        </div>
+        <p class="sub">${esc(`${others.length ? `Válčíte už také s: ${others.join(', ')}. ` : ''}Jejich jednotky teď smějí na vaše území a útočit na vaše sídla i jednotky. Mír lze nabídnout v Diplomacii.`)}</p>
+      </div>
+    </div>`,
+    `${near ? `<button class="btn" data-a="oak-go" data-v="${near.y * s.W + near.x}"${tip('Ukáže nejbližší jejich jednotku, kterou vidíte.')}>${ic('flag', 's')}Ukázat jejich vojsko</button>` : ''}
+     <button class="btn" data-a="diplo"${tip('Diplomacie|Válka, mír a spojenectví.')}>${ic('peace', 's')}Diplomacie</button>
+     <button class="btn" data-a="close">Rozumím</button>`, '700px')
+}
+
+/** Počítač odmítl nabídku míru: okno s vůdcem, jeho slovy a důvodem, kdy by mír přijal. */
+export function showPeaceRefused(h: Hud, pid: number, why: string): void {
+  const p = h.s.players[pid], n = NATIONS[p.nation]
+  const line = voice(p.nation, 'refuse', 'Ještě jsme neskončili.', h.s.turn + p.id)
+  h.open('wonderalert', `${ic('war')}Mír odmítnut`, `
+    <div class="contact wonderalert" style="--c:${n.css}">
+      <img class="p" src="${portraitUrl(p.nation)}" alt="">
+      <div>
+        <h3>${esc(`${n.name} mír odmítají`)}</h3><small>${esc(`${n.leader}, ${n.title}`)}</small>
+        <p class="quote">${esc(`„${line}“`)}</p>
+        <p class="sub">${esc(why)}</p>
+      </div>
+    </div>`,
+    `<button class="btn" data-a="diplo"${tip('Diplomacie|Válka, mír a spojenectví.')}>${ic('peace', 's')}Diplomacie</button>
+     <button class="btn" data-a="close">Rozumím</button>`, '700px')
+}
+
 /** Velký sněm získal jiný rod: okno, které se nedá přehlédnout – kdo, kde, kolik tahů zbývá a co s tím. */
 export function showWonderAlert(h: Hud, by: number, taken: boolean): void {
   const s = h.s, p = s.players[by], n = NATIONS[p.nation], my = h.my

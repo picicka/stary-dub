@@ -2,7 +2,7 @@
 // Příkaz jsou čistá data (jdou poslat po síti i zapsat do záznamu) a provádí se vždy stejně:
 // stejný stav + stejné příkazy ve stejném pořadí = stejný výsledek.
 import { NATIONS, UNITS, TRADITION_IDS, traditionCost, type PromoId, type ResourceId, type TechId, type TraditionId } from './data.ts'
-import { adviseBuild, aiAcceptsPeace } from './ai.ts'
+import { adviseBuild, aiAcceptsPeace, peaceRefusal } from './ai.ts'
 import { answerAlly, answerBorders, answerEmbassy, answerView, askAlliance, askEmbassy, askOpenBorders, askView, buyResource, expelEmbassy, giveGold, sellResource } from './diplo.ts'
 import {
   strangersInSight,
@@ -260,7 +260,7 @@ function run(s: GameState, pid: number, c: Command): Result {
         else return no()
         return OK
       case 'disband':
-        killUnit(s, u); updateVisibility(s, pid)
+        killUnit(s, u, true); updateVisibility(s, pid)
         return OK
     }
   }
@@ -342,7 +342,7 @@ function run(s: GameState, pid: number, c: Command): Result {
           s.offers.push({ from: pid, to: c.vs })
           return { ok: true, text: `Nabídka míru odeslána. ${NATIONS[they.nation].name} odpovědí, až budou na tahu.` }
         }
-        if (!aiAcceptsPeace(s, c.vs, pid)) return no('Odmítnuto. „Ještě jsme neskončili.“')
+        if (!aiAcceptsPeace(s, c.vs, pid)) return no(peaceRefusal(s, c.vs, pid))
         makePeace(s, pid, c.vs)
         return { ok: true, text: 'Mír uzavřen.' }
       }

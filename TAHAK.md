@@ -114,10 +114,12 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 ## Havěť
 
 - **Krysáci** vyrážejí z brlohů, plení pole a napadají jednotky i sídla; vypálený brloh dá 35 žaludů.
-- **Krysí piráti:** plavidlo doveze nájezdníky k sídlu u moře. Po výsadku napadá plavidla, plení loviště a přepadá obchodní stezky na dosah; když nemá co dělat, po čtyřech tazích odpluje na moře a zmizí.
+- **Krysí piráti:** nájezdníky doveze k sídlu u moře labuť (viz níže). Sama neútočí, neplení loviště ani nepřepadá stezky – po výsadku žere jídlo ze břehu.
 - **Veverky** nebojují a nic neplení, jen kradou žaludy. Veverka (síla 3, pohyb 3, terén ji nezdrží) vyleze z lesa u sídla rodu, který má aspoň 30 žaludů; rod dostane zprávu a má jeden tah na to, aby ji chytil. Pak doběhne k sídlu a každý tah u něj ukradne desetinu pokladnice (5–25 žaludů); po dvou krádežích uteče mimo území a zmizí i s lupem.
 - Kdo veverku chytí, dostane všechno, co nese – i to, co nakradla jinde. Stačí jakákoli bojová jednotka u sídla.
 - Na podzim chodí dvakrát častěji, v zimě vůbec. Střední obtížnost: jedna zhruba po 11 tazích, na mapě nejvýš 1 + polovina počtu rodů.
+- **Labutě** jsou havěť z vody: nájezd z moře na nich přiveze krysáky nebo veverku. Labuť se pak usadí u břehu vašeho území (ne hned vedle sídla) a každý tah sežere sídlu 2 jídla za každé sousední pole břehu – ze zásoby i z přírůstku toho tahu. Pod nulu sídlo nevyjí, takže nehladoví, ale neroste. Obyvatelé z těch polí utečou jinam.
+- Labuť sama neodpluje, musíte ji zabít (síla 4, brání se). Zblízka na ni dosáhne i pěšák ze sousedního pole břehu, jinak střelec nebo plavidlo. Palisády na ni nestřílejí. Odměna není. Jen v zimě, když pobřeží zamrzne, odpluje sama.
 - **Sovy loví hlodavce:** proti krysákům i veverkám mají +50 % síly v útoku i obraně.
 - Nastavení **Havěť** při zakládání hry (žádná, málo, běžně, hodně) platí pro krysáky i veverky: určuje počet brlohů a to, jak často veverky chodí (málo o polovinu řidčeji, hodně o třetinu častěji).
 
@@ -156,8 +158,8 @@ První sídlo smí každý rod založit kdekoli; omezení bobrů a jezevců pla
 
 Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 
-- Bobři: Vozka (chariot) místo běžce (vrh 9 na 2 pole, pohyb 4, bez kozlů); Bobří hrad místo zásobárny (+3 jídlo, +1 kultura).
-- Jezevci: Sekáč (axeman) místo drápníka (síla 16, bez křemene); Kutací sluj místo hrabárny (+3 výroba, nové jednotky +5 zkušeností).
+- Bobři: Peřejník (chariot, obecně Vozka) místo běžce (vrh 9 na 2 pole, pohyb 4, bez kozlů); Bobří hrad místo zásobárny (+3 jídlo, +1 kultura).
+- Jezevci: Drápník (axeman, obecně Sekáč) místo běžné těžké pěchoty (síla 16, bez křemene); Kutací sluj místo hrabárny (+3 výroba, nové jednotky +5 zkušeností).
 - Vydry: Štítonoš (hoplite) místo bodlináře (síla 13, v šiku a voji +25 % obrana); Maják na kůlech místo přístaviště.
 - Lišky: Stopař (hunter) místo prakovníka (vrh 9, pohyb 3, rozhled 3); Posvátný háj místo totemu (+3 kultura, +1 jídlo).
 - Vlci: Štvanec (raider) místo běžce (cena 50, síla 13); Vůdcovo doupě místo cvičiště (rychlí útočníci o čtvrtinu levnější).

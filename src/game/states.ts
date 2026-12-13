@@ -445,7 +445,7 @@ export function giftUnit(s: GameState, u: Unit, c: City | undefined): string | n
   if (err || !isState(c)) return err
   const q = c.state.quest[u.owner]!
   const pid = u.owner
-  killUnit(s, u)
+  killUnit(s, u, true)
   updateVisibility(s, pid)
   done(s, c, pid, q)
   return null

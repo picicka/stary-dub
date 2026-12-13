@@ -14,6 +14,8 @@ export default defineConfig(({ command }) => {
   const info = { num: run, at, sha: (process.env.GITHUB_SHA || git('rev-parse HEAD')).slice(0, 7), dev: command === 'serve', repo }
   return {
     base: process.env.BASE_PATH ?? '/',
+    // Herd posílá https://stary-dub.test na vývojový server (herd proxy stary-dub http://localhost:5173 --secure); pevný port, aby adresa neutekla.
+    server: { port: 5173, strictPort: true, allowedHosts: ['stary-dub.test'] },
     define: { __BUILD__: JSON.stringify(at.toString(36)), __BUILD_INFO__: JSON.stringify(info), __VERSION__: JSON.stringify(process.env.npm_package_version ?? '') },
   }
 })

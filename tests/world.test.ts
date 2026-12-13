@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ERAS, EUREKA, IMPROVEMENTS, NATION_BUILDING, PERSONAS, BRANCHES, BRANCH_IDS, BUILDINGS, NATIONS, PLAYABLE, TECHS, TECH_IDS, TRADITIONS, TRADITION_IDS, UNITS, UNIT_IDS, BUILDING_IDS } from '../src/game/data.ts'
+import { ERAS, EUREKA, IMPROVEMENTS, NATION_BUILDING, PERSONAS, BRANCHES, BRANCH_IDS, BUILDINGS, NATIONS, PLAYABLE, TECHS, TECH_IDS, TRADITIONS, TRADITION_IDS, UNITS, UNIT_IDS, BUILDING_IDS, unitFor } from '../src/game/data.ts'
 import { readFileSync } from 'node:fs'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
 import { kinWay, worldText } from '../src/game/world.ts'
@@ -68,8 +68,8 @@ test('zvířecí svět: každý druh říká jednotkám po svém a po odchodu hr
   assert.equal(plainText('Rváč a Čenich'), 'Pleskač a Potápěč', 'obecná jména v textu se dál převádějí')
   assert.equal(kinUnitName('aur', 'scout'), 'Potápěč', 'vlastní jméno beze značky')
   setViewer('tark')
-  // Uvnitř jednoho druhu se žádné jméno neopakuje.
-  for (const n of PLAYABLE) { setViewer(n); const names = UNIT_IDS.map(id => UNITS[id].name); assert.equal(new Set(names).size, names.length, `${n}: ${names.filter((x, i) => names.indexOf(x) !== i).join(', ')}`) }
+  // Uvnitř jednoho druhu se žádné jméno neopakuje. Běžná jednotka, kterou rodu nahrazuje rodová, se nepočítá: rod ji nestaví a nese jméno rodové.
+  for (const n of PLAYABLE) { setViewer(n); const names = UNIT_IDS.filter(id => unitFor(n, id) === id).map(id => UNITS[id].name); assert.equal(new Set(names).size, names.length, `${n}: ${names.filter((x, i) => names.indexOf(x) !== i).join(', ')}`) }
   setViewer(null)
   assert.equal(UNITS.scout.name, generic)
 })

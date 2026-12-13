@@ -29,9 +29,10 @@ function wonderChoice(level: Difficulty): string {
   const c = citiesOf(s, 1)[0] ?? foundCity(s, unitsOf(s, 1).find(u => u.type === 'settler')!)!
   p.techs = [...TECH_IDS]
   p.research = null
-  s.turn = 130
+  // Dost času na stavbu i růst stromu a strouha, ať město nestojí na stropu obyvatel: jinak má počítač jiné starosti.
+  s.turn = 130; s.maxTurns = 400
   c.pop = 6; c.build = null; c.prod = 0
-  c.buildings = c.buildings.filter(b => b !== 'walls' && b !== 'bastion')
+  c.buildings = [...c.buildings.filter(b => b !== 'walls' && b !== 'bastion' && b !== 'aqueduct'), 'aqueduct']
   for (let i = 0; i < 4; i++) makeUnit(s, 1, 'worker', c.x, c.y)
   drainEvents()
   const seen = new Set<string>()

@@ -53,4 +53,7 @@ game.events.once(Phaser.Core.Events.READY, fit)
 scene.onResolution = fit
 setUiFine(scene.fine)
 const app = new App(scene)
+// Upozornění na malou obrazovku jde odkliknout; platí do zavření panelu.
+try { if (sessionStorage.getItem('stary-dub-small') === '1') document.body.classList.add('small-ok') } catch { /* bez úložiště */ }
+document.getElementById('small-go')?.addEventListener('click', () => { document.body.classList.add('small-ok'); try { sessionStorage.setItem('stary-dub-small', '1') } catch { /* bez úložiště */ } })
 Object.assign(window, { game, app })

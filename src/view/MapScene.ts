@@ -38,6 +38,10 @@ export interface MapHost {
   onTileClick(x: number, y: number, right: boolean, shift: boolean): void
   onHover(x: number, y: number): void
   onCameraMove(): void
+  /** Sídlo dostalo ránu: štítek ukáže, kolik životů a palisád zbylo, už během animace. */
+  onCityHit?(x: number, y: number, hp: number, walls: number): void
+  /** Jednotka dostala ránu: panel vybrané jednotky ukáže nové životy hned. */
+  onUnitHit?(id: number, hp: number): void
 }
 
 export interface UnitView { /** Zimní spánek medvědů: tři stoupající „z“ a pomalý dech ležící jednotky. */ zzz?: Phaser.GameObjects.Image[]; nap?: Phaser.Tweens.Tween; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
@@ -450,6 +454,22 @@ export class MapScene extends Phaser.Scene {
     const cam = this.cameras.main
     if (smooth) cam.pan(cx, cy, 260, 'Sine.easeInOut', true, (_c, prog) => { this.host.onCameraMove(); if (prog === 1) { this.clampCamera(); this.host.onCameraMove() } })
     else { cam.centerOn(cx, cy); this.clampCamera(); this.host.onCameraMove() }
+  }
+
+  /** Ukazatel zdraví nad jednotkou; zdravá jednotka ho nemá. */
+  private showHp(v: UnitView, hp: number): void {
+    const hurt = hp < 100
+    v.bar.setVisible(hurt); v.barBg.setVisible(hurt)
+    if (!hurt) return
+    v.bar.width = Math.max(1, Math.round(14 * hp / 100))
+    v.bar.fillColor = hp > 60 ? 0x5fd35f : hp > 30 ? 0xf2c230 : 0xe0453d
+  }
+  /** Jednotka dostala ránu: ukazatel nad ní i panel jednotky ukážou nové životy hned, ne až po skončení animací. */
+  private hitHp(id: number | undefined, hp: number | undefined): void {
+    if (id === undefined || hp === undefined || hp < 0) return
+    const v = this.units.get(id)
+    if (v) this.showHp(v, hp)
+    this.host.onUnitHit?.(id, hp)
   }
 
   /** Krátké zablikání rámu na poli, aby bylo vidět, kam mapa skočila. */
@@ -1165,7 +1185,8 @@ export class MapScene extends Phaser.Scene {
     if (this.sleeps(u)) return this.unitFrame('sleep', p.nation)
     // Veverka patří k havěti (hráči krysáků), ale kreslí se jako veverka.
     // Se žaludem v tlapkách, jakmile něco ukradla; do té doby s prázdnýma.
-    if (UNITS[u.type].thief) return this.unitFrame(u.loot ? u.type : `${u.type}_0`, 'free')
+    // Na vodě veze veverku labuť stejně jako krysáky.
+    if (UNITS[u.type].thief) return isEmbarked(s, u) ? this.unitFrame('boat', p.nation) : this.unitFrame(u.loot ? u.type : `${u.type}_0`, 'free')
     if (isEmbarked(s, u)) {
       // Bobři a vydry ve vodě plavou (z vody kouká hlava), sovy letí nad ní; ostatní sedí na voru.
       if (kin(p, 'aur') || kin(p, 'thal')) { const sw = this.unitFrame(`${u.type}_s`, p.nation); if (this.textures.get(A).has(sw)) return sw }
@@ -1239,12 +1260,7 @@ export class MapScene extends Phaser.Scene {
     const inCity = s.cities.some(c => c.x === u.x && c.y === u.y)
     v.c.setScale(inCity ? 0.82 : 1)
     if (inCity) v.c.setPosition(px + 6, py + 5)
-    const hurt = u.hp < 100
-    v.bar.setVisible(hurt); v.barBg.setVisible(hurt)
-    if (hurt) {
-      v.bar.width = Math.max(1, Math.round(14 * u.hp / 100))
-      v.bar.fillColor = u.hp > 60 ? 0x5fd35f : u.hp > 30 ? 0xf2c230 : 0xe0453d
-    }
+    this.showHp(v, u.hp)
     // Sova nad vodou zůstává ve vzduchu; jinde po doletu dosedne.
     v.lift = kin(s.players[u.owner], 'lume') && isEmbarked(s, u) ? -7 : 0
     // Drobné výjevy mají jen živá zvířata na souši: ne stroje, vory ani plavci.
@@ -1598,7 +1614,8 @@ export class MapScene extends Phaser.Scene {
   async play(events: GameEvent[], fast = false): Promise<void> {
     if (!this.ready) return
     this.playing = true
-    const sp = fast ? 0.55 : 1
+    const spAll = fast ? 0.55 : 1
+    const sp = spAll
     try {
       for (let n = 0; n < events.length; n++) {
         const ev = events[n]
@@ -1657,12 +1674,21 @@ export class MapScene extends Phaser.Scene {
         } else if (ev.e === 'attack') {
           // Viditelnost se počítá ze stavu po tahu: padla-li hráčova jednotka, pole už nevidí. Proto stačí i to,
           // že na cílovém poli ještě stojí zobrazená jednotka (hráčova vlastní nebo ta, kterou před tahem viděl).
-          const vis = this.seen(ev.to[0], ev.to[1]) || this.seen(ev.from[0], ev.from[1]) || ev.owner === this.host.me || this.shownAt(ev.to[0], ev.to[1])
+          // Útok na hráče (jeho jednotku nebo sídlo) se ukáže vždy, i když pole po tahu už nevidí, a v plné délce:
+          // kamera na místo dojede, útočník se odkryje a po ráně zůstane chvíle na přečtení škody.
+          const onMe = ev.vs === this.host.me && ev.owner !== this.host.me
+          const vis = onMe || this.seen(ev.to[0], ev.to[1]) || this.seen(ev.from[0], ev.from[1]) || ev.owner === this.host.me || this.shownAt(ev.to[0], ev.to[1])
           if (!vis) continue
           const v = this.units.get(ev.unit)
           const [fx, fy] = hexCenter(ev.from[0], ev.from[1])
           const [tx, ty] = hexCenter(ev.to[0], ev.to[1])
-          if (ev.owner !== this.host.me && !this.inView(ev.to[0], ev.to[1], 10)) { this.centerOn(ev.to[0], ev.to[1]); await this.wait(280) }
+          const sp = onMe ? 1 : spAll
+          if (onMe) {
+            v?.c.setVisible(true)
+            if (!this.inView(ev.to[0], ev.to[1], 60)) { this.centerOn(ev.to[0], ev.to[1]); await this.wait(420) }
+            this.ping(ev.to[0], ev.to[1])
+            await this.wait(180)
+          } else if (ev.owner !== this.host.me && !this.inView(ev.to[0], ev.to[1], 10)) { this.centerOn(ev.to[0], ev.to[1]); await this.wait(280) }
           if (v) v.spr.setFlipX(tx < fx)
           if (ev.ranged) {
             sfx('shoot')
@@ -1694,9 +1720,11 @@ export class MapScene extends Phaser.Scene {
             d.spr.setTint(0xff8a80)
             this.tweens.add({ targets: d.spr, x: (tx - fx) / len * 3, y: (ty - fy) / len * 2, duration: 70 * sp, yoyo: true, ease: 'Quad.easeOut', onComplete: () => { if (d.spr.active) { d.spr.setPosition(0, 0); d.spr.clearTint() } } })
           }
+          if (ev.city && ev.left) this.host.onCityHit?.(ev.to[0], ev.to[1], ev.left[0], ev.left[1])
+          if (ev.hp) { this.hitHp(ev.target, ev.hp[0]); this.hitHp(ev.unit, ev.hp[1]) }
           if (ev.dmgDef) this.floater?.(tx, ty - 10, `−${ev.dmgDef}`, '#ff6b5e')
           if (ev.dmgAtt) this.floater?.(fx, fy - 10, `−${ev.dmgAtt}`, '#ffb35e')
-          await this.wait(230 * sp)
+          await this.wait((onMe ? 520 : 230) * sp)
         } else if (ev.e === 'shrink') {
           // Úbytek obyvatel ve vlastním městě: číslo vyletí nad město, ať ho hráč nepřehlédne.
           const c = this.host.state.cities.find(o => o.id === ev.city)
@@ -1713,6 +1741,7 @@ export class MapScene extends Phaser.Scene {
           sfx('shoot')
           await this.lob(fx, fy - 10, tx, ty - 4, 'fx_arrow', 3, 320 * sp, 0.3)
           this.fx('hit', 'fx_hit_0', tx, ty - 3)
+          this.hitHp(ev.target, ev.hp)
           this.floater?.(tx, ty - 10, `−${ev.dmg}`, '#ff6b5e')
           await this.wait(160 * sp)
         } else if (ev.e === 'die') {
@@ -1724,11 +1753,16 @@ export class MapScene extends Phaser.Scene {
           if (v.c.visible) {
             const mine = this.mineView.has(ev.unit)
             if (mine && !this.inView(ev.x, ev.y, 6)) { this.centerOn(ev.x, ev.y); await this.wait(260) }
-            sfx('die')
+            if (!ev.leave) sfx('die')
             v.bar.setVisible(false); v.barBg.setVisible(false)
             v.rank?.setVisible(false); v.promo?.setVisible(false); v.up?.setVisible(false); v.fort?.setVisible(false)
             if (this.calm) await this.tween({ targets: v.c, alpha: 0, duration: 300 })
-            else {
+            else if (ev.leave) {
+              // Odchod, ne smrt (veverka s lupem, odplouvající piráti, rozpuštěná či darovaná jednotka): poskočí, odběhne směrem, kam se dívá, a ztratí se.
+              const dir = v.spr.flipX ? -1 : 1
+              await this.tween({ targets: v.c, y: v.c.y - 4, duration: 90, ease: 'Quad.easeOut' })
+              await this.tween({ targets: v.c, x: v.c.x + 14 * dir, y: v.c.y + 4, alpha: 0, duration: 340, ease: 'Quad.easeIn' })
+            } else {
               // Zásah zčervená, jednotka se skácí na bok, chvíli leží a rozplyne se v prachu. Smrt se nezrychluje ani v rychlém přehrávání tahu soupeřů.
               const dir = v.spr.flipX ? 1 : -1
               v.spr.setTint(0xff6b5e)
@@ -1766,12 +1800,19 @@ export class MapScene extends Phaser.Scene {
         } else if (ev.e === 'acorn') {
           await this.playAcorn(ev, sp)
         } else if (ev.e === 'capture') {
-          if (!this.seen(ev.x, ev.y)) continue
+          // Pád vlastního sídla hráč uvidí vždy: kamera na místo, kouř, nápis a chvíle na vstřebání.
+          const lost = ev.from === this.host.me && ev.by !== this.host.me
+          if (!lost && !this.seen(ev.x, ev.y)) continue
           const [cx, cy] = hexCenter(ev.x, ev.y)
+          if (lost && !this.inView(ev.x, ev.y, 60)) { this.centerOn(ev.x, ev.y); await this.wait(420) }
           sfx(ev.by === this.host.me ? 'fanfare' : 'war')
           this.fx('smoke', 'fx_smoke_0', cx, cy - 6)
-          this.cameras.main.shake(200, 0.004)
-          await this.wait(300 * sp)
+          this.cameras.main.shake(lost ? 420 : 200, lost ? 0.007 : 0.004)
+          if (lost) {
+            const c = this.host.state.cities.find(o => o.id === ev.city)
+            this.floater?.(cx, cy - 18, c ? `${c.name} padlo!` : 'Sídlo padlo!', '#ff6b5e')
+            await this.wait(1100)
+          } else await this.wait(300 * sp)
         } else if (ev.e === 'spawn') {
           const s = this.host.state
           const u = s.units.find(o => o.id === ev.unit)

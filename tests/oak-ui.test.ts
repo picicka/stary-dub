@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno stařešiny, žalozpěv a seznam skladeb', { timeout: 180_000 }, async t => {
+test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno stařešiny, žalozpěv, seznam skladeb a skladby ročních období', { timeout: 180_000 }, async t => {
   const { chromium } = await import('playwright')
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }).catch(() => null)
   if (!browser) { t.skip('Chromium pro Playwright není nainstalované'); return }
@@ -73,11 +73,28 @@ test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno sta�
 
     // Seznam skladeb: všechny jdou pustit a vybraná opravdu hraje.
     await page.evaluate(() => (window as any).app.hud.showSettings())
-    await page.click('[data-a="tracks"]')
+    await page.click('#modal [data-a="tracks"]')
     assert.equal(await page.locator('[data-a="track"]').count(), audio.tracks)
     await page.click('[data-a="track"][data-v="9"]')
     await page.waitForTimeout(1500)
     assert.equal(await page.evaluate(async () => (await import('/src/audio.ts' as string)).nowPlaying()), 'Pochod')
+
+    // Přelom ročního období spustí jeho skladbu: tah z jednoho období do dalšího, pak název hrané skladby.
+    const turnTo = (from: number, to: number) => page.evaluate(async ([a, b]) => {
+      const app = (window as any).app, audio = await import('/src/audio.ts' as string)
+      app.state.turn = a; app.refresh(); app.state.turn = b; app.refresh()
+      return audio.nowPlaying()
+    }, [from, to])
+    assert.equal(await turnTo(8, 9), 'Pochod', 'uvnitř jara se nic nemění')
+    assert.equal(await turnTo(9, 10), 'Letní dusno')
+    assert.equal(await turnTo(10, 11), 'Letní dusno', 'skladba hraje dál')
+    assert.equal(await turnTo(14, 15), 'Podzimní listí')
+    assert.equal(await turnTo(19, 20), 'Zimní mráz')
+    assert.equal(await turnTo(24, 25), 'Jarní tání')
+    assert.equal(await turnTo(26, 40), 'Jarní tání', 'skok o víc tahů (načtená hra) novou skladbu nespustí')
+    // Žalozpěv má přednost: skladba období počká, až dozní.
+    await page.evaluate(async () => (await import('/src/audio.ts' as string)).elegy(0.1))
+    assert.equal(await turnTo(49, 50), 'Žalozpěv hvozdu')
     assert.deepEqual(errors, [], 'žádná chyba v prohlížeči')
   } finally {
     await browser.close()

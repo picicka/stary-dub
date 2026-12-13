@@ -1413,6 +1413,50 @@ const RAFTS = {
   ],
 }
 for (const [type, rows] of Object.entries(RAFTS)) unitPair("u_b" + type, joinRows(kGrid(rows)))
+// Labuť (havěť z vody): dlouhý bílý krk do S, oranžový zobák s černým hrbolem. `u_bswan` pluje sama a žere ze břehu,
+// `u_bbarbboat` veze na hřbetě havěť – kreslí se místo voru pod naloděnými krysáky i veverkou.
+unitPair("u_bswan", joinRows(kGrid([
+  "",
+  "..............ww....",
+  ".............wwww...",
+  ".............wwkwkaa",
+  "..............www.a.",
+  "...............ww...",
+  "................ww..",
+  "................ww..",
+  "...............ww...",
+  "...ww.........ww....",
+  "..wwww.......ww.....",
+  ".wwWwww.....www.....",
+  ".wWwwwwwwwwwwww.....",
+  "wwwWwwWwwwwwwwww....",
+  "wwWWwWWwwwwwwwww....",
+  ".wwwwwwwwwwwwwwW....",
+  "..WWwwwwwwwwwWW.....",
+  ".vwvWWWWWWWWWvwvwv..",
+  "..IvIIvIvIIvIvIIv...",
+])))
+unitPair("u_bbarbboat", joinRows(kGrid([
+  "",
+  "..............ww....",
+  ".............wwww...",
+  ".............wwkwkaa",
+  "..............www.a.",
+  "...............ww...",
+  "................ww..",
+  "........!.!.....ww..",
+  "........$$$....ww...",
+  "...ww...$k$w..ww....",
+  "..wwww.N$$$N.ww.....",
+  ".wwWwww$$$$$www.....",
+  ".wWwwwwwwwwwwww.....",
+  "wwwWwwWwwwwwwwww....",
+  "wwWWwWWwwwwwwwww....",
+  ".wwwwwwwwwwwwwwW....",
+  "..WWwwwwwwwwwWW.....",
+  ".vwvWWWWWWWWWvwvwv..",
+  "..IvIIvIvIIvIvIIv...",
+])))
 
 
 for (const kin of Object.keys(KIN_ART)) for (const [type, g] of Object.entries(UNITS)) {

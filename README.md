@@ -19,7 +19,7 @@ Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-tru
 - Diplomacie: válka a mír, obchod se surovinami, spojenectví.
 - Dvě cesty k vítězství: dobytí (většina cizích sídel držená 5 tahů), nebo nejvyšší skóre po posledním tahu.
 - Projekt Starý dub: na konci výzkumu rod zasadí obří dub, jehož žaludy odpalují nepohyblivé praky přes celou mapu. Zásah bere sídlům obyvatele, malá sídla ničí a kraj zarůstá houštím; strom jde pokácet.
-- Dvojí havěť: krysáci z brlohů plení a útočí, veverky jen kradou žaludy u sídel – kdo veverku chytí, dostane její lup. Sovy loví hlodavce a jsou proti oběma o polovinu silnější.
+- Trojí havěť: krysáci z brlohů plení a útočí, veverky jen kradou žaludy u sídel – kdo veverku chytí, dostane její lup – a labutě, na kterých havěť připlouvá z moře, žerou jídlo ze břehu, dokud je někdo nezabije. Sovy loví hlodavce a jsou proti oběma o polovinu silnější.
 - Česky, s návodem, encyklopedií (jednotky, stavby, výzkum, rody, pole, pravidla, klávesy), bublinovou nápovědou, automatickým ukládáním, zvuky a hudbou.
 
 ## Spuštění

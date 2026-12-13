@@ -1,15 +1,15 @@
 // Ovladač hry: drží stav, výběr a propojuje pravidla, mapu a rozhraní.
 import { unitReach } from './game/roles.ts'
 import { RESOURCES, IMPROVEMENTS, NATIONS, UNITS, type Difficulty, type ImprovementId, type NationId, type TechId } from './game/data.ts'
-import { siteScore } from './game/ai.ts'
+import { siteScore, PENDING_BONUS } from './game/ai.ts'
 import { exec, type Command, type Result } from './game/commands.ts'
 import type { PromoId, ScenarioId, TraditionId } from './game/data.ts'
 import { hexDist } from './game/hex.ts'
 import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
-  cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
+  cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, jobPending, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
- swapBlock, slotOf, neighbors } from './game/rules.ts'
+ swapBlock, slotOf, neighbors, seasonOf } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
@@ -20,7 +20,7 @@ import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEv
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
 import type { BuildItem, City, CityFocus, GameEvent, GameState, JobId, Unit } from './game/types.ts'
 import { barbId } from './game/types.ts'
-import { setMusicMood, sfx, unlockAudio } from './audio.ts'
+import { setMusicMood, setMusicSeason, sfx, unlockAudio } from './audio.ts'
 import { Hud } from './ui/hud.ts'
 import type { MapHost, MapScene } from './view/MapScene.ts'
 import type { CursorKind } from './view/cursor.ts'
@@ -638,12 +638,14 @@ export class App implements MapHost {
     return pid
   }
 
-  private showPopups(): void {
+  showPopups(): void {
     const s = this.state
     const pop = s.popups.find(o => o.pid === this.me)
     if (!pop) return
-    s.popups = s.popups.filter(o => o.pid !== this.me)
-    if (pop.oak) this.hud.showOakAlert(pop.oak.by, pop.oak.kind, pop.text)
+    // Ukáže se jedno okno; další čekající přijdou po jeho zavření (viz closeModal).
+    s.popups.splice(s.popups.indexOf(pop), 1)
+    if (pop.war) { this.greeted.add(`${this.me}:${pop.war.by}`); this.hud.showWarAlert(pop.war.by) }
+    else if (pop.oak) this.hud.showOakAlert(pop.oak.by, pop.oak.kind, pop.text)
     else if (pop.wonder) {
       // Stavitele sněmu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
       this.greeted.add(`${this.me}:${pop.wonder.by}`)
@@ -754,7 +756,7 @@ export class App implements MapHost {
         this.jobs.set(i, j.job)
         // Nejvíc se vyplatí surovina a pole, které město už obdělává; blízkost rozhoduje při shodě.
         const worked = s.cities.find(c => c.owner === this.me && c.worked.includes(i))
-        const v = (s.tiles[i].res ? 6 : 0) + (worked ? 4 : 0) - this.pm.dist[i] * 1.2
+        const v = (s.tiles[i].res ? 6 : 0) + (worked ? 4 : 0) + (jobPending(s.tiles[i]) && s.tiles[i].job === j.job ? PENDING_BONUS : 0) - this.pm.dist[i] * 1.2
         if (v > bv) {
           bv = v; best = i
           this.jobWhy = s.tiles[i].res ? `je tu surovina ${RESOURCES[s.tiles[i].res!].name.toLowerCase()}` : worked ? `pole už obdělává město ${worked.name}, vylepšení se projeví hned` : 'z vhodných polí je hrabáčům nejblíž'
@@ -795,6 +797,8 @@ export class App implements MapHost {
     // Hudba podle hry: válka s jiným rodem, jinak mír podle věku.
     const me = this.player
     if (me) setMusicMood(me.war.some(w => w !== this.state.players.length - 1) ? 'war' : 'peace', me.era)
+    // Přelom ročního období má vlastní skladbu.
+    setMusicSeason(seasonOf(this.state), this.state.turn)
     this.computeSelection()
     this.hud.render()
     this.scene.setCursor(this.intent(...this.scene.lastHover))
@@ -1345,12 +1349,12 @@ export class App implements MapHost {
   /** Přehraje zvuky, které příkaz vyvolal (bez animací). */
   private sounds(): void { for (const ev of drainEvents()) if (ev.e === 'sound') sfx(ev.id) }
 
-  proposePeace(pid: number): string {
-    if (!atWar(this.state, this.me, pid)) return ''
+  proposePeace(pid: number): { ok: boolean; text: string } {
+    if (!atWar(this.state, this.me, pid)) return { ok: true, text: '' }
     const r = this.cmd({ t: 'peace', vs: pid })
     sfx(r.ok ? 'quest' : 'error')
     this.commit()
-    return r.text ?? ''
+    return { ok: r.ok, text: r.text ?? '' }
   }
 
   declare(pid: number): void {
@@ -1421,9 +1425,12 @@ export class App implements MapHost {
   }
 
   onCameraMove(): void { if (this.inGame) this.hud.cameraMoved() }
+  onUnitHit(id: number, hp: number): void { if (this.inGame && id === this.selUnit) this.hud.unitHit(hp) }
+  onCityHit(x: number, y: number, hp: number, walls: number): void { if (this.inGame) this.hud.cityHit(x, y, hp, walls) }
 
   private onKey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (this.hud.navKey(e)) return
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return
     // V menu jde klávesou jen zavřít otevřené okno (návod, encyklopedie).
     if (!this.inGame) { if (e.key === 'Escape' && this.hud.modalOpen) this.hud.closeModal(); return }

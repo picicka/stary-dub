@@ -327,20 +327,21 @@ export interface GameState {
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
   eraFirst: number[]
   /** Zprávy, které má rozhraní ukázat hráči `pid` v okně (nový věk apod.). */
-  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean }; /** Starý dub: okno se sovou (zasazení, první odpal). */ oak?: { by: number; kind: 'planted' | 'first' } }[]
+  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean }; /** Starý dub: okno se sovou (zasazení, první odpal). */ oak?: { by: number; kind: 'planted' | 'first' }; /** Rod vyhlásil hráči válku: okno s vůdcem. */ war?: { by: number } }[]
   tutorial: string[]
 }
 
 /** Události pro vykreslovací vrstvu (animace). Nejsou součástí uložené hry. */
 export type GameEvent =
   | { e: 'move'; unit: number; owner: number; path: [number, number][] }
-  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Střílí dobývací stroj (letí kámen, ne šípy). */ siege?: boolean; /** Typ útočníka (ve zvířecím světě podle něj letí kámen, kost, žalud…). */ kind?: UnitId }
-  | { e: 'die'; unit: number; x: number; y: number }
+  | { e: 'attack'; unit: number; owner: number; from: [number, number]; to: [number, number]; ranged: boolean; dmgDef: number; dmgAtt: number; city: boolean; /** Životy po ráně: napadená jednotka (u sídla žádná) a útočník; ukazatele zdraví je ukážou hned. */ target?: number; hp?: [number, number]; /** U útoku na sídlo: kolik životů obránců a palisád zbylo po ráně (štítek sídla to ukáže hned). */ left?: [number, number]; /** Komu útok patřil (vlastník napadené jednotky nebo sídla): napadený ho vidí vždy. */ vs?: number; /** Střílí dobývací stroj (letí kámen, ne šípy). */ siege?: boolean; /** Typ útočníka (ve zvířecím světě podle něj letí kámen, kost, žalud…). */ kind?: UnitId }
+  /** Jednotka zmizela z mapy. `leave` = neumřela, jen odešla (veverka utekla, piráti odpluli, rozpuštění, dar): kreslí se odchod, ne pád. */
+  | { e: 'die'; unit: number; x: number; y: number; leave?: true }
   /** Krysák z brlohu odchází za palisády nově vzniklého svobodného kmene (stává se posádkou). */
   | { e: 'settle'; unit: number; x: number; y: number; to: [number, number] }
-  | { e: 'cityShot'; from: [number, number]; to: [number, number]; dmg: number }
+  | { e: 'cityShot'; from: [number, number]; to: [number, number]; dmg: number; /** Zasažená jednotka a její životy po ráně. */ target?: number; hp?: number }
   | { e: 'found'; city: number; x: number; y: number }
-  | { e: 'capture'; city: number; x: number; y: number; by: number }
+  | { e: 'capture'; city: number; x: number; y: number; by: number; /** Komu sídlo patřilo: ten o pádu ví vždy. */ from?: number }
   | { e: 'spawn'; unit: number; x: number; y: number }
   /** Veverka: ukradla `n` žaludů hráči `pid`, hráč `pid` ji chytil i s `n` žaludy, nebo utekla s `n` žaludy hráče `pid`. */
   | { e: 'thief'; kind: 'steal' | 'catch' | 'flee'; pid: number; n: number }

@@ -53,7 +53,7 @@ export type UnitId =
   | 'settler' | 'worker' | 'scout' | 'warrior' | 'spearman' | 'archer' | 'horseman'
   | 'swordsman' | 'catapult' | 'chariot' | 'axeman' | 'hoplite' | 'hunter' | 'galley' | 'trireme'
   | 'manatarms' | 'knight' | 'trebuchet' | 'ram' | 'tower' | 'crossbow'
-  | 'raider' | 'camel' | 'ballista' | 'templar' | 'trader' | 'squirrel'
+  | 'raider' | 'camel' | 'ballista' | 'templar' | 'trader' | 'squirrel' | 'swan'
 /** Trvalý projekt města: nic se nepostaví, výroba se průběžně mění na něco jiného. */
 export type ProjectId = 'wealth' | 'culture'
 export interface ProjectDef { name: string; desc: string; icon: string; /** Jaký díl výroby města projekt promění. */ rate: number; gives: 'gold' | 'culture'; /** Technologie, která projekt odemyká. */ tech: TechId }
@@ -247,7 +247,7 @@ export interface UnitDef {
   mounted?: boolean
   tech?: TechId
   needs?: ResourceId
-  /** Unikátní jednotka: kterou běžnou nahrazuje a pro koho. */
+  /** Unikátní jednotka: kterou běžnou nahrazuje a pro koho. Nahrazenou rod nestaví a v textech ani encyklopedii ji nevidí. */
   replaces?: UnitId
   nation?: NationId
   antiMounted?: boolean
@@ -263,6 +263,8 @@ export interface UnitDef {
   ignoreTerrain?: boolean
   /** Havěť, která nebojuje: veverka jen krade žaludy (viz `SQUIRREL`). */
   thief?: boolean
+  /** Havěť z vody: labuť přiveze krysáky nebo veverku a pak žere jídlo ze břehu (viz `SWAN`). Sama neútočí; zbavit se jí jde jen zabitím. */
+  swan?: boolean
   sight?: number
   /** Plavidlo: pohybuje se jen po vodě. */
   naval?: boolean
@@ -290,7 +292,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
   raider: { name: 'Štvanec', desc: 'Lehký útočník plání: levnější a silnější než běžný rychlý útočník. Vyžaduje kozly.', cost: 50, move: 4, str: 13, mounted: true, tech: 'riding', needs: 'horses', replaces: 'horseman', nation: 'tark', upgrade: ['knight'] },
   camel: { name: 'Lícní střelec', desc: 'Střelec v běhu: rychlejší než běžný střelec, zblízka slabý.', cost: 42, move: 3, str: 6, ranged: 8, range: 2, mounted: true, tech: 'archery', replaces: 'archer', nation: 'zahi', upgrade: ['crossbow'] },
   ballista: { name: 'Vrhač kůlů', desc: 'Dobývá na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 76, move: 2, str: 4, ranged: 9, range: 3, tech: 'math', siege: true, replaces: 'catapult', nation: 'morv', upgrade: ['trebuchet'] },
-  templar: { name: 'Strážce svitků', desc: 'Stráž místo základní pěchoty: na vlastním území se brání o 25 % lépe.', cost: 30, move: 2, str: 9, upgrade: ['swordsman', 'spearman'], replaces: 'warrior', nation: 'lume' },
+  templar: { name: 'Strážce svitků', desc: 'Stráž svitků: na vlastním území se brání o 25 % lépe.', cost: 30, move: 2, str: 9, upgrade: ['swordsman', 'spearman'], replaces: 'warrior', nation: 'lume' },
   hunter: { name: 'Stopař', desc: 'Rychlý střelec s delším rozhledem.', cost: 40, move: 3, str: 6, ranged: 9, range: 2, tech: 'archery', replaces: 'archer', nation: 'sylv', sight: 3, upgrade: ['crossbow'] },
   ram: { name: 'Kláda', desc: 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která ji kryje. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly, palisády od ní berou plnou ránu a vaše jednotky hned u města mají +50 % obrany.', cost: 40, move: 2, str: 4, tech: 'bronze', siege: true, engine: true, ram: true, upgrade: ['tower'] },
   tower: { name: 'Posed', desc: 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která z něj vykukuje. Ta při útoku na sousední město přeleze palisády – rána jde rovnou na obránce a palisády městu nepřidají obranu. Proti odvetě i vrhům z palisád se navíc brání o 50 % lépe.', cost: 64, move: 2, str: 6, tech: 'engineering', siege: true, engine: true, tower: true },
@@ -298,6 +300,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
   knight: { name: 'Kopiník na kozlu', desc: 'Těžký rychlý útočník. Vyžaduje kozly.', cost: 88, move: 4, str: 21, mounted: true, tech: 'chivalry', needs: 'horses' },
   trebuchet: { name: 'Velký prak', desc: 'Těžké dobývání na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 98, move: 2, str: 5, ranged: 13, range: 3, tech: 'siegecraft', siege: true },
   squirrel: { name: 'Veverka', desc: 'Havěť z lesa: nebojuje, jen krade žaludy u sídel. Kdo ji chytí, dostane všechno, co nakradla.', cost: 0, move: 3, str: 3, ignoreTerrain: true, thief: true, nation: 'barb' },
+  swan: { name: 'Labuť', desc: 'Havěť z vody: přiveze krysáky nebo veverku a pak žere jídlo ze břehu, dokud ji někdo nezabije. Sama neútočí, ale brání se; zblízka na ni dosáhne i pěšák ze břehu.', cost: 0, move: 4, str: 4, naval: true, swan: true, nation: 'barb' },
   galley: { name: 'Vor', desc: 'Válečné plavidlo pro boj zblízka. Drží se pobřežních vod.', cost: 46, move: 4, str: 11, tech: 'sailing', naval: true, upgrade: ['trireme'] },
   trireme: { name: 'Velký vor', desc: 'Těžké plavidlo se střelci: vrhá na 2 pole, i na břeh a na města. Smí na hlubinu.', cost: 76, move: 5, str: 12, ranged: 11, range: 2, tech: 'navigation', naval: true, ocean: true, sight: 3 },
 }
@@ -352,6 +355,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
  * `lost` = po kolika tazích na útěku zmizí, i když ji někdo pronásleduje.
  */
 export const SQUIRREL = { from: 15, every: { easy: 16, normal: 11, hard: 9, brutal: 7 }, rich: 30, share: 0.1, min: 5, max: 25, bag: 2, reach: 12, lost: 6 }
+/** Labuť: kolik jídla sežere za každé sousední pole břehu, jak daleko od sídla se drží (ne hned vedle něj) a jak často místo krysáků přiveze veverku. */
+export const SWAN = { eat: 2, away: 2, squirrel: 0.35 }
 export const OAK = { stages: 3, stageTurns: 3, shot: 120, reload: 5, pop: 6, splash: 60, wild: 10, ruin: 2, attFirst: -20, attNext: -10 }
 export const OAK_STAGES = ['Sazenice', 'Doubek', 'Dub', 'Starý dub']
 

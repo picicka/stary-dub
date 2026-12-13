@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hexDist } from '../src/game/hex.ts'
-import { createGame } from '../src/game/state.ts'
+import { createGame, endTurn } from '../src/game/state.ts'
 import { autoUnits } from '../src/game/ai.ts'
-import { drainEvents, foundCity, idx, isWater, makeUnit, maxMoves, neighbors, tilesWithin, unitsOf, updateVisibility } from '../src/game/rules.ts'
+import { drainEvents, foundCity, idx, recommendJob, isWater, makeUnit, maxMoves, neighbors, tilesWithin, unitsOf, updateVisibility } from '../src/game/rules.ts'
 import { TERRAIN } from '../src/game/data.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
 
@@ -75,4 +75,42 @@ test('bez nepřítele automatický dělník normálně pracuje', () => {
   let worked = false
   for (let k = 0; k < 4 && !worked; k++) { w.moves = maxMoves(s, w); autoUnits(s, 0); drainEvents(); worked = !!w.work }
   assert.ok(worked, 'dělník začal pracovat')
+})
+
+test('automatický dělník nejdřív dodělá rozdělanou práci, než začne jinde novou', () => {
+  const pick = (s: GameState, c: { x: number, y: number }) => tilesWithin(s, c.x, c.y, 2).map(([x, y]) => idx(s, x, y)).filter(i => !s.tiles[i].res && recommendJob(s, i, 0) && recommendJob(s, i, 0) !== 'repair')
+  // Kam by šel bez rozdělané práce.
+  const a = setup()
+  const wa = makeUnit(a.s, 0, 'worker', a.c.x, a.c.y)
+  wa.auto = true
+  for (let k = 0; k < 4 && !wa.work; k++) endTurn(a.s)
+  assert.ok(wa.work, 'bez rozdělané práce si najde pole sám')
+  const first = idx(a.s, wa.x, wa.y)
+  // Stejná hra, ale na jiném poli zbývá z dřívějška poslední tah práce.
+  const { s, c } = setup()
+  const i = pick(s, c).find(j => j !== first)!
+  assert.ok(i >= 0, 'najde se jiné pole k vylepšení')
+  const t = s.tiles[i], job = recommendJob(s, i, 0)!
+  t.job = job; t.jobLeft = 1
+  const w = makeUnit(s, 0, 'worker', c.x, c.y)
+  w.auto = true
+  for (let k = 0; k < 4 && !t.imp && t.forest === a.s.tiles[i].forest; k++) endTurn(s)
+  assert.ok(t.imp === job || (job === 'clear' && !t.forest), 'rozdělaná práce je do čtyř tahů hotová')
+  assert.equal(t.jobLeft, undefined)
+})
+
+test('rozdělaná stezka na poli s hotovým vylepšením: automatika ji dodělá', () => {
+  const { s, c, spot } = setup()
+  s.players[0].techs.push('wheel')
+  const i = idx(s, spot[0], spot[1]), t = s.tiles[i]
+  t.forest = false; t.t = 'hills'; t.res = null; t.imp = 'mine'; t.owner = 0; t.city = c.id
+  assert.equal(recommendJob(s, i, 0), null, 'hotové pole bez rozdělané práce automatiku nezajímá')
+  t.job = 'road'; t.jobLeft = 3
+  assert.equal(recommendJob(s, i, 0), 'road')
+  const w = makeUnit(s, 0, 'worker', c.x, c.y)
+  w.auto = true
+  for (let k = 0; k < 8 && !t.road; k++) endTurn(s)
+  assert.ok(t.road, 'stezka je hotová')
+  assert.equal(t.job, undefined)
+  assert.equal(t.imp, 'mine', 'lom zůstal stát')
 })

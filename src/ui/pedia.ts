@@ -2,7 +2,7 @@
 // Čte jen herní data, ne stav hry – jde tedy otevřít i z hlavního menu.
 import {
   BRANCHES, BRANCH_IDS, branchOf, CLEAR, BUILDINGS, BUILDING_IDS, ERAS, GOLDEN_TURNS, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, PLAYABLE, PROMOS, PROMO_IDS, RESOURCES, ROAD, TECHS, TECH_IDS,
-  TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost,
+  TERRAIN, TRADITIONS, TRADITION_IDS, TUNE, UNITS, UNIT_IDS, XP_LEVELS, traditionCost, unitFor,
   type BuildingId, type ImprovementId, type NationId, type ResourceId, type TechId, type TerrainId, type UnitDef, type UnitId, PROJECTS, OAK, SUNFLOWER, acornWord } from '../game/data.ts'
 import { GARRISON_SHARE, REPAIR_COST, BORDER_BASE, BORDER_STEP, POP_CAP, WALL_HP, WALL_MELEE, WALL_RANGED, CONQUEST_TURNS, RAM_BONUS, RAM_COVER, SIEGE_UNITS, SIEGE_VS_CITY, SIEGE_VS_UNIT, UNITS_PER_SOURCE, WONDER_TURNS, KIN_RULES, SEASON, SEASON_NAMES, SEASON_TEXT, COUNTER, kinSeasons, type Season } from '../game/rules.ts'
 import { CITY_WORD, kinUnitName, kinWay, WORLD_DESC } from '../game/world.ts'
@@ -15,7 +15,8 @@ export const PEDIA_TABS: [PediaTab, string][] = [
 ]
 const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter']
 /** Encyklopedie ukazuje jednotky jednoho rodu: zvláštní jednotky ostatních rodů se vynechají. */
-const shown = (id: UnitId, nation: NationId) => !UNITS[id].nation || UNITS[id].nation === nation
+/** Jednotky, které rod opravdu staví: bez cizích rodových a bez běžné, kterou mu nahrazuje vlastní rodová. */
+const shown = (id: UnitId, nation: NationId) => (!UNITS[id].nation || UNITS[id].nation === nation) && unitFor(nation, id) === id
 
 /** Odkaz na jiné heslo encyklopedie. */
 const link = (tab: PediaTab, id: string, text: string) => `<a class="pl" data-a="pedia" data-v="${tab}:${id}">${esc(text)}</a>`
@@ -64,13 +65,13 @@ function unitEntry(id: UnitId, nation: NationId): string {
     stat('move', d.move, 'Pohyb: kolik polí ujde za tah'),
   ].join('')
   const facts: string[] = []
-  if (d.nation && d.replaces) facts.push(fact('Jen', `${link('nations', d.nation, NATIONS[d.nation].name)}, místo jednotky ${unitLink(d.replaces)}`))
+  if (d.nation) facts.push(fact('Jen', link('nations', d.nation, NATIONS[d.nation].name)))
   facts.push(fact('Technologie', d.tech ? techLink(d.tech) : 'žádná, jde stavět od začátku'))
   if (d.needs) facts.push(fact('Surovina', esc(`${RESOURCES[d.needs].name} (jeden zdroj uživí ${UNITS_PER_SOURCE} jednotky)`)))
   if (d.sight) facts.push(fact('Rozhled', esc(`${d.sight} pole místo obvyklých 2`)))
-  const up = (d.upgrade ?? []).filter(o => shown(o, nation))
+  const up = [...new Set((d.upgrade ?? []).map(o => unitFor(nation, o)))].filter(o => shown(o, nation))
   if (up.length) facts.push(fact('Přezbrojení na', list(up.map(unitLink), ' nebo ')))
-  const from = UNIT_IDS.filter(o => UNITS[o].upgrade?.includes(id) && shown(o, nation))
+  const from = UNIT_IDS.filter(o => UNITS[o].upgrade?.some(t => unitFor(nation, t) === id) && shown(o, nation))
   if (from.length) facts.push(fact('Vzniká přezbrojením z', list(from.map(unitLink))))
   const variants = UNIT_IDS.filter(o => UNITS[o].replaces === id && shown(o, nation))
   if (variants.length) facts.push(fact('Obdoba rodu', list(variants.map(o => `${unitLink(o)} (${esc(NATIONS[UNITS[o].nation!].name)})`))))
@@ -82,12 +83,12 @@ function unitEntry(id: UnitId, nation: NationId): string {
 
 function unitsTab(nation: NationId): string {
   const left = new Set(UNIT_IDS)
-  let out = `<p class="plead">${esc('Cena se platí výrobou města, za žaludy lze rozestavěnou jednotku dokoupit. Jednotky s označením rodu jsou unikátní: staví je jen ten rod, a to místo běžné jednotky.')} ${esc(`Každý rod má jednotky ve své podobě a říká jim po svém; tady jsou tak, jak je má rod zvolený nahoře, včetně jeho vlastní jednotky (zvláštní jednotky ostatních rodů najdete po přepnutí rodu), a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}</p>`
+  let out = `<p class="plead">${esc('Cena se platí výrobou města, za žaludy lze rozestavěnou jednotku dokoupit. Jednotky s označením rodu jsou unikátní: staví je jen ten rod.')} ${esc(`Každý rod má jednotky ve své podobě a říká jim po svém; tady jsou tak, jak je má rod zvolený nahoře, včetně jeho vlastní jednotky (zvláštní jednotky ostatních rodů najdete po přepnutí rodu), a u každé je, jak jí říkají jinde. Čísla jsou základní: medvědí vojsko stojí o ${pct(KIN_RULES.bearCost)} víc a je o ${pct(KIN_RULES.bearStr)} silnější, křeččí je o ${pct(KIN_RULES.hoardWeak)} slabší a soví o ${pct(KIN_RULES.owlMelee)} slabší zblízka.`)}</p>`
   for (const [, title, test] of UNIT_GROUPS) {
     const all = [...left].filter(id => test(UNITS[id]))
     for (const id of all) left.delete(id)
     const ids = all.filter(id => shown(id, nation))
-    // Unikátní jednotka hned za tou, kterou nahrazuje.
+    // Unikátní jednotka na místě té, kterou nahrazuje.
     ids.sort((a, b) => ids.indexOf(UNITS[a].replaces ?? a) - ids.indexOf(UNITS[b].replaces ?? b) || (UNITS[a].replaces ? 1 : 0) - (UNITS[b].replaces ? 1 : 0))
     if (ids.length) out += `<h4>${title}</h4><div class="pgrid">${ids.map(id => unitEntry(id, nation)).join('')}</div>`
   }
@@ -119,7 +120,7 @@ export function techArtUrl(id: TechId, nation: NationId): string {
   if (id === 'irrigation') return `${UI}r_wheat.png`
   if (id === 'empire') return `${UI}ic_${goldIcon()}.png`
   const unit = UNIT_IDS.find(u => UNITS[u].tech === id && !UNITS[u].replaces)
-  if (unit) return unitIconUrl(unit, nation)
+  if (unit) return unitIconUrl(unitFor(nation, unit), nation)
   const b = BUILDING_IDS.find(o => BUILDINGS[o].tech === id)
   if (b) return `${UI}b_${b}.png`
   const imp = (Object.keys(IMPROVEMENTS) as ImprovementId[]).find(i => IMPROVEMENTS[i].tech === id)
@@ -167,7 +168,7 @@ function nationsTab(): string {
       // Slovo pro sídlo je vlastní jméno věci: slovník světa ho nesmí přepsat slovem toho, kdo se dívá.
       ...(home ? [fact('Sídlu říkají', home)] : []),
       // Na kartě rodu se jednotky jmenují tak, jak jim říká on, ne ten, kdo se dívá.
-      fact('Jednotka rodu', `${link('units', n.unique, kinUnitName(id, n.unique))} místo jednotky ${link('units', UNITS[n.unique].replaces!, kinUnitName(id, UNITS[n.unique].replaces!))}; nestárne – s každým věkem sílí`),
+      fact('Jednotka rodu', `${link('units', n.unique, kinUnitName(id, n.unique))}; nestárne – s každým věkem sílí`),
       ...(NATION_BUILDING[id] ? [fact('Stavba rodu', `${link('buildings', `n_${id}`, NATION_BUILDING[id]!.name)} místo stavby ${buildingLink(NATION_BUILDING[id]!.base)}: ${esc(NATION_BUILDING[id]!.desc)}`)] : []),
       ...(year ? [`<div class="pyear"><i>Rok</i>${SEASONS.map(sn => `<span class="${sn}">${ic(sn, 's')}<b>${esc(SEASON_NAMES[sn])}</b> ${esc(year[sn])}</span>`).join('')}</div>`] : []),
       fact('Vede-li ho počítač', esc(`${p.name}. ${p.desc}`)),

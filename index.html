@@ -28,6 +28,13 @@
 <body>
   <div id="game"></div>
   <div id="ui"></div>
+  <!-- Malá obrazovka (telefon i na šířku): hra se tam hrát nedá, řekne to rovnou. Pravidlo je ve style.css. -->
+  <div id="small" role="alertdialog" aria-labelledby="small-h">
+    <img src="/assets/ui/em_aur.png" alt="">
+    <h2 id="small-h">Starý dub potřebuje větší obrazovku</h2>
+    <p>Hra je dělaná pro počítač nebo tablet: mapa a ovládání se na telefon nevejdou, ani když ho otočíte na šířku. Otevřete ji prosím na větší obrazovce, nebo zvětšete okno prohlížeče.</p>
+    <button class="btn" id="small-go">Zkusit to přesto</button>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ Lidé z kraje odešli a nechali po sobě prázdné vsi. Zvířata, která se o
 | Starý trůn | Starý dub |
 | Sluneční chrám (div) | Velký sněm |
 | Ruiny Starého trůnu | Opuštěná lidská ves |
-| Barbaři, piráti | Krysí tlupy, krysí vory |
+| Barbaři, piráti | Krysí tlupy; z moře připlouvají na labutích |
 | Barbarský tábor | Krysí doupě |
 | Městský stát | Svobodný kmen veverek: osada v dubovém pařezu, na stráži veverky |
 | Kmenová vesnice | Poustevna starého zvířete |
@@ -99,7 +99,7 @@ Každý druh říká jednotkám po svém (`KIN_UNITS` v `src/game/world.ts`). H
 | | Stěhovaví | Hrabáči | Průzkumník | Pěšák | S bodci | Střelec | Těžký střelec | Rychlý | Těžká pěchota | V krunýři | Těžký rychlý |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Bobři | Hrázaři | Hlodáči | Potápěč | Pleskač | Kůlař | Vrhač třísek | Vrhač polen | Peřejník | Zubáč | Kůrník | Hrázný |
-| Jezevci | Hloubiči | Kutáči | Slídil | Drápáč | Trnáč | Vrhač hrud | Vrhač kamení | Dusal | Sekáč | Krunýřník | Pruhatec |
+| Jezevci | Hloubiči | Kutáči | Slídil | Drápáč | Trnáč | Vrhač hrud | Vrhač kamení | Dusal | Drápník | Krunýřník | Pruhatec |
 | Vydry | Přeplavci | Rákosníci | Proudař | Oblázkář | Mušlonoš | Vrhač mušlí | Harpunář | Kluzák | Ostrozub | Lasturník | Vírník |
 | Lišky | Poutníci | Hrabáči | Čenich | Rafan | Ostnáč | Stopař | Vrhač žaludů | Úskočník | Drápník | Pancéřník | Rudochvost |
 | Vlci | Kočovníci | Hrabáči | Čenich | Tesák | Ostnohřbet | Vrhač kostí | Kostěný střelec | Štvanec | Trhač | Hřivnáč | Stepní vichr |
@@ -107,7 +107,7 @@ Každý druh říká jednotkám po svém (`KIN_UNITS` v `src/game/world.ts`). H
 | Medvědi | Brtníci | Kamenáři | Větřil | Tlapáč | Kůlonoš | Balvanář | Skalomet | Dupák | Drtič | Skalák | Hromotluk |
 | Sovy | Hnízdiči | Větvičkáři | Bystrozrak | Strážce svitků | Zobáč | Brkostřel | Noční střelec | Střemhlav | Spár | Výr | Noční lovec |
 
-(V tabulce je u každého druhu jednotka, kterou opravdu staví – tedy i jeho národní jednotka místo běžné.)
+(V tabulce je u každého druhu jednotka, kterou opravdu staví – tedy jeho rodová jednotka místo běžné. Běžnou takový druh nestaví a ve hře o ní nikde nečte.)
 
 ## Dobývání a plavidla podle druhu
 
@@ -162,6 +162,7 @@ Hotovo:
 
 - ~~Volba světa v nové hře~~ (od 6. 12. 2026 je hra jen zvířecí).
 - Osm druhů se jmény, vůdci, sídly a příběhem; krysáci místo barbarů a svobodné kmeny místo městských států.
+- **Labutě jako třetí havěť** (`SWAN` v data.ts, `swanTurn` v ai.ts, `swanBite` a `swanAppetite` v rules.ts): nájezd z moře připlouvá na labuti (`u_bswan`), naloděná havěť se kreslí na labuti s jezdcem (`u_bbarbboat`). Labuť se usadí u břehu cizího území, aspoň 2 pole od sídla, a pole břehu vedle ní nejde obdělávat. Při zpracování sídla mu sežere 2 jídla za každé takové pole, ze zásoby i z přírůstku toho tahu, ne pod nulu. Sama neútočí, brání se silou 4 a zbavit se jí jde jen zabitím; zblízka na ni dosáhne i pozemní jednotka ze břehu (na vodu za ní nepostoupí), palisády na ni nestřílejí, odměna není. V zimě odpluje. Starý pirátský vor (`pirateShip`) zůstal jen kvůli rozehraným hrám.
 - **Veverky jako druhá havěť** (`SQUIRREL` v data.ts, `squirrelTurn` v ai.ts): patří hráči krysáků, ale kreslí se jako veverka se žaludem (`u_bfreesquirrel`); nebojují, kradou žaludy u sídel a chycená veverka lup vydá. Sovy mají proti krysákům a veverkám +50 % síly.
 - Přejmenované všechny jednotky, stavby, technologie, suroviny a národní stavby; slovník výrazů pro texty z pravidel.
 - **Vlastní slovo pro sídlo** podle druhu hráče: hradiště (bobři), sklepení (jezevci), kotviště (vydry), nořiště (lišky), ležení (vlci), skladiště (křečci), zimoviště (medvědi), hnízdo (sovy); krysáci mají smetiště, svobodné kmeny sídlo. Všechna slova jsou středního rodu jako „město“, aby ve větách seděla shoda. Hráč vidí své slovo i u cizích sídel.

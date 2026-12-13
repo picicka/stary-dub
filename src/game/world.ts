@@ -11,22 +11,29 @@ export const WORLD_DESC = 'Lidé z kraje odešli. Osm zvířecích říší se p
  */
 const KIN_UNITS: Partial<Record<NationId, Partial<Record<UnitId, string>>>> = {
   // Bobři: voda, zuby, klády a hráze.
-  aur: { settler: 'Hrázaři', worker: 'Hlodáči', trader: 'Nůšař', scout: 'Potápěč', warrior: 'Pleskač', spearman: 'Kůlař', archer: 'Vrhač třísek', crossbow: 'Vrhač polen', horseman: 'Peřejník', chariot: 'Dřevovoz', swordsman: 'Zubáč', manatarms: 'Kůrník', knight: 'Hrázný', catapult: 'Kácič', trebuchet: 'Stromolam', ram: 'Podhryz', galley: 'Plť', trireme: 'Plovoucí hráz' },
+  aur: { settler: 'Hrázaři', worker: 'Hlodáči', trader: 'Nůšař', scout: 'Potápěč', warrior: 'Pleskač', spearman: 'Kůlař', archer: 'Vrhač třísek', crossbow: 'Vrhač polen', chariot: 'Peřejník', swordsman: 'Zubáč', manatarms: 'Kůrník', knight: 'Hrázný', catapult: 'Kácič', trebuchet: 'Stromolam', ram: 'Podhryz', galley: 'Plť', trireme: 'Plovoucí hráz' },
   // Jezevci: drápy, podzemí, umíněnost.
-  khar: { settler: 'Hloubiči', worker: 'Kutáči', trader: 'Tlumokář', scout: 'Slídil', warrior: 'Drápáč', spearman: 'Trnáč', archer: 'Vrhač hrud', crossbow: 'Vrhač kamení', horseman: 'Dusal', swordsman: 'Drápník', axeman: 'Sekáč', manatarms: 'Krunýřník', knight: 'Pruhatec', catapult: 'Podkopník', trebuchet: 'Podkopmistr', ram: 'Rozrývač', galley: 'Necky', trireme: 'Koryto' },
+  khar: { settler: 'Hloubiči', worker: 'Kutáči', trader: 'Tlumokář', scout: 'Slídil', warrior: 'Drápáč', spearman: 'Trnáč', archer: 'Vrhač hrud', crossbow: 'Vrhač kamení', horseman: 'Dusal', axeman: 'Drápník', manatarms: 'Krunýřník', knight: 'Pruhatec', catapult: 'Podkopník', trebuchet: 'Podkopmistr', ram: 'Rozrývač', galley: 'Necky', trireme: 'Koryto' },
   // Vydry: peřeje, oblázky, mušle.
-  thal: { settler: 'Přeplavci', worker: 'Rákosníci', trader: 'Mušlař', scout: 'Proudař', warrior: 'Oblázkář', spearman: 'Trojzubec', hoplite: 'Mušlonoš', archer: 'Vrhač mušlí', crossbow: 'Harpunář', horseman: 'Kluzák', swordsman: 'Ostrozub', manatarms: 'Lasturník', knight: 'Vírník', catapult: 'Škeblomet', trebuchet: 'Přílivový prak', ram: 'Splavník', galley: 'Vodní hlídka', trireme: 'Proudová stráž' },
+  thal: { settler: 'Přeplavci', worker: 'Rákosníci', trader: 'Mušlař', scout: 'Proudař', warrior: 'Oblázkář', hoplite: 'Mušlonoš', archer: 'Vrhač mušlí', crossbow: 'Harpunář', horseman: 'Kluzák', swordsman: 'Ostrozub', manatarms: 'Lasturník', knight: 'Vírník', catapult: 'Škeblomet', trebuchet: 'Přílivový prak', ram: 'Splavník', galley: 'Vodní hlídka', trireme: 'Proudová stráž' },
   // Lišky: psovité šelmy – čenich jim patří; lest a les.
-  sylv: { settler: 'Poutníci', worker: 'Hrabáči', trader: 'Handlíř', scout: 'Čenich', warrior: 'Rafan', spearman: 'Ostnáč', archer: 'Prakovník', hunter: 'Stopař', crossbow: 'Vrhač žaludů', horseman: 'Úskočník', swordsman: 'Drápník', manatarms: 'Pancéřník', knight: 'Rudochvost', catapult: 'Šiškomet', trebuchet: 'Žhavomet', ram: 'Podpalovač', galley: 'Kánoe', trireme: 'Válečná kánoe' },
+  sylv: { settler: 'Poutníci', worker: 'Hrabáči', trader: 'Handlíř', scout: 'Čenich', warrior: 'Rafan', spearman: 'Ostnáč', hunter: 'Stopař', crossbow: 'Vrhač žaludů', horseman: 'Úskočník', swordsman: 'Drápník', manatarms: 'Pancéřník', knight: 'Rudochvost', catapult: 'Šiškomet', trebuchet: 'Žhavomet', ram: 'Podpalovač', galley: 'Kánoe', trireme: 'Válečná kánoe' },
   // Vlci: smečka, tesáky, pláň.
-  tark: { settler: 'Kočovníci', worker: 'Hrabáči', trader: 'Soumar', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', horseman: 'Štváč', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Hřivnáč', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
+  tark: { settler: 'Kočovníci', worker: 'Hrabáči', trader: 'Soumar', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Hřivnáč', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
   // Křečci: líce, zrní, spižírny.
-  zahi: { settler: 'Spižírníci', worker: 'Zrnaři', trader: 'Hokynář', scout: 'Čmuchal', warrior: 'Lícník', spearman: 'Osinář', archer: 'Zrnomet', camel: 'Lícní střelec', crossbow: 'Ořechomet', horseman: 'Kolař', swordsman: 'Hryzal', manatarms: 'Slupkáč', knight: 'Zlatolíc', catapult: 'Ořechový prak', trebuchet: 'Kaštanomet', ram: 'Válec', galley: 'Skořápka', trireme: 'Tykev' },
+  zahi: { settler: 'Spižírníci', worker: 'Zrnaři', trader: 'Hokynář', scout: 'Čmuchal', warrior: 'Lícník', spearman: 'Osinář', camel: 'Lícní střelec', crossbow: 'Ořechomet', horseman: 'Kolař', swordsman: 'Hryzal', manatarms: 'Slupkáč', knight: 'Zlatolíc', catapult: 'Ořechový prak', trebuchet: 'Kaštanomet', ram: 'Válec', galley: 'Skořápka', trireme: 'Tykev' },
   // Medvědi: tlapy, med, skály.
   morv: { settler: 'Brtníci', worker: 'Kamenáři', trader: 'Medonoš', scout: 'Větřil', warrior: 'Tlapáč', spearman: 'Kůlonoš', archer: 'Balvanář', crossbow: 'Skalomet', horseman: 'Dupák', swordsman: 'Drtič', manatarms: 'Skalák', knight: 'Hromotluk', catapult: 'Balvanomet', ballista: 'Sosnomet', trebuchet: 'Horotřas', ram: 'Bořič', galley: 'Kmen', trireme: 'Dvojkmen' },
   // Sovy: oči, křídla, noc.
-  lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', trader: 'Brašnář', scout: 'Bystrozrak', warrior: 'Pařát', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
+  lume: { settler: 'Hnízdiči', worker: 'Větvičkáři', trader: 'Brašnář', scout: 'Bystrozrak', templar: 'Strážce svitků', spearman: 'Zobáč', archer: 'Brkostřel', crossbow: 'Noční střelec', horseman: 'Střemhlav', swordsman: 'Spár', manatarms: 'Výr', knight: 'Noční lovec', catapult: 'Kamenonoš', trebuchet: 'Hromonoš', ram: 'Klovač', galley: 'Letka', trireme: 'Noční letka' },
 }
+// Běžnou jednotku, kterou rodu nahrazuje jeho rodová, rod nestaví: kde na ni text narazí (výzkum, hlášení), stojí jméno rodové.
+for (const [n, own] of Object.entries(KIN_UNITS) as [NationId, Partial<Record<UnitId, string>>][]) {
+  const u = NATIONS[n].unique, base = UNITS[u].replaces
+  if (base) own[base] = own[u] ?? UNITS[u].name
+}
+/** Co vrhá základní střelec rodu (4. pád, do popisu jednotky místo obecných kamenů). */
+const KIN_AMMO: Partial<Record<NationId, string>> = { aur: 'třísky', khar: 'hroudy', thal: 'mušle', tark: 'kosti', zahi: 'zrní', morv: 'balvany', lume: 'brka' }
 /**
  * Jméno jednotky, jak jí říká daný rod. Cizí jméno, které se shoduje s obecným (liščí Čenich, krysí Rváč), by worldText
  * přepsal na jméno rodu, který se dívá; proto dostane dovnitř neviditelný spojovač slov (U+2060) a převod ho mine.
@@ -134,6 +141,13 @@ export function setViewer(nation: NationId | null): void {
         if (nu !== u) { TECHS[tid].unlocks = nu; viewSaved.push(() => { TECHS[tid].unlocks = u }) }
       }
     }
+  }
+  // Střelec každého rodu vrhá to, podle čeho se jmenuje.
+  const ammo = nation ? KIN_AMMO[nation] : undefined
+  if (ammo) {
+    const old = UNITS.archer.desc
+    UNITS.archer.desc = old.replace('kameny', ammo)
+    viewSaved.push(() => { UNITS.archer.desc = old })
   }
   buildUnitTerms(own)
   const w = nation ? CITY_WORD[nation] : undefined

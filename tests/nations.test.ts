@@ -6,9 +6,10 @@ import { NATIONS, PLAYABLE, UNITS, unitFor, type NationId } from '../src/game/da
 import { buyPrice, salePrice } from '../src/game/diplo.ts'
 import {
   KIN_RULES,
-  availableTechs, citiesOf, cityStrength, cityYields, drainEvents, foundCity, idx, itemCost, makeUnit, maxMoves, tileYield, unitStrength, unitsOf,
+  availableTechs, canBuildUnit, citiesOf, cityStrength, cityYields, drainEvents, foundCity, idx, itemCost, makeUnit, maxMoves, tileYield, unitStrength, unitsOf,
 } from '../src/game/rules.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
+import { kinUnitName } from '../src/game/world.ts'
 
 const settler = (s: GameState, pid: number) => unitsOf(s, pid).find(u => u.type === 'settler')!
 
@@ -24,6 +25,21 @@ test('osm rodů: každý má vlastní unikátní jednotku a úplná data', () =>
   }
   assert.equal(uniques.size, 8)
   assert.equal(new Set(PLAYABLE.map(n => NATIONS[n].color)).size, 8, 'barvy rodů se neopakují')
+})
+
+test('rodová jednotka běžnou nahrazuje: běžnou rod nestaví a jmenuje ji po rodové', () => {
+  for (const n of PLAYABLE) {
+    const s = createGame(n, 'normal', 'random', 77, 0)
+    const c = foundCity(s, settler(s, 0))!
+    assert.ok(c, `${n}: město založeno`)
+    const d = UNITS[NATIONS[n].unique], base = d.replaces!
+    for (const t of [d.tech, UNITS[base].tech]) if (t && !s.players[0].techs.includes(t)) s.players[0].techs.push(t)
+    assert.ok(canBuildUnit(s, c, NATIONS[n].unique, true), `${n}: rodová jde stavět`)
+    assert.ok(!canBuildUnit(s, c, base, true), `${n}: nahrazená běžná stavět nejde`)
+    assert.equal(kinUnitName(n, base), kinUnitName(n, NATIONS[n].unique), `${n}: nahrazená se jmenuje jako rodová`)
+  }
+  assert.equal(kinUnitName('aur', 'chariot').replace('\u2060', ''), 'Peřejník')
+  assert.equal(kinUnitName('khar', 'axeman').replace('\u2060', ''), 'Drápník')
 })
 
 test('počet rodů: 2 až 8, lidé první, krysáci poslední', () => {
