@@ -37,10 +37,13 @@ export interface HostEnd {
   close(): void
 }
 
-export interface Member { name: string; nation: NationId; online: boolean; host: boolean }
+export interface Member { name: string; nation: NationId; online: boolean; host: boolean; /** Místo v běžící hře je volné: může si ho vzít kdokoli, kdo se připojí. */ open?: boolean }
+
+/** Pozice z uložené hry, kterou si hráči v místnosti rozebírají: rod a jméno toho, kdo za něj hrál naposled. */
+export interface Slot { nation: NationId; name: string; /** Rod už ve hře nežije: pozice se nenabízí. */ dead?: boolean }
 
 /** Místnost, jak ji vidí jeden hráč (`you` = jeho pořadí, zároveň číslo hráče ve hře). */
-export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Rody soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean }
+export interface Lobby { code: string; info: string; max: number; members: Member[]; /** Rody soupeřů vedených počítačem, které přidal hostitel; každý zabírá jedno místo. */ bots: NationId[]; you: number; started: boolean; /** Místnost nad uloženou hrou: pozice k rozebrání (rody jsou dané, nevybírají se). */ slots?: Slot[] }
 
 /** Co síťová vrstva potřebuje od hry. */
 export interface NetGame {
@@ -79,17 +82,19 @@ export interface NetEvents {
 }
 
 /** Uložená sestava hráčů, aby šla rozehraná hra znovu hostit. */
-export interface SavedSeat { token: string; name: string; nation: NationId }
+export interface SavedSeat { token: string; name: string; nation: NationId; open?: boolean }
 
 interface Peer extends SavedSeat { link: Link | null; ready: boolean; pending: Msg[] }
 
 export class HostSession {
   readonly role = 'host' as const
-  readonly seat = 0
+  /** Místo hostitele (číslo hráče ve hře); u nové hry 0, u načtené podle zvolené pozice. */
+  seat = 0
   readonly code: string
   started = false
   private peers: Peer[]
   private bots: NationId[] = []
+  private slots: Slot[] | null = null
   /** Pořadí posledního provedeného příkazu a počet přijatých, které na provedení čekají. */
   private seq = 0
   private queued = 0
@@ -101,22 +106,26 @@ export class HostSession {
   private game: NetGame
   private ev: NetEvents
 
-  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; version: string; resume?: SavedSeat[] }, game: NetGame, ev: NetEvents) {
+  constructor(end: HostEnd, o: { code: string; name: string; token: string; max: number; info: string; version: string; resume?: SavedSeat[]; /** Místo hostitele v obnovené hře. */ seat?: number; /** Hra ze souboru: pozice k rozebrání a rody, které vede počítač. */ slots?: Slot[]; bots?: NationId[] }, game: NetGame, ev: NetEvents) {
     this.end = end; this.code = o.code; this.max = o.max; this.info = o.info; this.version = o.version; this.game = game; this.ev = ev
     const blank = { link: null, ready: false, pending: [] }
-    if (o.resume) { this.peers = o.resume.map(m => ({ ...m, ...blank, pending: [] })); this.started = true }
-    else this.peers = [{ token: o.token, name: o.name, nation: PLAYABLE[0], ...blank }]
+    if (o.resume) { this.peers = o.resume.map(m => ({ ...m, ...blank, pending: [] })); this.started = true; this.seat = Math.max(0, Math.min(this.peers.length - 1, o.seat ?? 0)) }
+    else if (o.slots?.length) {
+      // Hostitel si sedne na pozici, kde hrál někdo jeho jména, jinak na první.
+      this.slots = o.slots.map(s => ({ ...s })); this.bots = (o.bots ?? []).slice(); this.max = this.slots.length
+      this.peers = [{ token: o.token, name: o.name, nation: (this.slots.find(s => !s.dead && s.name && s.name === o.name) ?? this.slots.find(s => !s.dead) ?? this.slots[0]).nation, ...blank }]
+    } else this.peers = [{ token: o.token, name: o.name, nation: PLAYABLE[0], ...blank }]
     end.onLink = l => this.accept(l)
   }
 
   get ready(): boolean { return this.started }
   /** Nečeká na provedení žádný cizí příkaz. */
   get idle(): boolean { return this.queued === 0 }
-  online(seat: number): boolean { return seat === 0 || !!this.peers[seat]?.link }
-  seats(): SavedSeat[] { return this.peers.map(p => ({ token: p.token, name: p.name, nation: p.nation })) }
+  online(seat: number): boolean { return seat === this.seat || !!this.peers[seat]?.link }
+  seats(): SavedSeat[] { return this.peers.map(p => ({ token: p.token, name: p.name, nation: p.nation, ...(p.open ? { open: true } : {}) })) }
 
-  lobby(you = 0): Lobby {
-    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === 0 })) }
+  lobby(you = this.seat): Lobby {
+    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === this.seat, ...(p.open ? { open: true } : {}) })), ...(this.slots ? { slots: this.slots } : {}) }
   }
 
   private announce(): void {
@@ -127,7 +136,8 @@ export class HostSession {
   /** Změna nastavení hry, dokud se čeká v místnosti. */
   setInfo(info: string, max: number): void { this.info = info; this.max = max; this.announce() }
 
-  pick(nation: NationId, seat = 0): void {
+  pick(nation: NationId, seat = this.seat): void {
+    if (this.slots && !this.slots.some(s => s.nation === nation && !s.dead)) return
     if (this.started || this.bots.includes(nation) || this.peers.some((p, i) => i !== seat && p.nation === nation)) return
     this.peers[seat].nation = nation
     this.announce()
@@ -135,8 +145,9 @@ export class HostSession {
 
   /** První rod, který nemá žádný hráč ani počítač (hledá se od `from`). */
   private freeNation(from = 0): NationId | undefined {
-    for (let k = 0; k < PLAYABLE.length; k++) {
-      const n = PLAYABLE[(from + k) % PLAYABLE.length]
+    const pool = this.slots ? this.slots.filter(s => !s.dead).map(s => s.nation) : PLAYABLE
+    for (let k = 0; k < pool.length; k++) {
+      const n = pool[(from + k) % pool.length]
       if (!this.bots.includes(n) && !this.peers.some(p => p.nation === n)) return n
     }
     return undefined
@@ -145,20 +156,20 @@ export class HostSession {
   /** Hostitel přidá soupeře vedeného počítačem na volné místo. */
   addBot(): void {
     const n = this.freeNation()
-    if (this.started || !n || this.peers.length + this.bots.length >= this.max) return
+    if (this.started || this.slots || !n || this.peers.length + this.bots.length >= this.max) return
     this.bots.push(n)
     this.announce()
   }
 
   removeBot(i: number): void {
-    if (this.started || i < 0 || i >= this.bots.length) return
+    if (this.started || this.slots || i < 0 || i >= this.bots.length) return
     this.bots.splice(i, 1)
     this.announce()
   }
 
   /** Dá soupeři další volný rod v pořadí. */
   cycleBot(i: number): void {
-    if (this.started || i < 0 || i >= this.bots.length) return
+    if (this.started || this.slots || i < 0 || i >= this.bots.length) return
     const n = this.freeNation(PLAYABLE.indexOf(this.bots[i]) + 1)
     if (!n) return
     this.bots[i] = n
@@ -176,14 +187,20 @@ export class HostSession {
     if (m.t === 'hello') {
       this.ev.note?.(`hostitel: ohlásil se ${m.name || 'hráč'}, verze ${m.v} (moje ${this.version})`)
       if (m.v !== this.version) { this.deny(link, 'Hostitel má jinou verzi hry. Obnovte oba stránku a zkuste to znovu.'); return }
-      let i = this.peers.findIndex((p, k) => k > 0 && p.token === m.token)
+      let i = this.peers.findIndex((p, k) => k !== this.seat && p.token === m.token)
+      if (i < 0 && this.started) {
+        // Běžící hra: nový hráč smí jen na místo, které je volné (po načtení ze souboru ho nikdo neobsadil, nebo ho hostitel uvolnil).
+        i = this.peers.findIndex((p, k) => k !== this.seat && p.open && !p.link)
+        if (i < 0) { this.deny(link, 'Tato hra už běží a nemá volné místo. Hostitel může uvolnit místo hráče, který nemá spojení.'); return }
+        this.peers[i].token = m.token; this.peers[i].name = m.name.slice(0, 20) || 'Hráč'
+      }
       if (i < 0) {
-        if (this.started) { this.deny(link, 'Tato hra už běží a nové hráče nepřijímá.'); return }
-        if (this.peers.length + this.bots.length >= this.max) { this.deny(link, 'Hra je plná.'); return }
-        const free = this.freeNation()!
+        const free = this.slots ? this.freeNation() : this.peers.length + this.bots.length >= this.max ? undefined : this.freeNation()
+        if (!free) { this.deny(link, 'Hra je plná.'); return }
         i = this.peers.push({ token: m.token, name: m.name.slice(0, 20) || 'Hráč', nation: free, link: null, ready: false, pending: [] }) - 1
       }
       const p = this.peers[i]
+      delete p.open
       // Totéž místo z nového spojení (obnovená stránka): staré zavřít bez povyku.
       // Starému oknu se řekne, ať se nevrací – jinak by se obě přetahovala o jedno místo.
       if (p.link && p.link !== link) this.deny(p.link, 'Na vaše místo ve hře se připojilo jiné okno.')
@@ -193,7 +210,7 @@ export class HostSession {
       if (this.started) { this.ev.rejoined(i); this.sync(p, false) }
       return
     }
-    if (seat < 1) return
+    if (seat < 0 || seat === this.seat) return
     const p = this.peers[seat]
     if (m.t === 'pick') this.pick(m.nation, seat)
     else if (m.t === 'leave') { link.close(); this.drop(link) }
@@ -209,7 +226,7 @@ export class HostSession {
         // Pořadí dostane příkaz až ve chvíli provedení – mezitím mohl hostitel táhnout sám.
         const h = await this.game.apply(seat, m.cmd, turn, () => { n = ++this.seq; this.relay({ t: 'cmd', n, pid: seat, cmd: m.cmd }, -1) })
         // Na konci tahu si všichni porovnají otisk stavu s hostitelovým.
-        if (turn && n) this.relay({ t: 'hash', n, h }, 0)
+        if (turn && n) this.relay({ t: 'hash', n, h }, this.seat)
       }).catch(e => console.error(e)).then(() => { this.queued -= 1 })
     }
   }
@@ -226,8 +243,8 @@ export class HostSession {
     this.peers.forEach((p, i) => { if (i !== except) p.link?.send(m) })
   }
 
-  say(text: string): void { this.tell({ t: 'chat', from: 0, text: text.slice(0, CHAT_MAX) }, 0) }
-  ring(): void { this.tell({ t: 'ring', from: 0 }, 0) }
+  say(text: string): void { this.tell({ t: 'chat', from: this.seat, text: text.slice(0, CHAT_MAX) }, this.seat) }
+  ring(): void { this.tell({ t: 'ring', from: this.seat }, this.seat) }
 
   private relay(m: Msg, except: number): void {
     this.peers.forEach((p, i) => {
@@ -252,7 +269,7 @@ export class HostSession {
 
   private drop(link: Link): void {
     const i = this.peers.findIndex(p => p.link === link)
-    if (i < 1) return
+    if (i < 0 || i === this.seat) return
     const p = this.peers[i]
     p.link = null; p.ready = false; p.pending = []
     this.ev.note?.(`hostitel: spojení s hráčem ${p.name} skončilo`)
@@ -263,17 +280,59 @@ export class HostSession {
 
   /** Hra začíná: stav už je v hostitelově hře, ostatní ho dostanou. */
   start(): void {
+    const saved = !!this.slots
+    this.slots = null
     this.started = true
     this.seq = 0
     this.announce()
-    for (const p of this.peers.slice(1)) this.sync(p, true)
+    // Načtená hra pokračuje, kde skončila: úvodní okno mise se neukazuje.
+    this.peers.forEach((p, i) => { if (i !== this.seat) this.sync(p, !saved) })
+  }
+
+  /**
+   * Hra ze souboru: seřadí hráče podle pozic uložené hry (pořadí = číslo hráče ve hře) a vrátí, které pozice někdo obsadil.
+   * Neobsazené zůstanou volné – povede je počítač, dokud se na ně někdo nepřipojí. Volá se těsně před `start`.
+   */
+  arrange(): boolean[] {
+    if (!this.slots || this.started) return this.peers.map(() => true)
+    const host = this.peers[this.seat]
+    const taken = this.slots.map(s => this.peers.some(p => p.nation === s.nation))
+    this.peers = this.slots.map(s => this.peers.find(p => p.nation === s.nation) ?? { token: `volne-${Math.random().toString(36).slice(2)}`, name: s.name || 'Volné místo', nation: s.nation, link: null, ready: false, pending: [], ...(s.dead ? {} : { open: true }) })
+    this.seat = this.peers.indexOf(host)
+    return taken
+  }
+
+  /**
+   * Hostitel přesadí hráče: sestavy na místech `a` a `b` se prohodí (jedno z nich bývá volné nebo bez spojení).
+   * Připojení hráči dostanou stav hry s novým číslem místa. Smí přesadit i sám sebe.
+   */
+  move(a: number, b: number): boolean {
+    const pa = this.peers[a], pb = this.peers[b]
+    if (!this.started || a === b || !pa || !pb) return false
+    this.peers[a] = pb; this.peers[b] = pa
+    // Volné místo nenese jméno toho, kdo hrál jinde.
+    for (const p of [pa, pb]) if (p.open && !p.link) p.name = 'Volné místo'
+    if (this.seat === a) this.seat = b
+    else if (this.seat === b) this.seat = a
+    this.announce()
+    for (const p of [pa, pb]) if (p.link) this.sync(p, false)
+    return true
+  }
+
+  /** Hostitel uvolní místo hráče, který nemá spojení: může si ho vzít kdokoli, kdo se připojí kódem místnosti. */
+  release(seat: number): boolean {
+    const p = this.peers[seat]
+    if (!this.started || !p || seat === this.seat || p.link) return false
+    p.open = true
+    this.announce()
+    return true
   }
 
   /** Příkaz provedený u hostitele (jeho vlastní, nebo ukončení tahu za odpojeného hráče). */
   local(pid: number, cmd: Command, h?: string): void {
     this.seq += 1
-    this.relay({ t: 'cmd', n: this.seq, pid, cmd }, 0)
-    if (h) this.relay({ t: 'hash', n: this.seq, h }, 0)
+    this.relay({ t: 'cmd', n: this.seq, pid, cmd }, this.seat)
+    if (h) this.relay({ t: 'hash', n: this.seq, h }, this.seat)
   }
 
   /** Hostitel nic nepředpovídá: jeho stav je ten platný. */

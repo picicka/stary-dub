@@ -88,7 +88,9 @@ const HILL_MOUNDS = [
   [[11, 11, 9, 7], [24, 19, 6.5, 5], [6, 21, 5.5, 4]],
 ]
 const HILL_RAMP = ["K", "e", "A", "q"]
-const hillArt = (variant, S) => (c) => {
+// `ramp`: tráva, nebo sníh pro zimní podobu (`_s`).
+const HILL_SNOW = ["t", "u", "W", "w"]
+const hillArt = (variant, S, ramp = HILL_RAMP) => (c) => {
   const ms = HILL_MOUNDS[variant]
   // stín na zemi
   for (const [cx, cy, rx, ry] of ms) for (let y = 0; y < 32 * S; y++) for (let x = 0; x < 32 * S; x++) {
@@ -109,13 +111,15 @@ const hillArt = (variant, S) => (c) => {
       // obrys: tmavý po pravé straně a u úpatí, nahoře vlevo jen světlá hrana
       const rim = r2 > 0.8 && nx > -0.1, base = fy > foot - 1.2
       const k = rim || base ? 0 : b > 0.9 ? 3 : b > 0.5 ? 2 : b > 0.12 ? 1 : 0
-      c.px(x, y, HILL_RAMP[k])
+      c.px(x, y, ramp[k])
     }
   }
 }
 for (let i = 1; i <= 2; i++) {
   sprite("f_hills_" + i, { w: 32, h: 32 }, clip(inHex, hillArt(i - 1, 1)))
   sprite("fh_hills_" + i, { w: 64, h: 64 }, clip((x, y) => inHex(x >> 1, y >> 1), hillArt(i - 1, 2)))
+  sprite("f_hills_" + i + "_s", { w: 32, h: 32 }, clip(inHex, hillArt(i - 1, 1, HILL_SNOW)))
+  sprite("fh_hills_" + i + "_s", { w: 64, h: 64 }, clip((x, y) => inHex(x >> 1, y >> 1), hillArt(i - 1, 2, HILL_SNOW)))
 }
 
 // water: base + drifting glints

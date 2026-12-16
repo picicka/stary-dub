@@ -2,6 +2,7 @@
 import type { Hud } from './hud.ts'
 import { isMusicOn, isMuted, musicVolume, nowPlaying, playback, sfxVolume, trackList } from '../audio.ts'
 import { NB, esc, ic, tip } from './hud.ts'
+import { NATIONS } from '../game/data.ts'
 
 /** Přepínač, který ukazuje stav (Zapnuto / Vypnuto), ne akci: polohou jezdce, barvou i slovem. */
 function sw(action: string, on: boolean, tipText = ''): string {
@@ -95,14 +96,34 @@ export function syncTracks(): void {
  * Menu ve hře: všechno, co se nemění každý tah (nastavení, nápověda, informace, odchod), aby horní lišta
  * zůstala jen pro stav říše a okna, která hráč otevírá pořád.
  */
+/** Hostitel síťové hry řídí obsazení: přesadí hráče na jinou pozici, předá rod počítači nebo uvolní místo pro někoho nového. */
+function seatRows(h: Hud): string {
+  const net = h.app.net, l = net?.lobby(), s = h.app.state
+  if (!net || net.role !== 'host' || !l || !l.started || s.over) return ''
+  const live = l.members.map((_, i) => i).filter(i => s.players[i]?.alive)
+  const rows = live.map(i => {
+    const m = l.members[i], p = s.players[i], on = net.online(i), me = i === l.you
+    const state = [me ? 'vy' : m.open ? 'volné místo' : on ? m.name : `${m.name} – bez spojení`, p.away ? (p.back ? 'od příštího kola hraje hráč' : 'hraje počítač') : ''].filter(Boolean).join(' · ')
+    const ai = me ? '' : p.away
+      ? (on && !p.back ? `<button class="btn" data-a="seat-ai" data-v="${i}:0"${tip('Vrátit rod hráči|Od příštího kola hraje zase hráč, který na místě sedí.')}>Vrátit hráči</button>` : '')
+      : `<button class="btn" data-a="seat-ai" data-v="${i}:1"${tip('Předat rod počítači|Počítač rod převezme hned: je-li rod na tahu, dohraje ho, jinak hraje od příštího. Hráč zůstane připojený a vrátit mu rod můžete jen vy.')}>Počítač</button>`
+    const free = me || on || m.open ? '' : `<button class="btn" data-a="seat-free" data-v="${i}"${tip('Uvolnit místo|Místo si vezme kdokoli, kdo se připojí kódem místnosti. Původní hráč se na ně může vrátit, dokud ho nikdo neobsadí.')}>Uvolnit</button>`
+    // Na pozici jde přesadit kteréhokoli připojeného hráče z jiné pozice (i hostitele); ten, kdo tu seděl, si s ním místo vymění.
+    const movers = live.filter(j => j !== i && net.online(j)).map(j => `<button class="btn" data-a="seat-move" data-v="${j}:${i}"${tip(`Přesadit sem|${j === l.you ? 'Vy budete' : `${l.members[j].name} bude`} hrát za rod ${NATIONS[m.nation].name}${on ? ` a ${me ? 'vy' : m.name} za rod ${NATIONS[l.members[j].nation].name}` : `; rod ${NATIONS[l.members[j].nation].name} převezme počítač`}.`)}>${esc(j === l.you ? 'já' : l.members[j].name)}</button>`).join('')
+    return `<div class="setrow"><div class="lbl"><b>${esc(NATIONS[m.nation].name)}</b><small>${esc(state)}</small></div><div class="seatacts">${ai}${free}${movers ? `<span>${esc('sem přesadit:')}</span>${movers}` : ''}</div></div>`
+  }).join('')
+  return `<section><h4>${esc('Hráči a pozice')}</h4>${rows}</section>`
+}
+
 export function showGameMenu(h: Hud): void {
   h.open('gmenu', 'Menu', `
     <div class="menurow">
-      <button class="btn" data-a="help"${tip('Nápověda (H)|Cíl hry, ovládání a klávesové zkratky.')}>${ic('help', 's')}Jak hrát</button>
-      <button class="btn" data-a="pedia" data-v="units"${tip('Encyklopedie (K)|Jednotky, stavby, výzkum, rody, pole a pravidla.')}>${ic('book', 's')}Encyklopedie</button>
+      <button class="btn" data-a="pedia" data-v="guide"${tip('Jak hrát a encyklopedie (H, K)|Návod pro začátek, jednotky, stavby, výzkum, rody, pole, všechna pravidla a klávesy na jednom místě.')}>${ic('book', 's')}Jak hrát a${NB}encyklopedie</button>
       <button class="btn" data-a="about">${ic('star', 's')}O${NB}hře</button>
       <button class="btn" data-a="diag"${tip('Diagnostika|Ladicí záznam, balíček pro nahlášení potíží a vývojový MCP server.')}>${ic('warn', 's')}Diagnostika</button>
+      <button class="btn" data-a="file-save"${tip('Uložit do souboru|Stáhne rozehranou hru jako soubor. Načtete ho v hlavním menu a pokračujete u jednoho počítače nebo po síti – i s jinými hráči na jednotlivých pozicích.')}>${ic('book', 's')}Uložit do souboru</button>
     </div>
+    ${seatRows(h)}
     <div class="setcols">
       ${displayGroup(h, true)}
       <div>

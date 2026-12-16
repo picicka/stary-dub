@@ -16,7 +16,7 @@ await page.click(`[data-a="m-nation"][data-v="${nation}"]`)
 await page.click('[data-a="m-start"]')
 await page.waitForTimeout(700)
 await page.click('[data-a="close"]')
-for (const tab of ['units', 'buildings', 'techs', 'nations', 'land', 'rules', 'keys']) {
+for (const tab of ['guide', 'units', 'buildings', 'techs', 'nations', 'land', 'economy', 'war', 'diplo', 'world', 'keys']) {
   await page.evaluate(t => window.app.hud.showPedia(t), tab)
   await page.waitForTimeout(150)
   const text = await page.evaluate(() => document.querySelector('.pedia .pscroll').innerHTML.replace(/<img[^>]*>/g, '').replace(/<\/(p|li|h4|tr|div)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n'))

@@ -5,16 +5,17 @@ import { NATIONS, UNITS, TRADITION_IDS, traditionCost, type PromoId, type Resour
 import { adviseBuild, aiAcceptsPeace, peaceRefusal } from './ai.ts'
 import { answerAlly, answerBorders, answerEmbassy, answerView, askAlliance, askEmbassy, askOpenBorders, askView, buyResource, expelEmbassy, giveGold, sellResource } from './diplo.ts'
 import {
+  iceBound,
   strangersInSight,
   adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
   unitAsleep, SLEEP_MOVE, swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
 } from './rules.ts'
-import { acornBlock, fireAcorn, oakSites, slingSites } from './oak.ts'
+import { acornBlock, fireAcorn, oakPlantBlock, plantOak, setOakWork, slingSites } from './oak.ts'
 import { giftGold, giftUnit, resolveFate, stateAttacked, type StateFate } from './states.ts'
 import { cancelRoute, establishRoute, routeBlock, tradeBlock, tradeSpot, traderHome } from './trade.ts'
-import { canAct, comeBack, endTurn, resumeTurn, settle, takeOver } from './state.ts'
+import { canAct, comeBack, endTurn, resumeTurn, settle, seatOut } from './state.ts'
 import { barbId, type BuildItem, type CityFocus, type GameState, type JobId } from './types.ts'
 
 export type Command =
@@ -53,6 +54,9 @@ export type Command =
   | { t: 'site'; city: number; tile: number }
   /** Odpal obřího žaludu z praku na poli `from` na pole x, y. */
   | { t: 'acorn'; from: number; x: number; y: number }
+  /** Projekt Starý dub: zasadit sazenici na vlastní pole (tím projekt začne) a přepnout vědu mezi stromem a výzkumem. */
+  | { t: 'oakPlant'; x: number; y: number }
+  | { t: 'oakWork'; on: boolean }
   /** Zaměření města na jídlo, výrobu, nebo žaludy; null = vyváženě (automatika). */
   | { t: 'focus'; city: number; focus: CityFocus | null }
   /** Růst hranic města: přepnutí režimu (sám / vybírá hráč) a volba dalšího pole. */
@@ -109,7 +113,8 @@ function run(s: GameState, pid: number, c: Command): Result {
   const me = s.players[pid]
   if (c.t === 'back') return me && comeBack(s, pid) ? OK : no()
   if (!me || !me.human || !me.alive) return no('Tento hráč nehraje.')
-  if (c.t === 'away') return takeOver(s, pid) ? OK : no('Nejste na tahu.')
+  // Na tahu dohraje počítač tah hned; mimo tah rod jen převezme a hraje od příštího.
+  if (c.t === 'away') { seatOut(s, pid); return OK }
   if (c.t === 'resume') return resumeTurn(s, pid) ? OK : no('K tahu se už vrátit nejde.')
   if (!canAct(s, pid)) return no('Nejste na tahu.')
 
@@ -254,9 +259,9 @@ function run(s: GameState, pid: number, c: Command): Result {
           if (c.o === 'heal') u.heal = true; else delete u.heal
           stopUnit(u); u.sleep = false; u.auto = false
         }
-        else if (c.o === 'sleep') { u.sleep = true; stopUnit(u) }
+        else if (c.o === 'sleep') { u.sleep = true; stopUnit(u); if (iceBound(s, u)) u.thaw = true; else delete u.thaw }
         else if (c.o === 'skip') u.skip = true
-        else if (c.o === 'wake') { u.sleep = false; u.fortified = false; delete u.heal; u.work = null; stopUnit(u); u.auto = false; u.skip = false }
+        else if (c.o === 'wake') { u.sleep = false; delete u.thaw; u.fortified = false; delete u.heal; u.work = null; stopUnit(u); u.auto = false; u.skip = false }
         else return no()
         return OK
       case 'disband':
@@ -284,9 +289,9 @@ function run(s: GameState, pid: number, c: Command): Result {
         growBorders(s, city); assignWorkers(s, city)
         return OK
       case 'site': {
-        const it = [city.build, ...city.queue].find(b => b?.kind === 'building' && (b.id === 'oak' || b.id === 'sling'))
-        if (!it || it.kind !== 'building') return no('Sídlo nestaví Starý dub ani prak.')
-        if (!(it.id === 'oak' ? oakSites(s, city) : slingSites(s, city)).includes(c.tile)) return no(it.id === 'oak' ? 'Sem strom zasadit nejde: musí to být volné pole na území sídla (les, má-li ho).' : 'Sem prak postavit nejde: musí to být volné pole na území sídla.')
+        const it = [city.build, ...city.queue].find(b => b?.kind === 'building' && b.id === 'sling')
+        if (!it) return no('Sídlo nestaví prak.')
+        if (!slingSites(s, city).includes(c.tile)) return no('Sem prak postavit nejde: musí to být volné pole na vašem území.')
         city.site = c.tile
         return OK
       }
@@ -327,7 +332,18 @@ function run(s: GameState, pid: number, c: Command): Result {
       if (!openTraditions(me).includes(c.id)) return no(me.traditions.includes(c.id) ? 'Tuto tradici už máte.' : 'Tato tradice ještě není na řadě: větev se přijímá popořadě.')
       return adoptTradition(s, me, c.id) ? OK : no()
     }
-    case 'research': return planResearch(me, c.tech, !!c.append) ? OK : no()
+    case 'research': {
+      if (!planResearch(me, c.tech, !!c.append)) return no()
+      // Technologie zvolená hned (ne do fronty) vrací vědu od stromu k výzkumu.
+      if (!c.append) delete me.oakWork
+      return OK
+    }
+    case 'oakPlant': {
+      if (c.x < 0 || c.y < 0 || c.x >= s.W || c.y >= s.H) return no('Pole leží mimo mapu.')
+      const err = oakPlantBlock(s, pid, c.y * s.W + c.x)
+      return err ? no(err) : plantOak(s, pid, c.y * s.W + c.x) ? OK : no()
+    }
+    case 'oakWork': { const err = setOakWork(s, pid, c.on); return err ? no(err) : OK }
     case 'tip': { const k = tipKey(pid, c.id); if (!s.tutorial.includes(k)) s.tutorial.push(k); return OK }
     case 'endTurn': endTurn(s, pid); return OK
     case 'war': case 'peace': case 'diplo': {

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
-import { answerBorders, askAlliance, askEmbassy, askOpenBorders, askView, embassyBlock } from '../src/game/diplo.ts'
+import { allianceOutlook, answerBorders, askAlliance, askEmbassy, askOpenBorders, askView, embassyBlock, outlook } from '../src/game/diplo.ts'
 import {
   ATT, OPEN_AT, OPEN_TURNS, attitudeBase, beginTurn, endPlayerTurn, foundBlock, closedBorder, declareWar, drainEvents, evictUnits, foundCity, idx, killUnit, makePeace, makeUnit,
   openBorders, reachable, shiftAttitude, signOpenBorders, unitsOf, EMBASSY_ATT, EMBASSY_COST, EMBASSY_EXPEL, EMBASSY_MIN, VIEW_RADIUS, allied, embassyWord, hasEmbassy, updateVisibility,
@@ -245,4 +245,31 @@ test('spojenectví: potřebuje vyslanectví, platí pro obě strany a spojenci v
   const u = s.units.find(x => x.owner === 1)!
   updateVisibility(s, 0)
   assert.ok(s.players[0].visible[idx(s, u.x, u.y)], 'jednotka spojence je vidět')
+})
+
+test('výhled žádosti: předem říká totéž, co rod pak odpoví (pohled, značka, hranice, spojenectví)', () => {
+  for (const att of [-45, -25, -5, 0, 8, 15, 25, 45]) {
+    const fresh = () => { const f = field(); const me = f.s.players[0]; me.gold = 500; f.s.players[1].gold = 500; me.techs.push('mysticism', 'law', 'writing'); f.s.players[1].attitude[0] = att; me.met.push(2); f.s.players[1].met.push(2); f.s.players[2].met.push(0, 1); return f.s }
+    // Pohled a značka: bez dalších podmínek.
+    let s = fresh()
+    assert.equal(outlook(s, 'view', 1, 0).kind === 'ok', askView(s, 1, 0).ok, `pohled při vztahu ${att}`)
+    s = fresh()
+    const eo = outlook(s, 'embassy', 1, 0)
+    assert.equal(eo.kind === 'ok', askEmbassy(s, 1, 0).ok, `značka při vztahu ${att}`)
+    if (att < EMBASSY_MIN) assert.equal(eo.kind, 'refuse', 'nízký vztah je odmítnutí, ne překážka')
+    // Hranice a spojenectví: se značkou i bez ní.
+    for (const emb of [false, true]) {
+      s = fresh()
+      if (emb) { s.players[0].embassy = { ...(s.players[0].embassy ?? {}), 1: s.turn }; s.players[1].embassy = { ...(s.players[1].embassy ?? {}), 0: s.turn } }
+      s.players[1].attitude[0] = att
+      const bo = outlook(s, 'borders', 1, 0)
+      if (!emb) assert.equal(bo.kind, 'block')
+      assert.equal(bo.kind === 'ok', askOpenBorders(s, 1, 0).ok, `hranice při vztahu ${att}, značka ${emb}`)
+      s = fresh()
+      if (emb) { s.players[0].embassy = { ...(s.players[0].embassy ?? {}), 1: s.turn }; s.players[1].embassy = { ...(s.players[1].embassy ?? {}), 0: s.turn } }
+      s.players[1].attitude[0] = att
+      const ao = allianceOutlook(s, 1, 2, 0)
+      assert.equal(ao.kind === 'ok', askAlliance(s, 1, 2, 0).ok, `spojenectví při vztahu ${att}, značka ${emb}: ${ao.text}`)
+    }
+  }
 })

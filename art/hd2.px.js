@@ -63,12 +63,18 @@ const HD2 = [["d_rock_1",null,6,5],["d_rock_2",null,7,5],["d_rock_s",null,6,5],[
   ["road_0",null,32,32],["road_1",null,32,32],["road_2",null,32,32],["road_3",null,32,32],["road_4",null,32,32],["road_5",null,32,32],["road_c",null,32,32],
   ["fog",null,36,36],["mark_worked",null,32,32],["ic_tip",null,12,12],["path_dot",null,6,6],
   ["tool_pick",null,11,13],["tool_hoe",null,9,13],["tool_hammer",null,9,12],["tool_shovel",null,7,14],["tool_saw",null,15,7],
-  ["mk_rank1",null,7,5],["mk_rank2",null,7,8],["mk_rank3",null,7,11],["mk_promo",null,9,9],["mk_up",null,9,9],["mk_fort",null,9,9],["mk_range2",null,7,4],["mk_range3",null,10,4],["mk_fast",null,8,7],["mk_z",null,5,6],
+  ["mk_rank1",null,7,5],["mk_rank2",null,7,8],["mk_rank3",null,7,11],["mk_promo",null,9,9],["mk_up",null,9,9],["mk_fort",null,9,9],["mk_ice",null,9,9],["mk_range2",null,7,4],["mk_range3",null,10,4],["mk_fast",null,8,7],["mk_z",null,5,6],
   ["role_scout",null,11,11],["role_foot",null,11,11],["role_heavy",null,11,11],["role_spike",null,11,11],["role_bow",null,11,11],["role_fast",null,11,11],["role_fastbow",null,11,11],["role_siege",null,11,11],["role_ram",null,11,11],["role_ship",null,11,11],["role_shipbow",null,11,11],
   ["fx_slash",0,16,16],["fx_slash",1,16,16],["fx_slash",2,16,16],["fx_slash",3,16,16],["fx_hit",0,16,16],["fx_hit",1,16,16],["fx_hit",2,16,16],["fx_hit",3,16,16],["fx_hit",4,16,16],
   ["fx_smoke",0,16,16],["fx_smoke",1,16,16],["fx_smoke",2,16,16],["fx_smoke",3,16,16],["fx_arrow",null,9,3],["fx_rock",null,5,5],
   ["fx_boulder",null,7,6],["fx_pebble",null,2,2],["fx_bone",null,7,4],["fx_clod",null,5,4],["fx_acorn",null,3,3],["fx_nut",null,3,3],["fx_shell",null,5,4],["fx_grain",null,2,1],["fx_splinter",null,6,1],["fx_log",null,10,3],["fx_harpoon",null,11,3]]
 for (const [name, frame, w, h] of HD2) hd2(name, frame, w, h)
+// Otočené a protažené střely (art/overlays.px.js): čtvrtotáčka prohodí šířku s výškou.
+for (const [name, w, h] of [["fx_rock", 5, 5], ["fx_boulder", 7, 6], ["fx_bone", 7, 4], ["fx_clod", 5, 4], ["fx_acorn", 3, 3], ["fx_nut", 3, 3], ["fx_shell", 5, 4], ["fx_log", 10, 3]])
+  for (let k = 1; k <= 3; k++) hd2(`${name}_r${k}`, null, k % 2 ? h : w, k % 2 ? w : h)
+for (const [name, w, h] of [["fx_arrow_s", 13, 3], ["fx_harpoon_s", 17, 3], ["fx_splinter_s", 10, 1]]) hd2(name, null, w, h)
+// Nářadí hrabáčů v předkreslených úhlech (art/units.px.js, `toolSprite`).
+for (const [name, size] of TOOL_SIZES) for (let k = 0; k < 24; k++) hd2(`${name}_a${k}`, null, size, size)
 
 // Měkký okraj mlhy a zastínění v jemné podobě: stejný vzorec jako `soft_i` (art/blend.px.js) vzorkovaný po půl bodu,
 // takže roztřepení i rozptyl na kraji jsou dvakrát jemnější.

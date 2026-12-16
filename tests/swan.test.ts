@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { aiTurn } from '../src/game/ai.ts'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
 import { barbTurn } from '../src/game/ai.ts'
@@ -115,4 +116,17 @@ test('nájezd z moře připlouvá na labuti a labuť si po výsadku najde břeh 
   for (let k = 0; k < 25 && s.units.includes(u!) && !ate; k++) { s.turn = 51; c.food = 60; turn(s); ate = swanBite(s, c) }
   assert.ok(ate > 0, 'labuť se usadí u břehu a žere')
   assert.ok(hexDist(u!.x, u!.y, c.x, c.y) >= SWAN.away, 'ne hned vedle sídla')
+})
+
+test('počítač labuť u svého břehu cíleně zabije: nejbližší jednotka k ní dojde a útočí, dokud nepadne', () => {
+  const { s, c } = game()
+  s.players[0].human = false
+  const u = swan(s, c)
+  // Jednotka stojí ve vnitrozemí, mimo dosah labutě.
+  const far = neighbors(s, c.x, c.y).map(n => n).find(([x, y]) => !isWater(s.tiles[idx(s, x, y)]) && Math.max(Math.abs(x - u.x), Math.abs(y - u.y)) >= 2) ?? [c.x, c.y]
+  makeUnit(s, 0, 'warrior', far[0], far[1])
+  makeUnit(s, 0, 'warrior', c.x, c.y)
+  let n = 0
+  while (s.units.includes(u) && n++ < 25) { aiTurn(s, 0); for (const v of s.units) if (v.owner === 0) { v.moves = UNITS[v.type].move; v.attacked = false; if (v.hp < 60) v.hp = 100 } }
+  assert.ok(!s.units.includes(u), `labuť padla (po ${n} tazích)`)
 })

@@ -213,7 +213,8 @@
   }
 
   // ---------------------------------------------------------------- pohyb jednotek
-  const GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume']
+  // Výjev mají i krysáci a veverky svobodných kmenů.
+  const GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume', 'barb', 'free']
   const gaitOf = (u, water) => {
     const k = u.kin, m = !!u.def.mounted
     if (u.def.naval) return 'sail'
@@ -267,6 +268,8 @@
       a.sy = Math.sin(ph) > 0.3 ? -1 : 0
       a.ang = Math.sin(ph - 0.8) * 2.5
     } else a.sy = tick % 6 < 2 ? -1 : 0
+    // Mrknutí: snímek se zavřenýma očima na jeden krok (ve hře náhodně asi jednou za pět sekund).
+    if (!hover && tick % 29 === 7 && has(`${a.frame}_b`)) a.frame = `${a.frame}_b`
   }
   const actor = (u, x, frame) => ({ frame: frame ?? unitFrame(u.type, u.kin), nat: u.nat, def: u.def, x, y: CY - 2, size: u.size })
   /** Soupeř do scény: krysí rváč (proti krysákům bobří), na vodě vor. */
@@ -412,7 +415,7 @@
       },
     },
     gag: {
-      name: 'výjev', dur: u => ({ tark: 1780, lume: 2200, sylv: 1200, morv: 1900, khar: 1440, zahi: 2080, aur: 880, thal: 2440 })[u.kin] + 900,
+      name: 'výjev', dur: u => ({ tark: 1780, lume: 2200, sylv: 1400, morv: 1750, khar: 1440, zahi: 1950, aur: 880, thal: 2440, barb: 1150, free: 2300 })[u.kin] + 900,
       run(u, t, T, sc) {
         const a = actor(u, HX[1]), dir = 1, base = a.frame, bx = a.x, by = a.y, id = u.seed
         const bits = []
@@ -428,13 +431,18 @@
             B(3 * dir, -4, 0x6f6a72, 4 * dir, 12, 520, 1500, 2, 2); B(2 * dir, -4, 0xc9a0a0, 4 * dir, 12, 520, 1540, 2)
             sc.label = 'výjev: otočí hlavu, vývržek'; break
           case 'sylv': // liška myškuje
-            if (t < 260) { const p = quadOut(t / 260); a.sy = p; a.scy = lerp(1, 0.9, p) }
-            else if (t < 780) { a.sy = lerp(1, -9, yoyo(t - 260, 260, quadOut)); a.ang = lerp(-25, 30, sineIO((t - 260) / 520)) * dir }
+            { // tři kreslené pózy: přikrčení, natažený skok, dopad čenichem do trávy; kdo je nemá, skáče natočením
+              const drawn = has(base + '_a1') && has(base + '_a2') && has(base + '_g1')
+              if (t < 260) { if (drawn) a.frame = base + '_a1'; else a.sy = 1 }
+              else if (t < 780) { a.sy = lerp(0, -9, yoyo(t - 260, 260, quadOut)); if (drawn) a.frame = base + '_a2'; else a.ang = lerp(-25, 30, sineIO((t - 260) / 520)) * dir }
+              else if (t < 1400 && drawn) a.frame = base + '_g1'
+            }
             for (let k = 0; k < 5; k++) B(7 * dir, 8, 0x8ed65a, (rnd(id, k) * 6 - 1) * dir, -1, 360, 780 + k * 30, 3)
             sc.label = 'výjev: myškuje'; break
-          case 'morv': { // medvěd se protáhne a zívne
-            const p = yoyo(t, 700, sineIO, 500)
-            a.scy = lerp(1, 1.08, p); a.scx = lerp(1, 0.96, p); a.ang = -4 * dir * p
+          case 'morv': { // medvěd zívne: zavře oko, otevře tlamu a o bod zvedne hlavu (kreslené snímky)
+            const f = t < 220 || t >= 1500 && t < 1750 ? '_b' : t < 1500 ? '_g1' : ''
+            if (f && has(base + f)) a.frame = base + f
+            if (t >= 220 && t < 1500) a.sy = -1
             sc.fx.push(ctx => { floater(ctx, 'z', '#cdd6e6', bx + 8 * dir, by - 12, t - 500); floater(ctx, 'z', '#8a90a2', bx + 11 * dir, by - 16, t - 950) })
             sc.label = 'výjev: zívá'; break
           }
@@ -444,7 +452,7 @@
             sc.label = 'výjev: hrabe'; break
           case 'zahi': // křeček si cpe líce
             for (let k = 0; k < 4; k++) B(9 * dir, 4, 0xf2c230, -7 * dir, -8, 260, k * 260, 2)
-            if (t < 2080) a.scx = lerp(1, 1.22, yoyo(t % 520, 260, sineIO))
+            { const f = t >= 820 && t < 1750 ? '_g2' : t >= 300 && t < 1950 ? '_g1' : ''; if (f && has(base + f)) a.frame = base + f }   // líce ve dvou kreslených stupních
             sc.label = 'výjev: cpe si líce'; break
           case 'aur': // bobr pleskne ocasem
             for (const s of [0, 440, 880]) if (t >= s && t < s + 220) a.ang = -14 * dir * yoyo(t - s, 110, quadIn)
@@ -454,6 +462,17 @@
             for (let k = 0; k < 3; k++) B(6 * dir, -1, 0xcdd6e6, 1 * dir, 0, 520, k * 560, 11, 2)
             for (const s of [0, 840, 1680]) if (t >= s && t < s + 560) a.sy = -1 * yoyo(t - s, 280)
             sc.label = 'výjev: pohazuje oblázkem'; break
+          case 'barb': // krysák se drbe za uchem a odskáčou z něj blechy
+            if (t < 1100) { const f = base + (Math.floor(t / 110) % 2 ? '_g2' : '_g1'); if (has(f)) a.frame = f }
+            for (let k = 0; k < 5; k++) B(-5 * dir, -5, 0x1a1426, -(4 + rnd(id, k) * 6) * dir, 12, 420, 200 + k * 190, 4 + rnd(id + 1, k) * 3)
+            sc.label = 'výjev: drbe se, blechy'; break
+          case 'free': // veverka upustí žalud, zahrabe ho a rozhlédne se
+            B(1 * dir, 1, 0xb8791e, 3 * dir, 8, 320, 0, 2, 2)
+            if (t >= 340 && t < 1240) a.sy = yoyo((t - 340) % 180, 90)
+            for (let k = 0; k < 10; k++) B(6 * dir, 10, k % 2 ? 0xb07f42 : 0x5f3a26, (4 + rnd(id, k) * 7) * dir, 1, 420, 380 + k * 80, 3 + rnd(id + 1, k) * 4)
+            if (t >= 1350 && t < 1800) a.flip = !a.flip
+            if (t >= 1650 && t < 1800 && has(base + '_b')) a.frame = base + '_b'
+            sc.label = 'výjev: zahrabe žalud'; break
         }
         sc.fx.push(ctx => { for (const b of bits) bit(ctx, t, bx, by, ...b) })
         sc.actors.push(a)
@@ -610,7 +629,7 @@
   // ---------------------------------------------------------------- stránka
   const TYPES = [...Object.keys(D.units), 'workerb', 'boat', 'sleep']
   const EXTRA = { workerb: 'při práci', boat: 'vor (naloděná jednotka)', sleep: 'zimní spánek' }
-  const SUFFIX = { '': 'základ', _w1: 'krok 1', _w2: 'krok 2', _w3: 'krok 3', _t1: 'hlava 1', _t2: 'hlava 2', _s: 'plave', _o: 'obsazený', _0: 'bez žaludu' }
+  const SUFFIX = { '': 'základ', _w1: 'krok 1', _w2: 'krok 2', _w3: 'krok 3', _t1: 'hlava 1', _t2: 'hlava 2', _s: 'plave', _o: 'obsazený', _0: 'bez žaludu', _b: 'mrknutí', _g1: 'výjev 1', _g2: 'výjev 2', _a1: 'nápřah', _a2: 'výpad', _n: 'nádech' }
   const KINS = [...D.playable, 'barb', 'free', '']
   const kinName = k => (k ? D.nat[k].name : 'Obecné zvíře (záložní kresba)')
   const typesOf = k => TYPES.filter(t => has(`u_b${k}${t}`))
@@ -630,11 +649,11 @@
     // Spojují se jen pěchota, rychlí útočníci, střelci a plavidla (mergeable v pravidlech): stroje, Kláda, Posed ani zvěd ne.
     if (!def.civilian && !def.thief && !def.siege && !def.engine && type !== 'scout' && !EXTRA[type]) {
       const naval = !!def.naval
-      const det = el('details', {}, el('summary', { text: naval ? `Flotila a${NB}loďstvo` : `Šik a${NB}voj` }))
+      const det = el('details', {}, el('summary', { text: naval ? `Flotila a${NB}vorstvo` : `Šik a${NB}voj` }))
       det.addEventListener('toggle', () => {
         if (!det.open || det._made) return
         det._made = true
-        det.append(el('div', { class: 'pair' }, [2, 3].map(n => el('div', {}, el('span', { text: `${naval ? (n === 2 ? 'Flotila' : 'Loďstvo') : n === 2 ? 'Šik' : 'Voj'} (${n}${NB}jednotky)` }), unitStage({ ...u, size: n })))))
+        det.append(el('div', { class: 'pair' }, [2, 3].map(n => el('div', {}, el('span', { text: `${naval ? (n === 2 ? 'Flotila' : 'Vorstvo') : n === 2 ? 'Šik' : 'Voj'} (${n}${NB}jednotky)` }), unitStage({ ...u, size: n })))))
       })
       card.append(det)
     }
@@ -862,6 +881,7 @@
     const bname = n => { const id = n.slice(2); return D.buildings[id] ?? (id.startsWith('n_') && D.nat[id.slice(2)] ? `stavba rodu: ${D.nat[id.slice(2)].name}` : id) }
     group('Stavby', take(/^b_/).map(n => still(n, null, `${bname(n)} · ${n}`)))
     group('Vůdci', stills(/^p_b_/))
+    group('Stařešinové', stills(/^p_e_/))
     group('Erby', stills(/^em_/))
     group('Ikony', stills(/^ic_/))
     group('Prvky rozhraní', stills(/^ui_/))

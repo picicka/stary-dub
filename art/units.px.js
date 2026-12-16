@@ -599,7 +599,32 @@ UNITS.workerb = UNITS.worker.split("\n").map((row, i) => {
 }).join("\n")
 
 // Nářadí: úchop je dole uprostřed (pila vlevo), hra s ním otáčí kolem ruky dělníka.
-sprite("tool_pick", { w: 9, h: 11, outline: "k" }, `
+// Vedle základní kresby má každé nářadí 24 předkreslených poloh po 15° (`_a0` až `_a23`, po směru hodin) na čtvercovém
+// plátně s úchopem uprostřed. Hra mezi nimi přepíná, místo aby obrázek natáčela: body nářadí tak zůstávají v mřížce mapy.
+// Každý bod cíle se bere z bodu předlohy, na který po otočení padne (bez děr v násadě).
+const TOOL_SIZES = []
+const toolSprite = (name, w, h, px, py, g) => {
+  sprite(name, { w, h, outline: "k" }, g)
+  const rows = g.trim().split("\n").map((r) => r.trim().padEnd(w, ".").split(""))
+  let R = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rows[y][x] !== ".") R = Math.max(R, Math.hypot(x + 0.5 - px, y + 0.5 - py))
+  const S = 2 * Math.ceil(R + 0.5)
+  TOOL_SIZES.push([name, S + 2])
+  for (let k = 0; k < 24; k++) {
+    const a = k * 15 * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), out = []
+    for (let j = 0; j < S; j++) {
+      let line = ""
+      for (let i = 0; i < S; i++) {
+        const dx = i + 0.5 - S / 2, dy = j + 0.5 - S / 2
+        const sx = Math.floor(px + dx * cs + dy * sn), sy = Math.floor(py - dx * sn + dy * cs)
+        line += sx >= 0 && sx < w && sy >= 0 && sy < h ? rows[sy][sx] : "."
+      }
+      out.push(line)
+    }
+    sprite(`${name}_a${k}`, { w: S, h: S, outline: "k" }, out.join("\n"))
+  }
+}
+toolSprite("tool_pick", 9, 11, 4.5, 11, `
   .tuuuuut.
   tu..l..ut
   t...l...t
@@ -612,7 +637,7 @@ sprite("tool_pick", { w: 9, h: 11, outline: "k" }, `
   ....b....
   ....b....`)
 // Motyka má čepel na straně úderu (vpravo), aby po máchnutí před sebe mířila ostřím do země.
-sprite("tool_hoe", { w: 7, h: 11, outline: "k" }, `
+toolSprite("tool_hoe", 7, 11, 3.5, 11, `
   ...uuuu
   ...lttt
   ...l..t
@@ -624,7 +649,7 @@ sprite("tool_hoe", { w: 7, h: 11, outline: "k" }, `
   ...b...
   ...b...
   ...b...`)
-sprite("tool_hammer", { w: 7, h: 10, outline: "k" }, `
+toolSprite("tool_hammer", 7, 10, 3.5, 10, `
   .uuuuu.
   .tTtTt.
   .ttttt.
@@ -635,7 +660,7 @@ sprite("tool_hammer", { w: 7, h: 10, outline: "k" }, `
   ...b...
   ...b...
   ...b...`)
-sprite("tool_shovel", { w: 5, h: 12, outline: "k" }, `
+toolSprite("tool_shovel", 5, 12, 2.5, 12, `
   ..u..
   .uWu.
   uWuut
@@ -648,7 +673,7 @@ sprite("tool_shovel", { w: 5, h: 12, outline: "k" }, `
   ..b..
   ..b..
   .bbb.`)
-sprite("tool_saw", { w: 13, h: 5, outline: "k" }, `
+toolSprite("tool_saw", 13, 5, 0.8, 2.15, `
   bb...........
   bLWWWWWWWWWWu
   bLuuuuuuuuuu.
@@ -718,9 +743,10 @@ const drawnWalk = (g, spec) => Object.entries(spec).filter(([k]) => k !== "from"
 })
 
 // Každá jednotka má i jemnou podobu `u_…h` (a její snímky chůze `u_…h_wN`), převedenou z téže kresby.
-const unitPair = (name, g) => {
-  sprite(name, { w: 20, h: 20, outline: "k" }, g)
-  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: 40, h: 40, outline: "k" }, hdGrid(g, 20, 20))
+// Snímky výpadu jsou širší (`w` 24): postava se v nich nakloní či natáhne přes okraj běžného pole 20 × 20; střed zůstává stejný.
+const unitPair = (name, g, w = 20) => {
+  sprite(name, { w, h: 20, outline: "k" }, g)
+  sprite(name.replace(/^(u_[a-z]+)/, "$1h"), { w: w * 2, h: 40, outline: "k" }, hdGrid(g, w, 20))
 }
 // Zvířecí svět: jednotky každého druhu vznikají z lidských kreseb, ale každý druh je jiné zvíře. Kůže se změní v srst
 // (zástupné barvy $ a !, které hra přebarví podle druhu), hlava dostane uši, čenich a znaky druhu, za postavou je jeho ocas.
@@ -1202,6 +1228,27 @@ const uprightUnit = (kin) => (type, pose = 0) => {
   }
   return joinRows(g)
 }
+// Krok vzpřímených zvířat (křečci, bobři, vydry, krysáci, veverky): `walkFrames` jejich tenké nohy nepozná, proto zvlášť.
+// Zvednutá noha je o bod kratší a chodidlo vykročí o bod dopředu; druhý snímek totéž druhou nohou.
+// Kdo má přes nohy něco jiného (jezdec na kozlu, běžící střelec), snímky nedostane.
+const uprightLegsFree = (kin, G) => {
+  const T = kGrid(UPRIGHT[kin])
+  for (let y = 16; y <= 18; y++) for (let x = 7; x <= 14; x++) if (G[y][x] !== T[y][x]) return null
+  return T
+}
+const uprightWalk = (kin, g) => {
+  if (!UPRIGHT[kin] || kin === "lume") return null
+  const G = g.split("\n").map((r) => r.split("")), T = uprightLegsFree(kin, G)
+  if (!T) return null
+  const lifted = (x0) => {
+    const out = G.map((r) => r.slice())
+    for (let y = 16; y <= 18; y++) for (let x = x0 - 1; x <= x0 + 1; x++) out[y][x] = "."
+    out[16][x0] = T[16][x0]
+    for (let k = -1; k <= 1; k++) out[17][x0 + k + 1] = T[18][x0 + k]
+    return joinRows(out)
+  }
+  return [lifted(8), lifted(12)]
+}
 /** Kresba jednotky druhu (nebo null, když ji druh nestaví). */
 const KIN_HAND = { tark: quadUnit("tark"), sylv: quadUnit("sylv"), morv: quadUnit("morv"), khar: quadUnit("khar"), lume: uprightUnit("lume"), zahi: uprightUnit("zahi"), aur: uprightUnit("aur"), thal: uprightUnit("thal"), barb: uprightUnit("barb"), free: uprightUnit("free") }
 for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.keys(UNITS)) {
@@ -1211,15 +1258,122 @@ for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.ke
   unitPair(name, g)
   if (kin === "lume") { unitPair(`${name}_w1`, draw(type, 1)); unitPair(`${name}_w2`, draw(type, 2)); unitPair(`${name}_t1`, draw(type, 3)); unitPair(`${name}_t2`, draw(type, 4)) }
   else if (QUAD[kin] && ["horseman", "raider", "knight"].includes(type)) { unitPair(`${name}_w1`, draw(type, 1)); unitPair(`${name}_w2`, g) }
-  else { const walk = walkFrames(g); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w)) }
+  else { const walk = walkFrames(g) ?? uprightWalk(kin, g); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w)) }
   // Bobři a vydry ve vodě plavou: z vody kouká hlava s pokrývkou podle typu jednotky.
   if (kin === "aur" || kin === "thal") unitPair(`${name}_s`, joinRows(beastSwim(draw(type, 9).split("\n").map((r) => r.split("")), 6)))
+}
+// ---------------------------------------------------------------- mrknutí a výjevy (snímky `_b`, `_g1`, `_g2`)
+// Vznikají ze stejné kresby jednotky nad pozměněnou šablonou těla, takže výstroj sedí a přilba či brýle zakryjí oči stejně
+// jako u stojící jednotky. Úprava je seznam bodů [x, y, barva] v souřadnicích šablony. Snímek, který vyjde stejný jako
+// základní, se neukládá; hra pak mrknutí nebo snímek výjevu u té jednotky prostě vynechá.
+const tplRows = (kin) => (QUAD[kin] ? QUAD[kin].rows : UPRIGHT[kin])
+const tplEdit = (kin, edits) => { const g = kGrid(tplRows(kin)); for (const [x, y, c] of edits) g[y][x] = c; return g.map((r) => r.join("")) }
+const tplWith = (kin, rows, dy, fn) => {
+  const q = QUAD[kin], u = UPRIGHT[kin]
+  if (q) QUAD[kin] = { dy: dy ?? q.dy, rows }; else UPRIGHT[kin] = rows
+  try { return fn() } finally { if (q) QUAD[kin] = q; else UPRIGHT[kin] = u }
+}
+// Zavřené oči: místo oka tmavší srst (u jezevce tmavý pruh přes oko, u sovy přivřená víčka přes celé oko).
+const EYES_SHUT = {
+  tark: [[16, 7, "!"]], sylv: [[16, 7, "!"]], morv: [[16, 5, "!"]], khar: [[16, 8, "2"]],
+  lume: [[7, 6, "$"], [8, 6, "!"], [9, 6, "!"], [11, 6, "!"], [12, 6, "!"], [13, 6, "$"]],
+  zahi: [[8, 6, "!"], [12, 6, "!"]], aur: [[8, 6, "!"], [12, 6, "!"]], thal: [[8, 6, "!"], [12, 6, "!"]],
+  barb: [[7, 6, "!"], [13, 6, "!"]], free: [[8, 6, "!"], [12, 6, "!"]],
+}
+// Snímky výjevů (hra je střídá v `gag`, src/view/unitAnim.ts):
+//  – medvěd zívá: oko zavřené, tlama dokořán (pod čenichem rudý jícen a o dva body níž spodní čelist);
+//  – křeček si cpe líce: `g1` líce o bod širší, `g2` nacpané k prasknutí;
+//  – krysák se drbe za uchem: paže podél hlavy s růžovou tlapkou u ucha, střídavě rovně a s loktem ven, oko na té straně slastně přivřené.
+const GAG_ART = {
+  morv: { g1: [[16, 5, "!"], [17, 8, "R"], [18, 8, "r"], [17, 9, "L"], [18, 9, "L"], [16, 9, "!"]] },
+  zahi: {
+    g1: [[4, 7, "w"], [15, 7, "w"], [4, 8, "w"], [15, 8, "w"]],
+    g2: [[4, 7, "w"], [15, 7, "w"], [4, 8, "w"], [15, 8, "w"], [3, 7, "w"], [16, 7, "w"], [3, 8, "W"], [16, 8, "W"], [5, 6, "w"], [14, 6, "w"], [5, 9, "W"], [14, 9, "W"], [8, 6, "!"], [12, 6, "!"]],
+  },
+  // Paže je dva body silná (srst a tmavý spodek), loket trčí ven z obrysu těla a růžová tlapka je u ucha přes dva body.
+  barb: {
+    g1: [[7, 6, "!"], [6, 11, "."], [5, 11, "$"], [4, 10, "$"], [5, 10, "!"], [3, 9, "$"], [4, 9, "!"], [3, 8, "$"], [4, 8, "!"], [4, 7, "$"], [4, 6, "f"], [5, 6, "f"], [5, 7, "f"]],
+    g2: [[7, 6, "!"], [6, 11, "."], [5, 11, "$"], [4, 10, "$"], [5, 10, "!"], [2, 9, "$"], [3, 9, "!"], [2, 8, "$"], [3, 8, "!"], [3, 7, "$"], [4, 7, "!"], [4, 6, "$"], [4, 5, "f"], [5, 5, "f"], [5, 6, "f"]],
+  },
+}
+// Nápřah a výpad (`_a1`, `_a2`): silné pózy místo natáčení stojícího obrázku (hra je střídá při útoku zblízka, vlk i při skoku).
+// Čtyřnožci: `a1` přikrčení (tělo níž na zkrácených nohou; výstroj se posune s ním přes `dy`), `a2` skok s nohama
+// nataženýma dopředu a dozadu, protažený o dva sloupce (smear) a posunutý o dva body vpřed.
+// Vzpřímení: `a1` záklon s vytažením vzhůru, `a2` hluboký předklon s vykročením (plátno 32 × 20, ať se zbraň neořízne). Sovy mají místo toho snímky křídel.
+const MELEE = ["warrior", "axeman", "spearman", "hoplite", "swordsman", "manatarms", "templar", "scout"]
+const QUAD_PLAIN = (type) => !["horseman", "raider", "knight", "archer", "hunter", "crossbow", "scout"].includes(type)
+const quadLegs = (kin) => (kin === "khar" ? 4 : 5)
+const quadCrouch = (kin) => { const r = QUAD[kin].rows, L = quadLegs(kin), n = kin === "khar" ? 1 : 2; return [...Array(n).fill(""), ...r.slice(0, 19 - L), ...r.slice(19 - L + n)] }
+const quadJump = (kin) => {
+  const r = QUAD[kin].rows, L = quadLegs(kin), y0 = 19 - L, g = kGrid(r.slice(0, y0)), near = r[y0][4], far = r[y0][6]
+  for (let k = 0; k < 3; k++) { g[y0 + k][3 - k] = near; g[y0 + k][5 - k] = far; g[y0 + k][13 + k] = near; g[y0 + k][15 + k] = far }
+  g[y0 + 2][18] = far
+  return g.map((row) => row.join(""))
+}
+const toGrid = (g) => g.split("\n").map((r) => r.padEnd(20, ".").split(""))
+/**
+ * Náklon vzpřímené postavy na plátně 32 × 20 (běžná kresba v něm leží od x 6): řádek `y` se posune o `sh(y)` do strany
+ * a o `dv(y)` svisle. Kreslí se odspodu, takže stlačený horní řádek překryje ten pod sebou; `fill` = řádky, které se
+ * při protažení vzhůru zdvojí, aby v těle nezůstala mezera.
+ */
+const lean = (G, sh, dv = () => 0, fill = []) => {
+  const out = Array.from({ length: 20 }, () => Array(32).fill("."))
+  const put = (y, Y) => G[y].forEach((c, x) => { const X = x + 6 + sh(y); if (c !== "." && X >= 0 && X < 32 && Y >= 0 && Y < 20) out[Y][X] = c })
+  for (let y = 19; y >= 0; y--) { if (fill.includes(y)) put(y, y - 1); put(y, y + dv(y)) }
+  return joinRows(out)
+}
+/** Protažení: sloupce `cols` se zdvojí a kresba se posune o `dx` vpřed. */
+const stretch = (G, cols, dx) => joinRows(G.map((row) => { const wide = []; row.forEach((c, x) => { wide.push(c); if (cols.includes(x)) wide.push(c) }); const out = Array(24).fill("."); wide.forEach((c, x) => { if (c !== "." && x + dx < 24) out[x + dx] = c }); return out }))
+/** Liška po skoku: předek o tři body níž, čenich v trávě, zadek zůstává nahoře; co by přesáhlo pod zem, se ořízne. */
+const noseDive = (G) => {
+  let bot = 19; while (bot > 0 && G[bot].every((c) => c === ".")) bot--
+  const out = G.map((r) => r.map(() => "."))
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) { const Y = y + (x >= 13 ? 3 : x >= 10 ? 2 : x >= 7 ? 1 : 0); if (G[y][x] !== "." && Y <= bot) out[Y][x] = G[y][x] }
+  return joinRows(out)
+}
+for (const [kin, draw] of Object.entries(KIN_HAND)) for (const type of Object.keys(UNITS)) {
+  const g = draw(type)
+  if (!g) continue
+  const name = `u_b${kin}${type}`
+  const extra = (tag, rows, dy) => { const f = tplWith(kin, rows, dy, () => draw(type)); if (f && f !== g) unitPair(`${name}_${tag}`, f) }
+  extra("b", tplEdit(kin, EYES_SHUT[kin]))
+  for (const [tag, edits] of Object.entries(GAG_ART[kin] ?? {})) extra(tag, tplEdit(kin, edits))
+  if (QUAD[kin] && QUAD_PLAIN(type)) {
+    const melee = MELEE.includes(type), fox = kin === "sylv", wolf = kin === "tark"
+    // Přikrčení potřebuje útok i liščí myškování, skok útok, vlčí běh i liščí myškování.
+    if (melee || fox) extra("a1", quadCrouch(kin), QUAD[kin].dy + (kin === "khar" ? 1 : 2))
+    if (melee || fox || wolf) unitPair(`${name}_a2`, stretch(toGrid(tplWith(kin, quadJump(kin), QUAD[kin].dy, () => draw(type))), [7, 10], 2), 24)
+    if (fox) unitPair(`${name}_g1`, noseDive(toGrid(g)))
+  } else if (UPRIGHT[kin] && kin !== "lume" && MELEE.includes(type)) {
+    const G = toGrid(g)
+    // Nápřah: postava se vytáhne o bod vzhůru a prohne dozadu, hlava a zbraň ucuknou o čtyři body.
+    unitPair(`${name}_a1`, lean(G, (y) => (y <= 4 ? -4 : y <= 8 ? -3 : y <= 11 ? -2 : y <= 14 ? -1 : 0), (y) => (y <= 8 ? -1 : 0), [9]), 32)
+    // Výpad: předklon, a kdo má nohy volné, vykročí přední nohou.
+    const F = G.map((r) => r.slice()), T = uprightLegsFree(kin, G)
+    if (T) { for (let y = 16; y <= 18; y++) for (let x = 11; x <= 13; x++) F[y][x] = "."; F[16][12] = T[16][12]; F[17][13] = T[17][12]; for (let k = -1; k <= 1; k++) F[18][14 + k] = T[18][12 + k] }
+    // Výpad: hlava a zbraň vyrazí o šest bodů vpřed a tělo se o bod sníží do předklonu.
+    unitPair(`${name}_a2`, lean(F, (y) => (y <= 4 ? 6 : y <= 8 ? 5 : y <= 11 ? 3 : y <= 14 ? 2 : y === 15 ? 1 : 0), (y) => (y <= 11 ? 1 : 0)), 32)
+  }
 }
 // Medvěd v zimním spánku: leží stočený na břiše, hlavu na tlapách, oči zavřené, přes hřbet deku v barvách rodu.
 unitPair("u_bmorvsleep", joinRows(kGrid([
   "", "", "", "", "", "", "", "", "", "",
   "......!!!!!!!.......",
   "....!!$$$$$$$!!..!!.",
+  "...!$$$$$$$$$$$!!$$!",
+  "..!$$$NNNNNN$$$$$$$$",
+  "..!$$$NNNNNN$$$$kk$L",
+  ".!$$$$NNNNNM$$$$$$LL",
+  ".!$$$$MMMMMM$$$!$$Lk",
+  ".!!$$$$$$$$$$!!$$$$.",
+  "..!!!!!!!!!!!!.!!!..",
+])))
+// Nádech spáče (`_n`): hřbet se o bod zvedne a světlý pruh srsti se posune výš; hra oba snímky pomalu střídá.
+unitPair("u_bmorvsleep_n", joinRows(kGrid([
+  "", "", "", "", "", "", "", "", "",
+  ".......!!!!!........",
+  ".....!!$$$$$!!......",
+  "....!$$$$$$$$$!..!!.",
   "...!$$$$$$$$$$$!!$$!",
   "..!$$$NNNNNN$$$$$$$$",
   "..!$$$NNNNNN$$$$kk$L",
@@ -1238,7 +1392,7 @@ unitPair("u_bmorvsleep", joinRows(kGrid([
   unitPair(name, gs)
   // S prázdnýma tlapkama, dokud nic neukradla.
   unitPair(`${name}_0`, joinRows(kGrid(UPRIGHT.free)))
-  const walk = walkFrames(gs); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w))
+  const walk = walkFrames(gs) ?? uprightWalk("free", gs); if (walk) walk.forEach((w, i) => unitPair(`${name}_w${i + 1}`, w))
 }
 const HANDMADE = (kin, type) => !!KIN_HAND[kin]?.(type)
 

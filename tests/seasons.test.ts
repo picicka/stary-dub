@@ -4,10 +4,11 @@ import { TUNE } from '../src/game/data.ts'
 import { hexDist, neighborXY } from '../src/game/hex.ts'
 import { aiRound, createGame } from '../src/game/state.ts'
 import {
-  SEASON, bearsAsleep, drainEvents, endPlayerTurn, foundCity, unitsOf, idx, inMap, isWater, isIce, isEmbarked, canEnterTile, maxMoves, makeUnit, moveCost, moveUnit, neighbors, pathMap, previewAttack,
+  SEASON, bearsAsleep, drainEvents, endPlayerTurn, foundCity, unitsOf, idx, inMap, isWater, isIce, iceBound, beginTurn, isEmbarked, canEnterTile, maxMoves, makeUnit, moveCost, moveUnit, neighbors, pathMap, previewAttack,
   seasonAt, seasonLeft, seasonOf, tileYield, unitStrength, yearOf, kinSeasons, seasonKinText,
 } from '../src/game/rules.ts'
 import { PLAYABLE, type NationId } from '../src/game/data.ts'
+import { exec } from '../src/game/commands.ts'
 import type { GameState } from '../src/game/types.ts'
 
 const beasts = (nation: NationId) => {
@@ -161,10 +162,20 @@ test('led: dobývací stroje na něj nesmějí, oceán nezamrzá a z ledu se na 
   const ship = makeUnit(s, 0, 'trireme', ...xy(b))
   ship.moves = 5
   assert.equal(moveUnit(s, ship, ...xy(c)), false, 'plavidlo v ledu stojí')
+  assert.equal(iceBound(s, ship), true, 'plavidlo v ledu je zamrzlé')
+  assert.equal(iceBound(s, ram), false, 'jednotka na břehu zamrzlá není')
+  // Spánek do jara: v ledu rozkaz Spát platí jen do tání.
+  assert.equal(exec(s, 0, { t: 'order', unit: ship.id, o: 'sleep' }).ok, true)
+  assert.equal(ship.thaw, true)
   ship.x = xy(c)[0]; ship.y = xy(c)[1]
   assert.equal(moveUnit(s, ship, ...xy(b)), false, 'do ledu nevpluje')
   s.turn = TURN.summer
   assert.equal(moveUnit(s, ship, ...xy(b)), true, 'v létě pluje')
+  assert.equal(iceBound(s, ship), false, 'na jaře led povolí')
+  ship.sleep = true; ship.thaw = true
+  beginTurn(s, 0)
+  assert.equal(ship.sleep, false, 'po tání se plavidlo samo probudí')
+  assert.equal(ship.thaw, undefined)
   drainEvents()
 })
 

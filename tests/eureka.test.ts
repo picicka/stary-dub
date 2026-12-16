@@ -69,10 +69,10 @@ test('věda města: půl bodu za obyvatele, knihovna a univerzita pevně, akadem
 })
 
 test('délka hry mění cenu výzkumu úměrně', () => {
-  const long = game('aur', { maxTurns: 220 }), std = game('aur')
+  const long = game('aur', { maxTurns: 250 }), std = game('aur')
   assert.equal(gamePace(std.s), 1)
   assert.equal(techCost(std.p, 'pottery', std.s), TECHS.pottery.cost)
-  assert.equal(techCost(long.p, 'pottery', long.s), Math.round(TECHS.pottery.cost * 220 / 160))
+  assert.equal(techCost(long.p, 'pottery', long.s), Math.round(TECHS.pottery.cost * 250 / 200))
 })
 
 test('národní stavba: jiné jméno a přínos navíc, uložená pod běžnou stavbou', async () => {

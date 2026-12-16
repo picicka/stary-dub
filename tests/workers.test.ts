@@ -13,6 +13,8 @@ const land = (s: GameState, x: number, y: number) => { const t = s.tiles[idx(s, 
 function setup() {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
+  // Rody začínají bez znalostí; hrabáč potřebuje aspoň záhony.
+  s.players[0].techs.push('agriculture')
   // Ostatní jednotky hráče pryč, ať nic nekryje a nepřekáží.
   s.units = s.units.filter(u => u.owner !== 0)
   let spot: [number, number, number, number] | null = null

@@ -3,11 +3,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
-import { TECH_IDS } from '../src/game/data.ts'
+import { OAK, TECH_IDS } from '../src/game/data.ts'
 import type { BuildItem, City, GameState } from '../src/game/types.ts'
 import { aiTurn } from '../src/game/ai.ts'
-import { citiesOf, foundCity, makeUnit, unitsOf, drainEvents, militaryPower, popCap, traditionReady, cityYields, itemCost, buyCost } from '../src/game/rules.ts'
-import { oakBuilt } from '../src/game/oak.ts'
+import { citiesOf, foundCity, makeUnit, unitsOf, drainEvents, militaryPower, popCap, traditionReady, cityYields, itemCost, buyCost, playerIncome } from '../src/game/rules.ts'
+import { oakBuilt, oakCost, oakOf } from '../src/game/oak.ts'
 
 /** Počítač (hráč 1) s jedním vyspělým městem, všemi technologiemi a hrabáči, ať ho nezdržují základní potřeby. */
 function setup(turn = 130, maxTurns = 400): { s: GameState; c: City } {
@@ -38,13 +38,30 @@ function choices(s: GameState, c: City, n = 3): string[] {
   return out
 }
 
-test('počítač: Projekt Starý dub začne, jen když ho stihne dostavět a nechat dorůst', () => {
-  const a = setup(130, 400)
-  assert.ok(choices(a.s, a.c).includes('building:oak'), 'času dost: strom se staví')
-  const b = setup(130, 160)
-  const prod = cityYields(b.s, b.c).prod
-  assert.ok(130 + 500 / prod > 160, 'město by strom do konce hry nedostavělo')
-  assert.ok(!choices(b.s, b.c).includes('building:oak'), 'strom, který se nestihne, se nezačíná')
+test('počítač: Projekt Starý dub založí, jen když strom stihne dorůst a má na poplatek; sází mimo cizí dohled a vědu dává do stromu', () => {
+  // Malé sídlo má vědy málo: projekt na 600 vědy potřebuje skoro celou hru.
+  const a = setup(10, 200)
+  a.s.players[1].gold = 2000
+  aiTurn(a.s, 1)
+  const o = oakOf(a.s, 1)
+  assert.ok(o, 'času dost: projekt běží')
+  assert.ok(a.s.players[1].oakWork, 'věda jde do stromu')
+  assert.equal(a.s.tiles[o!.tile].owner, 1, 'sazenice stojí na vlastním poli')
+  assert.ok(!a.s.players.some(q => q.id !== 1 && q.id !== a.s.players.length - 1 && q.visible[o!.tile]), 'kam cizí rod nevidí')
+  // Projekt sám nepřerušuje, ani když ho hráč (nebo starší uložená hra) nechá vypnutý.
+  delete a.s.players[1].oakWork
+  aiTurn(a.s, 1)
+  assert.ok(a.s.players[1].oakWork)
+  const b = setup(130, 133)
+  b.s.players[1].gold = 300
+  assert.ok(playerIncome(b.s, 1).sci * 3 < oakCost(b.s), 'za tři tahy by strom nedorostl')
+  aiTurn(b.s, 1)
+  assert.equal(oakOf(b.s, 1), undefined, 'strom, který se nestihne, se nezačíná')
+  // Bez žaludů na poplatek počká, dokud je čas.
+  const c = setup(10, 200)
+  c.s.players[1].gold = 0
+  for (const u of unitsOf(c.s, 1).filter(u => u.type === 'worker')) c.s.units.splice(c.s.units.indexOf(u), 1)
+  if (playerIncome(c.s, 1).gold < OAK.fee) { aiTurn(c.s, 1); assert.equal(oakOf(c.s, 1), undefined, 'bez žaludů na poplatek se nesází') }
 })
 
 test('počítač: proti sousedovi s výraznou přesilou dohání vojsko, i když je stavitel', () => {
@@ -65,7 +82,6 @@ test('počítač: prak staví až ke stromu, ne po pouhém objevu Kalendáře hv
   assert.ok(!choices(s, c, 5).includes('building:sling'), 'bez stromu žádný prak')
   const b = setup(130, 400)
   assert.ok(oakBuilt(b.s, b.c, 'oak'))
-  b.c.buildings.push('oak')
   assert.ok(choices(b.s, b.c, 5).includes('building:sling'), 'se stromem prak')
 })
 
@@ -77,14 +93,13 @@ test('počítač: město na stropu obyvatel staví strouhu jako první', () => {
   assert.equal(choices(s, c, 1)[0], 'building:aqueduct')
 })
 
-test('počítač: s rozestavěným stromem si darem drží vztah souseda na hranici přátelství', () => {
+test('počítač: před Projektem Starý dub si darem drží vztah souseda na hranici přátelství', () => {
   const s = createGame('aur', 'normal', 'valley', 3, 0, [], { nations: 3 })
   const [a, b] = [s.players[1], s.players[2]]
   for (const p of [a, b]) if (!citiesOf(s, p.id).length) foundCity(s, unitsOf(s, p.id).find(u => u.type === 'settler')!)
   const c = citiesOf(s, 1)[0]
   a.techs = [...TECH_IDS]; a.research = null; a.met = [0, 2]; b.met = [0, 1]
   s.turn = 100; s.maxTurns = 400
-  c.build = { kind: 'building', id: 'oak' }; c.prod = 200
   a.gold = 200; b.attitude[1] = 10
   const before = b.gold
   aiTurn(s, 1)

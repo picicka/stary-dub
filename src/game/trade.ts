@@ -4,11 +4,11 @@ import { acornWord, BUILDINGS, NATIONS, RESOURCES, TERRAIN, TRADE, UNITS, type R
 import { hexDist } from './hex.ts'
 import { log } from './log.ts'
 import {
-  atWar, cityAt, cityById, citiesOf, emit, hasTech, idx, isWater, kin, neighbors, note, pathMap, resourceVisible, seasonOf, shiftAttitude, unitsOf, updateVisibility,
+  atWar, cityAt, cityById, citiesOf, emit, hasEmbassy, hasTech, idx, isWater, kin, neighbors, note, openBorders, pathMap, resourceVisible, seasonOf, shiftAttitude, tilesWithin, unitsOf, updateVisibility,
   type PathMap,
 } from './rules.ts'
-import { stateHostile } from './states.ts'
-import { barbId, type City, type GameState, type Route, type Unit } from './types.ts'
+import { ALLY, STATE_KINDS, stateHostile } from './states.ts'
+import { barbId, type City, type GameState, type Route, type StateKind, type Unit } from './types.ts'
 
 /** Cesty, které rod vlastní. */
 export function routesOf(s: GameState, pid: number): Route[] { return s.routes.filter(r => r.owner === pid) }
@@ -96,9 +96,17 @@ export interface RouteYield {
   partner: number
   /** Z čeho se výnos skládá (pro nápovědu). */
   parts: [string, number][]
+  /** Stezka do svobodného kmene nosí výchozímu sídlu i to, čím kmen je (kupecký kmen dává žaludy rovnou ve výnosu). */
+  goods?: [Exclude<StateKind, 'gold'>, number]
   /** Proč cesta právě nevynáší (přepadení, zamrzlá voda), jinak nic. */
   idle?: string
 }
+
+/** Výnos slovy: „+5 žaludů, +2 výroby v sídle“. */
+export function yieldText(y: RouteYield): string {
+  return `+${y.gold} ${acornWord(y.gold)}${y.goods ? `, +${y.goods[1]} ${GOODS[y.goods[0]]} v sídle` : ''}`
+}
+const GOODS = { prod: 'výroby', food: 'jídla', sci: 'vědy', culture: 'kultury' }
 
 /** Kolik by vynášela cesta rodu `pid` z města `from` do města `to` po dané trase (bez ohledu na přepadení a zimu). */
 export function routeValue(s: GameState, pid: number, from: City, to: City, path: number[]): RouteYield {
@@ -110,8 +118,12 @@ export function routeValue(s: GameState, pid: number, from: City, to: City, path
   if (news.length) parts.push([`Suroviny, které ${from.name} nemá (${news.map(r => RESOURCES[r].name.toLowerCase()).join(', ')})`, Math.min(TRADE.resMax, news.length)])
   const foreign = to.owner !== pid
   if (foreign) parts.push([to.state ? 'Svobodný kmen' : `Cizí rod (${NATIONS[s.players[to.owner].nation].name})`, TRADE.foreign])
+  if (foreign && !to.state && hasEmbassy(s, pid, to.owner)) parts.push(['Pachová značka', TRADE.embassy])
+  if (foreign && !to.state && openBorders(s, pid, to.owner)) parts.push(['Otevřené hranice', TRADE.open])
+  const kind = to.state?.kind
+  if (kind === 'gold') parts.push([`${STATE_KINDS.gold.name} kmen`, TRADE.tribe])
   if (kin(s.players[pid], 'zahi')) parts.push([NATIONS.zahi.trait, TRADE.hamster])
-  return { gold: parts.reduce((a, x) => a + x[1], 0), partner: foreign && !to.state ? TRADE.partner : 0, parts }
+  return { gold: parts.reduce((a, x) => a + x[1], 0), partner: foreign && !to.state ? TRADE.partner : 0, parts, ...(kind && kind !== 'gold' ? { goods: [kind, TRADE.tribe] as [Exclude<StateKind, 'gold'>, number] } : {}) }
 }
 
 /** Je na trase voda? Taková cesta v zimě stojí. */
@@ -122,9 +134,43 @@ export function routeYield(s: GameState, r: Route): RouteYield {
   const from = cityById(s, r.from), to = cityById(s, r.to)
   if (!from || !to) return { gold: 0, partner: 0, parts: [] }
   const y = routeValue(s, r.owner, from, to, r.path)
-  const idle = r.down !== undefined && s.turn < r.down ? `Přepadena: ještě ${r.down - s.turn} tahů nevynáší`
+  const idle = routeIdle(s, r)
+  return idle ? { ...y, gold: 0, partner: 0, goods: undefined, idle } : y
+}
+
+/** Proč cesta právě nevynáší, jinak nic. */
+export function routeIdle(s: GameState, r: Route): string | undefined {
+  return r.down !== undefined && s.turn < r.down ? `Přepadena: ještě ${r.down - s.turn} tahů nevynáší`
     : seasonOf(s) === 'winter' && routeBySea(s, r) ? 'Voda zamrzla: do jara nevynáší' : undefined
-  return idle ? { ...y, gold: 0, partner: 0, idle } : y
+}
+
+/** Co sídlu `c` nosí jeho stezky do svobodných kmenů (bez žaludů, ty jsou v příjmu rodu). */
+export function routeGoods(s: GameState, c: City): Record<Exclude<StateKind, 'gold'>, number> | null {
+  let out: Record<Exclude<StateKind, 'gold'>, number> | null = null
+  for (const r of s.routes) {
+    if (r.from !== c.id || r.owner !== c.owner) continue
+    const kind = cityById(s, r.to)?.state?.kind
+    if (!kind || kind === 'gold' || routeIdle(s, r)) continue
+    ;(out ??= { prod: 0, food: 0, sci: 0, culture: 0 })[kind] += TRADE.tribe
+  }
+  return out
+}
+
+/** Kolik zdrojů suroviny `res` rodu přivážejí stezky: jeden za každou běžící stezku do cizího sídla, na jehož území surovina leží. */
+export function routeSources(s: GameState, pid: number, res: ResourceId): number {
+  let n = 0
+  for (const r of s.routes) {
+    if (r.owner !== pid) continue
+    const to = cityById(s, r.to)
+    if (!to || to.owner === pid || routeIdle(s, r)) continue
+    if (tilesWithin(s, to.x, to.y, 3).some(([x, y]) => { const t = s.tiles[idx(s, x, y)]; return t.city === to.id && t.res === res })) n += TRADE.carry
+  }
+  return n
+}
+
+/** Má rod `a` stezku do sídla rodu `b`? Válka by ji přetrhla, proto se počítá jako porušená smlouva. */
+export function tradesWith(s: GameState, a: number, b: number): boolean {
+  return !!TRADE.treaty && s.routes.some(r => { const to = cityById(s, r.to); return r.owner === a && !!to && !to.state && to.owner === b })
 }
 
 /** Příjem rodu z obchodních cest: vlastní cesty a podíl z cizích, které vedou do jeho měst. */
@@ -177,22 +223,24 @@ export function tradeBlock(s: GameState, u: Unit, to: City | undefined): string 
 }
 
 /** Města, do kterých by krosnář mohl cestu založit, kdyby k nim došel, s výnosem cesty; od nejvýnosnější. */
-export function tradeTargets(s: GameState, u: Unit): { city: City; gold: number }[] {
+export function tradeTargets(s: GameState, u: Unit): { city: City; gold: number; worth: number }[] {
   const home = traderHome(s, u)
   return home ? cityTradeTargets(s, u.owner, home) : []
 }
 
 /** Města, do kterých by z města `home` šla založit cesta, s jejím výnosem; od nejvýnosnější. `landOnly` = jen tam, kam se dojde po souši. */
-export function cityTradeTargets(s: GameState, pid: number, home: City, landOnly = false): { city: City; gold: number }[] {
+export function cityTradeTargets(s: GameState, pid: number, home: City, landOnly = false): { city: City; gold: number; worth: number }[] {
   const p = s.players[pid]
-  const out: { city: City; gold: number }[] = []
+  // `worth` = žaludy a zboží kmene dohromady: podle něj se řadí a vybírá počítač.
+  const out: { city: City; gold: number; worth: number }[] = []
   for (const c of s.cities) {
     // Jen města, o kterých rod ví.
     if (!p.explored[idx(s, c.x, c.y)] || routeBlock(s, pid, home, c)) continue
     if (landOnly && !routePath(s, pid, home, c, true)) continue
-    out.push({ city: c, gold: routeValue(s, pid, home, c, routePath(s, pid, home, c)!).gold })
+    const y = routeValue(s, pid, home, c, routePath(s, pid, home, c)!)
+    out.push({ city: c, gold: y.gold, worth: y.gold + (y.goods?.[1] ?? 0) })
   }
-  return out.sort((a, b) => b.gold - a.gold || a.city.id - b.city.id)
+  return out.sort((a, b) => b.worth - a.worth || a.city.id - b.city.id)
 }
 
 /** Pole, na které má krosnář dojít, aby stál u města: samo město (vlastní), nebo nejbližší volné pole vedle něj. */
@@ -220,7 +268,7 @@ export function establishRoute(s: GameState, u: Unit, to: City): Route | null {
   const y = routeYield(s, r)
   const me = s.players[u.owner]
   log(s, u.owner, 'obchod', () => `stezka ${from.name} – ${to.name}, ${path.length - 1} polí, +${y.gold} žaludů za tah`)
-  note(s, u.owner, `Obchodní stezka ${from.name} – ${to.name} založena: +${routeValue(s, u.owner, from, to, path).gold} žaludů za tah.${y.idle ? ` ${y.idle}.` : ''}`, 'good', to.x, to.y)
+  note(s, u.owner, `Obchodní stezka ${from.name} – ${to.name} založena: ${yieldText(routeValue(s, u.owner, from, to, path))} za tah.${to.state ? ` Dokud běží, přidá u kmene bod vztahu každých ${TRADE.tribeRel} tahů (do ${ALLY} bodů).` : ''}${y.idle ? ` ${y.idle}.` : ''}`, 'good', to.x, to.y)
   if (to.owner !== u.owner && !to.state) {
     const they = s.players[to.owner]
     note(s, to.owner, `${NATIONS[me.nation].name} k vám do města ${to.name} zavedli obchodní stezku: +${TRADE.partner} ${acornWord(TRADE.partner)} za tah, dokud mezi vámi trvá mír.`, 'good', to.x, to.y)
@@ -228,6 +276,7 @@ export function establishRoute(s: GameState, u: Unit, to: City): Route | null {
     shiftAttitude(s, to.owner, u.owner, 5)
   }
   if (me.human) emit({ e: 'sound', id: 'build' })
+  emit({ e: 'route', owner: u.owner, from: from.id, to: to.id })
   updateVisibility(s, u.owner)
   return r
 }

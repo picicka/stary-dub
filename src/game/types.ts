@@ -156,6 +156,8 @@ export interface Unit {
   fortWait?: boolean
   /** Opevněna do uzdravení: po doléčení (nebo když se objeví nepřítel) se opevnění zruší a jednotka čeká na rozkaz. */
   heal?: boolean
+  /** Plavidlo zamrzlé v ledu spí jen do jara: jakmile led povolí, samo se ozve. */
+  thaw?: boolean
   /** Soupeř či krysák smí na vodu (výsadek, nájezd z moře). */
   sea: boolean
   workLeft: number
@@ -192,6 +194,10 @@ export interface Player {
   alive: boolean
   gold: number
   research: TechId | null
+  /** Běží Projekt Starý dub: věda rodu jde do stromu místo do výzkumu. */
+  oakWork?: boolean
+  /** Počítač: stromy těchto rodů jeho vojsko nekácí, i když na nich stojí (chce je získat i se sídlem). */
+  oakSpare?: number[]
   /** Fronta výzkumu: co zkoumat po aktuální technologii. */
   techQueue: TechId[]
   progress: number
@@ -233,6 +239,8 @@ export interface Player {
   embassy: number[]
   /** Kolik obřích žaludů už rod odpálil. */
   shots?: number
+  /** Kolik sídel rod srovnal se zemí obřím žaludem (počítá se do skóre). */
+  razedCities?: number
   /** S daným hráčem už proběhla výměna pohledu na města (1 = ano), index = id hráče. */
   viewed: number[]
   /** Paměť vztahů: co naposled změnilo vztah rodu k danému hráči (tah, o kolik, proč), klíč = id hráče. */
@@ -273,7 +281,7 @@ export interface Mission {
 }
 
 /** Starý dub rodu `owner`: roste na poli `tile` u sídla `city`. `stage` 0–3 (3 = dospělý), `grow` = kolik tahů už roste v tomto stupni. */
-export interface Oak { owner: number; city: number; tile: number; stage: number; grow: number }
+export interface Oak { owner: number; tile: number; stage: number; /** Věda vložená do projektu; stupeň roste po třetinách ceny. */ sci: number; /** Projekt stojí, protože rod nemá žaludy na poplatek. */ stalled?: boolean; /** Rody, které o stromu vědí (majitel vždy). Chybí-li seznam, vědí o něm všichni: dospělý dub a starší uložené hry. */ known?: number[] }
 /** Velký žaludový prak rodu `owner` na poli `tile` u sídla `city`; od tahu `ready` smí znovu střílet. */
 export interface Sling { owner: number; city: number; tile: number; ready: number }
 
@@ -332,7 +340,7 @@ export interface GameState {
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */
   eraFirst: number[]
   /** Zprávy, které má rozhraní ukázat hráči `pid` v okně (nový věk apod.). */
-  popups: { pid: number; title: string; text: string; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean }; /** Starý dub: okno se sovou (zasazení, první odpal). */ oak?: { by: number; kind: 'planted' | 'first' }; /** Rod vyhlásil hráči válku: okno s vůdcem. */ war?: { by: number } }[]
+  popups: { pid: number; title: string; text: string; /** Hráčovo sídlo dobyl jiný rod: okno s dobyvatelem; jméno sídla je v `text`. */ fall?: { by: number; city: number }; /** Velký sněm získal jiný rod: okno s vůdcem a odpočtem místo obyčejné zprávy. */ wonder?: { by: number; taken?: boolean }; /** Starý dub: okno se sovou (zasazení, první odpal). */ oak?: { by: number; kind: 'planted' | 'first' }; /** Rod vyhlásil hráči válku: okno s vůdcem. */ war?: { by: number } }[]
   tutorial: string[]
 }
 
@@ -346,6 +354,8 @@ export type GameEvent =
   | { e: 'settle'; unit: number; x: number; y: number; to: [number, number] }
   | { e: 'cityShot'; from: [number, number]; to: [number, number]; dmg: number; /** Zasažená jednotka a její životy po ráně. */ target?: number; hp?: number }
   | { e: 'found'; city: number; x: number; y: number }
+  /** Krosnář založil obchodní stezku mezi sídly `from` a `to` (čísla sídel). */
+  | { e: 'route'; owner: number; from: number; to: number }
   | { e: 'capture'; city: number; x: number; y: number; by: number; /** Komu sídlo patřilo: ten o pádu ví vždy. */ from?: number }
   | { e: 'spawn'; unit: number; x: number; y: number }
   /** Veverka: ukradla `n` žaludů hráči `pid`, hráč `pid` ji chytil i s `n` žaludy, nebo utekla s `n` žaludy hráče `pid`. */

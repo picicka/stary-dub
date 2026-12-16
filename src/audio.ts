@@ -132,6 +132,8 @@ const SFX: Record<string, (t: number, d: AudioNode) => void> = {
     noise(d, t + 0.08, 1.3, 0.45, 320); noise(d, t + 0.3, 1.6, 0.2, 160)
     tone(d, t, { f: 46, t: 0.45, d: 1.2, slide: 0.7, type: 'triangle', v: 0.3 })
   },
+  // Důležité hlášení na začátku tahu: dva hluboké, pomalé tóny dolů, ať je slyšet i přes hudbu a neleká.
+  alert: (t, d) => { tone(d, t, { f: N(-5), d: 0.5, type: 'triangle', v: 0.3 }); tone(d, t, { f: N(-9), t: 0.32, d: 0.8, type: 'triangle', v: 0.3 }); tone(d, t, { f: N(-21), t: 0.32, d: 0.9, type: 'sine', v: 0.22 }) },
   error: (t, d) => { tone(d, t, { f: 180, d: 0.12, type: 'sawtooth', v: 0.16 }); tone(d, t, { f: 140, t: 0.1, d: 0.14, type: 'sawtooth', v: 0.16 }) },
   defeat: (t, d) => { [12, 8, 5, 0].forEach((s, i) => tone(d, t, { f: N(s - 5), t: i * 0.25, d: 0.45, type: 'triangle', v: 0.26 })) },
 }
@@ -212,7 +214,7 @@ const MOOD_NAMES: Record<Mood, string> = { menu: 'Úvod', peace: 'Mír', war: 'V
 export interface Track { name: string; group: string; when: string; seconds: number }
 const pieceSeconds = (p: Piece) => p.prog.length * p.rounds * p.beat * 8
 
-/** Všechny skladby hry pro přehrávač v menu: skupina, kdy běžně hrají a délka. Nejdřív skládané za běhu, pak psané (roční období, žalozpěv). */
+/** Všechny skladby hry pro přehrávač v menu: skupina, kdy běžně hrají a délka. Nejdřív skládané za běhu, pak psané (roční období, úvod partie, žalozpěv). */
 export function trackList(): Track[] {
   return [...PIECES.map(p => ({ name: p.name, group: MOOD_NAMES[p.mood], when: p.mood === 'peace' && p.era ? (p.era[1] >= 9 ? `od ${p.era[0] + 1}. věku` : `do ${p.era[1] + 1}. věku`) : '', seconds: pieceSeconds(p) })),
     ...allScores().map(q => ({ name: q.name, group: q.group, when: q.when, seconds: q.dur }))]
@@ -492,7 +494,7 @@ interface Score { name: string; group: string; when: string; dur: number; gain: 
 interface Part { u: number; inst: Inst[]; pad?: number; perc?: 'snap' | 'heart'; rumble?: boolean; dyn?: number }
 /** Takt: akordy a pod nimi hlasy. Délky jsou v šestnáctinách, takt jich má 16. */
 type BarDef = [string, ...string[]]
-interface ScoreDef { name: string; when: string; parts: [Part, BarDef[]][] }
+interface ScoreDef { name: string; when: string; group?: string; parts: [Part, BarDef[]][] }
 
 const BAR = 16
 const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
@@ -566,7 +568,7 @@ function buildScore(def: ScoreDef): Score {
     })
   }
   events.sort((a, b) => a.t - b.t)
-  return { name: def.name, group: 'Roční období', when: def.when, dur: t0 + 2.5, gain: 1, events }
+  return { name: def.name, group: def.group ?? 'Roční období', when: def.when, dur: t0 + 2.5, gain: 1, events }
 }
 
 export type SeasonName = 'spring' | 'summer' | 'autumn' | 'winter'
@@ -693,6 +695,37 @@ const BEAR_SLEEP: ScoreDef = {
   ],
 }
 
+// Začátek nové hry, e moll: mlha nad hvozdem, než rod vyjde z nory. Žádný krok kytary jako na podzim: nejdřív jen
+// vzdálené hřmění, hluboké broukání a pár tónů vibrafonu do ticha. Pak bas po půltónech klesá pod stojícím akordem
+// (e, dis, d, cis), kontrabas se ozývá mimo dobu a vibrafon hraje krátký motiv ve dvou tříosminových krocích.
+// Na konci se broukání vrátí a motiv zůstane viset na kvintě.
+const OPENING: ScoreDef = {
+  name: 'Mlha nad hvozdem', when: 'Začátek nové hry', group: 'Úvod', parts: [
+    [{ u: 0.28, inst: ['hum', 'vibes'], pad: 0.8, rumble: true, dyn: 0.85 }, [
+      ['Em:16', 'e2:16', 'r:16'],
+      ['Em:16', 'e2:16', 'r:10 b5:6'],
+    ]],
+    [{ u: 0.28, inst: ['hum', 'vibes'], pad: 0.8, dyn: 0.85 }, [
+      ['Em/d#:16', 'd#2:16', 'r:4 g5:6 f#5:6'],
+      ['Em/d:16', 'd2:16', 'r:10 e5:6'],
+    ]],
+    [{ u: 0.28, inst: ['upright', 'vibes', 'strings'], pad: 0.6, dyn: 0.85 }, [
+      ['Em:16', 'r:2 e2:6 r:2 b2:6', 'b4:3 e5:3 g5:6 f#5:4', 'r:16'],
+      ['Em/d#:16', 'r:2 d#2:6 r:2 b2:6', 'g5:3 f#5:3 e5:6 b4:4', 'r:16'],
+      ['Em/d:16', 'r:2 d2:6 r:2 b2:6', 'b4:3 e5:3 a5:6 g5:4', 'b3:16'],
+      ['Em6/c#:16', 'r:2 c#2:6 r:2 a2:6', 'g5:3 f#5:3 e5:10', 'c#4:16'],
+      ['C:16', 'r:2 c2:6 r:2 g2:6', 'e5:3 g5:3 c6:6 b5:4', 'e4:16'],
+      ['Am6:16', 'r:2 a2:6 r:2 e2:6', 'a5:3 g5:3 f#5:6 e5:4', 'c4:8 e4:8'],
+      ['Bsus:8 B7:8', 'r:2 b2:6 r:2 b2:6', 'e5:8 d#5:8', 'f#4:16'],
+    ]],
+    [{ u: 0.32, inst: ['hum', 'vibes', 'strings'], pad: 0.8, dyn: 0.85 }, [
+      ['Em:16', 'e2:16', 'r:4 b4:4 e5:8', 'g4:16'],
+      ['Em:16', 'e2:16', 'r:8 b5:8', 'e4:16'],
+    ]],
+  ],
+}
+export const OPENING_NAME = OPENING.name
+
 /**
  * Žalozpěv po dopadu obřího žaludu: pomalá skladba pro syntetické smyčce v d moll (asi minuta).
  * Tři díly: nářek, který po krocích stoupá a v půli se zlomí; vzpomínka v F dur, kde se přidá druhý hlas a melodie
@@ -733,7 +766,7 @@ function elegyScore(): Score {
 
 const SEASON_DEFS: Record<SeasonName, ScoreDef> = { spring: SPRING, summer: SUMMER, autumn: AUTUMN, winter: WINTER }
 let scores: Score[] | null = null
-function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), buildScore(BEAR_SLEEP), elegyScore()]) }
+function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), buildScore(BEAR_SLEEP), buildScore(OPENING), elegyScore()]) }
 
 /** Psané skladby s délkou ve vteřinách (pro testy a ladění). */
 export function scoreList(): { name: string; seconds: number; notes: number }[] {
@@ -753,10 +786,10 @@ function stopScore(fade: number): void {
 }
 
 /** Spustí psanou skladbu místo všeho, co hraje; skládaná hudba naváže po odmlce. */
-function startScore(name: string, lead: number): void {
+function startScore(name: string, lead: number): boolean {
   const c = ensure(), bus = musicBus()
   const score = allScores().find(q => q.name === name)
-  if (!c || !bus || !score || c.state !== 'running') return
+  if (!c || !bus || !score || c.state !== 'running') return false
   stopScore(0.3)
   if (pieceBus) { pieceBus.gain.setTargetAtTime(0, c.currentTime, 0.6); pieceBus = null }
   piece = null; wished = null
@@ -765,6 +798,7 @@ function startScore(name: string, lead: number): void {
   playing = { score, t0, i: 0, end: t0 + score.dur, bus: out }
   nextBar = playing.end + 4
   pumpScore()
+  return true
 }
 
 /** Naplánuje další kousek psané skladby. Vrací, jestli nějaká zní. */
@@ -787,14 +821,21 @@ function pumpScore(): boolean {
 export function elegy(lead = 1.4): void { startScore(ELEGY_NAME, lead) }
 
 let cueSeason: SeasonName | null = null, cueTurn = -1
+/** Úvodní skladba už v této partii zazněla (nebo čeká ve frontě). */
+let opened = false
 /**
  * Hra hlásí roční období a tah. Když se období během hry přehoupne, zazní jeho skladba (jednou, pak hudba pokračuje
  * podle nálady). Načtení jiné hry nebo skok v tazích nic nespustí; žalozpěv se nepřeruší, skladba počká, až dozní.
  * Hráči, jehož rod zimu prospí (`asleep`, medvědi), zazní na začátku zimy místo Zimního mrazu jeho ukolébavka.
+ * V prvním tahu partie zazní jednou úvodní skladba; když zvuk ještě spí, zkusí se to při dalším hlášení znovu.
  */
 export function setMusicSeason(season: SeasonName | null, turn: number, asleep = false): void {
   const turned = !!season && !!cueSeason && season !== cueSeason && turn > cueTurn && turn <= cueTurn + 2
   cueSeason = season; cueTurn = turn
+  if (turn !== 1) opened = false
+  else if (!opened && mood !== 'menu') {
+    if (playing?.score.name === ELEGY_NAME) { queued = OPENING.name; opened = true } else opened = startScore(OPENING.name, 1.6)
+  }
   if (!turned || !season || mood === 'menu') return
   const name = season === 'winter' && asleep ? BEAR_SLEEP.name : SEASON_DEFS[season].name
   if (playing?.score.name === ELEGY_NAME) queued = name

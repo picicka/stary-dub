@@ -132,3 +132,12 @@ bicon("b_sling", (c) => {
   c.rect(13, 0, 5, 5, "t"); c.hline(13, 0, 5, "W"); c.vline(17, 1, 4, "T")
   bigAcorn(c, 0, 5, 5)
 })
+
+// Kryt pod kořeny: vchod do nory pod kořeny stromu, zavřený kulatým poklopem.
+bicon("b_shelter", (c) => {
+  c.rect(6, 0, 6, 6, "b"); c.vline(6, 0, 6, "l"); c.vline(11, 0, 6, "B")
+  c.line(6, 5, 1, 12, "b", 2); c.line(11, 5, 16, 12, "B", 2); c.line(8, 6, 5, 9, "l"); c.line(10, 6, 13, 9, "b")
+  c.ellipse(9, 13, 8, 4, "J"); c.ellipse(9, 12, 7, 3, "H")
+  c.ellipse(9, 12, 4, 4, "k"); c.ellipse(9, 12, 3, 3, "b"); c.ellipse(8, 11, 2, 2, "l")
+  c.hline(6, 12, 7, "B"); c.px(9, 12, "W")
+})

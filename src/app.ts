@@ -10,11 +10,11 @@ import {
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, jobPending, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
  swapBlock, slotOf, neighbors, seasonOf, asleep } from './game/rules.ts'
-import { actors, canAct, canResume, clearSave, createGame, deserialize, loadGame, saveGame, serialize, stateHash, type GameOptions } from './game/state.ts'
+import { actors, canAct, canResume, clearSave, createGame, deserialize, humanSeats, loadGame, readSaveFile, saveFileText, saveGame, seatIn, seatOut, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
-import { OAK } from './game/data.ts'
-import { acornBlock, oakSites, pickSite, slingAt, slingSites } from './game/oak.ts'
+import { BUILDINGS, OAK } from './game/data.ts'
+import { acornBlock, acornLoss, acornRazes, oakPlantBlock, oakTiles, oakWorking, pickSite, sheltered, slingAt, slingSites } from './game/oak.ts'
 import { logClear, logEntries, logging, logNote, logNotes, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
 import { localTransport, NetError, peerTransport, type Transport } from './net/transport.ts'
@@ -22,7 +22,7 @@ import type { BuildItem, City, CityFocus, GameEvent, GameState, JobId, Unit } fr
 import { barbId } from './game/types.ts'
 import { setMusicMood, setMusicSeason, sfx, unlockAudio } from './audio.ts'
 import { Hud } from './ui/hud.ts'
-import type { MapHost, MapScene } from './view/MapScene.ts'
+import type { Lens, MapHost, MapScene } from './view/MapScene.ts'
 import type { CursorKind } from './view/cursor.ts'
 import { BUILD_INFO, buildLabel } from './build.ts'
 
@@ -86,6 +86,8 @@ export class App implements MapHost {
   sitePick = new Set<number>()
   /** Míření obřím žaludem: pole praku, ze kterého se střílí, nebo -1. */
   aim = -1
+  /** Hráč vybírá na mapě pole pro sazenici Starého dubu. */
+  plant = false
   /** Doporučená místa pro město pro vybrané stěhovavé (index pole → hodnocení). */
   sites = new Map<number, number>()
   /** Za kolik tahů dorazí vybraná jednotka do cíle své cesty, nebo -1. */
@@ -212,8 +214,8 @@ export class App implements MapHost {
     if (!s) return false
     this.watching = false
     this.leaveNet()
-    const saved = store.get<{ code: string; seats: SavedSeat[] }>(NET_KEY)
-    if (saved && saved.seats.length === s.players.filter(p => p.human || p.away).length) { void this.resumeHost(s, saved.code, saved.seats); return true }
+    const saved = store.get<{ code: string; seats: SavedSeat[]; seat?: number }>(NET_KEY)
+    if (saved && saved.seats.length === s.players.filter(p => p.human || p.away).length) { void this.resumeHost(s, saved.code, saved.seats, saved.seat ?? 0); return true }
     this.begin(s)
     if (this.hotseat) this.handover()
     return true
@@ -363,7 +365,8 @@ export class App implements MapHost {
       rejoined: seat => {
         // Za hráče mezitím hrál počítač: od příštího kola hraje zase sám.
         const net = this.net
-        if (!net || net.role !== 'host' || !this.inGame || !this.state.players[seat]?.away) return
+        // Koho hostitel nahradil počítačem sám, toho vrátí zase jen on.
+        if (!net || net.role !== 'host' || !this.inGame || !this.state.players[seat]?.away || this.benched.has(seat)) return
         const cmd: Command = { t: 'back' }
         if (exec(this.state, seat, cmd).ok) { net.local(seat, cmd); this.commit() }
       },
@@ -384,6 +387,8 @@ export class App implements MapHost {
   }
 
   private onLobby(l: Lobby): void {
+    // Sestava se za hry mění (někdo si vzal volné místo): hostitel si ji ukládá, aby šla hra po obnovení stránky znovu hostit.
+    if (this.net?.role === 'host' && this.net.started) store.set(NET_KEY, { code: this.net.code, seats: this.net.seats(), seat: this.net.seat })
     if (this.inGame) this.hud.render()
     else if (!this.net?.started) {
       this.hud.showLobby()
@@ -437,22 +442,153 @@ export class App implements MapHost {
   /** Hostitel spouští hru: rody podle místnosti, zbylá místa vede počítač. */
   netStart(): void {
     const net = this.net, cfg = this.netCfg
+    if (net && net.role === 'host' && this.netSaved && !net.started) { this.netStartSaved(net, this.netSaved); return }
     if (!net || net.role !== 'host' || !cfg || net.started) return
     const lobby = net.lobby()
     const nations = lobby.members.map(m => m.nation)
     const s = createGame(nations[0], cfg.difficulty, cfg.scenario, cfg.seed, Math.floor(Math.random() * 8), nations.slice(1), { ...cfg.opts, rivals: lobby.bots })
     this.begin(s, () => this.hud.showBriefing())
     saveGame(s)
-    store.set(NET_KEY, { code: net.code, seats: net.seats() })
+    store.set(NET_KEY, { code: net.code, seats: net.seats(), seat: net.seat })
     net.start()
   }
 
+  // ------------------------------------------------------------ uložení do souboru a načtení
+
+  /** Hra načtená ze souboru, nad kterou je otevřená místnost (čeká se na rozebrání pozic). */
+  private netSaved: GameState | null = null
+
+  /** Stáhne rozehranou hru jako soubor. Jde načíst v hlavním menu, u jednoho počítače i po síti. */
+  saveToFile(): void {
+    const s = this.state
+    const names = this.net ? s.players.map(p => this.seatName(p.id)) : []
+    this.saveFile(`stary-dub-${NATIONS[s.players[this.me].nation].name.toLowerCase()}-tah${s.turn}.json`, saveFileText(s, names, buildLabel()), 'application/json')
+  }
+
+  /** Nechá hráče vybrat soubor a vrátí jeho text (null = nic nevybral). */
+  pickFile(): Promise<string | null> {
+    return new Promise(done => {
+      const inp = document.createElement('input')
+      inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none'
+      inp.addEventListener('change', () => { const f = inp.files?.[0]; inp.remove(); if (!f) done(null); else f.text().then(done, () => done(null)) })
+      inp.addEventListener('cancel', () => { inp.remove(); done(null) })
+      document.body.append(inp); inp.click()
+    })
+  }
+
+  /** Pokračuje v načtené hře na tomto počítači (víc lidí se u něj střídá). */
+  playLoaded(s: GameState): void {
+    this.watching = false
+    this.leaveNet()
+    store.del(NET_KEY)
+    // Za koho v síťové hře hrál počítač, toho u jednoho počítače zase vede hráč.
+    for (const pid of humanSeats(s)) seatIn(s, pid)
+    this.begin(s)
+    saveGame(s)
+    if (this.hotseat) this.handover()
+    this.hud.toast(`Hra načtena: tah ${s.turn}.`)
+  }
+
+  /** Otevře místnost nad načtenou hrou: hráči si rozeberou pozice, zbylé povede počítač. */
+  async hostLoaded(s: GameState, names: string[]): Promise<void> {
+    this.leaveNet()
+    const seats = humanSeats(s)
+    if (seats.some((pid, k) => pid !== k)) { this.hud.showNet('', 'Tuhle uloženou hru po síti hostit nejde: místa hráčů v ní nejdou po sobě.'); return }
+    const live = seats.filter(pid => s.players[pid].alive)
+    if (live.length < 1) { this.hud.showNet('', 'V uložené hře už nežije žádný rod, za který hrál člověk.'); return }
+    const slots = seats.map(pid => ({ nation: s.players[pid].nation, name: names[pid] ?? '', ...(s.players[pid].alive ? {} : { dead: true }) }))
+    const bots = s.players.filter(p => !p.human && !p.away && p.alive && p.id !== s.players.length - 1).map(p => p.nation)
+    const info = `Uložená hra · tah ${Math.min(s.turn, s.maxTurns)} z ${s.maxTurns} · ${live.length === 1 ? '1 pozice' : live.length < 5 ? `${live.length} pozice` : `${live.length} pozic`} pro hráče`
+    this.netNote(`zakládám hru ze souboru: ${info}, verze ${NET_VERSION}`)
+    this.hud.showConnecting('Otevírám místnost…')
+    for (let k = 0; k < 4; k++) {
+      const code = roomCode()
+      try {
+        const end = await this.transport.host(code)
+        this.netSaved = s
+        this.net = new HostSession(end, { code, name: this.playerName || 'Hostitel', token: newToken(), max: slots.length, info, version: NET_VERSION, slots, bots }, this.netGame(), this.netEvents())
+        this.hud.showLobby()
+        return
+      } catch (e) {
+        if (e instanceof NetError && e.taken) continue
+        this.hud.showNet('', e instanceof NetError ? e.message : 'Místnost se nepodařilo otevřít.')
+        return
+      }
+    }
+    this.hud.showNet('', 'Místnost se nepodařilo otevřít.')
+  }
+
+  /** Hostitel spouští načtenou hru: kdo si vybral pozici, hraje; ostatní pozice vede počítač a zůstávají volné. */
+  private netStartSaved(net: HostSession, s: GameState): void {
+    const taken = net.arrange()
+    taken.forEach((on, pid) => { if (on) seatIn(s, pid) })
+    taken.forEach((on, pid) => { if (!on) seatOut(s, pid) })
+    drainEvents()
+    this.netSaved = null
+    this.watching = false
+    this.begin(s)
+    saveGame(s)
+    store.set(NET_KEY, { code: net.code, seats: net.seats(), seat: net.seat })
+    net.start()
+    const free = taken.filter(on => !on).length
+    this.hud.toast(free ? `Hra načtena. ${free === 1 ? 'Jednu pozici vede' : `${free} pozice vede`} počítač; kdo se připojí kódem ${net.code}, vezme si ji.` : 'Hra načtena, všechny pozice jsou obsazené.')
+  }
+
+  /** Místa, která hostitel předal počítači sám: návrat hráče na ně počítač neodvolá. */
+  private benched = new Set<number>()
+
+  /** Hostitel předá rod hráče počítači (kdykoli, i když hráč není na tahu), nebo mu ho vrátí; vrácený hráč hraje od příštího kola. */
+  setComputer(pid: number, on: boolean): void {
+    const net = this.net, p = this.state.players[pid]
+    if (!net || net.role !== 'host' || !net.started || this.busy || !p?.alive || pid === this.me || this.state.over) return
+    if (on) {
+      if (!p.human) return
+      this.benched.add(pid)
+      const cmd: Command = { t: 'away' }
+      void this.remote(pid, cmd, false, () => net.local(pid, cmd)).then(() => this.hud.render())
+    } else {
+      this.benched.delete(pid)
+      const cmd: Command = { t: 'back' }
+      if (exec(this.state, pid, cmd).ok) { net.local(pid, cmd); this.commit() }
+    }
+  }
+
+  /**
+   * Hostitel přesadí hráče z místa `from` na místo `to` (hráči na obou místech se prohodí). Místo, na kterém pak sedí
+   * připojený hráč, hraje člověk; místo, kde nikdo připojený není, převezme počítač.
+   */
+  movePlayer(from: number, to: number): void {
+    const net = this.net, s = this.state
+    if (!net || net.role !== 'host' || !net.started || this.busy || s.over || !s.players[from]?.alive || !s.players[to]?.alive) return
+    if (!net.move(from, to)) return
+    for (const pid of [from, to]) {
+      this.benched.delete(pid)
+      const p = s.players[pid], on = net.online(pid)
+      const cmd: Command | null = on && p.away && !p.back ? { t: 'back' } : !on && p.human ? { t: 'away' } : null
+      if (cmd && exec(s, pid, cmd).ok) net.local(pid, cmd)
+    }
+    drainEvents()
+    // Hostitel přesadil sám sebe: dívá se odteď za nový rod.
+    if (net.seat !== this.me) { this.me = net.seat; this.selUnit = -1; this.selCity = -1; this.scene.reset() }
+    this.scene.ensureUnitViews(); this.scene.syncUnits()
+    this.commit()
+    this.hud.toast('Hráči jsou přesazeni.')
+  }
+
+  /** Hostitel uvolní místo hráče bez spojení: vezme si ho kdokoli, kdo se připojí kódem místnosti. */
+  releaseSeat(pid: number): void {
+    const net = this.net
+    if (!net || net.role !== 'host' || !net.release(pid)) return
+    this.hud.toast(`Místo rodu ${NATIONS[this.state.players[pid].nation].name} je volné: vezme si ho, kdo se připojí kódem ${net.code}.`)
+    this.hud.render()
+  }
+
   /** Hostitel pokračuje v uložené síťové hře: otevře tutéž místnost a hráči se vrátí na svá místa. */
-  private async resumeHost(s: GameState, code: string, seats: SavedSeat[]): Promise<void> {
+  private async resumeHost(s: GameState, code: string, seats: SavedSeat[], seat = 0): Promise<void> {
     this.hud.showConnecting('Otevírám místnost…')
     try {
       const end = await this.transport.host(code)
-      this.net = new HostSession(end, { code, name: seats[0].name, token: seats[0].token, max: seats.length, info: '', version: NET_VERSION, resume: seats }, this.netGame(), this.netEvents())
+      this.net = new HostSession(end, { code, name: seats[seat]?.name ?? seats[0].name, token: seats[seat]?.token ?? seats[0].token, max: seats.length, info: '', version: NET_VERSION, resume: seats, seat }, this.netGame(), this.netEvents())
       this.begin(s)
       this.hud.toast(`Místnost ${code} je znovu otevřená. Spoluhráči se vrátí stejným kódem.`)
     } catch (e) {
@@ -537,7 +673,7 @@ export class App implements MapHost {
 
   /** V síťové hře přišel místní hráč na řadu. */
   private turnStarts(): void {
-    sfx('turn')
+    if (!this.hud.announceNotes()) sfx('turn')
     this.hud.toast('Jste na tahu.')
     const n = this.idleUnits()[0]
     if (n && !this.hud.modalOpen) this.select(n, true)
@@ -592,6 +728,8 @@ export class App implements MapHost {
     if (!net) return
     this.net = null
     this.netCfg = null
+    this.netSaved = null
+    this.benched.clear()
     net.close()
   }
 
@@ -645,6 +783,7 @@ export class App implements MapHost {
     // Ukáže se jedno okno; další čekající přijdou po jeho zavření (viz closeModal).
     s.popups.splice(s.popups.indexOf(pop), 1)
     if (pop.war) { this.greeted.add(`${this.me}:${pop.war.by}`); this.hud.showWarAlert(pop.war.by) }
+    else if (pop.fall) this.hud.showFallAlert(pop.fall.by, pop.fall.city, pop.text)
     else if (pop.oak) this.hud.showOakAlert(pop.oak.by, pop.oak.kind, pop.text)
     else if (pop.wonder) {
       // Stavitele sněmu pozná celý svět; okno prvního setkání by teď jen zdržovalo.
@@ -723,15 +862,15 @@ export class App implements MapHost {
       this.scene.showTargets([...this.targets])
       // Hranice: kam může město růst a které pole přijde příště.
       this.borderPick = c.border === 'manual' ? new Set(borderOptions(this.state, c)) : new Set()
-      // Sídlo staví Starý dub nebo prak: místo růstu hranic se ukazují pole, kam může přijít, a to zvolené.
-      const it = [c.build, ...c.queue].find(b => b?.kind === 'building' && (b.id === 'oak' || b.id === 'sling'))
-      const kind = it?.kind === 'building' && (it.id === 'oak' || it.id === 'sling') ? it.id : null
-      this.sitePick = kind && this.myTurn ? new Set(kind === 'oak' ? oakSites(this.state, c) : slingSites(this.state, c)) : new Set()
+      // Sídlo staví prak: místo růstu hranic se ukazují pole rodu, kam může přijít, a to zvolené.
+      const kind = [c.build, ...c.queue].some(b => b?.kind === 'building' && b.id === 'sling') ? 'sling' as const : null
+      this.sitePick = kind && this.myTurn ? new Set(slingSites(this.state, c)) : new Set()
       if (kind && this.sitePick.size) this.scene.showBorder([...this.sitePick], pickSite(this.state, c, kind) ?? -1)
       else this.scene.showBorder([...this.borderPick], borderTarget(this.state, c))
       return
     }
     this.borderPick = new Set(); this.sitePick = new Set()
+    if (this.plant) this.scene.showBorder(oakTiles(this.state, this.me), -1)
     if (!u || u.owner !== this.me) { this.selUnit = -1; this.scene.showSelection(null, [], []); return }
     const s = this.state
     for (const i of reachable(s, u)) if (s.players[this.me].explored[i]) this.reach.add(i)
@@ -934,6 +1073,16 @@ export class App implements MapHost {
     const i = idx(s, x, y)
     // Mimo svůj tah si hráč síťové hry může jen prohlížet a vybírat.
     if (this.aim >= 0) { if (right || !this.myTurn) this.stopAim(); else this.fireAt(x, y); return }
+    if (this.plant) {
+      if (right || !this.myTurn) { this.stopPlant(); return }
+      const err = oakPlantBlock(s, this.me, i)
+      if (err) { sfx('error'); this.hud.toast(err); return }
+      this.hud.confirm('Zasadit sazenici sem?', 'Tím začne Projekt Starý dub: věda rodu půjde do stromu místo výzkumu a každý tah zaplatíte poplatek v žaludech. Strom už nepřesadíte.', 'Zasadit', () => {
+        this.stopPlant()
+        void this.run(() => { const r = this.cmd({ t: 'oakPlant', x, y }); if (!r.ok && r.text) this.hud.toast(r.text); else this.hud.showOak() })
+      })
+      return
+    }
     const u = this.myTurn ? this.unit : undefined
     const from = this.city
     if (!u && from && this.myTurn && !right && this.sitePick.has(i)) {
@@ -1035,6 +1184,28 @@ export class App implements MapHost {
 
   stopAim(): void { this.aim = -1; this.scene.showAim([]); this.refresh() }
 
+  /** Začne výběr pole pro sazenici Starého dubu: zvýrazní volná pole rodu, další klik na mapu zasadí. */
+  startPlant(): void {
+    if (!this.myTurn || this.busy) return
+    const err = oakPlantBlock(this.state, this.me)
+    if (err) { sfx('error'); this.hud.toast(err); return }
+    this.selUnit = -1; this.selCity = -1
+    this.plant = true
+    this.hud.closeModal()
+    this.refresh()
+    this.hud.toast('Vyberte pole pro sazenici: kterékoli zvýrazněné pole vašeho území. Nejlépe hluboko ve vlastním kraji, kam cizí čenichové nedohlédnou. Esc nebo pravé tlačítko výběr zruší.')
+  }
+
+  stopPlant(): void { this.plant = false; this.scene.showBorder([], -1); this.refresh() }
+
+  /** Přepne vědu rodu mezi Projektem Starý dub a výzkumem. */
+  oakWork(on: boolean): void {
+    const r = this.cmd({ t: 'oakWork', on })
+    if (!r.ok) { if (r.text) this.hud.toast(r.text); return }
+    sfx('build')
+    this.commit()
+  }
+
   /** Odpal na pole x, y: řekne, proč to nejde, nebo se zeptá na potvrzení a vystřelí. */
   private fireAt(x: number, y: number): void {
     const s = this.state, from = this.aim
@@ -1045,7 +1216,7 @@ export class App implements MapHost {
     const near = [[x, y] as [number, number], ...neighbors(s, x, y)].filter(n => this.player.visible[idx(s, n[0], n[1])]).flatMap(n => unitsAt(s, n[0], n[1]))
     const foes = near.filter(o => o.owner !== this.me).length, own = near.filter(o => o.owner === this.me).length
     const what = c
-      ? `Sídlo ${c.name} (${c.owner === barbId(s) ? 'strážci' : NATIONS[s.players[c.owner].nation].name}) má ${c.pop} obyvatel: ${c.pop <= OAK.pop ? 'zásah ho srovná se zemí.' : `přijde o ${OAK.pop} obyvatel, palisády a ${OAK.ruin} stavby.`}`
+      ? `Sídlo ${c.name} (${c.owner === barbId(s) ? 'strážci' : NATIONS[s.players[c.owner].nation].name}) má ${c.pop} obyvatel: ${acornRazes(c) ? 'zásah ho srovná se zemí.' : sheltered(c) ? `má ${BUILDINGS.shelter.name.toLowerCase()}, přijde jen o ${acornLoss(c)} obyvatele a palisády.` : `přijde o ${OAK.pop} obyvatel, palisády a ${OAK.ruin} stavby.`}`
       : seen ? 'Na poli není sídlo.' : 'Co na poli je, nevidíte.'
     const text = `${what}${foes ? ` V zásahu je ${foes} cizích jednotek.` : ''}${own ? ` Pozor: v zásahu jsou i vaše jednotky (${own}).` : ''} Kraj kolem na ${OAK.wild} tahů zaroste houštím a všechny rody vám to budou pamatovat. Odpal stojí ${OAK.shot} žaludů, prak se pak ${OAK.reload} tahů nabíjí.`
     this.hud.confirm('Odpálit obří žalud?', text, 'Odpálit', () => {
@@ -1100,7 +1271,7 @@ export class App implements MapHost {
   attention(): Attention {
     const s = this.state
     const cs = citiesOf(s, this.me), p = this.player
-    if (cs.length && !p.research && availableTechs(p).length) return { kind: 'research' }
+    if (cs.length && !p.research && !oakWorking(s, p.id) && availableTechs(p).length) return { kind: 'research' }
     if (cs.length && traditionReady(p)) return { kind: 'tradition' }
     const c = cs.find(o => !o.build)
     if (c) return { kind: 'city', city: c }
@@ -1111,6 +1282,36 @@ export class App implements MapHost {
       return { kind: 'unit', unit: pick }
     }
     return { kind: 'end' }
+  }
+
+  /** Všechno, co ještě čeká na rozhodnutí, v pořadí, v jakém to nabízí hlavní tlačítko. */
+  pending(): Attention[] {
+    const s = this.state, cs = citiesOf(s, this.me), p = this.player
+    const out: Attention[] = []
+    if (cs.length && !p.research && !oakWorking(s, p.id) && availableTechs(p).length) out.push({ kind: 'research' })
+    if (cs.length && traditionReady(p)) out.push({ kind: 'tradition' })
+    for (const c of cs) if (!c.build) out.push({ kind: 'city', city: c })
+    for (const u of this.idleUnits()) out.push({ kind: 'unit', unit: u })
+    return out
+  }
+
+  /** Skok na položku ze seznamu u hlavního tlačítka. */
+  attend(a: Attention): void {
+    if (this.busy || this.state.over || !this.myTurn || this.hud.modalOpen) return
+    sfx('click')
+    if (a.kind === 'research') this.hud.showTech()
+    else if (a.kind === 'tradition') this.hud.showTraditions()
+    else if (a.kind === 'city') this.openCity(a.city)
+    else if (a.kind === 'unit') this.select(a.unit, 'always')
+  }
+
+  /** Pohledy na mapu (klávesa O): práce pro hrabáče, nebezpečí příští tah, území rodů, obchodní stezky, místa pro sídlo. */
+  cycleLens(to?: Lens): void {
+    const order: Lens[] = ['', 'work', 'danger', 'owner', 'trade', 'settle']
+    const next = to ?? order[(order.indexOf(this.scene.lens) + 1) % order.length]
+    sfx('click')
+    this.scene.setLens(next === this.scene.lens && to !== undefined ? '' : next)
+    this.refresh()
   }
 
   /** Hlavní tlačítko: vyřídí, co čeká, jinak ukončí tah. */
@@ -1129,7 +1330,7 @@ export class App implements MapHost {
     if (a.kind === 'research') this.hud.showTech()
     else if (a.kind === 'tradition') this.hud.showTraditions()
     else if (a.kind === 'city') this.openCity(a.city)
-    else if (a.kind === 'unit') this.select(a.unit, true)
+    else if (a.kind === 'unit') this.select(a.unit, 'always')
     else this.endTurn()
   }
 
@@ -1157,6 +1358,7 @@ export class App implements MapHost {
       if (!this.myTurn) { if (this.net) this.refresh(); else this.handover(); return }
       const u = this.unit
       if (!u || u.moves <= 0) { const n = this.idleUnits()[0]; if (n) this.select(n, true) }
+      this.hud.announceNotes()
       this.hud.checkOffers()
     })
   }
@@ -1438,13 +1640,14 @@ export class App implements MapHost {
     const k = e.key.toLowerCase()
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mainAction(e.shiftKey); return }
     // Esc ruší výběr; když není co rušit, otevře menu.
-    if (e.key === 'Escape') { if (this.aim >= 0) { this.stopAim(); return } if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
+    if (e.key === 'Escape') { if (this.aim >= 0) { this.stopAim(); return } if (this.plant) { this.stopPlant(); return } if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
     if (k === 'n' || e.key === 'Tab') { e.preventDefault(); const a = this.idleUnits(); if (a.length) { const cur = a.findIndex(u => u.id === this.selUnit); const to = e.shiftKey ? (cur < 0 ? a.length - 1 : cur + a.length - 1) : cur + 1; this.select(a[to % a.length], 'always') } return }
     if (k === 't') { this.hud.showTech(); return }
     if (k === 'c') { this.hud.showTraditions(); return }
     if (k === 'l') { this.hud.toggleOverview(); return }
     if (k === 'i') { this.toggleHints(); return }
     if (k === 'v') { this.toggleYields(); return }
+    if (k === 'o') { this.cycleLens(); return }
     if (k === 'm') { this.hud.showMission(); return }
     if (k === 'k') { this.hud.showPedia(); return }
     if (k === 'y' && this.net) { e.preventDefault(); this.hud.toggleChat(); return }

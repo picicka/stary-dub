@@ -4,8 +4,9 @@ import { createGame } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
 import { TRADE } from '../src/game/data.ts'
 import { hexDist, neighborXY } from '../src/game/hex.ts'
-import { atWar, canBuildUnit, declareWar, drainEvents, foundCity, idx, killUnit, makeUnit, pillage, pillageBlock, playerIncome, unitsOf } from '../src/game/rules.ts'
-import { establishRoute, routeFree, routePath, routeSlots, routeYield, routesBetween, routesOf, tradeBlock, tradeTargets } from '../src/game/trade.ts'
+import { atWar, canBuildUnit, cityYields, declareWar, resourceCap, treatyBroken, UNITS_PER_SOURCE, drainEvents, foundCity, idx, killUnit, makeUnit, pillage, pillageBlock, playerIncome, unitsOf } from '../src/game/rules.ts'
+import { establishRoute, routeGoods, routeFree, routePath, routeSlots, routeYield, routesBetween, routesOf, tradeBlock, tradeTargets } from '../src/game/trade.ts'
+import { ALLY, tickStates } from '../src/game/states.ts'
 import type { GameState, Unit } from '../src/game/types.ts'
 
 /** Hra na samé louce: hráč 0 a soupeř 1 mají po jednom městě, hráč umí Měnu. Ostatní jednotky jsou pryč. */
@@ -61,6 +62,8 @@ test('obchodní stezka: suroviny, které výchozí město nemá, výnos zvyšuj�
 test('obchodní stezka: počet stezek omezuje karavanseraj a krosnář na stezce si místo drží', () => {
   const { s, a, b } = field()
   assert.equal(routeSlots(s, 0), TRADE.slots)
+  // Až na jedno jsou místa obsazená.
+  for (let k = 1; k < TRADE.slots; k++) s.routes.push({ owner: 0, from: a.id, to: a.id, path: [], since: 0 })
   assert.ok(canBuildUnit(s, a, 'trader'))
   const u = traderAt(s, a, b)
   assert.equal(routeFree(s, 0), 0)
@@ -152,4 +155,51 @@ test('obchodní stezka: vodní trasa v zimě stojí', () => {
     s.turn = 30
     assert.equal(routeYield(s, r).gold, land)
   }
+})
+
+test('obchodní stezka do cizího rodu: značka a hranice přidají po žaludu, veze surovinu a válka s ní je porušená smlouva', () => {
+  const { s, a, b } = field()
+  const r = establishRoute(s, traderAt(s, a, b), b)!
+  const base = routeYield(s, r).gold
+  s.players[0].embassy[1] = 1
+  assert.equal(routeYield(s, r).gold, base + TRADE.embassy)
+  s.players[0].openUntil[1] = s.turn + 5
+  assert.equal(routeYield(s, r).gold, base + TRADE.embassy + TRADE.open)
+  s.players[0].openUntil[1] = 0
+  // Kozli na území cílového sídla: stezka je přiveze jako jeden zdroj.
+  assert.equal(resourceCap(s, 0, 'horses'), 0)
+  s.tiles.find(x => x.city === b.id && idx(s, b.x, b.y) !== s.tiles.indexOf(x))!.res = 'horses'
+  assert.equal(resourceCap(s, 0, 'horses'), UNITS_PER_SOURCE)
+  r.down = s.turn + 3
+  assert.equal(resourceCap(s, 0, 'horses'), 0, 'přepadená stezka nic neveze')
+  r.down = undefined
+  // Válku rodu, do jehož sídla vede moje stezka, vyhlašuji přes smlouvu; druhá strana ne.
+  assert.ok(treatyBroken(s, 0, 1))
+  assert.ok(!treatyBroken(s, 1, 0))
+  const att = s.players[1].attitude[0] ?? 0
+  declareWar(s, 0, 1)
+  assert.ok((s.players[1].attitude[0] ?? 0) < att - 50, 'napadený si porušenou smlouvu připočte')
+})
+
+test('obchodní stezka do svobodného kmene: nosí výchozímu sídlu, čím kmen je, a přidává body vztahu jen do spojenectví', () => {
+  const { s, a, b } = field()
+  const n = s.players.length
+  b.owner = s.players.length - 1
+  b.state = { kind: 'prod', born: s.turn, rel: new Array<number>(n).fill(0), quest: new Array(n).fill(null), last: new Array<string>(n).fill(''), foe: new Array<number>(n).fill(0), met: [0], ally: -1, guard: ['warrior'] }
+  const before = cityYields(s, a).prod
+  const r = establishRoute(s, traderAt(s, a, b), b)!
+  assert.deepEqual(routeYield(s, r).goods, ['prod', TRADE.tribe])
+  assert.equal(cityYields(s, a).prod, before + TRADE.tribe)
+  r.down = s.turn + 2
+  assert.equal(routeGoods(s, a), null, 'přepadená stezka nic nenosí')
+  r.down = undefined
+  // Kupecký kmen dává žaludy rovnou ve výnosu.
+  const gold = routeYield(s, r).gold
+  b.state.kind = 'gold'
+  assert.equal(routeYield(s, r).gold, gold + TRADE.tribe)
+  assert.equal(routeYield(s, r).goods, undefined)
+  // Bod vztahu každých tribeRel tahů, nejvýš do hranice spojenectví.
+  for (let k = 0; k < TRADE.tribeRel * (ALLY + 3); k++) { s.turn++; tickStates(s) }
+  assert.equal(b.state.rel[0], ALLY)
+  assert.equal(b.state.ally, 0)
 })

@@ -1,15 +1,15 @@
 // Svobodné kmeny: samostatná města, která vzniknou z krysích brlohů. Nerozpínají se a sama neútočí;
 // hráčům zadávají úkoly a za dobrý vztah je odměňují. Město státu patří „barbarskému“ hráči (nový hráč
 // by rozbil pole vztahů a uložené hry), ale všechna pravidla se řídí záznamem `city.state`.
-import { BUILDINGS, NATIONS, PERSONAS, TECHS, TERRAIN, UNITS, type BuildingId, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { BUILDINGS, NATIONS, PERSONAS, TECHS, TERRAIN, TRADE, UNITS, type BuildingId, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { pick } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, availableTechs, besieged, slotOf, canBuildBuilding, citiesOf, cityAt, cityMaxHp, cityShoot, claimTiles, emit, idx, isCivilian, isNaval, isWater, killUnit, note, noteAll, tilesWithin, unitsAt, updateVisibility,
 } from './rules.ts'
-import { pruneRoutes } from './trade.ts'
-import { ratVoice, tribeVoice } from './voice.ts'
+import { pruneRoutes, routeIdle } from './trade.ts'
+import { ratVoice, tribeVoice, voiceNews } from './voice.ts'
 import { barbId, type City, type CityState, type GameState, type Player, type StateKind, type StateQuest, type Unit } from './types.ts'
 
 /** Od kterého tahu se první brlohy mění v svobodné kmeny; každý brloh má svůj tah dozrání (viz campRipe). */
@@ -289,6 +289,7 @@ export function resolveFate(s: GameState, c: City | undefined, fate: StateFate):
   ;(c as City).state = st
   const sc = c as StateCity
   const old = st.lord ?? -1
+  const says = (key: 'vassalNews' | 'freeNews') => voiceNews(s.players[by].nation, NATIONS[s.players[by].nation].leader, key, c.name, s.turn + by)
   st.quest = st.quest.map(() => null)
   st.foe[by] = 0
   st.alone = 0
@@ -296,7 +297,7 @@ export function resolveFate(s: GameState, c: City | undefined, fate: StateFate):
     st.lord = by; st.ally = -1
     for (const o of stateCities(s)) if (o !== sc && (o.state.rel[by] ?? 0) > 0 && stateLord(o) < 0) addRel(s, o, by, -1)
     note(s, by, `Podrobili jste svobodný kmen ${c.name}: odvádí vám ${bonusText(st.kind, LORD_LEVEL)}. Nechte u něj bojovou jednotku (do ${KEEP_RANGE} polí od města) – po ${REVOLT_TURNS} tazích bez ní se vzbouří.`, 'good', c.x, c.y)
-    noteAll(s, `${name} si podrobili svobodný kmen ${c.name}.`, 'war', c.x, c.y, { [by]: null }, h => st.met.includes(h.id))
+    noteAll(s, `${name} si podrobili svobodný kmen ${c.name}.${says('vassalNews')}`, 'war', c.x, c.y, { [by]: null }, h => st.met.includes(h.id))
     log(s, by, 'stát', () => `${c.name} podrobeno`)
   } else {
     st.lord = -1
@@ -305,8 +306,8 @@ export function resolveFate(s: GameState, c: City | undefined, fate: StateFate):
     for (const p of s.players) if (p.id !== by && p.id !== barb) st.rel[p.id] = Math.min(st.rel[p.id] ?? 0, ALLY - 1)
     updateAlly(s, sc)
     for (const o of stateCities(s)) if (o !== sc && o.state.met.includes(by) && stateLord(o) < 0 && !stateHostile(s, o, by)) addRel(s, o, by, 1)
-    if (old >= 0) note(s, old, `${name} osvobodili váš podrobený kmen ${c.name}.`, 'bad', c.x, c.y)
-    noteAll(s, `${name} osvobodili svobodný kmen ${c.name}.`, 'good', c.x, c.y, { [by]: null, ...(old >= 0 ? { [old]: null } : {}) }, h => st.met.includes(h.id))
+    if (old >= 0) note(s, old, `${name} osvobodili váš podrobený kmen ${c.name}.${says('freeNews')}`, 'bad', c.x, c.y)
+    noteAll(s, `${name} osvobodili svobodný kmen ${c.name}.${says('freeNews')}`, 'good', c.x, c.y, { [by]: null, ...(old >= 0 ? { [old]: null } : {}) }, h => st.met.includes(h.id))
     log(s, by, 'stát', () => `${c.name} osvobozeno`)
   }
   for (const o of s.cities) if (!o.state) assignWorkers(s, o)
@@ -316,10 +317,11 @@ export function resolveFate(s: GameState, c: City | undefined, fate: StateFate):
   return null
 }
 
-/** Jak s padlým státem naloží počítač: nebojovné povahy cizí poddané osvobozují, jinak město připojí. */
+/** Jak s padlým státem naloží počítač: Výbojný město připojí; ostatní povahy kmen podrobí a nechají u něj hlídku (viz `aiMilitary`), nebojovné cizí poddané osvobodí. */
 function aiFate(s: GameState, c: City): StateFate {
   const p = s.players[c.fallen!.by]
-  return fateOptions(s, c).includes('free') && !PERSONAS[p.personality as PersonaId]?.martial ? 'free' : 'annex'
+  if (p.personality === 'aggressive') return 'annex'
+  return fateOptions(s, c).includes('free') && !PERSONAS[p.personality as PersonaId]?.martial ? 'free' : 'vassal'
 }
 
 /** Voláno hned po dobytí: počítač rozhodne sám, člověk dostane na výběr (do konce svého tahu). */
@@ -467,6 +469,12 @@ export function tickStates(s: GameState): void {
     }
     cityShoot(s, c)
     tickLord(s, c)
+    // Běžící obchodní stezka kmen sbližuje s jejím majitelem; přes hranici spojenectví už rozhodují úkoly.
+    for (const r of s.routes) {
+      if (r.to !== c.id || (st.lord ?? -1) >= 0 || s.turn <= r.since || (s.turn - r.since) % TRADE.tribeRel || (st.rel[r.owner] ?? 0) >= ALLY || routeIdle(s, r)) continue
+      note(s, r.owner, `Obchodní stezka do kmene ${c.name}: vztah +1 (nyní ${(st.rel[r.owner] ?? 0) + 1}).`, 'good', c.x, c.y)
+      addRel(s, c, r.owner, 1)
+    }
     for (const p of s.players) {
       if (p.id === barb || !st.met.includes(p.id)) continue
       // Podrobený kmen úkoly nezadává: slouží pánovi.

@@ -431,6 +431,173 @@ const ICONS = {
     ...hggG...
     ...hggG...
     ...GGGG...`,
+  // rozkazy jednotek: spánek, spojení, rozdělení, doprovod, plenění
+  ic_sleep: `
+    ....xxx...
+    ..xxyy....
+    .xxyy.....
+    .xyy......
+    .xyy......
+    .xyy......
+    .xxyy....y
+    ..xyyy.yyY
+    ...yyyyyY.
+    ....YYYY..`,
+  ic_merge: `
+    w........w
+    ww......ww
+    www....www
+    wwww..wwww
+    wwwwwwwwww
+    WWWWWWWWWW
+    WWWW..WWWW
+    WWW....WWW
+    WW......WW
+    W........W`,
+  ic_split: `
+    ..........
+    ...w..w...
+    ..ww..ww..
+    .www..www.
+    wwww..wwww
+    WWWW..WWWW
+    .WWW..WWW.
+    ..WW..WW..
+    ...W..W...
+    ..........`,
+  ic_escort: `
+    ..ll......
+    .lLLl.....
+    .lLLl.....
+    ..ll.uuuuu
+    .bbbbuIdDu
+    bbbbbuddDu
+    bbbbbuddDu
+    bbbbb.udu.
+    .bbb..uu..
+    ..........`,
+  ic_fire: `
+    ....r.....
+    ...rr.....
+    ...rar..r.
+    ..rraar.r.
+    .rraaarrr.
+    .raayaaar.
+    .raayyaar.
+    .raayyaar.
+    ..rayyar..
+    ...RRRR...`,
+  // práce hrabáčů: záhon, lom, ohrada, dřevárna, trhová ves, loviště, slunečnice, mýcení, oprava, stezka do…
+  ic_j_farm: `
+    ..........
+    .g..g..g..
+    .gh.gh.gh.
+    ..g..g..g.
+    bBbBbBbBbB
+    BbBbBbBbBb
+    .g..g..g..
+    .gh.gh.gh.
+    bBbBbBbBbB
+    BbBbBbBbBb`,
+  ic_j_mine: `
+    .tttttt...
+    t..bb..t..
+    ...bb.....
+    ...bb.....
+    ...bb.uu..
+    ..ubbuWWu.
+    .uWWuWWWWu
+    uWWWWuWWWu
+    uWWWWWuWtu
+    .tttttttt.`,
+  ic_j_pasture: `
+    ..........
+    .L..L..L..
+    .l..l..l..
+    LLLLLLLLLL
+    .l..l..l..
+    .l..l..l..
+    LLLLLLLLLL
+    .l..l..l..
+    .b..b..b..
+    gggggggggg`,
+  ic_j_lumber: `
+    ..........
+    ...bbb....
+    ..bLzLb...
+    ..bzLzb...
+    .bbbLbbbb.
+    bLzLbbLzLb
+    bzLzbbzLzb
+    bLzLbbLzLb
+    .bbb..bbb.
+    ..........`,
+  ic_j_village: `
+    ....rr....
+    ...rrrr...
+    ..rrrrrr..
+    .rrrrrrrr.
+    rrrrrrrrrR
+    .zzzzzzzS.
+    .zzBBzzzS.
+    .zzBBzIzS.
+    .zzBBzzzS.
+    .SSSSSSSS.`,
+  ic_j_fishery: `
+    ..........
+    ..........
+    ...IIII..i
+    .IIiiiiI.i
+    IiwkiiiiIi
+    Iiiiiiiiii
+    .IIiiiiI.i
+    ...oooo..o
+    ..........
+    ..........`,
+  ic_j_sunflower: `
+    ...yyyy...
+    ..yxyyxy..
+    .yyBbBByy.
+    .yxbBbByy.
+    .yyBbBBxy.
+    ..yyyyyy..
+    ...yggy...
+    ..g.gg....
+    ...ggg.g..
+    ....gggg..`,
+  ic_j_clear: `
+    ......uuu.
+    .....uWWWu
+    ....buWWWu
+    ...bl.uWu.
+    ..bl...u..
+    .bl.......
+    bl........
+    l..LzzL...
+    ...bLLb...
+    ..BbbbbB..`,
+  ic_j_repair: `
+    ..tttttt..
+    .tWWWWWWt.
+    .tuuuuuut.
+    ..ttbbtt..
+    ....lb....
+    ....lb....
+    ....lb....
+    ....lb....
+    ....lb....
+    ....bb....`,
+  ic_roadto: `
+    .....b....
+    .....brrr.
+    .....brrrr
+    .....brr..
+    .....b....
+    gggLLbbggg
+    ggLLlbgggg
+    gLLlbggggg
+    LLlbgggggG
+    LlbggggGGG`,
 }
 for (const [n, g] of Object.entries(ICONS)) sprite(n, { w: 10, h: 10, outline: "k" }, g)
 

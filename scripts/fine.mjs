@@ -6,7 +6,7 @@ import { inflateSync, deflateSync, crc32 } from 'node:zlib'
 const OUTLINE = 0x1a1426ff // barva obrysu z palety (klíč k), jako RGBA
 
 /** Přečte 8bitové PNG bez prokládání (paleta, RGB, RGBA, šedá) do pole RGBA čísel. */
-function decode(buf) {
+export function decode(buf) {
   let w = 0, h = 0, type = 0, plte = null, trns = null
   const idat = []
   for (let p = 8; p < buf.length;) {
@@ -45,7 +45,7 @@ function decode(buf) {
 }
 
 /** Zapíše pole RGBA čísel jako PNG. */
-function encode(w, h, px) {
+export function encode(w, h, px) {
   const raw = Buffer.alloc((w * 4 + 1) * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.writeUInt32BE(px[y * w + x], y * (w * 4 + 1) + 1 + x * 4)
   const chunk = (id, body) => { const b = Buffer.alloc(12 + body.length); b.writeUInt32BE(body.length, 0); b.write(id, 4, 'latin1'); body.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, 8 + body.length)), 8 + body.length); return b }

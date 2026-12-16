@@ -5,7 +5,7 @@ import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from '
 import { rand, type RngHolder } from './rng.ts'
 import { attitudeBase, eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
 import { TERRAIN, OAK } from './data.ts'
-import { oakBuilt, oakOf, slingsOf } from './oak.ts'
+import { oakBuilt, oakCity, oakCost, oakFeed, oakOf, slingsOf } from './oak.ts'
 import { citiesOf, cityById, cityYields, drainEvents as drainRuleEvents, grantTech, score as scoreOf, techPath, adoptTradition, atWar, evictUnits, makePeace, traditionAdvice, traditionReady } from './rules.ts'
 import { tickStates } from './states.ts'
 import './world.ts'
@@ -15,7 +15,8 @@ export const SAVE_VERSION = 3
 export const MAX_TURNS = BASE_TURNS
 const SAVE_KEY = 'stary-dub-save-v' + SAVE_VERSION
 
-export const START_TECH: Record<NationId, TechId> = { aur: 'agriculture', khar: 'mining', thal: 'agriculture', sylv: 'archery', tark: 'husbandry', zahi: 'agriculture', morv: 'mining', lume: 'agriculture', barb: 'mining', free: 'mining' }
+/** Technologie, které rod zná od prvního tahu. Rody začínají bez znalostí (14. 12. 2026: první sloupec stromu je i s první stavbou součást hry); výjimkou jsou vydry (Vorařství), křečci (Sběr semen: bez něj spadli v měření z 0,7 na 0,3) a svobodné kmeny. */
+export const START_TECHS: Partial<Record<NationId, TechId[]>> = { thal: ['sailing'], zahi: ['agriculture'], free: ['mining'] }
 
 /** `slots` = počet hráčů včetně krysáků (délka polí vztahů). */
 function makePlayer(id: number, nation: NationId, human: boolean, personality: Player['personality'], slots: number): Player {
@@ -23,7 +24,7 @@ function makePlayer(id: number, nation: NationId, human: boolean, personality: P
   // Povaha určuje výchozí vztah k ostatním: výbojný rod začíná nedůvěřivě, mírumilovný vstřícněji.
   const base = attitudeBase(personality)
   return {
-    id, nation, human, alive: true, gold: nation === 'thal' ? 60 : 30, research: null, techQueue: [], progress: 0, techs: nation !== 'barb' ? (nation === 'thal' ? [START_TECH[nation], 'sailing'] : [START_TECH[nation]]) : [],
+    id, nation, human, alive: true, gold: nation === 'thal' ? 60 : 30, research: null, techQueue: [], progress: 0, techs: [...(START_TECHS[nation] ?? [])],
     explored: [], visible: [], war: [], met: [], personality, lastWarTurn: -99, peaceUntil: zeros(), cityNames: 0, attitude: zeros().map(() => base), pactUntil: zeros(), openUntil: zeros(), embassy: zeros(), viewed: zeros(), culture: 0, traditions: [], era: 0, goldenUntil: 0,
   }
 }
@@ -127,8 +128,7 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     // Rod s vlastní obdobou jednotky začíná rovnou s ní (sovy se strážcem svitků místo rváče).
     const nation = players[pid].nation
     makeUnit(s, pid, unitFor(nation, 'warrior'), sx, sy)
-    const a = freeNear(sx, sy)
-    makeUnit(s, pid, unitFor(nation, 'scout'), a[0], a[1])
+    // Čenicha rod na začátku nemá (15. 12. 2026): musí si ho vyrobit.
     if (!players[pid].human) for (let k = 0; k < DIFFICULTY[difficulty].aiExtra; k++) { const b = freeNear(sx, sy); makeUnit(s, pid, unitFor(nation, 'warrior'), b[0], b[1]) }
   }
   for (const [cx, cy] of sc.camps) {
@@ -180,8 +180,10 @@ function oakStart(s: GameState, until: number): void {
     const own = oakOf(s, p.id)
     if (!own && !oakBuilt(s, c, 'oak')) return
     const o = oakOf(s, p.id)!
-    o.stage = Math.max(o.stage, stage)
-    for (let k = slingsOf(s, p.id).length; k < slings; k++) oakBuilt(s, cityById(s, o.city) ?? c, 'sling')
+    oakFeed(s, o, Math.ceil(oakCost(s) * stage / OAK.stages) - o.sci)
+    // Ve zkoušce o stromech vědí všichni od začátku.
+    delete o.known
+    for (let k = slingsOf(s, p.id).length; k < slings; k++) oakBuilt(s, oakCity(s, o) ?? c, 'sling')
   }
   for (const p of s.players) if (p.human && p.alive) {
     plant(p, OAK.stages, 2); p.gold = Math.max(p.gold, 600)
@@ -415,11 +417,58 @@ export function deserialize(json: string): GameState | null {
     s.deals ??= []
     s.routes ??= []
     s.scenario ??= 'valley'
+    // Starší hry: strom rostl po tazích. Vložená věda se dopočítá ze stupně a rod se stromem v projektu pokračuje.
+    for (const o of s.oaks ?? []) if (o.sci === undefined) { o.sci = Math.ceil(oakCost(s) * Math.min(o.stage, OAK.stages) / OAK.stages); if (o.stage < OAK.stages) s.players[o.owner].oakWork = true }
     for (const p of s.players) updateVisibility(s, p.id)
     return s
   } catch {
     return null
   }
+}
+
+/** Značka souboru s uloženou hrou. */
+export const SAVE_FILE_KIND = 'stary-dub-save'
+
+/** Text souboru s uloženou hrou; `names` = jména hráčů síťové hry podle čísla hráče (aby šlo poznat, čí pozice to byla). */
+export function saveFileText(s: GameState, names: string[] = [], build = ''): string {
+  return JSON.stringify({ kind: SAVE_FILE_KIND, build, when: new Date().toISOString(), turn: s.turn, names, save: JSON.parse(serialize(s)) })
+}
+
+/** Přečte soubor s uloženou hrou. Vezme i balíček pro diagnostiku a holý uložený stav. */
+export function readSaveFile(text: string): { state: GameState; names: string[] } | null {
+  try {
+    const raw = JSON.parse(text)
+    const inner = raw && typeof raw === 'object' && raw.save !== undefined ? raw.save : raw
+    const state = deserialize(typeof inner === 'string' ? inner : JSON.stringify(inner))
+    if (!state) return null
+    return { state, names: Array.isArray(raw?.names) ? raw.names.map((n: unknown) => (typeof n === 'string' ? n.slice(0, 20) : '')) : [] }
+  } catch { return null }
+}
+
+/** Místa ve hře, na kterých sedí (nebo seděl) člověk: čísla hráčů. Za odešlého hraje počítač (`away`). */
+export function humanSeats(s: GameState): number[] {
+  return s.players.filter(p => p.human || p.away).map(p => p.id)
+}
+
+/** Na místo po načtení hry nikdo nesedl: rod povede počítač, dokud se na něj někdo nepřipojí. */
+export function seatOut(s: GameState, pid: number): void {
+  const p = s.players[pid]
+  if (!p || !p.alive) return
+  if (p.away) { delete p.back; return }
+  if (!s.over && canAct(s, pid) && takeOver(s, pid)) return
+  p.away = true; p.sat = s.turn
+  p.personality = NATIONS[p.nation].persona
+  p.human = false
+  if (s.simul) s.held = (s.held ?? []).filter(x => x !== pid)
+}
+
+/** Na místo, za které hrál počítač, po načtení hry někdo sedl: hraje hned sám. */
+export function seatIn(s: GameState, pid: number): void {
+  const p = s.players[pid]
+  if (!p?.away) return
+  p.human = true; p.personality = 'human'
+  delete p.away; delete p.back; delete p.sat
+  updateVisibility(s, pid)
 }
 
 export function saveGame(s: GameState): void {

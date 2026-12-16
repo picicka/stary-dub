@@ -187,8 +187,8 @@ test('osm rodů: dva lidé a šest soupeřů odehrají hru a záznam příkazů 
   const majors = s.players.slice(0, barbId(s))
   assert.ok(majors.filter(p => citiesOf(s, p.id).length > 0).length >= 6, 'většina rodů má město')
   assert.ok(majors.some(p => !p.human && citiesOf(s, p.id).length >= 2), 'soupeři se rozrůstají')
-  // Pojistka proti zaseknutí, ne měření výkonu: stroj v CI je asi dvakrát pomalejší než vývojářský a běžně potřebuje kolem 18 s.
-  assert.ok(ms < 45000, `50 tahů osmi rodů trvalo ${ms} ms`)
+  // Pojistka proti zaseknutí, ne měření výkonu: stroj v CI je asi dvakrát pomalejší než vývojářský (13. 12. 2026: 21 s tady, 45 s v CI).
+  assert.ok(ms < 120000, `50 tahů osmi rodů trvalo ${ms} ms`)
   const b = deserialize(start)!
   for (const [pid, c] of log) { exec(b, pid, c); drainEvents() }
   assert.equal(serialize(b), serialize(s))

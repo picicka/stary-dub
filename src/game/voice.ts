@@ -31,6 +31,14 @@ export interface Voice {
   warNews: string
   /** Co rod vzkáže ostatním, když uzavřel mír s třetím rodem; `{foe}` je jméno druhé strany. */
   peaceNews: string
+  /** Co rod vzkáže ostatním, když si s třetím rodem vyměnil značky (vyslanectví); `{foe}` je jméno druhé strany. */
+  markNews: string
+  /** Co rod vzkáže ostatním, když si podrobil svobodný kmen; `{foe}` je jméno kmene. */
+  vassalNews: string
+  /** Co rod vzkáže ostatním, když svobodný kmen osvobodil; `{foe}` je jméno kmene. */
+  freeNews: string
+  /** Slova dobyvatele k hráči, kterému vzal sídlo. */
+  take: string
   /** Slova vítěze k poraženému hráči na závěrečné obrazovce. */
   win: string
   /** Slova soupeře k hráči, který zvítězil. */
@@ -53,6 +61,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Potřebovali bychom přejít přes vaše území, jestli to nevadí. Půjdeme po kraji a nic neokoušeme. Vy přes naše samozřejmě smíte také.',
     warNews: 'Rod {foe} to musel odnést, je nám to líto. Vy s tím nic nemáte, klidně stavte dál.',
     peaceNews: 'S rodem {foe} jsme se usmířili. Škody sepíšeme a opravíme, co půjde.',
+    markNews: 'S rodem {foe} jsme si vyměnili značky. Kdybyste o nějakou stáli také, rádi vám uvolníme kousek břehu.',
+    vassalNews: 'Kmen {foe} je teď pod naší ochranou. Mrzí nás, že se ho na to nikdo nezeptal, ale hráz mu postavíme pořádnou.',
+    freeNews: 'Kmen {foe} je zase svobodný. Za nepořádek, který jsme při tom nadělali, se omlouváme.',
+    take: 'Vaše sídlo jsme museli obsadit, moc se omlouváme. Co jsme rozbili, opravíme, a líp.',
     win: 'Moc nás mrzí, že to tak dopadlo. O hvozd se postaráme, slibujeme. Bude z něj krásná nádrž.',
     lose: 'Blahopřejeme, opravdu. Kdybyste potřebovali něco postavit, víte, kde nás najdete. Pokud nás tam necháte.',
   },
@@ -71,6 +83,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Musíme přes vaše území. Pusťte nás a my pustíme vás. A nikdo se na nikoho nebude dívat.',
     warNews: 'Rod {foe} si o to říkal. Kdo se ho zastane, je další na řadě.',
     peaceNews: 'S rodem {foe} je mír. To neznamená, že ho máme rádi.',
+    markNews: 'Rod {foe} má u nás značku. Jedinou. Ostatní ať si nedělají naděje.',
+    vassalNews: 'Kmen {foe} teď poslouchá nás. Kdo má něco proti, ví, kde nás najde.',
+    freeNews: 'Kmen {foe} je volný. Ne z dobroty. Jeho pán nás štval víc.',
+    take: 'Sídlo je naše. Stálo na našem kopci. Že o tom nevíte, je vaše chyba.',
     win: 'Říkali jsme to od začátku. Naše kopce, náš hvozd. A teď ven.',
     lose: 'Vyhráli jste. Dobře. Budeme se zlobit doma a potichu. Ale budeme.',
   },
@@ -89,6 +105,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Pustíte nás přes svoje území? My vás přes naše taky! Vezmeme to po vodě, ani o nás nebudete vědět.',
     warNews: 'Hrajeme si s rodem {foe} na válku! Kdo chce, může fandit ze břehu.',
     peaceNews: 'S rodem {foe} už si na válku nehrajeme. Bylo to hezké, ale všeho moc škodí!',
+    markNews: 'Máme značku u rodu {foe} a on u nás! Chodíme se navštěvovat po vodě, je to rychlejší a veselejší.',
+    vassalNews: 'Kmen {foe} teď hraje s námi! Pravidla určujeme my, ale jinak je to úplně dobrovolné.',
+    freeNews: 'Kmen {foe} je na svobodě! Na břehu se má každý držet sám, tak je to správně.',
+    take: 'Máme vaše sídlo! Bylo to napínavé až do konce. O které hrajeme příště?',
     win: 'Vyhrály jsme! To byla hra. Dáme si odvetu? Ne? Škoda.',
     lose: 'Vy jste vyhráli? Jé, blahopřejeme! A o co se vlastně hrálo?',
   },
@@ -107,6 +127,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Otevřete nám hranice a my otevřeme své. Projdeme tiše. Většinou si toho nikdo ani nevšimne.',
     warNews: 'Rod {foe} přestal být užitečný. Ostatních se to netýká. Zatím.',
     peaceNews: 'S rodem {foe} máme mír. Obě strany tvrdí, že vyhrály. Jedna z nich má pravdu.',
+    markNews: 'S rodem {foe} máme vzájemné značky. Víme teď o sobě vše, co si ten druhý přeje, abychom věděli.',
+    vassalNews: 'Kmen {foe} přijal naši ochranu. Odmítnout ji bylo možné jen teoreticky.',
+    freeNews: 'Kmen {foe} je díky nám opět svobodný. Vděčnost je také druh závazku.',
+    take: 'Vaše sídlo změnilo správu. Obyvatelé rozdíl nepoznají. Odvody ano.',
     win: 'Hrálo se to dobře. Vy jste jen nevěděli, že se hraje už od prvního dne.',
     lose: 'Blahopřejeme. Kdo stojí nahoře, na toho je odevšad vidět. Budeme se dívat.',
   },
@@ -125,6 +149,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Smečka žádá průchod vaší zemí a nabízí vám průchod svou. Půjdeme za světla a po stezkách, jak se sluší.',
     warNews: 'Smečka vyhlásila rodu {foe} boj, čestně a do očí. Ať to všichni vědí.',
     peaceNews: 'Smečka uzavřela s rodem {foe} čestný mír. Bojoval dobře.',
+    markNews: 'Smečka a rod {foe} si navzájem označili území. Kdo ctí cizí značku, toho ctíme i my.',
+    vassalNews: 'Kmen {foe} se podřídil smečce. Bránil se statečně a bude mu to přičteno.',
+    freeNews: 'Smečka vrátila kmenu {foe} svobodu. Kdo se bránil se ctí, nemá sloužit cizímu.',
+    take: 'Vaše sídlo padlo. Bránili jste ho se ctí a smečka na to nezapomene.',
     win: 'Bojovali jste se ctí a smečka na to nezapomene. Hvozd teď patří Tisíci tlap.',
     lose: 'Smečka uznává silnějšího. Skláníme hlavu, jednou a ne hlouběji, než je třeba.',
   },
@@ -143,6 +171,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Mohli bychom chodit přes vaše území? Okolo je to daleko a venku je tolik věcí, které nás můžou sníst. Vy přes naše smíte také.',
     warNews: 'Museli jsme napadnout rod {foe}, než napadne on nás. Vás nenapadneme. Pokud tedy nic nechystáte. Nechystáte?',
     peaceNews: 'S rodem {foe} je mír, konečně. Vylézáme ze spižíren. Pomalu. Po jednom.',
+    markNews: 'Máme značku u rodu {foe} a on u nás. Konečně víme, co dělá. Nespíme o nic líp, ale víme to.',
+    vassalNews: 'Kmen {foe} jsme museli podrobit, byl moc blízko zásob. Teď je náš, takže je to v pořádku. Asi.',
+    freeNews: 'Osvobodili jsme kmen {foe}. Svobodný soused je menší starost než cizí posádka u spižíren. Doufáme.',
+    take: 'Vaše sídlo jsme museli zabrat, bylo moc blízko. Teď je naše a je pořád moc blízko. Vám.',
     win: 'My? Vyhráli? Opravdu? Tak to teď budeme muset hlídat. Všechno. Pořád.',
     lose: 'Blahopřejeme, blahopřejeme. Zásoby nám necháte, že ano? Aspoň ty malé?',
   },
@@ -161,6 +193,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Půjdeme přes vás. Vy smíte přes nás. Našlapujte zlehka.',
     warNews: 'Rod {foe} nás vzbudil. Ostatní ať jsou potichu.',
     peaceNews: 'Mír s rodem {foe}. Jdeme spát.',
+    markNews: 'Rod {foe} má u nás značku. My u něj. Ať se u ní mluví potichu.',
+    vassalNews: 'Kmen {foe} je teď náš. Dělal hluk.',
+    freeNews: 'Kmen {foe} je volný. Ať má klid. My ho chceme taky.',
+    take: 'Sídlo je naše. Bylo tam hlučno. Už není.',
     win: 'Tak. Hotovo. Teď bude konečně ticho.',
     lose: 'Vyhráli jste. Dobře. Vládněte potichu.',
   },
@@ -179,6 +215,10 @@ export const VOICE: Partial<Record<NationId, Voice>> = {
     borders: 'Otevřeme si hranice. Meze mezi rody jsme viděly vznikat i mizet a pokaždé to někoho stálo příliš.',
     warNews: 'Zapisujeme válku s rodem {foe}. Je to smutná kapitola a píšeme ji vlastním brkem.',
     peaceNews: 'S rodem {foe} jsme uzavřely mír. Zapsaly jsme ho malým písmem, takové zápisy déle vydrží.',
+    markNews: 'S rodem {foe} jsme si vyměnily značky. Jeho omyly teď budeme zapisovat z větší blízkosti.',
+    vassalNews: 'Kmen {foe} jsme vzaly pod křídla. Víme, jak takové kapitoly končí, a přesto ji píšeme.',
+    freeNews: 'Kmen {foe} je zase svobodný. Je to jeden z mála zápisů, které jsme psaly rády.',
+    take: 'Vaše sídlo jsme zapsaly pod naše jméno. Škrtat to vaše nás netěšilo.',
     win: 'Věděly jsme, že to takhle skončí. Radost z toho nemáme. Zapíšeme vás hezky.',
     lose: 'Zapsaly jsme vaše vítězství. Všechna vítězství před vámi máme zapsaná také. Leží o pár polic níž.',
   },
@@ -202,6 +242,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Smíme přes vaše území? Kdyby po nás zůstal pařez, předem se omlouváme. Kdyby jich bylo víc, tak také.',
     warNews: 'S rodem {foe} máme drobný spor o údolí. Všem ostatním se omlouváme za hluk.',
     peaceNews: 'S rodem {foe} je mír. Omluvili jsme se jim za sebe a pro jistotu i nám za ně.',
+    markNews: 'Rod {foe} má u nás značku a my u něj. Tu svou jsme pro jistotu natřeli, aby nehnila.',
+    vassalNews: 'Kmenu {foe} jsme vysvětlili, že mu s námi bude líp. Poslouchal pozorně, palisádu už neměl.',
+    freeNews: 'Osvobodili jsme kmen {foe}. Palisádu mu opravíme, je to to nejmenší. Rozbili jsme ji my.',
+    take: 'Sídlo je teď naše a stydíme se. Ne tolik, abychom ho vrátili.',
   },
   khar: {
     greet: 'Kdo vám dovolil nás objevit? No dobře. Vítejte. Východ je támhle.',
@@ -216,6 +260,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Otevřete hranice. My taky otevřeme. Ale zamračeně, ať je jasné, že neradi.',
     warNews: 'Rod {foe} ví proč. A jestli neví, tím hůř pro něj.',
     peaceNews: 'Mír s rodem {foe}. Nikdo ať nám neblahopřeje.',
+    markNews: 'Značka rodu {foe} stojí u naší nory. Kdo o ni zakopne, ať si stěžuje jemu.',
+    vassalNews: 'Kmen {foe} je náš. Ptal se proč. Už se neptá.',
+    freeNews: 'Pustili jsme kmen {foe} na svobodu. Ať nám neděkuje, to nesnášíme.',
+    take: 'Vaše sídlo jsme vzali. Stěžovat si můžete u palisády. Už tam není.',
   },
   thal: {
     greet: 'Ahoj! Vy žijete na suchu? To musí být hrozné. Chcete šplouchnout?',
@@ -230,6 +278,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Pustíte nás k sobě a my vás k nám? Máte prý pěknou tůň. Vojsko jde s námi, ale taky se chce jen vykoupat.',
     warNews: 'Válčíme s rodem {foe}. Zatím vedeme, aspoň myslíme. Body nikdo nepočítá.',
     peaceNews: 'Mír s rodem {foe}! Kdo vyhrál, nevíme, ale oslavu děláme my.',
+    markNews: 'Rod {foe} si u nás vytyčil značku. Už ji třikrát někdo přeplaval. Nevíme kdo. Víme.',
+    vassalNews: 'Kmen {foe} je náš nový spoluhráč. Zatím se moc nesměje, ale to přijde.',
+    freeNews: 'Kmen {foe} je volný! Oslava je před jeho palisádou, dovnitř nás nepustil.',
+    take: 'Vaše sídlo je teď naše! Nebojte, je v dobrých tlapkách. V mokrých, ale dobrých.',
   },
   sylv: {
     greet: 'Vítejte. Ta vaše hlídka u vchodu mimochodem spí. Jen to tak říkáme.',
@@ -244,6 +296,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Žádáme o otevření hranic. Chodíme tudy už dlouho, jen bychom rády přestaly našlapovat.',
     warNews: 'O rodu {foe} se říká, že je s námi ve válce. Nevyvracíme to.',
     peaceNews: 'Mír s rodem {foe}. Čtěte to jako přestávku.',
+    markNews: 'Rod {foe} má u nás značku. Je z ní vidět přesně to, co vidět být má.',
+    vassalNews: 'Kmen {foe} nám odvádí dobrovolné dary. Míru dobrovolnosti určujeme my.',
+    freeNews: 'Kmen {foe} je díky nám svobodný. Účet neposíláme. Zatím.',
+    take: 'Sídlo je naše. Berte to tak, že máte o jednu starost méně.',
   },
   tark: {
     greet: 'Stojíte před Tisícem tlap. Je nás zhruba dvě stě padesát, ať nemusíte počítat.',
@@ -258,6 +314,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Smečka žádá průchod a nabízí svůj. Půjdeme potichu. Kromě úplňku, to nám nikdo nemůže mít za zlé.',
     warNews: 'Smečka jde na rod {foe}. Kdo v noci slyšel vytí, to nebyla píseň, to bylo oznámení.',
     peaceNews: 'Mír s rodem {foe}. Zavyli jsme si spolu. Falešně, ale spolu.',
+    markNews: 'Rod {foe} má značku na našem území. Je to jediná cizí značka, kterou jsme nepřeznačili.',
+    vassalNews: 'Kmen {foe} teď patří ke smečce. Výt se učí pomalu, ale snaží se.',
+    freeNews: 'Kmen {foe} je volný. Smečka nic nežádá. Kus zvěřiny by ale neurazil.',
+    take: 'Sídlo je naše. Jeho obránci bojovali dobře. Dnes v noci vyjeme i za ně.',
   },
   zahi: {
     greet: 'Dobrý den. Tohle nejsou zásoby, takhle plné tváře máme od narození.',
@@ -272,6 +332,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Pustíte nás přes své území? Poběžíme rychle a při zemi, ani nás neuvidíte. My vás u nás uvidíme, ale to je jen opatrnost.',
     warNews: 'Jsme ve válce s rodem {foe}. Prosíme všechny ostatní, ať nedělají prudké pohyby.',
     peaceNews: 'Mír s rodem {foe}! Přepočítali jsme zásoby čtyřikrát a konečně to vyšlo stejně.',
+    markNews: 'Rod {foe} má u nás značku. Postavili jsme mu ji daleko od spižíren. Hodně daleko.',
+    vassalNews: 'Kmen {foe} nám odvádí zásoby. Přepočítáváme je každý večer, co kdyby si to rozmyslel.',
+    freeNews: 'Kmen {foe} je volný. Poděkoval nám. Co tím myslel?',
+    take: 'Sídlo je naše. Jeho zásoby jsme přepočítali. Dvakrát. Děkujeme.',
   },
   morv: {
     greet: 'Hm? Už je jaro? Ne? Tak proč mluvíte?',
@@ -286,6 +350,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Pusťte nás přes své území, pustíme vás přes naše. V zimě možná zůstaneme ležet, toho si nevšímejte.',
     warNews: 'Jdeme na rod {foe}. Pomalu. Ale dojdeme.',
     peaceNews: 'S rodem {foe} je klid. Kdo ho zkazí, toho si najdeme. Na jaře.',
+    markNews: 'Značka rodu {foe} stojí u brlohu. Dobře se o ni drbou záda.',
+    vassalNews: 'Kmen {foe} jsme si vzali k sobě. Bude nás budit na jaro.',
+    freeNews: 'Pustili jsme kmen {foe}. Hlídat ho se nám nechtělo.',
+    take: 'Vzali jsme vám sídlo. Dobře se v něm leží.',
   },
   lume: {
     greet: 'Vítejte. Máme o vás tři svitky. Ve dvou to s vámi dopadne špatně, třetí je kuchařka.',
@@ -300,6 +368,10 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
     borders: 'Otevřete nám hranice a my vám. Létáme přes ně už teď, ale rády bychom to měly písemně.',
     warNews: 'Válčíme s rodem {foe}. Kronika to vylíčí nestranně. Píšeme ji my.',
     peaceNews: 'Mír s rodem {foe}. Kapitolu jsme zavřely. Záložku jsme v ní nechaly.',
+    markNews: 'Rod {foe} má u nás značku. Zapsaly jsme ji do seznamu věcí, které dobře začaly.',
+    vassalNews: 'Kmen {foe} je náš. V kronice stojí, že o to požádal. Kroniku vedeme my.',
+    freeNews: 'Kmen {foe} je volný. Zapsaly jsme to dvakrát, dobré zprávy se snadno ztrácejí.',
+    take: 'Sídlo je naše. V kronice jsme mu nechaly vaše jméno v závorce. Závorky časem blednou.',
   },
 }
 
@@ -310,6 +382,12 @@ export const JOKES: Partial<Record<NationId, Partial<Voice>>> = {
 export function voice(nation: NationId, key: keyof Voice, fallback = '', seed?: number): string {
   const joke = seed !== undefined && seed % 3 === 0 ? JOKES[nation]?.[key] : undefined
   return joke ?? VOICE[nation]?.[key] ?? fallback
+}
+
+/** Replika za hlášením třetím stranám: „ Vůdce: „…““, nebo prázdný text, když rod hlas nemá. `name` nahradí `{foe}`. */
+export function voiceNews(nation: NationId, leader: string, key: keyof Voice, name: string, seed: number): string {
+  const line = voice(nation, key, '', seed).replace('{foe}', name)
+  return line ? ` ${leader}: „${line}“` : ''
 }
 
 /** Hlas svobodného kmene. Kmeny jsou usazení krysáci: na staré řemeslo vzpomínají a nové berou vážně. */
@@ -398,3 +476,22 @@ export const RATS = {
 
 /** Replika krysáků; `seed` (tah a místo) vybírá, která zazní. */
 export function ratVoice(key: keyof typeof RATS, seed: number): string { const l = RATS[key]; return l[Math.abs(Math.trunc(seed)) % l.length] }
+
+/**
+ * Havěť: veverka zlodějka je uspěchaná a o svém právu na cizí žaludy nepochybuje, labuť je povýšená a břeh má za svůj.
+ * `out` veverka vylezla z lesa, `steal` kradla, `caught` byla chycena, `gone` utekla s kořistí;
+ * `land` labuť připlula, `eat` žere ze břehu, `dead` její poslední slova; `sail` krysáci, které labuť přivezla.
+ */
+export const VERMIN = {
+  out: ['Jen se dívám. Zatím.', 'Hezká pokladnice. Škoda, že je tak plná.', 'Já tu nejsem. Nikdo tu není.'],
+  steal: ['To není krádež, to je uskladnění.', 'Zakopu je na zimu. Kam, to zapomenu, takže je to skoro spravedlivé.', 'Vám by se jen povalovaly.'],
+  caught: ['Dobře, dobře! Stejně už jsem nevěděla, kam s tím.', 'Tohle se mi stává jen u vás.', 'Berte to jako úschovu. Ještě se uvidíme.'],
+  gone: ['Děkuji za spolupráci.', 'Na jaře z toho vyroste les. Nemáte zač.', 'Kdybyste je hledali, já budu taky.'],
+  land: ['Tento břeh je odteď můj. Děkuji, že jste ho udržovali.', 'Neobtěžujte se vítáním.', 'Ustupte. Stojíte mi ve výhledu na vaše zásoby.'],
+  eat: ['Nic moc. Přidejte.', 'Jím jen z povinnosti. Někdo tu musí mít úroveň.', 'Syčím, tedy jsem.'],
+  dead: ['Tohle si odnesete. Mám příbuzné.', 'Takhle se s krásou nezachází.', 'Stejně se to nedalo jíst.'],
+  sail: ['Labuť se neptala, kam chceme. My se neptali, čí je.', 'Po vodě je to k vašim zásobám blíž.', 'Na labuti se nekrade. Proto vystupujeme.'],
+} satisfies Record<string, string[]>
+
+/** Replika havěti; `seed` (tah a místo) vybírá, která zazní. */
+export function verminVoice(key: keyof typeof VERMIN, seed: number): string { const l = VERMIN[key]; return l[Math.abs(Math.trunc(seed)) % l.length] }

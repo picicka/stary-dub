@@ -59,7 +59,7 @@ Co je potřeba hlídat:
 | Válečník, Kopiník, Šermíř, Zbrojnoš | Rváč, Bodlinář, Drápník, Pancéřník |
 | Lučištník, Kušník | Prakovník, Vrhač žaludů |
 | Kupec | Krosnář (bobři Nůšař, jezevci Tlumokář, vydry Mušlař, lišky Handlíř, vlci Soumar, křečci Hokynář, medvědi Medonoš, sovy Brašnář) |
-| Jezdec, Rytíř | Běžec, Kopiník na kozlu |
+| Jezdec, Rytíř | Běžec, Trkač na kozlu |
 | Osadníci, Dělníci, Zvěd | Stěhovaví, Hrabáči, Čenich |
 | Katapult, Trebuchet, Beranidlo | Vrhač šišek, Velký prak, Kláda |
 | Sýpka, Dílna, Tržiště, Knihovna | Zásobárna, Hrabárna, Trh pod lípou, Síň svitků |
@@ -128,7 +128,7 @@ Bobři, vydry a sovy nemají převozní plavidlo, protože plavou či létají 
 
 ## Roční období
 
-Jen ve zvířecím světě. Rok má dvacet tahů: jaro 6, léto 6, podzim 5 a zima 3. Hra začíná na jaře, první zima přijde ve 20. tahu (v běžné hře na 160 tahů jich je osm) a padne přesně na zimní spánek medvědů. Rok je dlouhý vždy stejně, ať si hráč zvolí jakoukoli délku hry. Čísla jsou v `SEASON` v `src/game/rules.ts`, vypínač pro měření je `TUNE.seasons`.
+Jen ve zvířecím světě. Rok má dvacet tahů: jaro 6, léto 6, podzim 5 a zima 3. Hra začíná na jaře, první zima přijde ve 20. tahu (v běžné hře na 200 tahů jich je deset) a padne přesně na zimní spánek medvědů. Rok je dlouhý vždy stejně, ať si hráč zvolí jakoukoli délku hry. Čísla jsou v `SEASON` v `src/game/rules.ts`, vypínač pro měření je `TUNE.seasons`.
 
 | Období | Co přináší |
 |---|---|
@@ -194,8 +194,8 @@ První simulace (96 partií počítače, poměr výher proti očekávání; ±0
 Zbývá:
 
 - Vyvážit Bobry (uvolnit omezení nebo přidat odměnu) a Lišky/Sylvany v obou světech.
-- Počítač: neumí cíleně využívat chodby, hráze ani zimní spánek soupeře.
+- Počítač: neumí cíleně využívat chodby ani hráze. Zimní spánek zná jen tak, že s tažením na medvědy čeká na jaro a za medvědy válku před zimou nezačíná (`WINTER_WAIT` v `ai.ts`).
 - Texty, které rozhraní skládá napřímo (bez slovníku), a nápověda. Encyklopedie je zvířecí celá (záložka Rody s pravidlem, slovem pro sídlo a rokem každého rodu, jména jednotek u jiných rodů, období v Pravidlech a v Polích); její text ke kontrole vypíše `node scripts/pedia-dump.mjs beasts <rod>`.
 - Grafika: znaky druhů, vzhled krysích brlohů a sídel svobodných kmenů; potom vlastní jednotky druh po druhu.
 - Sídla vyder na vodě, zaplavování polí hrází.
-- Roční období: počítač neumí využít zimu k útoku přes zamrzlou řeku ani se vyhnout spícím medvědům; sídla krysáků a svobodných kmenů (lidská kresba) mají v zimě jen sněhové čepice; jehličnany, hory a stavby na polích mají zimní podobu přebarvenou, ne kreslenou.
+- Roční období: počítač neumí využít zimu k útoku přes zamrzlou řeku (spícím medvědům se od 13. 12. 2026 vyhýbá); sídla krysáků a svobodných kmenů (lidská kresba) mají v zimě jen sněhové čepice; jehličnany, hory a stavby na polích mají zimní podobu přebarvenou, ne kreslenou.

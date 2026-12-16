@@ -4,7 +4,7 @@ Výtah z encyklopedie, nápovědy a kódu pro toho, kdo hraje přes MCP nebo l
 
 ## Před první partií
 
-Přečíst celé: záložku Pravidla v encyklopedii a nápovědu (klávesa H). Agent to při prvních dvou partiích neudělal a na většinu pravidel níže přišel až vlastními ztrátami.
+Přečíst celé: záložky Sídla, Boj, Diplomacie a Svět v encyklopedii (klávesa K nebo H). Agent to při prvních dvou partiích neudělal a na většinu pravidel níže přišel až vlastními ztrátami.
 
 ## Hraní přes MCP
 
@@ -21,28 +21,29 @@ Obecné jméno je to, co ukazují tabulky, MCP a encyklopedie bez hráče; ve h
 | scout / warrior | Čenich / Rváč | Potápěč / Pleskač |
 | spearman / swordsman / manatarms | Bodlinář / Drápník / Pancéřník | Kůlař / Zubáč / Kůrník |
 | archer / crossbow | Prakovník / Vrhač žaludů | Vrhač třísek / Vrhač polen |
-| horseman / knight | Běžec / Kopiník na kozlu | Peřejník / Hrázný |
+| horseman / knight | Běžec / Trkač na kozlu | Peřejník / Hrázný |
 | catapult / trebuchet / ram / tower | Vrhač šišek / Velký prak / Kláda / Posed | Kácič / Stromolam / Podhryz / Posed |
 | galley / trireme | Vor / Velký vor | Plť / Plovoucí hráz |
-| monument / granary / workshop / mill | Totem / Zásobárna / Hrabárna / Vodní mlýnek | |
+| monument / granary / workshop / mill | Totem / Zásobárna / Hrabárna / Vodní mlýnek |Zásobárna a Hrabárna už v 1. stupni výzkumu |
 | dryer / sawmill / pantry | Sušárna / Pila / Zimní spíž | +1 jídlo ze záhonu a ohrady / +1 výroba z dřevárny a lomu / +3 jídlo a v zimě bez úbytku hladem |
-| library / academy / university / observatory | Síň svitků / Sovinec / Vysoká síň / Hvězdná větev | |
+| library / academy / university / observatory | Síň svitků / Dutina mudrců / Vysoká síň / Hvězdná větev | |
 | market / bank / court / caravanserai | Trh pod lípou / Žaludnice / Sněmovní pařez / Hospoda u stezky | |
 | walls / bastion / barracks / armory | Palisády / Trnitý val / Cvičiště / Zbrojná nora | |
 | aqueduct / sewer / harbor / shipyard | Strouha / Odvodňovací stoka / Přístaviště / Vorárna | |
 | temple / amphitheater / guildhall / wonder | Svatyně / Zpěvná mýtina / Řemeslné doupě / Velký sněm (jen Dubová tvrz) | |
+| přestavby | Vysoká síň nad Síní svitků, Žaludnice nad Trhem pod lípou, Zpěvná mýtina nad Svatyní, Zimní spíž nad Zásobárnou, Zbrojná nora nad Cvičištěm, Trnitý val nad Palisádami, Stoka nad Strouhou | jdou postavit jen v sídle s nižší stavbou řady; ta platí dál, sídlo ukazuje jen vyšší stupeň; prvních pět stojí zhruba polovinu |
 | oak / sling | Projekt Starý dub / Velký žaludový prak | strom a prak stojí na poli, ne v sídle |
 | farm / mine / lumber / pasture / road | Záhon / Lom / Dřevárna / Ohrada / Stezka | |
 | village / fishery / sunflower | Trhová ves / Loviště / Slunečnicové pole | slunečnice jen na poušti |
 | horses / iron / gold (surovina) / gold (měna) | Kozli / Křemen / Doubrava / žaludy | |
 
-Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápník), Praky (prakovník), Sedlání (běžec), Válečný šik (šik, cvičiště), Krunýře (voj, zbrojná nora, vrhač žaludů), Počty (vrhač šišek), Tesařství (strouha, lávky), Zemní práce (stoka, trnitý val, posed), Tvrzený krunýř (pancéřník), Čest hvozdu (kopiník na kozlu), Dobývání (velký prak), Kalendář hvozdu (div). Věky podle počtu technologií: bodců 6, ostří 12, sněmů 18, krunýřů 24.
+Strom výzkumu má devět sloupců a každý předpoklad je ze sloupce těsně před; větve po řádcích: vědění, stezky a žaludy, dřevo a stavby, zbraně, voda. Ke Kalendáři hvozdu se sbíhá vědění, stavby, voda i zbraně: Hvězdopravectví (Velký žaludový prak) chce Klenby z kořenů i Dobývání. Stranou zůstává jen kupecký konec (Výměnný obchod, Zvykové právo, Řemeslné tlupy, Úvěr) a Čest hvozdu. Technologie pro orientaci: Sběr semen (zásobárna), Hrabání (hrabárna), Proutí a hlína (sušárna), Okus (dřevárny, vede k Proutí a hlíně a Tesařství), Bodce (bodlinář, kláda), Kamenné ostří (drápník), Praky (prakovník), Sedlání (běžec), Válečný šik (šik, cvičiště), Krunýře (voj, zbrojná nora, vrhač žaludů), Počty (vrhač šišek), Tesařství (strouha, lávky), Zemní práce (stoka, trnitý val, posed), Tvrzený krunýř (pancéřník), Čest hvozdu (trkač na kozlu), Dobývání (velký prak), Kalendář hvozdu (div). Věky podle počtu technologií: bodců 6, ostří 12, sněmů 18, krunýřů 24.
 
 ## Cesty k vítězství
 
 - **Dobytí:** držet své sídelní město a většinu cizích sídelních měst po 5 tahů.
-- **Projekt Starý dub:** 500 výroby (Kalendář hvozdu), nejde koupit, rod smí mít jeden. Sídlo zasadí strom na své pole (les, má-li ho); roste 3 stupně po 3 tazích, v zimě stojí, vidí ho všichni. **Dokud roste, každý soupeř na dosah s aspoň dvěma jednotkami vyhlásí válku hned po zasazení, i přes smlouvu a přátelství; dospělý strom s prakem naopak odrazuje. Vojsko je třeba mít před zasazením.** Nepřátelské vojsko, které na něm začne tah, mu vezme stupeň; sazenici zničí. Kdo dobude sídlo, získá strom.
-- **Velký žaludový prak:** 200 výroby (Hvězdopravectví), stojí na poli sídla, může jich být víc, nepřítel ho může vyplenit. S dospělým dubem dostřelí kamkoli: odpal 120 žaludů, pak 5 tahů nabíjení. Zásah zničí jednotky na poli, sousedním vezme 60 životů, sídlu 6 obyvatel, palisády a 2 stavby; sídlo s nejvýš 6 obyvateli zanikne a sídelní město se střelci počítá jako dobyté. Kraj na 10 tahů zaroste houštím (nejde obdělávat, vstup stojí celý pohyb). První odpal −20 ke vztahu všech rodů, další −10. Přímý zásah zničí i cizí strom.
+- **Projekt Starý dub:** vědecký projekt po Kalendáři hvozdu, nezadává se v sídle, ale ve výzkumu (karta ve sloupci Kalendáře, příkaz `oakPlant`). Sazenice se sází hned na kterékoli volné pole rodu a roste vědou místo výzkumu: 600 vědy (v běžné hře; s délkou hry jako technologie), tři stupně po třetinách, 8 žaludů za každý tah. Bez žaludů projekt stojí a věda jde do výzkumu; v zimě strom neroste a věda se mění na žaludy 2 : 1. Projekt jde pozastavit (`oakWork`), vložená věda zůstává. Rod smí mít jeden strom. Sazenice je tajemství: ví o ní jen spojenec a kdo na ni dohlédne (pachová značka ne); dospělý dub vidí všichni. **Kdo se o rostoucím stromu dozví: spojenec nic, příteli ochladne vztah, lovec stromů (Výbojný, Vypočítavý) vyhlásí válku i přes smlouvy s 60 % síly majitele, ostatní jen jako sousedé bez vlastního stromu. Vojsko je třeba mít před zasazením.** Nepřátelské pěší vojsko, které na něm začne tah, mu vezme stupeň i s vědou; sazenici zničí (čenich, rychlí útočníci, stroje a plavidla nekácejí). Do skóre 10 bodů za každý stupeň stromu a 20 za každé sídlo srovnané se zemí. Kdo získá pole pod stromem (dobytím sídla), získá strom; má-li svůj, cizí padne.
+- **Velký žaludový prak:** 200 výroby (Hvězdopravectví), vyrobí ho sídlo a stojí na kterémkoli volném poli rodu, může jich být víc, nepřítel ho může vyplenit. S dospělým dubem dostřelí kamkoli: odpal 120 žaludů, pak 5 tahů nabíjení. Zásah zničí jednotky na poli, sousedním vezme 60 životů, sídlu 6 obyvatel, palisády a 2 stavby; sídlo s nejvýš 6 obyvateli zanikne a sídelní město se střelci počítá jako dobyté. Kraj na 10 tahů zaroste houštím (nejde obdělávat, vstup stojí celý pohyb). **Kryt pod kořeny** (200 výroby, Klenby z kořenů – id `shelter`): sídlo ztratí jen 3 obyvatele a palisády, nezanikne. První odpal −20 ke vztahu všech rodů, další −10. Přímý zásah zničí i cizí strom.
 - **Velký sněm** se nestaví; stojí jen ve scénáři Dubová tvrz (kdo ji dobude a udrží 15 tahů, vyhrál).
 - **Skóre** po posledním tahu.
 
@@ -50,7 +51,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 
 - Obyvatel sní 2 jídla; dva obyvatelé dávají 1 vědu. Bez strouhy město neporoste přes 6 obyvatel, bez stoky přes 12.
 - Hranice rostou za kulturu města po jednom poli, nejdál 3 pole; první pole stojí 8 kultury, každé další o 2 víc.
-- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6), Projekt Starý dub ne.
+- Rozestavěnou položku lze dokoupit (zbytek výroby × 2,6).
 - Údržba: některé stavby 1–2 žaludy za tah; vojenská jednotka nad limit 3 + 2 za město stojí 1 žalud. Prázdná pokladna brzdí výzkum.
 - Město má 200 životů, opravuje si 10 za tah a jednou za tah vrhá do 2 polí. Palisády a trnitý val přidají po 100 bodech, které berou rány místo obránců: od pěchoty jen 20 % (s kládou u města plnou), od střelců 50 %, od strojů plnou. Když u města stojí aspoň 3 nepřátelské bojové jednotky, neopravuje se.
 - Dobyté město: obráncům zbude čtvrtina životů, palisády zůstanou pobořené, zhruba polovina staveb se poškodí (oprava za 35 % ceny).
@@ -59,7 +60,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 
 - Hrabáči stojí 45 výroby. Záhon +1 jídlo (6 tahů), lom +1 výroba (7), ohrada +1 jídlo a +1 výroba (6), dřevárna +1 výroba (6), trhová ves +1 žalud (7), loviště +1 jídlo (6), stezka 2–3 tahy. Rozdělaná práce na poli zůstává.
 - **Slunečnicové pole** (Stružky, 6 tahů, jen na poušti, i bez řeky): v létě +6 jídlo, na podzim +2 výroba a +1 žalud, na jaře a v zimě nic. Sušárna na ně nepůsobí; křečci mají z obdělávané pouště +1 žalud navíc. Obyvatelé se na ně v létě přesunou sami. Na poušti u řeky nebo na obilí jde místo nich záhon.
-- Kozli a křemen jsou strategické: každý vylepšený zdroj uživí 2 jednotky (běžec, kopiník na kozlu; drápník, pancéřník). Chybějící surovinu lze koupit v diplomacii.
+- Kozli a křemen jsou strategické: každý vylepšený zdroj uživí 2 jednotky (běžec, trkač na kozlu; drápník, pancéřník). Chybějící surovinu lze koupit v diplomacii.
 - Pahorkatina a les: krok stojí 2 body pohybu, obránce má +25 %. Přechod řeky stojí bod navíc.
 
 ## Hranice a vztahy
@@ -108,7 +109,7 @@ Technologie pro orientaci: Bodce (bodlinář, kláda), Kamenné ostří (drápn�
 | Prakovník (archer) | 40 | 5, vrh 8 | 2 | Praky | → vrhač žaludů |
 | Vrhač žaludů (crossbow) | 68 | 8, vrh 13 | 2 | Krunýře | |
 | Běžec (horseman) | 58 | 12 | 4 | Sedlání | kozli |
-| Kopiník na kozlu (knight) | 88 | 21 | 4 | Čest hvozdu | kozli |
+| Trkač na kozlu (knight) | 88 | 21 | 4 | Čest hvozdu | kozli |
 | Vrhač šišek (catapult) | 72 | 4, vrh 9 | 2 | Počty | → velký prak |
 | Velký prak (trebuchet) | 98 | 5, vrh 13 na 3 pole | 2 | Dobývání | |
 | Kláda (ram) | 40 | 4 | 2 | Bodce | → posed |
@@ -150,7 +151,7 @@ Co z toho plyne pro hru:
 |---|---|---|---|---|
 | Bobři (aur) | Pole u vody +1 jídlo, růst o 15 % levnější | **Hráze:** záhon u řeky +2 jídlo. Jednotky plavou bez voru. Další sídla jen u řeky nebo vody. | Záhony u řeky o jídlo nepřijdou | Stavitel |
 | Jezevci (khar) | Pahorkatina nezpomaluje, lomy +1 výroba, v kopcích +15 % | **Chodby:** sídla jen na pahorkatině nebo u ní; mezi vlastními sídly do 6 polí přesun za jeden tah | Bez výjimky | Výbojný |
-| Vydry (thal) | Začínají s Vorařstvím, pobřežní vody +1 žalud, nákup o 30 % levnější | **Voda je domov:** pozemní jednotky plavou bez voru a na vodě se brání jako na souši | Po ledu chodí jako všichni, výhoda na vodě neplatí | Rozpínavý |
+| Vydry (thal) | Začínají s Vorařstvím, pobřežní vody +1 žalud, nákup o 15 % levnější | **Voda je domov:** pozemní jednotky plavou bez voru a na vodě se brání jako na souši | Po ledu chodí jako všichni, výhoda na vodě neplatí | Rozpínavý |
 | Lišky (sylv) | Les nezpomaluje, dřevárna +1 výroba | **Záloha:** jednotku v lese soupeř nevidí, dokud s ní nesousedí; útok z lesa +30 % | V lese jsou vidět, +30 % zůstává | Vypočítavý |
 | Vlci (tark) | Rychlí útočníci +1 pohyb, ohrady +1 jídlo | **Smečka:** +15 % síly za každou sousední vlastní bojovou jednotku (nejvýš +45 %), kočovníci (stěhovaví) o čtvrtinu levnější; sídla potřebují k růstu o čtvrtinu víc jídla | +10 % síly navíc | Výbojný |
 | Křečci (zahi) | Suchá pole +1 žalud, směna surovin +1 | **Zásoby:** úrok 3 % z pokladny za tah (nejvýš 15), nákup o pětinu levnější, pole nejdou vyplenit; jednotky o 10 % slabší | Záhony o jídlo nepřijdou | Vypočítavý |
@@ -185,7 +186,7 @@ Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 
 - Cvičiště (Válečný šik): nové jednotky jsou veteráni, +15 % síly. Zbrojná nora (Krunýře): nové jednotky začínají s 10 zkušenostmi, tedy s prvním povýšením.
 - Hospoda u stezky: o jednu obchodní stezku víc. Řemeslné doupě: +2 výroba a +1 za každé 4 obyvatele.
-- Věda: síň svitků +3, sovinec +3 a +15 %, vysoká síň +5, hvězdná větev +3 (+3 na pahorkatině nebo u hor).
+- Věda: síň svitků +3, dutina mudrců +3 a +15 %, vysoká síň +5, hvězdná větev +3 (+3 na pahorkatině nebo u hor).
 
 ## Věky a odměny
 
@@ -196,7 +197,7 @@ Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 
 ## Obchod a svobodné kmeny
 
-- Krosnář (Žaludová měna) založí stezku z města, kde vznikl; víc vynáší vzdálenější město, cizí rod a suroviny, které výchozí město nemá. Jedna stezka na rod a další za každou hospodu u stezky. Válka s majitelem cíle stezku ruší.
+- Krosnář (Žaludová měna) založí stezku z města, kde vznikl; víc vynáší vzdálenější město, cizí rod a suroviny, které výchozí město nemá. Dvě stezky na rod a další za každou hospodu u stezky. Válka s majitelem cíle stezku ruší. Základ 2 žaludy, cizí rod +2 (cíl dostává 2), pachová značka +1, otevřené hranice +1. Stezka do svobodného kmene: +2 toho, čím kmen je, pro výchozí sídlo (kupecký +2 žaludy) a bod vztahu každých 8 tahů do 6 bodů. Stezka do cizího sídla s kozly nebo křemenem na území přiveze jeden zdroj (2 jednotky). Válka rodu, do jehož sídla má útočník vlastní stezku, je porušená smlouva.
 - Svobodný kmen zadává úkoly; přítel dostává výhodu podle zaměření kmene, spojenec dvojnásobnou.
 
 ## Nesrovnalosti nalezené při čtení

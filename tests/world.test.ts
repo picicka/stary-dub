@@ -36,6 +36,11 @@ test('rody po svém: bez hráče zůstává text obecný, s hráčem mluví slov
   assert.equal(worldText(text), text)
   setViewer('thal')
   assert.equal(worldText(text), 'Rákosníci dorazili do kotviště. Vyberte rákosníky, s rákosníky to půjde; o přeplavcích nevíme, bez přeplavců to nejde.')
+  // Předložka před jménem se řídí jménem rodu: „se stěhovavými“ → „s přeplavci“, u křečků „se spižírníky“.
+  assert.equal(worldText('Začínáte se stěhovavými.'), 'Začínáte s přeplavci.')
+  setViewer('zahi')
+  assert.equal(worldText('Začínáte se stěhovavými, s hrabáči to půjde.'), 'Začínáte se spižírníky, se zrnaři to půjde.')
+  setViewer('thal')
   // Uvnitř jiných slov se nic nemění.
   assert.equal(worldText('městečko Hrabáčov'), 'městečko Hrabáčov')
   setViewer(null)
@@ -107,7 +112,7 @@ test('zvířecí svět: jména se navzájem nekryjí a převod výrazů žádné
   assert.equal(worldText('Hrabáči dokončili stezku. Vyberte hrabáče, s hrabáči to půjde.'), 'Hlodáči dokončili stezku. Vyberte hlodáče, s hlodáči to půjde.')
   assert.equal(worldText('Kdo město dobude, získá sněm pro sebe. Rváč a Kláda.'), 'Kdo hradiště dobude, získá sněm pro sebe. Pleskač a Podhryz.')
   setViewer('sylv')
-  assert.equal(worldText('Stěhovaví dorazili. Vyberte stěhovavé, se stěhovavými to půjde.'), 'Poutníci dorazili. Vyberte poutníky, se poutníky to půjde.')
+  assert.equal(worldText('Stěhovaví dorazili. Vyberte stěhovavé, se stěhovavými to půjde.'), 'Poutníci dorazili. Vyberte poutníky, s poutníky to půjde.')
   setViewer(null)
 })
 

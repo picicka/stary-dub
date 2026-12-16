@@ -2,13 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
-import { aiTurn } from '../src/game/ai.ts'
+import { AI_OPT, aiTurn } from '../src/game/ai.ts'
 import { existsSync, readFileSync } from 'node:fs'
-import { BUILDINGS, OAK, TECH_IDS } from '../src/game/data.ts'
-import { acornBlock, fireAcorn, growOak, isWild, oakAt, oakBuilt, oakCityLost, oakGrown, oakLeft, oakOf, oakSites, slingAt, slingsOf } from '../src/game/oak.ts'
+import { BUILDINGS, OAK, TECH_IDS, TUNE } from '../src/game/data.ts'
+import { acornBlock, canFell, fireAcorn, isWild, knownOaks, oakKnown, oakAt, oakBuilt, oakCityLost, oakCost, oakFeed, oakGrown, oakLeft, oakOf, oakPlantBlock, oakStageCost, oakSync, oakTick, oakTiles, slingAt, slingSites, slingsOf } from '../src/game/oak.ts'
 import {
-  atWar, beginTurn, canBuildBuilding, citiesOf, cityById, cityWorkable, declareWar, drainEvents, endPlayerTurn, foundCity, idx, makeUnit, neighbors, pillage, seasonAt, seatCount,
-  tileJobs, unitsAt, unitsOf,
+  atWar, beginTurn, canBuildBuilding, score, citiesOf, cityById, cityWorkable, declareWar, drainEvents, endPlayerTurn, foundCity, idx, makeUnit, neighbors, pillage, seasonAt, seatCount,
+  playerIncome, tileJobs, unitsAt, unitsOf, updateVisibility,
 } from '../src/game/rules.ts'
 import type { City, GameState } from '../src/game/types.ts'
 
@@ -32,59 +32,96 @@ function armed(): { s: GameState; c: City; foe: City; sling: number } {
   return { ...g, sling: slingsOf(g.s, 0)[0].tile }
 }
 
-test('Projekt Starý dub: sídlo ho dostaví, strom vyroste na jeho poli a rod smí mít jen jeden; sněm se nestaví', () => {
-  const { s, c } = game()
+test('Projekt Starý dub je vědecký projekt: v sídle se nestaví, sazenice se sází příkazem na vlastní pole a rod smí mít jen jednu', () => {
+  const { s, c, foe } = game()
   assert.ok(!canBuildBuilding(s, c, 'wonder'), 'Velký sněm už postavit nejde')
-  assert.ok(canBuildBuilding(s, c, 'oak'))
+  assert.ok(!canBuildBuilding(s, c, 'oak'), 'strom se v sídle nestaví')
   assert.ok(canBuildBuilding(s, c, 'sling'), 'prak jde postavit předem, už od Hvězdopravectví')
-  assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'building', id: 'oak' }, front: true }).ok)
-  // Hráč si vybere pole; jiné než volné pole sídla nejde.
-  const sites = oakSites(s, c)
+  const sites = oakTiles(s, 0)
   assert.ok(sites.length > 0)
-  assert.ok(!exec(s, 0, { t: 'site', city: c.id, tile: idx(s, c.x, c.y) }).ok)
+  assert.ok(!exec(s, 0, { t: 'oakPlant', x: c.x, y: c.y }).ok, 'na pole sídla ne')
+  assert.ok(!exec(s, 0, { t: 'oakPlant', x: foe.x + 1, y: foe.y }).ok, 'na cizí území ne')
+  assert.match(oakPlantBlock(s, 1) ?? '', /Kalendář/, 'bez Kalendáře hvozdu projekt nejde')
   const pick = sites[sites.length - 1]
-  assert.ok(exec(s, 0, { t: 'site', city: c.id, tile: pick }).ok)
-  assert.match(exec(s, 0, { t: 'buy', city: c.id }).text ?? '', /koupit nelze/)
-  c.prod = 500
-  endPlayerTurn(s, 0)
+  assert.ok(exec(s, 0, { t: 'oakPlant', x: pick % s.W, y: (pick / s.W) | 0 }).ok)
   const o = oakOf(s, 0)!
-  assert.ok(o, 'strom je zasazen')
+  assert.ok(o, 'sazenice stojí hned')
   assert.equal(o.tile, pick)
   assert.equal(o.stage, 0)
+  assert.equal(o.sci, 0)
+  assert.ok(s.players[0].oakWork, 'věda jde do stromu')
   assert.ok(s.tiles[pick].forest && !s.tiles[pick].imp)
-  assert.ok(!c.buildings.includes('oak'), 'strom není stavba v sídle')
-  assert.ok(!canBuildBuilding(s, c, 'oak'), 'druhý strom rod mít nesmí')
-  assert.ok(canBuildBuilding(s, c, 'sling'))
+  assert.match(exec(s, 0, { t: 'oakPlant', x: sites[0] % s.W, y: (sites[0] / s.W) | 0 }).text ?? '', /už svůj Starý dub má/)
   assert.equal(tileJobs(s, pick, 0).length, 0, 'na poli se stromem hrabáči nic nestaví')
-  assert.ok(s.players.slice(1, -1).every(p => p.met.includes(0)), 'o stromu se dozví všichni')
+  assert.deepEqual(o.known, [0], 'o sazenici ví zatím jen majitel')
 })
 
-test('Starý dub roste po stupních, v zimě ne, a dospělý je po devíti tazích růstu', () => {
+test('sazenice je tajemství: pachová značka ji neprozradí, dozví se o ní, kdo na ni dohlédne; dospělý dub vidí všichni', () => {
+  const { s, c } = game()
+  s.players[2].embassy[0] = 1; s.players[0].embassy[2] = 1
+  assert.ok(oakBuilt(s, c, 'oak'))
+  const o = oakOf(s, 0)!
+  assert.ok(oakKnown(o, 0), 'majitel ví')
+  assert.ok(!oakKnown(o, 1) && !oakKnown(o, 2) && !oakKnown(o, 3), 'ostatní ne, ani rod se značkou')
+  assert.ok(!knownOaks(s, 1).length)
+  // Čenich rodu 1 dojde na dohled: po přepočtu výhledu o stromu ví.
+  makeUnit(s, 1, 'scout', o.tile % s.W, ((o.tile / s.W) | 0))
+  updateVisibility(s, 1)
+  assert.ok(oakKnown(o, 1), 'kdo na sazenici vidí, ví o ní')
+  assert.ok(!oakKnown(o, 3))
+  // Dospělý dub: vědí všichni a každý majitele zná.
+  oakFeed(s, o, oakCost(s))
+  assert.ok(oakGrown(o) && oakKnown(o, 3))
+  assert.ok(s.players.slice(1, -1).every(p => p.met.includes(0)), 'o dospělém dubu se dozví všichni')
+})
+
+test('Starý dub roste vědou rodu po třetinách ceny a za poplatek; v zimě stojí a věda se mění na žaludy; bez žaludů projekt stojí', () => {
   const { s, c } = game()
   oakBuilt(s, c, 'oak')
-  const o = oakOf(s, 0)!
-  assert.equal(oakLeft(o), OAK.stages * OAK.stageTurns)
-  for (let k = 0; k < OAK.stageTurns; k++) growOak(s, 0)
+  const o = oakOf(s, 0)!, p = s.players[0]
+  const cost = oakCost(s), third = oakStageCost(s, 1)
+  assert.equal(cost, OAK.cost, 'v běžné hře stojí projekt základní cenu')
+  assert.ok(oakLeft(s, o) >= 1)
+  p.gold = 100
+  assert.equal(oakTick(s, 0, third), 0, 'věda tahu jde celá do stromu')
   assert.equal(o.stage, 1)
-  // Zima: strom stojí.
+  assert.equal(o.sci, third)
+  assert.equal(p.gold, 100 - OAK.fee, 'poplatek za tah')
+  // Zima: strom stojí, věda se mění na žaludy a poplatek se platí dál.
   const turn = s.turn
   while (seasonAt(s.turn) !== 'winter') s.turn++
-  for (let k = 0; k < 5; k++) growOak(s, 0)
-  assert.equal(o.stage, 1)
-  assert.equal(o.grow, 0)
+  p.gold = 100
+  assert.equal(oakTick(s, 0, 40), 0)
+  assert.equal(o.sci, third)
+  assert.equal(p.gold, 100 + Math.floor(40 * OAK.winterRate) - OAK.fee)
   s.turn = turn
-  for (let k = 0; k < OAK.stageTurns * 2; k++) growOak(s, 0)
+  // Bez žaludů projekt stojí, ale nehroutí se: věda jde do výzkumu a strom čeká.
+  p.gold = OAK.fee - 1
+  assert.equal(oakTick(s, 0, 50), 50)
+  assert.equal(o.sci, third)
+  assert.ok(o.stalled && p.oakWork)
+  assert.equal(p.gold, OAK.fee - 1)
+  // Pozastavení příkazem: věda jde do výzkumu, poplatek se neplatí, vložená věda zůstává.
+  p.gold = 100
+  assert.ok(exec(s, 0, { t: 'oakWork', on: false }).ok)
+  assert.equal(oakTick(s, 0, 50), 50)
+  assert.equal(p.gold, 100)
+  assert.equal(o.sci, third)
+  assert.ok(exec(s, 0, { t: 'oakWork', on: true }).ok)
+  oakTick(s, 0, cost)
   assert.ok(oakGrown(o))
-  assert.equal(oakLeft(o), 0)
-  growOak(s, 0)
-  assert.equal(o.stage, OAK.stages, 'dospělý už neroste')
+  assert.equal(o.sci, cost)
+  assert.equal(oakLeft(s, o), 0)
+  assert.ok(!p.oakWork, 'po dospění se věda vrací k výzkumu')
+  assert.equal(oakTick(s, 0, 10), 10)
+  assert.match(exec(s, 0, { t: 'oakWork', on: true }).text ?? '', /dospěl/)
 })
 
 test('kácení: nepřátelské vojsko, které na stromě začne tah, mu vezme stupeň; sazenici zničí', () => {
   const { s, c } = game()
   oakBuilt(s, c, 'oak')
   const o = oakOf(s, 0)!
-  o.stage = 2; o.grow = 2
+  o.stage = 2; o.sci = oakStageCost(s, 2) + 50
   const x = o.tile % s.W, y = (o.tile / s.W) | 0
   // Rod, se kterým je mír, nekácí (a jeho vojsko tu ani nesmí zůstat).
   makeUnit(s, 2, 'warrior', x, y)
@@ -95,12 +132,13 @@ test('kácení: nepřátelské vojsko, které na stromě začne tah, mu vezme st
   const w = makeUnit(s, 1, 'warrior', x, y)
   beginTurn(s, 1)
   assert.equal(o.stage, 1)
-  assert.equal(o.grow, 0)
+  assert.equal(o.sci, oakStageCost(s, 1), 'pokácený stupeň bere i vloženou vědu')
   beginTurn(s, 1)
   beginTurn(s, 1)
   assert.equal(oakOf(s, 0), undefined, 'sazenice kácení nepřežije')
   assert.ok(s.units.includes(w))
-  assert.ok(canBuildBuilding(s, c, 'oak'), 'projekt jde začít znovu')
+  assert.equal(oakPlantBlock(s, 0), null, 'projekt jde začít znovu')
+  assert.ok(!s.players[0].oakWork || !oakOf(s, 0))
 })
 
 test('žaludový prak: stojí na poli, střílí jen s dospělým stromem, za žaludy a jen na rod, se kterým se válčí', () => {
@@ -204,12 +242,14 @@ test('rozstřílení všech soupeřů je vítězství dobytím', () => {
   assert.equal(s.over?.winner, 0)
 })
 
-test('dobyté sídlo vydá strom dobyvateli a praky u něj zaniknou; přímý zásah strom zničí', () => {
+test('dobyté sídlo vydá strom dobyvateli i s vloženou vědou a praky u něj zaniknou; přímý zásah strom zničí', () => {
   const { s, c, sling } = armed()
   const tile = oakOf(s, 0)!.tile
+  oakOf(s, 0)!.sci = oakCost(s)
   oakCityLost(s, c, 1)
   assert.equal(oakOf(s, 0), undefined)
   assert.equal(oakAt(s, tile)?.owner, 1)
+  assert.equal(oakAt(s, tile)?.sci, oakCost(s))
   assert.equal(slingAt(s, sling), undefined)
   // Rod, který už strom má, druhý nezíská.
   const mine = citiesOf(s, 2)[0]
@@ -224,6 +264,46 @@ test('dobyté sídlo vydá strom dobyvateli a praky u něj zaniknou; přímý z�
   for (const t of s.tiles) if (t.city === c.id) t.owner = 1
   assert.ok(fireAcorn(s, 2, slingsOf(s, 2)[0].tile, tile % s.W, (tile / s.W) | 0))
   assert.equal(oakAt(s, tile), undefined, 'strom přímý zásah nepřežil')
+})
+
+test('strom patří tomu, komu patří pole pod ním; s vypnutým přebíráním zaniká a rod se stromem cizí nezíská', () => {
+  const { s, c } = game()
+  oakBuilt(s, c, 'oak')
+  const o = oakOf(s, 0)!, tile = o.tile
+  oakFeed(s, o, 100)
+  s.tiles[tile].owner = 1
+  oakSync(s)
+  assert.equal(oakAt(s, tile)?.owner, 1, 'pole získal jiný rod: strom je jeho')
+  assert.equal(oakAt(s, tile)?.sci, 100, 'vložená věda zůstává')
+  assert.ok(!s.players[0].oakWork, 'bývalý majitel v projektu nepokračuje')
+  assert.ok(oakKnown(oakAt(s, tile)!, 1))
+  // Rod 2 má vlastní strom: cizí mu nepřipadne, padne.
+  s.players[2].techs = [...TECH_IDS]
+  assert.ok(oakBuilt(s, citiesOf(s, 2)[0], 'oak'))
+  s.tiles[tile].owner = 2
+  oakSync(s)
+  assert.equal(oakAt(s, tile), undefined)
+  // Přebírání vypnuté (měření): strom se ztrátou pole zaniká.
+  s.tiles[tile].owner = 0
+  s.oaks = []
+  oakBuilt(s, c, 'oak')
+  const t2 = oakOf(s, 0)!.tile
+  TUNE.oakCapture = false
+  try { s.tiles[t2].owner = 1; oakSync(s) } finally { TUNE.oakCapture = true }
+  assert.equal(oakAt(s, t2), undefined)
+  assert.equal(oakOf(s, 1), undefined)
+})
+
+test('prak vyrobí sídlo, ale stát smí na kterémkoli volném poli rodu', () => {
+  const { s, c } = game()
+  const far = s.tiles.findIndex((q, i) => q.owner === 0 && slingSites(s, c).includes(i) && i !== idx(s, c.x, c.y))
+  assert.ok(far >= 0)
+  assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'building', id: 'sling' }, front: true }).ok)
+  assert.ok(exec(s, 0, { t: 'site', city: c.id, tile: far }).ok)
+  assert.ok(!exec(s, 0, { t: 'site', city: c.id, tile: idx(s, c.x, c.y) }).ok, 'na pole sídla ne')
+  c.prod = BUILDINGS.sling.cost
+  endPlayerTurn(s, 0)
+  assert.equal(slingAt(s, far)?.owner, 0)
 })
 
 test('Zkouška Starého dubu: hra začíná ve 120. tahu s dospělým stromem, dvěma praky, žaludy na odpaly a klidem zbraní', () => {
@@ -244,31 +324,41 @@ test('Zkouška Starého dubu: hra začíná ve 120. tahu s dospělým stromem, d
 
 // ---------------------------------------------------------------- celý řetěz bez zkratek
 
-test('celý řetěz příkazy: výroba stromu, růst tah po tahu přes zimu, prak z výroby, válka, odpal a nabíjení', () => {
+test('celý řetěz příkazy: sazenice z výzkumu, růst vědou tah po tahu přes zimu, prak z výroby, válka, odpal a nabíjení', () => {
   const { s, c, foe } = game()
   const round = () => { endPlayerTurn(s, 0); s.turn++; beginTurn(s, 0) }
-  // Strom z výroby sídla: chybí jen poslední tah výroby.
-  assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'building', id: 'oak' }, front: true }).ok)
-  c.prod = BUILDINGS.oak.cost - 1
-  round()
-  const o = oakOf(s, 0)!
-  assert.ok(o && o.stage === 0, 'sazenice stojí')
-  // Prak z výroby, ještě než strom dospěje; střílet nesmí.
-  assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'building', id: 'sling' }, front: true }).ok)
-  c.prod = BUILDINGS.sling.cost - 1
-  round()
+  const p = s.players[0]
+  // Projekt je nastavený na devět tahů dnešní vědy sídla, ať test nehraje stovky tahů.
+  const base = OAK.cost
+  OAK.cost = playerIncome(s, 0).sci * 9
+  try {
+    p.gold = 2000
+    const site = oakTiles(s, 0)[0]
+    assert.ok(exec(s, 0, { t: 'oakPlant', x: site % s.W, y: (site / s.W) | 0 }).ok)
+    const o = oakOf(s, 0)!
+    assert.ok(o && o.stage === 0, 'sazenice stojí')
+    // Prak z výroby, ještě než strom dospěje; střílet nesmí.
+    assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'building', id: 'sling' }, front: true }).ok)
+    c.prod = BUILDINGS.sling.cost - 1
+    // Růst po tazích: v zimě strom stojí. Začínáme dva tahy před zimou, ať strom zimu zažije.
+    while (seasonAt(s.turn + 2) !== 'winter' || seasonAt(s.turn) === 'winter') s.turn++
+    round()
+    const sl = slingsOf(s, 0)[0]
+    assert.ok(sl, 'prak stojí')
+    assert.ok(exec(s, 0, { t: 'war', vs: 1 }).ok)
+    assert.match(exec(s, 0, { t: 'acorn', from: sl.tile, x: foe.x, y: foe.y }).text ?? '', /nedospěl/)
+    let grew = 1, winters = 0
+    for (let k = 0; k < 40 && !oakGrown(o); k++) {
+      const before = o.sci, winter = seasonAt(s.turn) === 'winter'
+      round()
+      if (winter) { winters++; assert.equal(o.sci, before, 'v zimě strom neroste') } else { grew++; assert.ok(o.sci > before, 'mimo zimu roste vědou') }
+    }
+    assert.ok(oakGrown(o))
+    assert.ok(grew >= 4 && grew <= 9, `růst trval ${grew} tahů`)
+    assert.ok(winters > 0, 'cestou přišla zima a strom v ní stál')
+    assert.ok(!p.oakWork)
+  } finally { OAK.cost = base }
   const sl = slingsOf(s, 0)[0]
-  assert.ok(sl, 'prak stojí')
-  assert.ok(exec(s, 0, { t: 'war', vs: 1 }).ok)
-  s.players[0].gold = OAK.shot + 5
-  assert.match(exec(s, 0, { t: 'acorn', from: sl.tile, x: foe.x, y: foe.y }).text ?? '', /nedospěl/)
-  // Růst po tazích: zimní tahy se nepočítají. Začínáme dva tahy před zimou, ať strom zimu zažije.
-  while (seasonAt(s.turn + 2) !== 'winter' || seasonAt(s.turn) === 'winter') s.turn++
-  let grew = 0, winters = 0
-  for (let k = 0; k < 40 && !oakGrown(o); k++) { if (seasonAt(s.turn) === 'winter') winters++; else grew++; round() }
-  assert.ok(oakGrown(o))
-  assert.equal(grew, OAK.stages * OAK.stageTurns - 1, 'devět tahů růstu (první proběhl při stavbě praku)')
-  assert.ok(winters > 0, 'cestou přišla zima a strom v ní stál')
   // Odpal příkazem: žaludy ubudou, sídlo je zasaženo, prak se nabíjí a po nabití střílí znovu.
   s.players[0].gold = OAK.shot * 2
   foe.pop = 14
@@ -316,24 +406,62 @@ test('počítač: po zasazení staví prak a na strom postaví stráž', () => {
   assert.ok(sling, 'sídlo si zadalo žaludový prak')
 })
 
-test('počítač: rodu, kterému dorůstá strom, vyhlásí válku, dojde na strom a pokácí ho', () => {
+test('počítač: lovec stromů vyhlásí válku rodu, o jehož sazenici se dozví, a strom buď pokácí, nebo ho šetří, aby ho získal i se sídlem', () => {
+  const start = (): { s: GameState; ox: number; oy: number } => {
+    const { s, c } = aiGame()
+    assert.ok(oakBuilt(s, c, 'oak'))
+    const o = oakOf(s, 0)!
+    oakFeed(s, o, oakStageCost(s, 1))
+    const ox = o.tile % s.W, oy = (o.tile / s.W) | 0
+    for (const u of unitsOf(s, 0)) s.units.splice(s.units.indexOf(u), 1)
+    // Vojsko rodu 1 stojí poblíž; jeho sídlo přesuneme na dosah, aby na soupeře „dosáhl“.
+    const spots = near(s, ox, oy, 5)
+    for (const [x, y] of spots) makeUnit(s, 1, 'spearman', x, y)
+    const home = citiesOf(s, 1)[0]
+    for (const t of s.tiles) if (t.city === home.id) { t.city = -1; t.owner = -1 }
+    home.x = spots[4][0] + 0; home.y = spots[4][1]
+    s.units.splice(s.units.findIndex(u => u.x === home.x && u.y === home.y), 1)
+    s.players[1].personality = 'aggressive'
+    return { s, ox, oy }
+  }
+  // Kácení: lovec, který strom brát nechce.
+  AI_OPT.oakTake = false
+  try {
+    const { s } = start()
+    assert.ok(!oakKnown(oakOf(s, 0)!, 1), 'o sazenici zatím neví')
+    beginTurn(s, 1); aiTurn(s, 1)
+    assert.ok(oakKnown(oakOf(s, 0)!, 1), 'vojsko na dohled sazenici prozradí')
+    assert.ok(atWar(s, 1, 0), 'válka kvůli dorůstajícímu stromu')
+    for (let k = 0; k < 4 && oakOf(s, 0)?.stage === 1; k++) { beginTurn(s, 1); aiTurn(s, 1) }
+    assert.ok(!oakOf(s, 0) || oakOf(s, 0)!.stage < 1, 'strom ztratil stupeň')
+  } finally { AI_OPT.oakTake = true }
+  // Braní: rod bez vlastního stromu sazenici u sídla nekácí, ani když na ní jeho vojsko stojí.
+  const { s, ox, oy } = start()
+  s.players[1].techs = s.players[1].techs.filter(t => t !== 'calendar')
+  beginTurn(s, 1); aiTurn(s, 1)
+  assert.ok(atWar(s, 1, 0))
+  assert.deepEqual(s.players[1].oakSpare, [0], 'strom rodu 0 se šetří')
+  if (!unitsAt(s, ox, oy).length) makeUnit(s, 1, 'spearman', ox, oy)
+  beginTurn(s, 1)
+  assert.equal(oakOf(s, 0)?.stage, 1, 'vojsko na stromě ho nekácí')
+})
+
+test('počítač: spojenec na cizí sazenici netáhne, příteli jen ochladne vztah a rod s vlastním stromem bez lovecké povahy také ne', () => {
   const { s, c } = aiGame()
   assert.ok(oakBuilt(s, c, 'oak'))
   const o = oakOf(s, 0)!
-  o.stage = 1
-  const ox = o.tile % s.W, oy = (o.tile / s.W) | 0
-  for (const u of unitsOf(s, 0)) s.units.splice(s.units.indexOf(u), 1)
-  // Vojsko rodu 1 stojí poblíž; jeho sídlo přesuneme na dosah, aby na soupeře „dosáhl“.
-  const spots = near(s, ox, oy, 5)
-  for (const [x, y] of spots) makeUnit(s, 1, 'spearman', x, y)
-  const home = citiesOf(s, 1)[0]
-  for (const t of s.tiles) if (t.city === home.id) { t.city = -1; t.owner = -1 }
-  home.x = spots[4][0] + 0; home.y = spots[4][1]
-  s.units.splice(s.units.findIndex(u => u.x === home.x && u.y === home.y), 1)
+  o.known = [0, 1]
+  s.players[1].met = [0]; s.players[0].met = [1]
+  s.players[1].personality = 'aggressive'
+  for (const [x, y] of near(s, citiesOf(s, 1)[0].x, citiesOf(s, 1)[0].y, 4)) makeUnit(s, 1, 'spearman', x, y)
+  s.players[1].attitude[0] = 60
   beginTurn(s, 1); aiTurn(s, 1)
-  assert.ok(atWar(s, 1, 0), 'válka kvůli dorůstajícímu stromu')
-  for (let k = 0; k < 4 && oakOf(s, 0)?.stage === 1; k++) { beginTurn(s, 1); aiTurn(s, 1) }
-  assert.ok(!oakOf(s, 0) || oakOf(s, 0)!.stage < 1, 'strom ztratil stupeň')
+  assert.ok(!atWar(s, 1, 0), 'na přítele se netáhne')
+  assert.ok(s.players[1].attitude[0] < 60, 'vztah ochladl')
+  s.players[1].attitude[0] = 0
+  s.players[1].pactUntil[0] = s.players[0].pactUntil[1] = s.turn + 30
+  beginTurn(s, 1); aiTurn(s, 1)
+  assert.ok(!atWar(s, 1, 0), 'spojenec nikdy')
 })
 
 test('počítač: s dospělým stromem, prakem a žaludy střílí na sídelní město nepřítele a na cizí strom', () => {
@@ -389,4 +517,60 @@ test('Zkouška Starého dubu nezačne porážkou: když předehraná partie skon
     assert.equal(oakOf(s, 0)?.stage, OAK.stages)
     assert.equal(slingsOf(s, 0).length, 2)
   }
+})
+
+test('kácení: strom porazí jen pěší vojsko, čenich, rychlý útočník ani stroj ne', () => {
+  const { s, c } = game()
+  oakBuilt(s, c, 'oak')
+  const o = oakOf(s, 0)!
+  o.stage = 2
+  const x = o.tile % s.W, y = (o.tile / s.W) | 0
+  declareWar(s, 1, 0)
+  for (const type of ['scout', 'horseman', 'catapult'] as const) {
+    const u = makeUnit(s, 1, type, x, y)
+    assert.equal(canFell(u), false, type)
+    beginTurn(s, 1)
+    assert.equal(o.stage, 2, `${type} strom nekácí`)
+    s.units.splice(s.units.indexOf(u), 1)
+  }
+  const w = makeUnit(s, 1, 'spearman', x, y)
+  assert.ok(canFell(w))
+  beginTurn(s, 1)
+  assert.equal(o.stage, 1)
+})
+
+test('Kryt pod kořeny: zásah vezme jen tři obyvatele a palisády, stavby zůstanou a malé sídlo nezanikne', () => {
+  const { s, foe, sling } = armed()
+  declareWar(s, 0, 1)
+  foe.pop = 9
+  foe.buildings = ['walls', 'monument', 'granary', 'library', 'shelter']
+  assert.ok(exec(s, 0, { t: 'acorn', from: sling, x: foe.x, y: foe.y }).ok)
+  assert.equal(foe.pop, 9 - OAK.shelterPop)
+  assert.deepEqual(foe.buildings, ['monument', 'granary', 'library', 'shelter'])
+  // Malé sídlo s krytem přežije s posledním obyvatelem.
+  foe.pop = 2
+  slingsOf(s, 0)[0].ready = s.turn
+  assert.ok(exec(s, 0, { t: 'acorn', from: sling, x: foe.x, y: foe.y }).ok)
+  assert.ok(s.cities.includes(foe), 'sídlo stojí')
+  assert.equal(foe.pop, 1)
+  assert.equal(s.players[0].razedCities ?? 0, 0)
+})
+
+test('skóre: každý stupeň vlastního stromu a každé sídlo srovnané se zemí se počítá', () => {
+  const { s, c, foe } = game()
+  const before = score(s, 0)
+  oakBuilt(s, c, 'oak')
+  const o = oakOf(s, 0)!
+  const planted = score(s, 0)
+  o.stage = OAK.stages
+  assert.equal(score(s, 0) - planted, OAK.stages * OAK.scoreStage)
+  assert.ok(planted <= before + 1, 'sazenice sama body nedává')
+  assert.ok(oakBuilt(s, c, 'sling'))
+  s.players[0].gold = 1000
+  declareWar(s, 0, 1)
+  foe.pop = 3
+  const mid = score(s, 0)
+  assert.ok(exec(s, 0, { t: 'acorn', from: slingsOf(s, 0)[0].tile, x: foe.x, y: foe.y }).ok)
+  assert.equal(s.players[0].razedCities, 1)
+  assert.ok(score(s, 0) >= mid + OAK.scoreRaze - 2, 'za srovnané sídlo přibudou body')
 })

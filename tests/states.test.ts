@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createGame, aiRound } from '../src/game/state.ts'
 import { exec } from '../src/game/commands.ts'
 import { hexDist } from '../src/game/hex.ts'
+import { NATIONS } from '../src/game/data.ts'
 import { barbId, type GameState } from '../src/game/types.ts'
 import {
   attack, cityStrength, cityTargets, cityYields, drainEvents, endPlayerTurn, foundCity, grantTech, idx, killUnit, makeUnit, moveUnit, previewAttack, tilesWithin, unitsOf, updateVisibility, availableTechs, pathMap,
@@ -248,6 +249,9 @@ test('svobodný kmen: pán, který na poddané zaútočí, o ně přijde; cizí 
   assert.equal(stateLevel(s, st, 0), 2)
   assert.equal(other.state.rel[0], 2, 'ostatní kmeny osvobození ocení')
   assert.ok(s.notes.some(n => n.pid === 1 && /osvobodili váš podrobený kmen/.test(n.text)))
+  // Osvoboditel k tomu bývalému pánovi řekne své (jméno kmene je dosazené).
+  const said = s.notes.find(n => n.pid === 1 && /osvobodili váš podrobený kmen/.test(n.text))!.text
+  assert.ok(said.includes(`${NATIONS.aur.leader}: „`) && said.includes(st.name) && !said.includes('{foe}'), said)
   // Vlastní poddaný stát: útok znamená konec poslušnosti.
   st.state!.lord = 0; st.state!.ally = -1
   u.attacked = false; u.moves = 2
@@ -257,8 +261,8 @@ test('svobodný kmen: pán, který na poddané zaútočí, o ně přijde; cizí 
   assert.ok(stateHostile(s, st, 0))
 })
 
-test('svobodný kmen: počítač padlý stát rovnou připojí, cizí poddané nebojovná povaha osvobodí', () => {
-  for (const [persona, lord, want] of [['aggressive', -1, 'annex'], ['builder', -1, 'annex'], ['builder', 0, 'free'], ['aggressive', 0, 'annex']] as const) {
+test('svobodný kmen: Výbojný padlý stát připojí, ostatní povahy ho podrobí a cizí poddané nebojovná povaha osvobodí', () => {
+  for (const [persona, lord, want] of [['aggressive', -1, 'annex'], ['builder', -1, 'vassal'], ['opportunist', -1, 'vassal'], ['builder', 0, 'free'], ['aggressive', 0, 'annex']] as const) {
     const { s, state } = world()
     const st = state(6)
     s.players[1].personality = persona
@@ -268,7 +272,7 @@ test('svobodný kmen: počítač padlý stát rovnou připojí, cizí poddané n
     st.state.foe[1] = s.turn + 5
     assert.ok(attack(s, u, st.x, st.y), persona)
     assert.equal(st.fallen, undefined, 'počítač rozhodne hned')
-    assert.equal(want === 'annex' ? st.owner : st.state?.ally, 1, `${persona}, pán ${lord}`)
+    assert.equal(want === 'annex' ? st.owner : want === 'vassal' ? st.state?.lord : st.state?.ally, 1, `${persona}, pán ${lord}`)
   }
 })
 
@@ -282,4 +286,18 @@ test('svobodný kmen: krysáci do něj nevstoupí a celé kolo s ním proběhne 
   for (const p of s.players) p.human = false
   for (let k = 0; k < 5; k++) aiRound(s)
   assert.equal(stateCities(s).length, 1)
+})
+
+test('svobodný kmen: počítač nechá u podrobeného kmene hlídku, takže se nevzbouří', () => {
+  const { s, state } = world()
+  const st = state(6)
+  for (const p of s.players) p.human = false
+  s.players[1].personality = 'opportunist'
+  const u = makeUnit(s, 1, 'swordsman', st.x + 1, st.y)
+  st.hp = 1; st.wallDmg = 100
+  st.state.foe[1] = s.turn + 5
+  assert.ok(attack(s, u, st.x, st.y))
+  assert.equal(st.state?.lord, 1)
+  for (let k = 0; k < 12; k++) aiRound(s)
+  assert.equal(st.state?.lord, 1, 'po dvanácti kolech je kmen pořád podrobený')
 })

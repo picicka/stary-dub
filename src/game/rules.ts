@@ -1,15 +1,15 @@
 // Pravidla hry: výnosy, města, pohyb, boj, průběh tahu. Bez závislosti na Phaseru.
-import { ratVoice, voice } from './voice.ts'
+import { ratVoice, verminVoice, voice } from './voice.ts'
 import {
-  acornWord, PROMO_DRILL, PROMO_GUARD, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, PROMO_MAX, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
+  OAK, acornWord, PROMO_DRILL, PROMO_GUARD, ERAS, GOLDEN_TURNS, WAR_TRADITION, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, SCI, BASE_TURNS, EUREKA, EUREKA_SHARE, EUREKA_BONUS, REPEAT_STEP, TUNE, techEra, TRADITIONS, TRADITION_IDS, BRANCHES, BRANCH_IDS, branchOf, type BranchId, traditionCost, type TraditionId, SCENARIOS, BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, CLEAR, REPAIR, REPLACE_TURNS, PILLAGE_GOLD, LINK_TECH, NATIONS, PROMO_IDS, PROMO_MAX, RESOURCES, ROAD, TECHS, TECH_IDS, TERRAIN, TRADE, UNITS, UNIT_IDS, XP_LEVELS, unitFor,
   type BuildingId, type NationId, type ImprovementId, type PromoId, type ResourceId, type TechId, type UnitDef, type UnitId, type Yields,
   PERSONAS, type PersonaId, PROJECTS, type ProjectId, SUNFLOWER, SWAN } from './data.ts'
 import { hexDist, neighborXY } from './hex.ts'
 import { rand } from './rng.ts'
 import { log } from './log.ts'
 import { discoverStates, guardStrength, questBuilding, questCamp, questTech, settleFates, stateAttacked, stateBonus, stateCaptured, stateFallen, stateHostile } from './states.ts'
-import { fellOaks, growOak, isWild, oakBuildBlock, oakBuilt, oakBusy, oakCityLost, sackSling, slingAt } from './oak.ts'
-import { establishRoute, pruneRoutes, raidRoute, routeFree, routeIncome, routeSlots, routeToRaid, routesBetween, tradeBlock } from './trade.ts'
+import { spotOaks, fellOaks, oakSync, oakTick, isWild, oakBuildBlock, oakBuilt, oakBusy, oakCityLost, sackSling, slingAt } from './oak.ts'
+import { establishRoute, pruneRoutes, raidRoute, routeFree, routeGoods, routeIncome, routeSlots, routeSources, routeToRaid, routesBetween, tradeBlock, tradesWith } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameEvent, type GameState, type JobId, type Note, type Player, type Tile, type Unit } from './types.ts'
 
 // ---------------------------------------------------------------- události
@@ -117,6 +117,8 @@ export const isWater = (t: Tile): boolean => !TERRAIN[t.t].land
 export const isNaval = (u: Unit): boolean => !!UNITS[u.type].naval
 /** Zamrzlá pobřežní voda (zima ve zvířecím světě): led unese pozemní jednotky, plavidla v něm uvíznou. Oceán nezamrzá. */
 export function isIce(s: GameState, t: Tile): boolean { return t.t === 'coast' && isWinter(s) }
+/** Plavidlo zamrzlé v ledu: do jara se nehne (střílet a bránit se může dál). */
+export function iceBound(s: GameState, u: Unit): boolean { return isNaval(u) && isIce(s, s.tiles[idx(s, u.x, u.y)]) }
 /** Voda, po které se pluje: všechna kromě ledu. */
 export function isOpenWater(s: GameState, t: Tile): boolean { return isWater(t) && !isIce(s, t) }
 /** Pozemní jednotka na vodě pluje na člunech: nemůže útočit a brání se slabě. Na ledu stojí jako na souši. */
@@ -189,7 +191,7 @@ export function ownsResource(s: GameState, pid: number, r: ResourceId): boolean 
 
 /** Kolik jednotek může hráč se surovinou držet: vlastní zdroje + nakoupené − prodané, krát jednotek na zdroj. */
 export function resourceCap(s: GameState, pid: number, r: ResourceId): number {
-  let n = ownSources(s, pid, r)
+  let n = ownSources(s, pid, r) + routeSources(s, pid, r)
   for (const d of s.deals) {
     if (d.res !== r) continue
     if (d.buyer === pid && ownsResource(s, d.seller, r)) n++
@@ -307,7 +309,7 @@ export function swanBite(s: GameState, c: City): number {
   const n = Math.min(want, Math.max(0, Math.floor(c.food)))
   c.food -= n
   const u = s.units.find(o => UNITS[o.type].swan && swanShore(s, o).some(i => tileCity(s, i) === c))!
-  noteAct(s, c.owner, `Labuť žere ze břehu u\u00a0města ${c.name} a\u00a0obyvatelé před ní utekli z\u00a0polí. Dokud ji nezabijete, sežere každý tah až ${want}\u00a0jídla ze zásoby i\u00a0z\u00a0přírůstku.`, u.x, u.y, 5, 'bad')
+  noteAct(s, c.owner, `Labuť žere ze břehu u\u00a0města ${c.name} a\u00a0obyvatelé před ní utekli z\u00a0polí. Dokud ji nezabijete, sežere každý tah až ${want}\u00a0jídla ze zásoby i\u00a0z\u00a0přírůstku. Labuť: „${verminVoice('eat', u.x + u.y + c.id)}“`, u.x, u.y, 5, 'bad')
   if (n && s.players[c.owner].human) emit({ e: 'sound', id: 'steal' })
   u.loot = (u.loot ?? 0) + n
   log(s, c.owner, 'havěť', () => `labuť sežrala ${n} jídla u města ${c.name}`)
@@ -337,19 +339,43 @@ export function assignWorkers(s: GameState, c: City): void {
   const free = cand.filter(i => { const u = s.units.find(v => v.y * s.W + v.x === i && !isCivilian(v)); return !u || !atWar(s, u.owner, c.owner) })
   const needFood = c.pop <= 3 ? 3.2 : 2.6
   // Zaměření města dá zvolenému výnosu výraznou přednost; ostatní výnosy rozhodují mezi stejně dobrými poli.
-  const w = c.focus === 'food' ? [8, 1.2, 0.8] : c.focus === 'prod' ? [1.5, 8, 0.8] : c.focus === 'gold' ? [1.5, 1.2, 8] : [needFood, 2.3, 1.2]
-  const score = (i: number) => { const y = tileYield(s, i, c.owner); return y.food * w[0] + y.prod * w[1] + y.gold * w[2] }
+  // Vyvážené sídlo na stropu obyvatel už jídlem neroste: obyvatelé jdou za výrobou, ať je strouha či stoka dřív. Hlad hlídá smyčka níž.
+  const capped = !c.focus && c.pop >= popCap(s, c)
+  const w = c.focus === 'food' ? [8, 1.2, 0.8] : c.focus === 'prod' ? [1.5, 8, 0.8] : c.focus === 'gold' ? [1.5, 1.2, 8] : capped ? [0.8, 2.6, 1.2] : [needFood, 2.3, 1.2]
+  // Pole se hodnotí i s tím, co k němu přidají stavby města (kotviště, mlýn, sušárna, pila).
+  const score = (i: number) => { const y = workedYield(s, c, i); return y.food * w[0] + y.prod * w[1] + y.gold * w[2] }
   free.sort((a, b) => score(b) - score(a))
   c.worked = free.slice(0, c.pop)
-  if (!c.focus || c.focus === 'food') return
-  // Zaměření na výrobu či žaludy nesmí město vyhladovět: nejhladovější pole se mění za nejúrodnější volná.
-  const food = (i: number) => tileYield(s, i, c.owner).food
-  for (let n = 0; n < c.pop && cityYields(s, c).foodNet < 0; n++) {
-    const out = [...c.worked].sort((a, b) => food(a) - food(b) || score(a) - score(b))[0]
-    const into = free.filter(i => !c.worked.includes(i)).sort((a, b) => food(b) - food(a) || score(b) - score(a))[0]
-    if (out === undefined || into === undefined || food(into) <= food(out)) break
-    c.worked[c.worked.indexOf(out)] = into
+  if (c.focus === 'food') return
+  // Žádné rozmístění nesmí město vyhladovět, ani to bez zaměření. Dokud jídlo nevychází, mění se vždy to pole, jehož
+  // výměna stojí nejméně zvoleného výnosu na každé získané jídlo – a jen tolikrát, kolikrát je potřeba.
+  const food = (i: number) => workedYield(s, c, i).food
+  for (let n = 0; n < c.pop * 2 && cityYields(s, c).foodNet < 0; n++) {
+    const rest = free.filter(i => !c.worked.includes(i))
+    let best: [number, number] | null = null, bestCost = Infinity
+    for (const out of c.worked) for (const into of rest) {
+      const gain = food(into) - food(out)
+      if (gain <= 0) continue
+      const cost = (score(out) - score(into)) / gain
+      if (cost < bestCost) { bestCost = cost; best = [out, into] }
+    }
+    if (!best) break
+    c.worked[c.worked.indexOf(best[0])] = best[1]
   }
+}
+
+/** Co dá městu jedno obdělávané pole včetně příspěvku staveb (kotviště, mlýn, sušárna, pila). */
+function workedYield(s: GameState, c: City, i: number): { food: number; prod: number; gold: number } {
+  const y = tileYield(s, i, c.owner), t = s.tiles[i]
+  const has = (b: BuildingId) => c.buildings.includes(b)
+  let food = y.food, prod = y.prod
+  if (has('harbor') && isWater(t)) food += 1
+  if (has('mill') && t.river && TERRAIN[t.t].land) prod += RIVER_CITY.millProd
+  // Sušárna a pila: bonus za každé obdělávané (nevypleněné) pole s daným vylepšením.
+  const imp = t.ruin ? null : t.imp
+  if (has('dryer') && (imp === 'farm' || imp === 'pasture')) food += 1
+  if (has('sawmill') && (imp === 'lumber' || imp === 'mine')) prod += 1
+  return { food, prod, gold: y.gold }
 }
 
 export function cityYields(s: GameState, c: City): CityYields {
@@ -357,21 +383,16 @@ export function cityYields(s: GameState, c: City): CityYields {
   const centre = tileYield(s, idx(s, c.x, c.y), c.owner)
   let food = Math.max(2, centre.food), prod = Math.max(1, centre.prod), gold = centre.gold + 1
   const has = (b: BuildingId) => c.buildings.includes(b)
-  for (const i of c.worked) {
-    const y = tileYield(s, i, c.owner); food += y.food; prod += y.prod; gold += y.gold
-    if (has('harbor') && isWater(s.tiles[i])) food += 1
-    if (has('mill') && s.tiles[i].river && TERRAIN[s.tiles[i].t].land) prod += RIVER_CITY.millProd
-    // Sušárna a pila: bonus za každé obdělávané (nevypleněné) pole s daným vylepšením.
-    const imp = s.tiles[i].ruin ? null : s.tiles[i].imp
-    if (has('dryer') && (imp === 'farm' || imp === 'pasture')) food += 1
-    if (has('sawmill') && (imp === 'lumber' || imp === 'mine')) prod += 1
-  }
+  for (const i of c.worked) { const y = workedYield(s, c, i); food += y.food; prod += y.prod; gold += y.gold }
   let sci = Math.ceil(c.pop * SCI.perPop)
   // Výhody od svobodných kmenů se sbíhají v hlavním městě.
   const sb = c.capital ? stateBonus(s, c.owner) : null
-  const culture = cultureSources(c, p, s.turn, sb?.culture ?? 0).reduce((a, x) => a + x[1], 0)
+  // Stezka do svobodného kmene nosí jeho zboží sídlu, ze kterého vede.
+  const rg = routeGoods(s, c)
+  const culture = cultureSources(c, p, s.turn, (sb?.culture ?? 0) + (rg?.culture ?? 0)).reduce((a, x) => a + x[1], 0)
   if (c.capital) { prod += 1; gold += 2; sci += 2 }
   if (sb) { prod += sb.prod; gold += sb.gold; sci += sb.sci; food += sb.food }
+  if (rg) { prod += rg.prod; sci += rg.sci; food += rg.food }
   const tr = (id: TraditionId) => p.traditions.includes(id)
   if (tr('craft')) prod += 1
   if (tr('stores')) food += 1
@@ -393,7 +414,7 @@ export function cityYields(s: GameState, c: City): CityYields {
   if (has('library')) sci += SCI.library
   if (has('university')) { sci += SCI.university; prod += SCI.universityProd }
   if (has('observatory')) sci += SCI.observatory + (observatorySite(s, c) ? SCI.observatorySite : 0)
-  // Sovy: síň svitků i svatyně dají pevnou vědu navíc a každá zvedá vědu celého sídla (násobí se až nakonec, po sovinci).
+  // Sovy: síň svitků i svatyně dají pevnou vědu navíc a každá zvedá vědu celého sídla (násobí se až nakonec, po dutině mudrců).
   const owlHalls = p.nation === 'lume' ? Number(has('library')) + Number(has('temple')) : 0
   sci += owlHalls * SCI.owlFlat
   if (has('temple')) gold += 1
@@ -620,6 +641,7 @@ export function updateVisibility(s: GameState, pid: number): void {
     for (const u of s.units) if (u.owner !== pid && u.owner !== barbId(s) && p.visible[idx(s, u.x, u.y)]) meet(s, pid, u.owner)
     for (const c of s.cities) if (c.owner !== pid && !c.state && p.visible[idx(s, c.x, c.y)]) meet(s, pid, c.owner)
     discoverStates(s, pid)
+    spotOaks(s, pid)
   }
 }
 
@@ -834,7 +856,7 @@ export function strangersInSight(s: GameState, u: Unit): Unit[] {
   })
 }
 
-function clearOrders(u: Unit): void { u.fortified = false; delete u.fortWait; delete u.heal; u.sleep = false; u.work = null; u.workLeft = 0 }
+function clearOrders(u: Unit): void { delete u.thaw; u.fortified = false; delete u.fortWait; delete u.heal; u.sleep = false; u.work = null; u.workLeft = 0 }
 /** Zruší cestu i frontu průjezdních bodů. */
 export function stopUnit(u: Unit): void { u.goto = null; u.way = []; u.todo = null; u.roadTo = null; delete u.stuck; delete u.tradeTo }
 
@@ -1122,7 +1144,7 @@ function hutGift(s: GameState, u: Unit): void {
 export function uniqueScale(p: Player | undefined, type: UnitId): number {
   const d = UNITS[type]
   if (!p || !d.nation || d.nation !== p.nation) return 1
-  const born = d.tech ? Math.min(ERAS.length - 1, TECHS[d.tech].tier - 1) : 0
+  const born = d.tech ? techEra(d.tech) : 0
   return 1 + UNIQUE_SCALE * Math.max(0, p.era - born)
 }
 /** Síla a střelba druhu jednotky v rukou daného rodu (národní jednotky sílí s věkem). */
@@ -1397,7 +1419,7 @@ export function checkEurekas(s: GameState, p: Player): void {
   }
 }
 
-/** Tempo hry podle zvolené délky: 1 = běžných 160 tahů. */
+/** Tempo hry podle zvolené délky: 1 = běžných 200 tahů. */
 export function gamePace(s: GameState): number { return s.maxTurns / BASE_TURNS }
 export function techCost(p: Player, t: TechId, s?: GameState): number {
   const base = Math.round((TECHS[t].cost + (TECHS[t].repeat ? REPEAT_STEP * (p.empire ?? 0) : 0)) * (p.eureka?.includes(t) ? 1 - eurekaShare(p) : 1))
@@ -1408,7 +1430,7 @@ export function techCost(p: Player, t: TechId, s?: GameState): number {
   if (!TUNE.techEra) return paced
   const alive = s.players.filter(q => q.alive && q.id !== barbId(s))
   const world = Math.floor(alive.reduce((x, q) => x + q.era, 0) / Math.max(1, alive.length))
-  const era = Math.min(ERAS.length - 1, TECHS[t].tier - 1)
+  const era = techEra(t)
   return Math.round(paced * (era > world ? 1 + TUNE.techEra : era < world ? 1 - TUNE.techEra : 1))
 }
 
@@ -1753,8 +1775,8 @@ export function canBuildBuilding(s: GameState, c: City, id: BuildingId): boolean
   if (d.tech && !hasTech(p, d.tech) && !c.ruined?.includes(id)) return false
   if ((id === 'harbor' || id === 'shipyard') && !isCoastal(s, c.x, c.y)) return false
   if (id === 'mill' && !freshWater(s, c)) return false
-  if (id === 'bastion' && !c.buildings.includes('walls')) return false
-  if (id === 'sewer' && !c.buildings.includes('aqueduct')) return false
+  // Přestavba (trnitý val, stoka, vysoká síň…) jen v sídle, kde stojí nižší stavba řady.
+  if (d.upgrades && !c.buildings.includes(d.upgrades)) return false
   // Velký sněm se nestaví (stojí jen v Dubové tvrzi); cílem výzkumu je Projekt Starý dub.
   if (id === 'wonder') return false
   if ((id === 'oak' || id === 'sling') && oakBuildBlock(s, c, id)) return false
@@ -2217,7 +2239,7 @@ export function recommendJob(s: GameState, i: number, pid: number): JobId | null
   // Záhon, nebo ves: podle zaměření města, jinak podle toho, jestli město roste.
   if (c?.focus === 'gold') return 'village'
   if (c?.focus === 'food' || !c) return 'farm'
-  if (t.river && hasTech(p, 'irrigation')) return 'farm'
+  if (t.river && (hasTech(p, 'irrigation') || kin(p, 'aur'))) return 'farm'
   if (cityYields(s, c).foodNet < 2 + c.pop / 4) return 'farm'
   let farms = 0, villages = 0
   for (const o of s.tiles) if (o.city === c.id) { if (o.imp === 'farm') farms++; else if (o.imp === 'village') villages++ }
@@ -2705,11 +2727,11 @@ export function attack(s: GameState, u: Unit, x: number, y: number): boolean {
       const loot = t.loot ?? 0
       s.players[u.owner].gold += loot
       emit({ e: 'thief', kind: 'catch', pid: u.owner, n: loot })
-      note(s, u.owner, loot ? `Veverka chycena! Měla u\u00a0sebe ${loot}\u00a0žaludů, teď jsou vaše.` : 'Veverka chycena dřív, než stačila něco ukrást.', 'good', x, y)
+      note(s, u.owner, `${loot ? `Veverka chycena! Měla u\u00a0sebe ${loot}\u00a0žaludů, teď jsou vaše.` : 'Veverka chycena dřív, než stačila něco ukrást.'} Veverka: „${verminVoice('caught', s.turn + x + y)}“`, 'good', x, y)
       if (loot && s.players[u.owner].human) emit({ e: 'sound', id: 'camp' })
     } else if (UNITS[t.type].swan) {
       // Za labuť odměna není; pole břehu se hned vrátí sídlu.
-      note(s, u.owner, 'Labuť je zabita. Obyvatelé se vracejí na pole u\u00a0břehu.', 'good', x, y)
+      note(s, u.owner, `Labuť je zabita. Obyvatelé se vracejí na pole u\u00a0břehu. Její poslední slova: „${verminVoice('dead', s.turn + x + y)}“`, 'good', x, y)
     } else {
       note(s, t.owner, `Ztratili jste jednotku ${UNITS[t.type].name} (${an}).`, 'bad', x, y)
       note(s, u.owner, `${UNITS[u.type].name} zničil nepřátelskou jednotku ${UNITS[t.type].name} (${tn}).`, 'good', x, y)
@@ -2875,6 +2897,8 @@ function captureCity(s: GameState, c: City, by: Unit): void {
   oldP.gold -= loot; newP.gold += loot
   note(s, by.owner, `Dobyli jste město ${c.name}! Kořist: ${loot} žaludů.`, 'good', c.x, c.y)
   note(s, old, `Ztratili jste město ${c.name}!`, 'bad', c.x, c.y)
+  // Hráč, kterému rod vzal sídlo, dostane okno s dobyvatelem (krysáci sídla neberou, plení je).
+  if (!wasState && oldP.human && by.owner !== barbId(s)) s.popups.push({ pid: old, title: 'Sídlo padlo', text: c.name, fall: { by: by.owner, city: c.id } })
   noteAll(s, `${NATIONS[newP.nation].name} dobyli ${wasState ? `svobodný kmen ${c.name}` : `město ${c.name} (${NATIONS[oldP.nation].name})`}.`, 'war', c.x, c.y, { [old]: null, [by.owner]: null })
   pruneRoutes(s)
   updateVisibility(s, by.owner); updateVisibility(s, old)
@@ -2909,7 +2933,7 @@ export function diploLock(p: Player, what: 'embassy' | 'treaty'): TechId | null 
 /** Platí mezi rody smlouva, kterou by válka porušila (čerstvý mír, spojenectví, otevřené hranice)? */
 export function treatyBroken(s: GameState, a: number, b: number): boolean {
   const pa = s.players[a], pb = s.players[b]
-  return s.turn < (pa.peaceUntil[b] ?? 0) || s.turn < (pa.pactUntil[b] ?? 0) || s.turn < (pb.pactUntil[a] ?? 0) || s.turn < (pa.openUntil?.[b] ?? 0)
+  return s.turn < (pa.peaceUntil[b] ?? 0) || s.turn < (pa.pactUntil[b] ?? 0) || s.turn < (pb.pactUntil[a] ?? 0) || s.turn < (pa.openUntil?.[b] ?? 0) || tradesWith(s, a, b)
 }
 
 /**
@@ -2938,7 +2962,7 @@ export function warFallout(s: GameState, a: number, b: number): { broke: boolean
  * Replika vůdce za hlášením; rod vedený člověkem mluví stejně jako rod počítače. `foe` je rod, o kterém mluví
  * ke třetím stranám. Krysáci tu hlas nemají (válku nevyhlašují, vedou ji pořád).
  */
-function said(s: GameState, p: Player, key: 'war' | 'warOn' | 'warNews' | 'peaceNews', foe?: Player): string {
+function said(s: GameState, p: Player, key: 'war' | 'warOn' | 'warNews' | 'peaceNews' | 'markNews', foe?: Player): string {
   const line = voice(p.nation, key, '', s.turn + p.id).replace('{foe}', foe ? NATIONS[foe.nation].name : '')
   return line ? ` ${NATIONS[p.nation].leader}: „${line}“` : ''
 }
@@ -2952,9 +2976,9 @@ export function declareWar(s: GameState, a: number, b: number): void {
   pa.lastWarTurn = s.turn; pb.lastWarTurn = s.turn
   s.offers = s.offers.filter(o => !(o.from === a && o.to === b) && !(o.from === b && o.to === a))
   s.deals = s.deals.filter(d => !((d.seller === a && d.buyer === b) || (d.seller === b && d.buyer === a)))
-  pruneRoutes(s)
   // Napadený si to pamatuje; kdo měl napadeného za přítele nebo spojence, toho útočníka taky nemá rád.
   const broke = ATT.betray > 0 && treatyBroken(s, a, b)
+  pruneRoutes(s)
   shiftAttitude(s, b, a, ATT.war, 'vyhlášení války'); pb.pactUntil[a] = 0; pa.pactUntil[b] = 0
   if (broke) shiftAttitude(s, b, a, -ATT.betray, 'porušená smlouva')
   pa.openUntil[b] = 0; pb.openUntil[a] = 0
@@ -3055,7 +3079,7 @@ export function openEmbassy(s: GameState, a: number, b: number): void {
   shiftAttitude(s, a, b, EMBASSY_ATT, 'pachová značka'); shiftAttitude(s, b, a, EMBASSY_ATT, 'pachová značka')
   log(s, a, 'vztah', () => `vyslanectví s rodem ${lname(s, b)}`)
   log(s, b, 'vztah', () => `vyslanectví s rodem ${lname(s, a)}`)
-  noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} si zřídili vyslanectví.`, 'info', undefined, undefined, {
+  noteAll(s, `${NATIONS[pa.nation].name} a ${NATIONS[pb.nation].name} si zřídili vyslanectví.${said(s, pa, 'markNews', pb)}`, 'info', undefined, undefined, {
     [a]: `${w.nom} s rodem ${NATIONS[pb.nation].name} ${w.made} (−${EMBASSY_COST} žaludů). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
     [b]: `${w.nom} s rodem ${NATIONS[pa.nation].name} ${w.made} (−${EMBASSY_COST} žaludů). Vidíte jejich hlavní město a jejich vztahy k ostatním.`,
   })
@@ -3266,14 +3290,14 @@ export const unitSize = (u: Unit): number => u.size ?? 1
 export const FORMATION = [1, 1, 1.5, 1.9]
 /** O kolik líp se brání šik či voj hoplítů. */
 export const HOPLITE_FORMATION = 0.25
-/** Jméno spojení: u pozemních jednotek šik a voj, u plavidel (`naval`) flotila a loďstvo. */
-export const formationName = (n: number, naval = false): string => n === 3 ? (naval ? 'Loďstvo' : 'Voj') : n === 2 ? (naval ? 'Flotila' : 'Šik') : ''
+/** Jméno spojení: u pozemních jednotek šik a voj, u plavidel (`naval`) flotila a vorstvo. */
+export const formationName = (n: number, naval = false): string => n === 3 ? (naval ? 'Vorstvo' : 'Voj') : n === 2 ? (naval ? 'Flotila' : 'Šik') : ''
 /** Počet jednotek včetně těch spojených (pro žold, suroviny a velikost vojska). */
 export const headcount = (units: Unit[]): number => units.reduce((a, u) => a + unitSize(u), 0)
 
 function mergeable(u: Unit): boolean {
   const d = UNITS[u.type]
-  // Spojují se i plavidla (flotila a loďstvo); stroje, jednotky Kláda, zvědi a civilisté ne.
+  // Spojují se i plavidla (flotila a vorstvo); stroje, jednotky Kláda, zvědi a civilisté ne.
   return !d.civilian && !d.siege && !d.engine && u.type !== 'scout'
 }
 
@@ -3285,7 +3309,7 @@ export function mergeBlock(s: GameState, u: Unit, to: Unit): string | null {
   if (hexDist(u.x, u.y, to.x, to.y) !== 1) return 'Jednotky musí stát vedle sebe.'
   if (isEmbarked(s, u) || isEmbarked(s, to)) return 'Na vodě se spojit nelze.'
   const n = unitSize(u) + unitSize(to)
-  if (n > 3) return isNaval(u) ? 'V loďstvu mohou být nejvýš tři plavidla.' : 'Ve voji mohou být nejvýš tři jednotky.'
+  if (n > 3) return isNaval(u) ? 'Ve vorstvu mohou být nejvýš tři plavidla.' : 'Ve voji mohou být nejvýš tři jednotky.'
   // Plavidla se učí plout pohromadě s mořeplaveckými technologiemi téhož stupně, jako má pozemní vojsko.
   const naval = isNaval(u)
   const need: TechId = naval ? (n === 3 ? 'shipbuilding' : 'navigation') : n === 3 ? 'armory' : 'tactics'
@@ -3369,6 +3393,9 @@ export function score(s: GameState, pid: number): number {
   v += citiesOf(s, pid).filter(c => c.founder !== pid && !c.state).length * SCORE_CONQUEST + militaryPower(s, pid) * SCORE_ARMY
   const m = s.mission
   v += (p.questCamps ? 20 : 0) + (p.questCities ? 20 : 0) + (m.questRuins && m.ruinsBy === pid ? 25 : 0)
+  // Projekt Starý dub: každý stupeň vlastního stromu a každé sídlo srovnané se zemí obřím žaludem.
+  const tree = s.oaks?.find(o => o.owner === pid)
+  v += (tree ? tree.stage * OAK.scoreStage : 0) + (p.razedCities ?? 0) * OAK.scoreRaze
   return Math.round(v)
 }
 
@@ -3531,7 +3558,12 @@ export function beginTurn(s: GameState, pid: number): void {
     for (const u of unitsOf(s, pid)) {
       // Spící jednotku probudí nepřítel na dohled.
       // Budí jen nepřítel, kterého hráč opravdu vidí – a hráč se dozví proč.
-      if (u.sleep && enemySeen(s, u, 2)) { u.sleep = false; note(s, pid, `${UNITS[u.type].name} se probudil: nepřítel je na dohled.`, 'info', u.x, u.y) }
+      if (u.thaw && (!u.sleep || !iceBound(s, u))) {
+        // Spánek do jara: led povolil, plavidlo se hlásí o rozkaz.
+        if (u.sleep) { u.sleep = false; note(s, pid, `${UNITS[u.type].name}: led povolil, plavidlo čeká na rozkaz.`, 'info', u.x, u.y) }
+        delete u.thaw
+      }
+      if (u.sleep && enemySeen(s, u, 2)) { u.sleep = false; delete u.thaw; note(s, pid, `${UNITS[u.type].name} se probudil: nepřítel je na dohled.`, 'info', u.x, u.y) }
       // Opevnění do uzdravení: zdravá jednotka (nebo ta, ke které se blíží nepřítel) se hlásí o nový rozkaz.
       if (u.heal) {
         if (!u.fortified) delete u.heal
@@ -3626,7 +3658,6 @@ export function endPlayerTurn(s: GameState, pid: number): void {
     return ok
   })
   tickRelations(s, pid)
-  growOak(s, pid)
   for (const c of citiesOf(s, pid)) { processCity(s, c); p.culture += cityYields(s, c).culture }
   if (!p.human) {
     while (traditionReady(p)) adoptTradition(s, p, traditionAdvice(p)!)
@@ -3643,6 +3674,9 @@ export function endPlayerTurn(s: GameState, pid: number): void {
     noteAct(s, pid, 'Pokladna je prázdná! Schodek brzdí výzkum – stavte trh pod lípou nebo rozpusťte část vojska.', undefined, undefined, 1, 'bad')
   }
   checkEurekas(s, p)
+  // Projekt Starý dub bere vědu tahu místo výzkumu (v zimě ji mění na žaludy).
+  sci = oakTick(s, pid, sci)
+  oakSync(s)
   if (p.research) {
     p.progress += sci
     const cost = techCost(p, p.research, s)

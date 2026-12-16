@@ -452,6 +452,96 @@ const BEASTS = {}
   }
   BEASTS.lume.mats.gem = ["#1c0830", "#3c1460", "#6c2ca0", "#a458d8", "#dca0ff", "#faf0ff"]
 }
+// ---------------------------------------------------------------- stařešinové rodů (p_e_<rod>, okno Projektu Starý dub)
+// Stařešina je stejné těleso jako vůdce, jen o hodně zim starší: srst mu zešedla, čenich zbělel, víčka klesla přes
+// půlku očí, obočí zhoustlo a visí ke stranám a pod bradou mu splývá bílý vous. Šperky a odznaky moci nemá – všichni
+// stařešinové nosí stejnou mechovou kápi strážců stromu se žaludem na prsou a opírají se o sukovitou hůl s dubovou
+// ratolestí. Dívá se na opačnou stranu než vůdce a stojí v šeru pod Starým dubem (kmen, větev, pár padajících listů);
+// rod poznáte podle barvy záře za hlavou.
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+const mixHex = (a, b, t) => { const A = hexRgb(a), B = hexRgb(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("") }
+const SILVER = ["#15161c", "#2b2d36", "#4a4d58", "#737781", "#a6aab2", "#dfe1e4"]
+const ELDER_MAT = {
+  white: ["#33353e", "#575b66", "#858994", "#b1b5bc", "#d7d9dc", "#f6f6f2"],
+  cowl: ["#090c0a", "#131a14", "#202b20", "#31402d", "#485a3e", "#687c54"],
+  cowlin: ["#060807", "#0c110d", "#151d15", "#202b1f", "#2e3c2a", "#40523a"],
+  staff: ["#140c0a", "#281812", "#42291c", "#60402a", "#84603e", "#ac8a5e"],
+  acorn: ["#221206", "#44260c", "#704414", "#a06c22", "#cc9838", "#f0c868"],
+  oakleaf: ["#0a1608", "#142a0e", "#244618", "#3c6a24", "#5c9034", "#8cbc54"],
+}
+// oko [x, y, z, poloměr], čenich [y, z], délka vousu (0 = bez vousu), strana hole
+const ELDER = {
+  tark: { eye: [0.27, 0.08, 0.565, 0.13], nose: [-0.17, 1.2], beard: 0.5 },
+  aur: { eye: [0.29, 0.08, 0.58, 0.125], nose: [-0.07, 0.86], beard: 0.42 },
+  khar: { eye: [0.27, 0.06, 0.56, 0.13], nose: [-0.16, 1.14], beard: 0.55 },
+  thal: { eye: [0.28, 0.07, 0.58, 0.125], nose: [-0.04, 0.94], beard: 0.4 },
+  sylv: { eye: [0.25, 0.06, 0.52, 0.135], nose: [-0.19, 1.15], beard: 0.46, lid: 0.78 },
+  zahi: { eye: [0.29, 0.06, 0.57, 0.13], nose: [-0.1, 0.78], beard: 0.36 },
+  morv: { eye: [0.3, 0.09, 0.62, 0.115], nose: [-0.06, 1.08], beard: 0.5 },
+  lume: { eye: [0.29, 0.02, 0.5, 0.19], nose: [-0.3, 0.8], beard: 0 },
+}
+const JEWEL = /^(gold|gem|iron|stone|plate|shell|cap|leaf|wood)$/
+const elderOf = (id, o) => {
+  const q = ELDER[id], [ex, ey, ez, r] = q.eye, [ny, nz] = q.nose, owl = id === "lume"
+  const mats = {}
+  for (const [k, ramp] of Object.entries(o.mats)) {
+    if (/^(glint|inner|beak|gem|cap|cloth|nosep|tooth)$/.test(k)) mats[k] = ramp
+    else if (k === "iris") mats[k] = ramp.map((c) => mixHex(c, "#9aa2a8", 0.38))
+    else mats[k] = ramp.map((c, i) => mixHex(c, SILVER[Math.round(i * (SILVER.length - 1) / Math.max(1, ramp.length - 1))], k === "light" ? 0.72 : k === "dark" ? 0.3 : 0.46))
+  }
+  Object.assign(mats, ELDER_MAT)
+  const furM = o.mats.fur ? "fur" : o.mats.coat ? "coat" : Object.keys(o.mats)[0]
+  const side = o.yaw < 0 ? -1 : 1 // hůl stojí na straně, od které se hlava odvrací
+  const sx = side * 1.2
+  const cl = CLOTH[id]
+  return {
+    yaw: -o.yaw * 0.85, pitch: (o.pitch ?? 0) + 0.05, hy: (o.hy ?? 0.2) + 0.03, hx: -(o.hx ?? 0), rim: 0.42, mats,
+    head: (e) => [
+      ...o.head(e).filter((p) => !(typeof p[1] === "string" && JEWEL.test(p[1]))),
+      // těžká víčka přes horní část oka a husté svěšené obočí
+      [both(ell(ex, ey + r * 0.62, ez + 0.012, r * 1.12, r * 0.58 * (q.lid ?? 1), r * 0.92)), owl ? "light" : furM],
+      [both(cone(ex - r * 0.9, ey + r * 1.35, ez + 0.07, ex + r * 2.1, ey + r * 0.55, ez - 0.16, r * 0.42, r * 0.16)), "white", 0.05, 0.03],
+      // zbělelý čenich a vous
+      ...(owl ? [[both(cone(0.1, -0.3, 0.62, 0.3, -0.66, 0.5, 0.1, 0.02)), "white", 0.06, 0.05]] : [
+        [ell(0, ny - 0.16, nz - 0.2, 0.2, 0.11, 0.24), "white", 0.04, 0.1],
+        [cone(0, ny - 0.3, nz - 0.42, 0, ny - 0.3 - q.beard, nz - 0.52, 0.15, 0.025), "white", 0.09, 0.1],
+        [both(cone(0.1, ny - 0.28, nz - 0.45, 0.22, ny - 0.3 - q.beard * 0.62, nz - 0.58, 0.09, 0.02)), "white", 0.08, 0.1],
+      ]),
+    ],
+    body: [
+      [torso(1.1, -1.72), "cowl", 0.015, 0.2], [both(cone(0.15, -0.98, -0.04, 1.08, -1.34, -0.06, 0.3, 0.3)), "cowl", 0.015, 0.2],
+      // srst krku z původního těla, bez zbroje a šperků
+      [ell(0, -0.7, -0.06, q.neck ?? 0.58, 0.5, 0.46), o.mats.mane ? "mane" : owl ? "light" : furM, 0.13, 0.2],
+      // shrnutá kápě: tlustý límec kolem krku a těžký záhyb na zádech
+      [band(-0.96, 0.6, 0.5, 0.07, 0.1, -0.04), "cowl", 0.02, 0.2],
+      [ell(0, -0.66, -0.5, 0.72, 0.42, 0.32), "cowlin", 0.02, 0.14],
+      [both(cone(0.5, -1.02, 0.36, 0.12, -1.56, 0.56, 0.1, 0.16)), "cowl", 0.015, 0.2],
+      // žalud na řemínku
+      [cone(-0.36, -1.0, 0.5, 0, -1.2, 0.74, 0.022, 0.022), "leather"], [cone(0.36, -1.0, 0.5, 0, -1.2, 0.74, 0.022, 0.022), "leather"],
+      [ell(0, -1.34, 0.78, 0.095, 0.13, 0.08), "acorn"], [ell(0, -1.24, 0.78, 0.11, 0.065, 0.09), "staff"],
+      // sukovitá hůl s ratolestí
+      [cone(sx, -1.6, 0.34, sx - side * 0.05, 0.3, 0.26, 0.06, 0.052), "staff", 0.012, 0.05],
+      [cone(sx - side * 0.05, 0.3, 0.26, sx + side * 0.02, 1.02, 0.22, 0.052, 0.06), "staff", 0.012, 0.05],
+      [ell(sx - side * 0.05, 0.3, 0.27, 0.085, 0.07, 0.075), "staff", 0.01, 0.05], [ell(sx + side * 0.03, 1.08, 0.22, 0.1, 0.09, 0.085), "staff", 0.01, 0.05],
+      [cone(sx + side * 0.02, 0.98, 0.24, sx - side * 0.24, 1.2, 0.3, 0.03, 0.014), "staff"],
+      [ell(sx - side * 0.3, 1.26, 0.32, 0.12, 0.065, 0.03), "oakleaf"], [ell(sx - side * 0.16, 1.1, 0.36, 0.1, 0.055, 0.03), "oakleaf"], [ell(sx - side * 0.36, 1.12, 0.3, 0.085, 0.05, 0.03), "oakleaf"],
+      // packa svírající hůl
+      [ell(sx - side * 0.05, -0.86, 0.34, 0.13, 0.1, 0.13), furM, 0.04, 0.06], [cone(sx - side * 0.1, -0.96, 0.3, sx - side * 0.4, -1.4, 0.1, 0.15, 0.22), "cowl", 0.015, 0.2],
+    ],
+    bg: glowBg([mixHex(cl[4], "#6a6e78", 0.45), mixHex(cl[3], "#4a4e5a", 0.4), mixHex(cl[2], "#2c3040", 0.4), mixHex(cl[1], "#181a26", 0.4), "#100e18", "#0a0910"], (x, y, b) => {
+      // kmen Starého dubu na straně, kam se stařešina dívá, a větev nad hlavou
+      const t = -side * x
+      if (t > 0.9 + Math.sin(y * 2.6) * 0.07) return Math.sin(y * 9 + t * 34) + b * 3 > 0.7 ? "#3a2c2a" : t > 1.3 ? "#1a1316" : "#261c1e"
+      if (y > 1.16 - t * 0.16 + Math.sin(x * 5.2) * 0.07 + Math.abs(Math.sin(x * 9.4)) * 0.09) return Math.sin(x * 31) * Math.sin(y * 27) + b * 2 > 0.3 ? "#2c4426" : "#162214"
+      for (const [lx, ly] of [[0.62, 0.78], [0.2, 1.0], [0.86, 0.3], [0.45, -0.1]]) if (Math.abs(t - lx - (y - ly) * 0.7) < 0.028 && Math.abs(y - ly) < 0.06) return mixHex(cl[5], "#b88a3c", 0.7)
+    }, 0, 0.3),
+  }
+}
+for (const [id, o] of Object.entries(BEASTS)) {
+  const e = elderOf(id, o)
+  sprite(`p_e_${id}`, { w: 48, h: 48 }, (c) => beastPortrait(c, e))
+  sprite(`h2_p_e_${id}`, { w: 96, h: 96 }, (c) => beastPortrait(c, e))
+}
 for (const [id, o] of Object.entries(BEASTS)) {
   sprite(`p_b_${id}`, { w: 48, h: 48 }, (c) => beastPortrait(c, o))
   sprite(`h2_p_b_${id}`, { w: 96, h: 96 }, (c) => beastPortrait(c, o))

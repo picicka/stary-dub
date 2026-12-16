@@ -89,6 +89,12 @@ export function setFineIcons(on: boolean): void { fineIcons = on }
 const fineFrame = (frame: string): string => (fineIcons && atlas?.frames.has(`${frame}h`) ? `${frame}h` : frame)
 /** Ikona jednotky (i `boat`, `workerb`) v barvách rodu. */
 export const unitIconUrl = (type: string, nation: NationId): string => nationIconUrl(fineFrame(unitBase(type, nation)), nation)
+/** Dva snímky kroku jednotky pro filmečky (zvednutá jedna a druhá noha, u sov křídla); null, když je kresba nemá (stroje, vory). */
+export const unitStepUrls = (type: string, nation: NationId): [string, string] | null => {
+  const base = fineFrame(unitBase(type, nation)), w1 = `${base}_w1`, w2 = `${base}_w2`
+  if (!atlas?.frames.has(w1)) return null
+  return [nationIconUrl(w1, nation), nationIconUrl(atlas.frames.has(w2) ? w2 : base, nation)]
+}
 /** Jsou ikony rozhraní v jemné podobě (dvojnásobné rozlišení)? */
 export const fineIconsOn = (): boolean => fineIcons
 /** Odznak role jednotky v barvách rodu (art/roles.px.js). */

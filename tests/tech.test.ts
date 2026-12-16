@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
 import type { GameOver } from '../src/game/types.ts'
-import { BUILDINGS, BUILDING_IDS, ERAS, PERSONAS, PERSONA_IDS, TECHS, TECH_IDS, UNITS, UNIT_IDS, type TechId } from '../src/game/data.ts'
+import { BUILDINGS, BUILDING_IDS, ERAS, IMPROVEMENTS, techCol, PERSONAS, PERSONA_IDS, TECHS, TECH_IDS, UNITS, UNIT_IDS, type TechId } from '../src/game/data.ts'
 import { SIEGE_VS_CITY, SIEGE_VS_UNIT, unitStrength, RAM_BONUS, SIEGE_UNITS, besieged, previewAttack, idx, WONDER_TURNS, checkVictory, wonderLeft, canBuildBuilding, citiesOf, cityMaxHp, wallMax, cityStrength, cityYields, foundCity, makeUnit, techPath, unitsOf, upgradeTarget, availableTechs, grantTech, techCost } from '../src/game/rules.ts'
 
 const game = () => {
@@ -11,18 +11,20 @@ const game = () => {
   return { s, p: s.players[0], c: citiesOf(s, 0)[0] }
 }
 
-test('strom technologií: sedm stupňů a opakovatelná technologie, platné předpoklady, žádné dvě karty na stejném místě', () => {
+test('strom technologií: devět sloupců a opakovatelná technologie, předpoklady jen ze sousedního sloupce, žádné dvě karty na stejném místě', () => {
   assert.equal(TECH_IDS.filter(t => !TECHS[t].repeat).length, 36)
-  assert.equal(Math.max(...TECH_IDS.filter(t => !TECHS[t].repeat).map(t => TECHS[t].tier)), 7)
+  assert.equal(Math.max(...TECH_IDS.filter(t => !TECHS[t].repeat).map(t => TECHS[t].tier)), 9)
   const spots = new Set<string>()
   for (const id of TECH_IDS) {
     const t = TECHS[id]
-    for (const r of t.req) assert.ok(TECHS[r].tier < t.tier && TECHS[r].cost <= t.cost, `${id}: předpoklad ${r} musí být z nižšího stupně`)
-    // Stupně nejdou přeskakovat: aspoň jeden předpoklad je ze stupně těsně pod.
-    if (t.tier > 1) assert.ok(t.req.some(r => TECHS[r].tier === t.tier - 1), `${id}: chybí předpoklad ze stupně ${t.tier - 1}`)
-    assert.ok(!spots.has(`${t.tier}/${t.row}`), `${id}: místo ${t.tier}/${t.row} je obsazené`)
-    spots.add(`${t.tier}/${t.row}`)
-    assert.ok(t.row >= 0 && t.row <= 6)
+    // Vrstvy: každý předpoklad je přesně ze sloupce těsně před, nejvýš dva, a jen první sloupec je bez předpokladů.
+    for (const r of t.req) assert.ok(TECHS[r].tier === t.tier - 1 && TECHS[r].cost <= t.cost, `${id}: předpoklad ${r} musí být ze sloupce ${t.tier - 1}`)
+    assert.ok(t.req.length <= 2 && (t.req.length > 0) === (t.tier > 1), `${id}: počet předpokladů ${t.req.length}`)
+    // Slepé uličky jsou jen na konci větví.
+    if (t.tier < 7 || TECHS.calendar.req.includes(id)) assert.ok(TECH_IDS.some(o => TECHS[o].req.includes(id)), `${id}: nic na ni nenavazuje`)
+    assert.ok(!spots.has(`${techCol(id)}/${t.row}`), `${id}: místo ${techCol(id)}/${t.row} je obsazené`)
+    spots.add(`${techCol(id)}/${t.row}`)
+    assert.ok(t.row >= 0 && t.row <= 4)
   }
   for (const u of UNIT_IDS) if (UNITS[u].tech) assert.ok(TECHS[UNITS[u].tech!])
   for (const b of BUILDING_IDS) if (BUILDINGS[b].tech) assert.ok(TECHS[BUILDINGS[b].tech!])
@@ -31,17 +33,17 @@ test('strom technologií: sedm stupňů a opakovatelná technologie, platné př
 
 test('každá technologie od čtvrtého stupně výš něco odemyká', () => {
   for (const id of TECH_IDS.filter(t => TECHS[t].tier >= 5 && !TECHS[t].repeat)) {
-    const gives = UNIT_IDS.some(u => UNITS[u].tech === id) || BUILDING_IDS.some(b => BUILDINGS[b].tech === id)
+    const gives = UNIT_IDS.some(u => UNITS[u].tech === id) || BUILDING_IDS.some(b => BUILDINGS[b].tech === id) || Object.values(IMPROVEMENTS).some(i => i.tech === id)
     assert.ok(gives, `${id} nic neodemyká`)
   }
 })
 
-test('ke Slunečnímu kalendáři vede učenecká a stavitelská větev, ne celý strom', () => {
+test('ke Kalendáři hvozdu se sbíhá vědění, stavby, voda i zbraně (bez Dobývání není žaludový prak); kupecký konec a Čest hvozdu zůstávají stranou', () => {
   const { p } = game()
   p.techs = []
   const path = techPath(p, 'calendar')
-  for (const t of ['masonry', 'construction', 'math', 'engineering', 'philosophy', 'education', 'astronomy', 'architecture'] as TechId[]) assert.ok(path.includes(t), `stezka vede přes ${t}`)
-  for (const t of ['steel', 'chivalry', 'siegecraft', 'banking', 'navigation', 'iron'] as TechId[]) assert.ok(!path.includes(t), `stezka nevede přes ${t}`)
+  for (const t of ['pottery', 'masonry', 'construction', 'navigation', 'math', 'shipbuilding', 'engineering', 'philosophy', 'education', 'architecture', 'riding', 'tactics', 'iron', 'armory', 'steel', 'siegecraft', 'astronomy'] as TechId[]) assert.ok(path.includes(t), `stezka vede přes ${t}`)
+  for (const t of ['commerce', 'law', 'guilds', 'banking', 'chivalry'] as TechId[]) assert.ok(!path.includes(t), `stezka nevede přes ${t}`)
   const cost = path.reduce((a, t) => a + TECHS[t].cost, 0)
   assert.ok(cost > 2000 && cost < 3200, `stezka k sněmu stojí ${cost} bodů`)
   assert.equal(BUILDINGS.wonder.tech, 'calendar')
@@ -66,7 +68,7 @@ test('povahy počítače mají v plánu výzkumu každou technologii právě jed
     assert.equal(r.length, TECH_IDS.length, k)
     assert.equal(new Set(r).size, TECH_IDS.length, k)
     for (const b of PERSONAS[k].build) assert.ok(BUILDINGS[b], `${k}: ${b}`)
-    for (const b of BUILDING_IDS) if (b !== 'wonder' && b !== 'oak' && b !== 'sling') assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
+    for (const b of BUILDING_IDS) if (b !== 'wonder' && b !== 'oak' && b !== 'sling' && b !== 'shelter') assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
   }
 })
 

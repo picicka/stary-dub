@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno stařešiny, žalozpěv, seznam skladeb a skladby ročních období', { timeout: 180_000 }, async t => {
+test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno stařešiny, žalozpěv, seznam skladeb a skladby ročních období', { timeout: 240_000 }, async t => {
   const { chromium } = await import('playwright')
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }).catch(() => null)
   if (!browser) { t.skip('Chromium pro Playwright není nainstalované'); return }
@@ -63,6 +63,10 @@ test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno sta�
     assert.equal(after.aim, -1)
     assert.equal(after.kind, 'wonderalert', 'po prvním odpalu vyskočí okno')
     assert.match((await page.textContent('body')) ?? '', /stařešina rodu/)
+    // Stařešina má vlastní portrét (ne vůdcův) a obrázek se opravdu načetl.
+    const elder = await page.evaluate(() => { const i = document.querySelector('#modal .wonderalert img.p') as HTMLImageElement | null; return i ? { src: i.getAttribute('src') ?? '', w: i.naturalWidth } : null })
+    assert.match(elder?.src ?? '', /p_e_lume\.png$/)
+    assert.ok((elder?.w ?? 0) >= 48, 'portrét stařešiny se načetl')
     const audio = await page.evaluate(async () => { const a = await import('/src/audio.ts' as string); return { now: a.nowPlaying(), sfx: ['launch', 'whistle', 'blast'].every((id: string) => a.hasSfx(id)), tracks: a.trackList().length } })
     assert.equal(audio.now, 'Žalozpěv hvozdu', 'po dopadu zní žalozpěv')
     assert.ok(audio.sfx, 'zvuky odpalu existují')
@@ -92,9 +96,50 @@ test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno sta�
     assert.equal(await turnTo(19, 20), 'Zimní mráz')
     assert.equal(await turnTo(24, 25), 'Jarní tání')
     assert.equal(await turnTo(26, 40), 'Jarní tání', 'skok o víc tahů (načtená hra) novou skladbu nespustí')
+    // První tah partie má vlastní skladbu; zazní jednou, další hlášení téhož tahu ji nespustí znovu.
+    assert.equal(await turnTo(40, 1), 'Mlha nad hvozdem')
+    assert.equal(await turnTo(1, 1), 'Mlha nad hvozdem')
     // Žalozpěv má přednost: skladba období počká, až dozní.
     await page.evaluate(async () => (await import('/src/audio.ts' as string)).elegy(0.1))
     assert.equal(await turnTo(49, 50), 'Žalozpěv hvozdu')
+    // Projekt jako položka výzkumu: nová hra, Kalendář hvozdu, karta ve stromu technologií, výběr pole, zasazení a přepínání vědy.
+    await page.evaluate(() => (window as any).app.newGame(['lume'], 'normal', 'valley'))
+    await page.waitForFunction(() => { const s = (window as any).app.state; return s?.scenario === 'valley' && s.turn === 1 }, null, { timeout: 60_000 })
+    await page.waitForTimeout(800)
+    await closeAll()
+    const site = await page.evaluate(async () => {
+      const a = (window as any).app, s = a.state
+      a.cmd({ t: 'found', unit: s.units.find((u: any) => u.owner === 0 && u.type === 'settler').id })
+      const data = await import('/src/game/data.ts' as string), oak = await import('/src/game/oak.ts' as string)
+      s.players[0].techs = [...data.TECH_IDS]; s.players[0].research = null; s.players[0].gold = 500
+      a.refresh()
+      const h = a.hud
+      for (let k = 0; k < 8 && h.modalOpen; k++) h.closeModal()
+      h.showTech()
+      const i = oak.oakTiles(s, 0)[0]
+      return [i % s.W, Math.floor(i / s.W)]
+    })
+    assert.match((await page.textContent('.tech.oakcard')) ?? '', /Projekt Starý dub/)
+    await page.click('.tech.oakcard b')
+    assert.ok(await page.evaluate(() => (window as any).app.plant), 'běží výběr pole pro sazenici')
+    await page.evaluate(([x, y]) => (window as any).app.onTileClick(x, y, false), site)
+    assert.match((await page.textContent('body')) ?? '', /Zasadit sazenici sem\?/)
+    await page.click('#confirm-yes')
+    await page.waitForFunction(() => (window as any).app.state.oaks?.some((o: any) => o.owner === 0), null, { timeout: 10_000 })
+    await page.waitForFunction(() => !(window as any).app.busy && (window as any).app.hud.modalKind === 'oak', null, { timeout: 10_000 })
+    const planted = await page.evaluate(() => { const a = (window as any).app, s = a.state; a.refresh(); return { work: !!s.players[0].oakWork, plant: a.plant, kind: a.hud.modalKind, top: document.querySelector('.research')?.textContent ?? '' } })
+    assert.ok(planted.work, 'věda jde do stromu')
+    assert.equal(planted.plant, false)
+    assert.equal(planted.kind, 'oak', 'po zasazení se otevře přehled projektu')
+    assert.match(planted.top, /Starý dub/, 'ukazatel výzkumu v liště ukazuje projekt')
+    assert.match((await page.textContent('#modal')) ?? '', /Projekt běží|Zima/)
+    await page.click('#modal [data-a="oak-work"]')
+    assert.equal(await page.evaluate(() => !!(window as any).app.state.players[0].oakWork), false, 'věda je zpět ve výzkumu')
+    assert.match((await page.textContent('#modal')) ?? '', /pozastaven/)
+    await page.evaluate(() => (window as any).app.hud.showTech())
+    assert.match((await page.textContent('.tech.oakcard')) ?? '', /Pozastaveno/)
+    await page.click('.tech.oakcard b')
+    assert.equal(await page.evaluate(() => !!(window as any).app.state.players[0].oakWork), true, 'klik na kartu projekt znovu spustí')
     assert.deepEqual(errors, [], 'žádná chyba v prohlížeči')
   } finally {
     await browser.close()

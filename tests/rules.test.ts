@@ -51,7 +51,9 @@ test('město: založení, území, výnosy a růst', () => {
 
 test('pohyb: dosah respektuje terén a jednotka dojde na cíl', () => {
   const s = createGame('thal', 'normal')
-  const scout = unitsOf(s, 0).find(u => u.type === 'scout')!
+  // Čenicha rod na začátku nemá: test si ho postaví vedle stěhovavých.
+  const home = unitsOf(s, 0).find(u => u.type === 'settler')!
+  const scout = makeUnit(s, 0, 'scout', home.x, home.y)
   const r = reachable(s, scout)
   assert.ok(r.length > 6)
   const t = r[0]
@@ -166,7 +168,7 @@ function pathTo2(s: ReturnType<typeof createGame>, u: ReturnType<typeof makeUnit
 test('plavidla a automatika: vor jen v pobřežním městě, hrabáči sami pracují', () => {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
-  s.players[0].techs.push('sailing', 'navigation')
+  s.players[0].techs.push('agriculture', 'sailing', 'navigation')
   const coastal = nb2(s, c.x, c.y).some(n => isWater(s.tiles[idx(s, n[0], n[1])]))
   assert.equal(cbu(s, c, 'galley'), coastal)
   const w = makeUnit(s, 0, 'worker', c.x, c.y)
@@ -390,7 +392,7 @@ test('scénáře: souostroví a náhodná země jsou hratelné, Thalassové vlá
   assert.notDeepEqual(a.tiles.map(t => t.t), b.tiles.map(t => t.t))
   for (const seed of [11, 12, 13, 14, 15, 16]) {
     const r = createGame('aur', 'normal', 'random', seed)
-    assert.equal(unitsOf(r, 0).length, 3)
+    assert.equal(unitsOf(r, 0).length, 2, 'stěhovaví a rváč; čenicha si rod vyrobí')
     for (const p of [0, 1, 2]) assert.equal(canFoundCity(r, unitsOf(r, p).find(u => u.type === 'settler')!), null)
     assert.equal(r.tiles.filter(t => t.special === 'ruins').length, 1)
   }
@@ -409,7 +411,9 @@ test('kultura a věky: tradice za kulturu, milníky a zlatý věk za výzkum', (
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const p = s.players[0]
-  assert.deepEqual(p.techs, ['agriculture'], 'rod začíná s jednou technologií')
+  assert.deepEqual(p.techs, [], 'rod začíná bez znalostí')
+  assert.deepEqual(createGame('thal', 'normal').players[0].techs, ['sailing'], 'vydry znají jen Vorařství')
+  p.techs = ['agriculture']
   assert.equal(p.era, 0)
   // Kultura města se sčítá rodu.
   endTurn(s)
@@ -467,24 +471,24 @@ test('fronta výzkumu: stezka ke vzdálené technologii a postupné zkoumání',
   const s = createGame('aur', 'normal')
   foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
   const p = s.players[0]
-  // Filosofie: písmo a mystika přes hrnčířství (zemědělství už umíme); levnější předpoklad jde první.
-  assert.deepEqual(techPath(p, 'philosophy'), ['writing', 'pottery', 'mysticism', 'philosophy'])
-  assert.ok(planResearch(p, 'philosophy'))
-  assert.equal(p.research, 'writing')
-  assert.deepEqual(p.techQueue, ['pottery', 'mysticism', 'philosophy'])
+  // Pověsti: přes Praky, Okus a Proutí a hlínu – každý předpoklad je ze sloupce těsně před.
+  assert.deepEqual(techPath(p, 'mysticism'), ['archery', 'forestry', 'pottery', 'mysticism'])
+  assert.ok(planResearch(p, 'mysticism'))
+  assert.equal(p.research, 'archery')
+  assert.deepEqual(p.techQueue, ['forestry', 'pottery', 'mysticism'])
   // Přidání za plán nic nezruší.
   planResearch(p, 'mining', true)
-  assert.equal(p.research, 'writing')
-  assert.deepEqual(p.techQueue, ['pottery', 'mysticism', 'philosophy', 'mining'])
-  // Po objevu se výzkum sám posune dál.
-  gt2(s, p, 'writing')
-  assert.equal(p.research, 'pottery')
-  for (let i = 0; i < 60 && !p.techs.includes('pottery'); i++) endTurn(s)
-  assert.ok(p.techs.includes('pottery'))
-  assert.equal(p.research, 'mysticism')
-  // Nový plán bez Shiftu nahradí starý.
-  planResearch(p, 'archery')
   assert.equal(p.research, 'archery')
+  assert.deepEqual(p.techQueue, ['forestry', 'pottery', 'mysticism', 'mining'])
+  // Po objevu se výzkum sám posune dál.
+  gt2(s, p, 'archery')
+  assert.equal(p.research, 'forestry')
+  for (let i = 0; i < 60 && !p.techs.includes('forestry'); i++) endTurn(s)
+  assert.ok(p.techs.includes('forestry'))
+  assert.equal(p.research, 'pottery')
+  // Nový plán bez Shiftu nahradí starý.
+  planResearch(p, 'mining')
+  assert.equal(p.research, 'mining')
   assert.deepEqual(p.techQueue, [])
   drainEvents()
 })
@@ -737,7 +741,9 @@ test('automatický průzkum: čenich po prozkoumání ostrova pokračuje po moř
   const s = createGame('thal', 'normal', 'islands', 3)
   const p = s.players[0]
   assert.ok(p.techs.includes('sailing'))
-  const scout = unitsOf(s, 0).find(u => u.type === 'scout')!
+  // Čenicha rod na začátku nemá: test si ho postaví vedle stěhovavých.
+  const home = unitsOf(s, 0).find(u => u.type === 'settler')!
+  const scout = makeUnit(s, 0, 'scout', home.x, home.y)
   // Celá pevnina, na kterou čenich dojde suchou nohou, je už prozkoumaná.
   const seen = new Set([idx(s, scout.x, scout.y)]), todo = [[scout.x, scout.y]]
   while (todo.length) { const [x, y] = todo.pop()!; for (const [a, b] of R.neighbors(s, x, y)) { const i = idx(s, a, b); if (!seen.has(i) && !R.isWater(s.tiles[i]) && s.tiles[i].t !== 'mountain') { seen.add(i); todo.push([a, b]) } } }

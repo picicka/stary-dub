@@ -4,7 +4,8 @@
 //                            [--conquest [--cap 500]]   (hraje se do posledního rodu na mapě, nejdéle do tahu --cap; skóre ani většina sídel nerozhoduje)
 //                            [--force thal]   (v každé partii hraje daný rod)
 //                            [--no-seasons] [--no-kin]   (pro srovnání bez ročních období, bez vlastních pravidel druhů)
-//                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON, KIN_RULES a ATT v rules.ts a z TUNE v data.ts)
+//                            [--label "popis běhu"] [--db soubor] [--no-db]   (běh se uloží do SQLite, výchozí mereni.db; čtení: scripts/mereni.mjs)
+//                            [--set winter=5,spring=5,frostbite=10]   (přepis čísel ze SEASON, KIN_RULES a ATT v rules.ts a z TUNE v data.ts; čísla obchodních stezek z TRADE jako trade.slots=1)
 import { fork } from 'node:child_process'
 import { cpus } from 'node:os'
 import { writeFileSync } from 'node:fs'
@@ -19,12 +20,13 @@ const WORKER = args.includes('--worker')
 async function runGame(spec) {
   const { createGame, aiRound } = await import('../src/game/state.ts')
   const R = await import('../src/game/rules.ts')
-  const { NATIONS, PERSONA_IDS, PERSONAS, UNITS, PLAYABLE, TUNE } = await import('../src/game/data.ts')
+  const A = await import('../src/game/ai.ts')
+  const { NATIONS, PERSONA_IDS, PERSONAS, UNITS, PLAYABLE, TUNE, TRADE } = await import('../src/game/data.ts')
   TUNE.seasons = spec.seasons !== false
   TUNE.kin = spec.kin !== false
   TUNE.lastStanding = !!spec.conquest
   // Ladicí přepisy pravidel: --set winter=5,spring=5,wolfWinter=0.25 (klíče ze SEASON a KIN_RULES).
-  for (const [k, v] of Object.entries(spec.set ?? {})) { if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else if (k in R.ATT) R.ATT[k] = v; else if (k in TUNE) TUNE[k] = typeof TUNE[k] === 'boolean' ? !!v : v; else throw new Error('neznámý klíč ' + k) }
+  for (const [k, v] of Object.entries(spec.set ?? {})) { if (k.startsWith('trade.')) TRADE[k.slice(6)] = v; else if (k in R.SEASON) R.SEASON[k] = v; else if (k in R.KIN_RULES) R.KIN_RULES[k] = v; else if (k in R.ATT) R.ATT[k] = v; else if (k in A.AI_OPT) A.AI_OPT[k] = !!v; else if (k in TUNE) TUNE[k] = typeof TUNE[k] === 'boolean' ? !!v : v; else throw new Error('neznámý klíč ' + k) }
   const t0 = Date.now()
   const rnd = (() => { let x = spec.id * 2654435761 >>> 0; return () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
   const pick = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)]
@@ -62,11 +64,56 @@ async function runGame(spec) {
   // Povýšení: v tazích 50, 100 a 150 se zapíše, co mají živé bojové jednotky (rody zvlášť, krysáci zvlášť).
   const promo = []
   const promoSnap = () => { for (const u of s.units) if (!R.isCivilian(u) && !UNITS[u.type].thief) promo.push({ t: s.turn, who: u.owner === barb ? 'barb' : s.players[u.owner].nation === 'free' ? 'free' : PERSONAS[s.players[u.owner].personality]?.martial ? 'martial' : 'calm', ranged: !!UNITS[u.type].ranged, p: u.promos.join('+') }) }
+  // Události a snímky pro databázi měření (scripts/mereni-db.mjs): války s pohnutkou, míry, pády sídel, ztráty jednotek, strom a odpaly.
+  const L = await import('../src/game/log.ts')
+  L.logOn(); L.logClear()
+  const events = [], snaps = []
+  const known = new Map()
+  const remember = () => { for (const u of s.units) known.set(u.id, { o: u.owner, type: u.type }) }
+  const placeOf = (owner, x, y) => { const t = s.tiles[R.idx(s, x, y)]; if (s.cities.some(c => c.x === x && c.y === y)) return 'sídlo'; return t.owner === owner ? 'doma' : t.owner >= 0 && t.owner !== barb && t.owner !== undefined && t.owner !== null ? 'cizí území' : 'divočina' }
+  const warWhy = new Map()
+  const motive = text => /dorůstá mu Starý dub/.test(text) ? 'dorůstá mu Starý dub' : /praky jsou nabité/.test(text) ? 'má čím střílet' : /staví Projekt Starý dub|staví Starý dub/.test(text) ? 'staví Starý dub' : /dostavuje Velký sněm/.test(text) ? 'dostavuje Starý dub' : /Velký sněm/.test(text) ? 'Velký sněm' : /většinu sídel/.test(text) ? 'drží většinu sídel' : /spojenectví/.test(text) ? 'spojenectví' : (/důvod: ([^;]+)/.exec(text)?.[1] || '')
+  const plan = new Map()
+  const oakStage = new Map()
+  // Strom se sleduje podle pole: zasazení, růst, pokácení o stupeň, změna majitele (dobytím pole) a zánik s příčinou.
+  const oakTile = new Map(), oakNote = new Map(), oakEnd = new Map(), oakCut = new Set()
+  const gone = new Set()
+  // Snímek rodu po deseti tazích: stav a k němu záměr – na koho chystá tažení a v jaké fázi, co zkoumá, co stavějí sídla a jestli je ve válce se silnějším.
+  const snapAll = () => { for (const p of majors) {
+    const cs = R.citiesOf(s, p.id); const o = (s.oaks ?? []).find(o => o.owner === p.id); const power = R.militaryPower(s, p.id); const inc = p.alive ? R.playerIncome(s, p.id) : { sci: 0, gold: 0 }
+    const sc = p.siege ? s.cities.find(c => c.id === p.siege.city) : null
+    const b = { u: 0, b: 0, o: 0, x: 0 }
+    for (const c of cs) { const k = c.build; if (k?.kind === 'unit' && !UNITS[k.id].civilian) b.u++; else if (k?.kind === 'building' && k.id === 'sling') b.o++; else if (k?.kind === 'building') b.b++; else b.x++ }
+    snaps.push([s.turn, p.id, p.alive ? 1 : 0, cs.length, cs.reduce((a, c) => a + c.pop, 0), R.score(s, p.id), R.unitsOf(s, p.id).filter(u => !R.isCivilian(u)).length, Math.round(power), p.gold, p.techs.length, p.war.filter(w => w !== barb).length, o ? o.stage : -1,
+      sc ? sc.owner : -1, !p.siege ? '' : p.siege.hit ? 'útočí' : p.siege.go ? 'na cestě' : p.siege.pre ? 'chystá před válkou' : 'chystá', p.research ?? '', b.u, b.b, b.o, b.x,
+      p.war.some(w => w !== barb && s.players[w].alive && R.militaryPower(s, w) > power) ? 1 : 0, inc.sci, inc.gold, o ? o.sci : null, p.oakWork ? 1 : 0])
+  } }
+  remember()
   let error = null
   try {
     while (!s.over && s.turn <= (spec.conquest ? spec.cap : s.maxTurns + 1)) {
       aiRound(s)
+      // Záznam počítače: pohnutka tažení a války.
+      for (const l of L.logEntries()) {
+        if (l.pid < 0 || l.pid === barb) continue
+        if (l.k === 'tažení' && /^plán na město/.test(l.text)) plan.set(l.pid, motive(l.text))
+        // Záměry počítače: každé rozhodnutí o tažení a míru s krátkým kódem (why) a celým zdůvodněním (text).
+        if (l.k === 'tažení' || l.k === 'mír') {
+          const sg = s.players[l.pid].siege, sc = sg ? s.cities.find(c => c.id === sg.city) : null
+          const code = l.k === 'mír' ? (/slabší vojsko/.test(l.text) ? 'mír: slabší vojsko' : /válka trvá dlouho/.test(l.text) ? 'mír: válka trvá dlouho' : 'mír uzavřen')
+            : /^plán .*zrušen/.test(l.text) ? 'plán zrušen' : /^plán/.test(l.text) ? 'plán' : /^výprava vyráží/.test(l.text) ? 'výprava vyráží' : /odložena/.test(l.text) ? 'výprava odložena' : /^ústup/.test(l.text) ? 'ústup' : /^úder/.test(l.text) ? 'úder' : /^konec/.test(l.text) ? 'konec tažení' : /^cíl ve válce/.test(l.text) ? 'cíl ve válce' : 'jiné'
+          events.push({ t: l.t, k: 'záměr', a: l.pid, b: sc ? sc.owner : -1, why: code, text: l.text })
+        }
+        if (l.k === 'dub') { if (/^projekt založen/.test(l.text)) oakNote.set(l.pid, l.text); if (/^strom zanikl/.test(l.text)) oakEnd.set(l.pid, 'pole získal jiný rod'); if (/^kácen dub rodu/.test(l.text)) oakCut.add(l.pid) }
+        if (l.k === 'válka' && /^rodu /.test(l.text)) warWhy.set(l.pid, /cíl .* je blízko|výprava stojí před městem/.test(l.text) ? (plan.get(l.pid) || 'tažení') : motive(l.text))
+      }
+      L.logClear()
+      const lastHit = new Map()
       for (const e of R.drainEvents()) {
+        if (e.e === 'attack') { if (e.target !== undefined) lastHit.set(e.target, { by: e.owner, mode: 'v obraně' }); const tu = e.target !== undefined ? known.get(e.target) : null; const tc = s.cities.find(c => c.x === e.to[0] && c.y === e.to[1]); lastHit.set(e.unit, { by: tu ? tu.o : tc ? tc.owner : -1, mode: 'při útoku' }) }
+        if (e.e === 'die' && !e.leave) { const u = known.get(e.unit); if (u && u.o !== barb && !UNITS[u.type].civilian) { const h = lastHit.get(e.unit); events.push({ t: s.turn, k: 'ztráta', a: u.o, b: h ? h.by : -1, why: h ? h.mode : 'jinak', unit: u.type, x: e.x, y: e.y, place: placeOf(u.o, e.x, e.y) }) } }
+        if (e.e === 'capture') events.push({ t: s.turn, k: 'pád sídla', a: e.by, b: e.from ?? -1, x: e.x, y: e.y })
+        if (e.e === 'acorn') { const t = s.tiles[R.idx(s, e.to[0], e.to[1])]; events.push({ t: s.turn, k: 'odpal', a: e.by, b: t.owner ?? -1, why: e.razed ? 'sídlo zničeno' : '', x: e.to[0], y: e.to[1] }) }
         if (e.e === 'acorn') { oak.shots++; if (e.razed) oak.razed++ }
         if (e.e === 'thief') { if (e.kind === 'steal') { thief.steals++; thief.stolen += e.n } else if (e.kind === 'catch') { thief.caught++; thief.back += e.n } else if (e.n > 0) thief.fled++ }
       }
@@ -79,9 +126,29 @@ async function runGame(spec) {
       for (const p of majors) {
         if (!firstCity[p.id] && R.citiesOf(s, p.id).length) firstCity[p.id] = s.turn
         for (const w of p.war) if (w !== barb && w > p.id && !prevWar[p.id].includes(w)) wars.push({ t: s.turn, a: p.id, b: w })
+        // Kdo válku vyhlásil, poznáme podle záznamu počítače (pohnutku zapsal ten, kdo ji začal).
+        for (const w of p.war) if (w !== barb && w > p.id && !prevWar[p.id].includes(w)) { const by = warWhy.has(w) && !warWhy.has(p.id) ? w : p.id, to = by === p.id ? w : p.id; events.push({ t: s.turn, k: 'válka', a: by, b: to, why: warWhy.get(by) ?? '' }) }
+        for (const w of prevWar[p.id]) if (w !== barb && w > p.id && !p.war.includes(w) && s.players[w].alive && p.alive) events.push({ t: s.turn, k: 'mír', a: p.id, b: w })
         for (const w of prevWar[p.id]) if (w !== barb && w > p.id && !p.war.includes(w) && s.players[w].alive && p.alive) peace++
       }
       prevWar = majors.map(p => p.war.slice())
+      warWhy.clear()
+      for (const o of s.oaks ?? []) {
+        const was = oakTile.get(o.tile), x = o.tile % s.W, y = (o.tile / s.W) | 0
+        if (!was) events.push({ t: s.turn, k: 'strom zasazen', a: o.owner, b: -1, x, y, why: PERSONAS[s.players[o.owner].personality] ? s.players[o.owner].personality : '', text: oakNote.get(o.owner) ?? '' })
+        else {
+          if (was.owner !== o.owner) events.push({ t: s.turn, k: 'strom převzat', a: o.owner, b: was.owner, x, y, why: `stupeň ${o.stage}`, text: `věda ${o.sci}` })
+          if (was.stage < 3 && o.stage >= 3) events.push({ t: s.turn, k: 'strom dospěl', a: o.owner, b: -1, x, y })
+          else if (o.stage < was.stage) events.push({ t: s.turn, k: 'strom pokácen o stupeň', a: was.owner, b: -1, x, y, why: `stupeň ${o.stage}` })
+        }
+      }
+      for (const [tile, was] of oakTile) if (!(s.oaks ?? []).some(o => o.tile === tile)) events.push({ t: s.turn, k: 'strom ztracen', a: was.owner, b: -1, x: tile % s.W, y: (tile / s.W) | 0, why: oakEnd.get(was.owner) ?? (oakCut.size ? 'pokácen' : 'zásah nebo zánik sídla'), text: `stupeň ${was.stage}, věda ${was.sci}` })
+      oakTile.clear(); for (const o of s.oaks ?? []) oakTile.set(o.tile, { owner: o.owner, stage: o.stage, sci: o.sci })
+      oakNote.clear(); oakEnd.clear(); oakCut.clear()
+      oakStage.clear(); for (const o of s.oaks ?? []) oakStage.set(o.owner, o.stage)
+      for (const p of majors) if (p.alive === false && !gone.has(p.id)) { gone.add(p.id); events.push({ t: s.turn, k: 'rod vyhlazen', a: p.id, b: -1 }) }
+      if (s.turn % 10 === 0) snapAll()
+      remember()
       const pact = new Set(), open = new Set()
       for (const p of majors) for (const q of majors) if (p.id < q.id && p.alive && q.alive) {
         if (R.allied(s, p.id, q.id)) pact.add(p.id + ':' + q.id)
@@ -90,14 +157,14 @@ async function runGame(spec) {
       for (const k of pact) if (!prevPact.has(k)) dip.pacts++
       for (const k of open) if (!prevOpen.has(k)) dip.opens++
       prevPact = pact; prevOpen = open
-      if (s.turn === 40 || s.turn === 80 || s.turn === 120 || s.turn === 160) dip.att[s.turn] = attSnap()
+      if (s.turn === 40 || s.turn === 80 || s.turn === 120 || s.turn === 160 || s.turn === 200) dip.att[s.turn] = attSnap()
       for (const c of s.cities) {
         const o = cityOwner.get(c.id)
         if (o !== undefined && o !== c.owner) captures.push({ t: s.turn, from: o, to: c.owner })
         cityOwner.set(c.id, c.owner)
       }
       if (s.turn === 50 || s.turn === 100 || s.turn === 150) promoSnap()
-      if (s.turn === 30 || s.turn === 60 || s.turn === 90) snap[s.turn] = majors.map(p => ({ c: R.citiesOf(s, p.id).length, sc: R.score(s, p.id), mil: R.unitsOf(s, p.id).filter(u => !R.isCivilian(u)).length }))
+      if (s.turn === 30 || s.turn === 60 || s.turn === 90 || s.turn === 120 || s.turn === 150) snap[s.turn] = majors.map(p => ({ c: R.citiesOf(s, p.id).length, sc: R.score(s, p.id), mil: R.unitsOf(s, p.id).filter(u => !R.isCivilian(u)).length }))
     }
   } catch (e) { error = String(e && e.stack || e).slice(0, 600) }
   const sc = majors.map(p => R.score(s, p.id))
@@ -108,7 +175,7 @@ async function runGame(spec) {
   return {
     spec, error, ms: Date.now() - t0, turn: s.turn, kind, winner, W: s.W, H: s.H, oak, thief, promo, dip,
     embassies: majors.reduce((n, p) => n + majors.filter(q => q.id > p.id && p.alive && q.alive && R.hasEmbassy(s, p.id, q.id)).length, 0),
-    wars, captures, peace, camps: s.mission.campsDestroyed, snap,
+    wars, captures, peace, camps: s.mission.campsDestroyed, snap, events, snaps,
     barbCities: s.cities.filter(c => c.owner === barb).length,
     players: majors.map(p => {
       const cs = R.citiesOf(s, p.id)
@@ -142,7 +209,7 @@ if (WORKER) {
   const specs = []
   let id = 1
   for (const persona of ['nation', 'random']) for (const m of maps) for (const n of counts) for (let k = 0; k < per; k++) {
-    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 160)), barbarians: 2, force: flag('force', ''), conquest: args.includes('--conquest'), cap: Number(flag('cap', 500)), seasons: !args.includes('--no-seasons'), kin: !args.includes('--no-kin'), set })
+    specs.push({ id: id++, ...m, nations: n, persona, difficulty: flag('difficulty', 'normal'), maxTurns: Number(flag('turns', 200)), barbarians: 2, force: flag('force', ''), conquest: args.includes('--conquest'), cap: Number(flag('cap', 500)), seasons: !args.includes('--no-seasons'), kin: !args.includes('--no-kin'), set })
   }
   const jobs = Math.min(specs.length, Number(flag('jobs', Math.max(1, cpus().length - 3))))
   console.error(`${specs.length} partií, ${jobs} procesů…`)
@@ -160,6 +227,11 @@ if (WORKER) {
   results.sort((a, b) => a.spec.id - b.spec.id)
   const out = flag('out', '')
   if (out) writeFileSync(out, JSON.stringify(results))
+  if (!args.includes('--no-db')) {
+    const { saveRun } = await import('./mereni-db.mjs')
+    const run = saveRun(flag('db', ''), results, { label: flag('label', ''), args: args.join(' '), secs: (Date.now() - t0) / 1000 })
+    console.error(`Uloženo do databáze měření jako běh ${run}.`)
+  }
   report(results, (Date.now() - t0) / 1000)
 }
 
@@ -220,7 +292,7 @@ function report(res, secs) {
 
   console.log('\n--- DIPLOMACIE ---')
   console.log(`Na partii: válek ${f1(avg(ok.map(r => r.wars.length))).trim()}, mírů ${f1(avg(ok.map(r => r.peace))).trim()}, spojenectví ${f1(avg(ok.map(r => r.dip.pacts))).trim()}, smluv o hranicích ${f1(avg(ok.map(r => r.dip.opens))).trim()}, pachových značek na konci ${f1(avg(ok.map(r => r.embassies))).trim()}; vyhlazených rodů ${f1(avg(ok.map(r => r.players.filter(p => !p.alive).length))).trim()}, dobytých sídel ${f1(avg(ok.map(r => r.captures.length))).trim()}.`)
-  for (const t of [40, 80, 120, 160]) {
+  for (const t of [40, 80, 120, 160, 200]) {
     const v = ok.flatMap(r => r.dip.att[t] ?? [])
     if (v.length) console.log(`Vztahy v tahu ${t}: průměr ${f1(avg(v)).trim()}; nepřátelských (−40 a méně) ${pct(v.filter(x => x <= -40).length, v.length).trim()}, chladných (−15 až −39) ${pct(v.filter(x => x > -40 && x <= -15).length, v.length).trim()}, vstřícných (15 až 39) ${pct(v.filter(x => x >= 15 && x < 40).length, v.length).trim()}, přátelských (40+) ${pct(v.filter(x => x >= 40).length, v.length).trim()}`)
   }

@@ -82,7 +82,7 @@ function buildUnitTerms(own: Partial<Record<UnitId, string>> | undefined): void 
   unitRe = null
   unitMap = new Map()
   if (!own) return
-  // Obecné jméno, které je součástí jiného jména (Kopiník na kozlu), se samo nepřevádí – rozbilo by ho.
+  // Obecné jméno, které je součástí jiného jména, se samo nepřevádí – rozbilo by ho.
   const names = [...Object.values(GENERIC), ...Object.values(own)]
   const inside = (w: string) => names.some(n => n !== w && new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, 'u').test(n))
   for (const id of Object.keys(own) as UnitId[]) {
@@ -99,17 +99,21 @@ function buildUnitTerms(own: Partial<Record<UnitId, string>> | undefined): void 
       })
     } else { unitMap.set(from, [to]); unitMap.set(low(from), [low(to)]) }
   }
-  if (unitMap.size) unitRe = new RegExp(`(?<![\\p{L}])(${[...unitMap.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}])`, 'gu')
+  // Před jménem může stát předložka „s/se“: bere se s ním, protože její tvar závisí na jménu rodu (se spižírníky, s kočovníky).
+  if (unitMap.size) unitRe = new RegExp(`(?<![\\p{L}])(?:([sS])e?([ \u00a0]))?(${[...unitMap.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}])`, 'gu')
 }
 function replaceUnits(text: string): string {
   if (!unitRe) return text
-  return text.replace(unitRe, (m: string, _w: string, at: number, all: string) => {
-    const v = unitMap.get(m)!
-    if (v.length === 1) return v[0]
-    const cands = v[v.length - 1].split(',').map(Number), before = all.slice(Math.max(0, at - 8), at)
-    const want = BEFORE_INSTR.test(before) ? INSTR : BEFORE_LOC.test(before) ? LOC : -1
-    const i = cands.indexOf(want)
-    return v[i >= 0 ? i : 0]
+  return text.replace(unitRe, (_m: string, s: string | undefined, gap: string | undefined, w: string, at: number, all: string) => {
+    const v = unitMap.get(w)!
+    let out = v[0]
+    if (v.length > 1) {
+      const cands = v[v.length - 1].split(',').map(Number), before = all.slice(Math.max(0, at - 8), at)
+      const want = s ? INSTR : BEFORE_INSTR.test(before) ? INSTR : BEFORE_LOC.test(before) ? LOC : -1
+      const i = cands.indexOf(want)
+      out = v[i >= 0 ? i : 0]
+    }
+    return s ? `${s}${/^[sšzž]/i.test(out) ? 'e' : ''}${gap}${out}` : out
   })
 }
 

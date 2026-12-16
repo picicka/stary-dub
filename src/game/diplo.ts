@@ -81,6 +81,47 @@ export function buyResource(s: GameState, aiId: number, r: ResourceId, me = 0): 
   return { ok: true, text: 'Obchod uzavřen.' }
 }
 
+/** Jak žádost dopadne, než ji hráč pošle: `ok` = přijmou (nebo odpoví člověk), `refuse` = poslat jde, ale odmítnou, `block` = poslat nejde. */
+export interface Outlook { kind: 'ok' | 'refuse' | 'block'; text: string }
+const need = (p: Player, me: number, bar: number): string => `vztah k\u00a0vám je ${p.attitude[me] ?? 0}, potřeba je ${bar} a\u00a0víc.`
+/** Výhled žádosti u rodu `other`: výměna pohledu, otevřené hranice, pachová značka. */
+export function outlook(s: GameState, what: 'view' | 'borders' | 'embassy', other: number, me = 0): Outlook {
+  const p = s.players[other], att = p.attitude[me] ?? 0
+  const wait: Outlook = { kind: 'ok', text: 'Druhý hráč odpoví, až bude na tahu.' }
+  if (what === 'view') {
+    const b = viewBlock(s, other, me)
+    if (b) return { kind: 'block', text: b }
+    if (s.offers.some(o => o.kind === 'view' && o.from === other && o.to === me)) return { kind: 'ok', text: 'Sami ji nabízejí.' }
+    if (p.human) return wait
+    return att < 0 ? { kind: 'refuse', text: need(p, me, 0) } : { kind: 'ok', text: '' }
+  }
+  if (what === 'borders') {
+    const b = openBlock(s, other, me)
+    if (b) return { kind: 'block', text: b }
+    if (p.human) return wait
+    return att < OPEN_AT ? { kind: 'refuse', text: need(p, me, OPEN_AT) } : { kind: 'ok', text: '' }
+  }
+  const b = embassyBlock(s, other, me)
+  if (!b) return p.human ? wait : { kind: 'ok', text: '' }
+  // Nízký vztah je odmítnutí druhé strany, ne překážka na straně hráče.
+  return !p.human && att < EMBASSY_MIN && b.includes('jednat nechtějí') ? { kind: 'refuse', text: need(p, me, EMBASSY_MIN) } : { kind: 'block', text: b }
+}
+/** Výhled žádosti o spojenectví s rodem `aiId` proti rodu `vs`; drží se stejných podmínek jako `askAlliance`. */
+export function allianceOutlook(s: GameState, aiId: number, vs: number, me = 0): Outlook {
+  const p = s.players[aiId], foe = s.players[vs]
+  if (atWar(s, me, aiId)) return { kind: 'block', text: 'Jste ve válce.' }
+  const lock = diploLock(s.players[me], 'treaty')
+  if (lock) return { kind: 'block', text: `Spojenectví umí sjednat jen rod, který zná ${TECHS[lock].name}.` }
+  if (!hasEmbassy(s, me, aiId)) return { kind: 'block', text: `Spojenectví se sjednává přes ${embassyWord().acc}: ${currentWorldEmbassyVerb()}.` }
+  if (!foe.alive || !p.met.includes(vs)) return { kind: 'block', text: 'Tento rod neznají.' }
+  if (atWar(s, aiId, vs)) return { kind: 'ok', text: 'S\u00a0tímto rodem už válčí.' }
+  const bar = allyBar(p, vs)
+  if (p.attitude[me] < bar) return { kind: 'refuse', text: need(p, me, bar) }
+  if (militaryPower(s, aiId) + militaryPower(s, me) * 0.6 < militaryPower(s, vs) * 0.9) return { kind: 'refuse', text: 'soupeř je na ně příliš silný, ani s\u00a0vaší pomocí.' }
+  if (s.turn < (p.peaceUntil[vs] ?? 0)) return { kind: 'refuse', text: 's\u00a0tímto rodem právě uzavřeli mír.' }
+  return { kind: 'ok', text: '' }
+}
+
 /** Žádost o spojenectví proti třetímu rodu: soupeř mu vyhlásí válku a hráče po dobu paktu nenapadne. */
 export function askAlliance(s: GameState, aiId: number, vs: number, me = 0): Reply {
   const p = s.players[aiId], foe = s.players[vs]

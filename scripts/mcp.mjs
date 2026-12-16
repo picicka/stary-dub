@@ -11,7 +11,7 @@ import { createGame, endTurn, serialize, deserialize } from '../src/game/state.t
 import { exec } from '../src/game/commands.ts'
 import { aiTurn } from '../src/game/ai.ts'
 import { NATIONS, UNITS, BUILDINGS, TERRAIN, TECHS, TRADITIONS, PROMOS, OAK, traditionCost } from '../src/game/data.ts'
-import { isWild, oakAt, oakGrown, oakLeft, oakStageName, slingAt, slingsOf } from '../src/game/oak.ts'
+import { isWild, knownOaks, oakAt, oakCost, oakGrown, oakLeft, oakStageName, slingAt, slingsOf } from '../src/game/oak.ts'
 import {
   availableBuilds, availableTechs, cityById, cityYields, citiesOf, drainEvents, idx, inMap, itemCost, itemName, militaryPower, playerIncome,
   previewAttack, reachable, score, tileYield, tilesWithin, unitById, unitsAt, unitsOf,
@@ -117,9 +117,9 @@ function cityLine(c) {
   return `#${c.id} ${c.name}${c.capital ? ' ★' : ''} na ${c.x},${c.y} · obyvatel ${c.pop}${c.owner === ME ? growthText(c, y) : ''} · jídlo ${y.foodNet >= 0 ? '+' : ''}${y.foodNet}, výroba ${y.prod}, žaludy ${y.gold}, věda ${y.sci}, kultura ${y.culture} · staví: ${build}${c.queue.length ? ` → ${c.queue.map(itemName).join(', ')}` : ''} · stavby: ${c.buildings.map(b => BUILDINGS[b].name).join(', ') || 'žádné'}`
 }
 
-/** Projekt Starý dub: stromy všech rodů (jsou vidět všem) a vlastní praky s polem (index pole = from v příkazu acorn). */
+/** Projekt Starý dub: stromy, o kterých hráč ví (cizí sazenice jen odhalené) a vlastní praky s polem (index pole = from v příkazu acorn). */
 function oakLines() {
-  const trees = (s.oaks ?? []).map(o => `  ${o.owner === ME ? 'VÁŠ' : nat(o.owner)}: ${oakStageName(o)} na ${o.tile % s.W},${(o.tile / s.W) | 0}${oakGrown(o) ? ' – dospělý, praky smějí střílet' : `, do dospělosti ${oakLeft(o)} t. růstu`}`)
+  const trees = knownOaks(s, ME).map(o => `  ${o.owner === ME ? 'VÁŠ' : nat(o.owner)}: ${oakStageName(o)} na ${o.tile % s.W},${(o.tile / s.W) | 0}${oakGrown(o) ? ' – dospělý, praky smějí střílet' : `, vloženo ${o.sci}/${oakCost(s)} vědy, do dospělosti asi ${oakLeft(s, o)} t.${o.owner === ME ? (p.oakWork ? ' (projekt běží)' : ' (projekt pozastaven)') : ''}`}`)
   const slings = slingsOf(s, ME).map(q => `  prak na ${q.tile % s.W},${(q.tile / s.W) | 0} (from ${q.tile}): ${q.ready > s.turn ? `nabíjí se ještě ${q.ready - s.turn} t.` : 'nabitý'}`)
   return trees.length || slings.length ? [`Projekt Starý dub (odpal {"t":"acorn","from":pole,"x":..,"y":..} stojí ${OAK.shot} žaludů):`, ...trees, ...slings] : []
 }
@@ -184,12 +184,14 @@ function aftermath() {
     : e.e === 'found' || e.e === 'capture' ? known(e.x, e.y)
     : e.e === 'spawn' ? unitById(s, e.unit)?.owner === ME || vis(e.x, e.y)
     : e.e === 'die' || e.e === 'settle' ? vis(e.x, e.y)
+    : e.e === 'route' ? e.owner === ME || s.cities.find(c => c.id === e.to)?.owner === ME
     : e.e !== 'season'
   const ev = lastEvents.filter(e => e.e !== 'sound' && shown(e)).map(e => {
     if (e.e === 'move') return `pohyb jednotky #${e.unit}: ${e.path.map(q => q.join(',')).join(' → ')}`
     if (e.e === 'attack') return `útok jednotky #${e.unit} z ${e.from} na ${e.to}: obránce −${e.dmgDef}, útočník −${e.dmgAtt}`
     if (e.e === 'die') return `jednotka #${e.unit} padla na ${e.x},${e.y}`
     if (e.e === 'found') return `založeno město na ${e.x},${e.y}`
+    if (e.e === 'route') return `obchodní stezka ${s.cities.find(c => c.id === e.from)?.name} – ${s.cities.find(c => c.id === e.to)?.name} (${nat(e.owner)})`
     if (e.e === 'capture') return `město na ${e.x},${e.y} dobyl ${nat(e.by)}`
     if (e.e === 'spawn') return `nová jednotka #${e.unit} na ${e.x},${e.y}`
     if (e.e === 'cityShot') return `střelba z palisád ${e.from} na ${e.to}: −${e.dmg}`
@@ -224,7 +226,7 @@ const TOOLS = [
     run: a => { s = createGame(a.nation ?? 'aur', a.difficulty ?? 'normal', a.scenario ?? 'valley', a.seed, 0, [], { nations: a.nations ?? 3 }); fresh(); return summary() } },
   { name: 'state', description: 'Přehled partie z pohledu hráče 0: zdroje, města, jednotky, soupeři a co čeká na rozhodnutí.',
     inputSchema: { type: 'object', properties: {} }, run: () => { need(); return summary() } },
-  { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"totem"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"trade","unit":7,"city":12} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"site","city":12,"tile":345} (pole pro Starý dub nebo prak) · {"t":"acorn","from":345,"x":20,"y":9} (odpal obřího žaludu z praku na poli 345) · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',
+  { name: 'command', description: 'Provede příkaz hry za hráče 0 (stejné příkazy jako rozhraní hry) a vrátí výsledek, události a nové zprávy. Příklady: {"t":"move","unit":3,"x":10,"y":7} · {"t":"found","unit":1} · {"t":"attack","unit":3,"x":11,"y":7} · {"t":"swap","unit":3,"with":4} · {"t":"order","unit":3,"o":"fortify"} · {"t":"work","unit":5,"job":"farm"} · {"t":"build","city":12,"item":{"kind":"building","id":"totem"}} · {"t":"build","city":12,"item":{"kind":"project","id":"wealth"}} · {"t":"trade","unit":7,"city":12} · {"t":"research","tech":"pottery"} · {"t":"war","vs":1} · {"t":"oakPlant","x":10,"y":7} (Projekt Starý dub: zasadí sazenici na vlastní pole, věda pak jde do stromu) · {"t":"oakWork","on":false} (věda zpět do výzkumu; true = do stromu) · {"t":"site","city":12,"tile":345} (pole pro rozestavěný prak, kterékoli volné pole rodu) · {"t":"acorn","from":345,"x":20,"y":9} (odpal obřího žaludu z praku na poli 345) · {"t":"endTurn"}. Úplný seznam je v src/game/commands.ts.',
     inputSchema: { type: 'object', properties: { cmd: { type: 'object', description: 'Příkaz hry; pole t určuje druh.' } }, required: ['cmd'] },
     run: a => { need(); const r = exec(s, ME, a.cmd); const what = aftermath(); publish(lastEvents, a.cmd?.t === 'endTurn'); return `${r.ok ? 'OK' : 'ODMÍTNUTO'}${r.text ? `: ${r.text}` : r.ok ? '' : ' (pravidla neudala důvod – zkontrolujte id, souřadnice a stav přes unit, city nebo tile)'}\n${what}`.trim() } },
   { name: 'end_turn', description: 'Ukončí tah hráče 0 a nechá odehrát soupeře; s count víckrát za sebou. S auto: true za hráče 0 předtím pokaždé zahraje počítač (rychlý posun partie dopředu).',

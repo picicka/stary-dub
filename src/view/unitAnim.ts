@@ -54,9 +54,11 @@ export function animateWork(sc: MapScene, v: UnitView, job: string | null): void
         else ang = lerp(35, 150, ease(seg(t, 0.64, 1)))
         hits = [0.57]
       }
-      if (kind === 'saw') tool.setOrigin(dir < 0 ? 0.88 : 0.12, 0.45)
-      else tool.setOrigin(0.5, 0.92)
-      tool.setFlipX(dir < 0).setAngle(ang * dir).setPosition((3.5 + ox) * dir, -0.5 + oy + body)
+      // Nářadí se neotáčí jako obrázek: z 24 předkreslených poloh po 15° se vybere nejbližší (úchop je uprostřed plátna).
+      const turned = sc.hd(`tool_${kind}_a${((Math.round(ang / 15) % 24) + 24) % 24}`)
+      if (sc.textures.get(A).has(turned)) { if (tool.frame.name !== turned) tool.setFrame(turned); tool.setOrigin(0.5, 0.5).setFlipX(dir < 0).setAngle(0) }
+      else { if (kind === 'saw') tool.setOrigin(dir < 0 ? 0.88 : 0.12, 0.45); else tool.setOrigin(0.5, 0.92); tool.setFlipX(dir < 0).setAngle(ang * dir) }
+      tool.setPosition((3.5 + ox) * dir, -0.5 + oy + body)
       v.spr.setY(body)
       // Odletující úlomky, hlína či piliny v okamžiku úderu.
       for (const h of hits) {
@@ -70,8 +72,10 @@ export function animateWork(sc: MapScene, v: UnitView, job: string | null): void
 }
 
 export function chips(sc: MapScene, x: number, y: number, colors: number[], n: number, dir: number): void {
-  for (let k = 0; k < n; k++) {
-    const r = sc.add.rectangle(x, y, 1, 1, colors[k % colors.length]).setDepth(D_FOG - 6)
+  // V jemné grafice jsou úlomky poloviční (stejně velké jako body kreseb kolem) a je jich dvakrát tolik.
+  const u = sc.fine ? 0.5 : 1
+  for (let k = 0; k < n / u; k++) {
+    const r = sc.add.rectangle(x, y, u, u, colors[k % colors.length]).setDepth(D_FOG - 6)
     const dx = dir * (1 + Math.random() * 5) + (Math.random() - 0.5) * 3, up = 2 + Math.random() * 4
     sc.tweens.add({ targets: r, x: x + dx, duration: 420, ease: 'Linear' })
     sc.tweens.add({ targets: r, y: y - up, duration: 160, ease: 'Quad.easeOut', onComplete: () => { sc.tweens.add({ targets: r, y: y + 3, alpha: 0.2, duration: 260, ease: 'Quad.easeIn', onComplete: () => r.destroy() }) } })
@@ -90,6 +94,11 @@ export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number
       const ox = k ? (Math.random() - 0.5) * 6 : 0, oy = k ? (Math.random() - 0.5) * 4 : 0
       const pr = sc.pic(fx, fy, A, frame).setDepth(D_FOG - 4).setVisible(false)
       let px = fx, py = fy
+      // Točící se střela střídá čtyři předkreslené polohy po čtvrtotáčkách, rychlá má uprostřed letu protažený snímek.
+      const base = pr.frame.name, has = (f: string) => sc.textures.get(A).has(f)
+      const turns = spin && has(`${base}_r1`) ? [base, `${base}_r1`, `${base}_r2`, `${base}_r3`] : null
+      const smear = !spin && has(`${base}_s`) ? `${base}_s` : ''
+      const back = tx < fx
       sc.tweens.addCounter({
         from: 0, to: 1, duration: dur, delay: k * 55, ease: 'Linear',
         onStart: () => pr.setVisible(true),
@@ -98,8 +107,12 @@ export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number
           const x = fx + (tx + ox - fx) * p, y = fy + (ty + oy - fy) * p - 4 * h * p * (1 - p)
           pr.setPosition(x, y)
           // Šíp a harpuna míří špičkou po dráze, kámen, kost či žalud se v letu točí.
-          if (spin) pr.setRotation(p * Math.PI * 3 * (tx < fx ? -1 : 1))
-          else if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
+          if (turns) { const q = Math.floor(p * 6) % 4, f = turns[back ? (4 - q) % 4 : q]; if (pr.frame.name !== f) pr.setFrame(f) }
+          else if (spin) pr.setRotation(p * Math.PI * 3 * (back ? -1 : 1))
+          else {
+            if (x !== px || y !== py) pr.setRotation(Math.atan2(y - py, x - px))
+            if (smear) { const f = p > 0.12 && p < 0.85 ? smear : base; if (pr.frame.name !== f) pr.setFrame(f) }
+          }
           px = x; py = y
         },
         onComplete: () => { pr.destroy(); if (k === 0) done() },
@@ -111,8 +124,9 @@ export function lob(sc: MapScene, fx: number, fy: number, tx: number, ty: number
 /** Obláček prachu (na souši) nebo zpěněná brázda (na vodě) za jednotkou v pohybu. */
 export function trail(sc: MapScene, x: number, y: number, water: boolean, back: number): void {
   if (sc.calm) return
-  for (let k = 0; k < 2; k++) {
-    const r = sc.add.rectangle(x - back * (2 + k * 2), y + 8 + (water ? k : -k), water ? 2 : 1, 1, water ? 0xe8f6ff : 0xd9c9a0, water ? 0.8 : 0.7).setDepth(D_FOG - 40)
+  const u = sc.fine ? 0.5 : 1
+  for (let k = 0; k < 2 / u; k++) {
+    const r = sc.add.rectangle(x - back * (2 + k * 2 * u), y + 8 + (water ? k : -k) * u, (water ? 2 : 1) * u, u, water ? 0xe8f6ff : 0xd9c9a0, water ? 0.8 : 0.7).setDepth(D_FOG - 40)
     sc.tweens.add({ targets: r, x: r.x - back * (water ? 4 : 2), y: r.y - (water ? 0 : 3), alpha: 0, duration: water ? 520 : 340, onComplete: () => r.destroy() })
   }
 }
@@ -130,8 +144,11 @@ export function stride(sc: MapScene, v: UnitView, dur: number, gait: Gait): void
   const step = (i: number) => `${base.slice(0, cut)}_w${i}${base.slice(cut)}`
   // Běžec má tři snímky (nohy pod tělem, rozkrok, pod tělem, opačný rozkrok), cválající kůň jen jeden navíc.
   const has = (i: number) => sc.textures.get(A).has(step(i))
+  const has2 = (f: string) => sc.textures.get(A).has(f)
   const noSteps = gait === 'sail' || gait === 'swim' || !has(1)
-  const steps = noSteps ? null : gait === 'fly' ? [step(1), has(2) ? step(2) : base, step(1), has(2) ? step(2) : base] : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
+  // Vlčí skok je kreslený natažený snímek (`_a2`), ne přetáčení stojícího obrázku.
+  const leap = gait === 'bound' && has2(`${base.slice(0, cut)}_a2${base.slice(cut)}`) ? `${base.slice(0, cut)}_a2${base.slice(cut)}` : ''
+  const steps = noSteps || leap ? null : gait === 'fly' ? [step(1), has(2) ? step(2) : base, step(1), has(2) ? step(2) : base] : has(3) ? [step(1), base, step(1), step(3)] : [step(1), base, has(2) ? step(2) : step(1), base]
   // Pěší udělá na pole dva kroky, kůň jeden cval; křeček cupitá, vlk udělá jeden dlouhý skok, sova mávne dvakrát.
   const beats = gait === 'ride' || gait === 'bound' ? 2 : gait === 'scurry' ? 8 : gait === 'lumber' ? 2 : 4
   const dir = v.spr.flipX ? -1 : 1
@@ -142,7 +159,7 @@ export function stride(sc: MapScene, v: UnitView, dur: number, gait: Gait): void
     switch (gait) {
       case 'fly': return [-9 - Math.sin(q * w * 2) * 1.5, Math.sin(q * w) * 4 * dir]                      // sova: vysoko nad zemí, lehké houpání
       case 'swim': return [2 + Math.sin(q * w) * 0.8, Math.sin(q * w) * 5 * dir]                         // plavec: ponořený, vlní se
-      case 'bound': return [-Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 6, (0.5 - q) * 24 * dir]  // vlk: dlouhý skok, tělo se přetočí z odrazu do dopadu
+      case 'bound': return [-Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 6, leap ? 0 : (0.5 - q) * 24 * dir]  // vlk: dlouhý skok (bez snímku skoku se tělo přetočí z odrazu do dopadu)
       case 'trot': return [-Math.abs(Math.sin(q * w)) * 3, Math.sin(q * w * 2) * 5 * dir]                // liška: lehké skoky
       case 'scurry': return [-Math.abs(Math.sin(q * w * 2)) * 1, Math.sin(q * w * 4) * 3]                // křeček: rychlé drobné krůčky
       case 'lumber': return [-Math.abs(Math.sin(q * Math.PI)) * 1, Math.sin(q * w) * 9]                  // medvěd: těžké kolébání
@@ -160,20 +177,24 @@ export function stride(sc: MapScene, v: UnitView, dur: number, gait: Gait): void
       v.spr.y = y
       v.spr.setAngle(a)
       extra.forEach((im, k) => { im.y = -3 + pose((p + 0.3 + k * 0.2) % 1)[0] })
+      if (leap) { const fr = p > 0.12 && p < 0.82 ? leap : base; if (fr !== shown) { shown = fr; v.spr.setFrame(fr) } }
       if (steps) {
         const fr = steps[Math.min(beats - 1, Math.floor(p * beats)) % 4]
         if (fr !== shown) { shown = fr; v.spr.setFrame(fr); extra.forEach((im, k) => im.setFrame(steps[(Math.floor(p * beats) + 2 * (k + 1)) % 4])) }
       }
     },
     // Sova zůstává ve vzduchu mezi poli jedné cesty; na zem ji vrátí až umístění jednotky po dojezdu.
-    onComplete: () => { v.spr.y = gait === 'fly' ? -9 : 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if (steps && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
+    onComplete: () => { v.spr.y = gait === 'fly' ? -9 : 0; v.spr.setAngle(0); extra.forEach(im => { im.y = -3 }); if ((steps || leap) && v.spr.active) { v.spr.setFrame(v.key); extra.forEach(im => im.setFrame(v.key)) } },
   })
 }
 
 /**
  * Drobné výjevy ze zvířecí říše: čas od času si zvíře, které zrovna nic nedělá, uleví po svém.
  * Vlk zvedne nohu, sova otočí hlavu a vyvrhne vývržek, liška zamyškuje, medvěd zívne, jezevec hrabe,
- * křeček si cpe líce, bobr pleskne ocasem a vydra žongluje s oblázkem. Jen pro oko, hru to neovlivňuje.
+ * křeček si cpe líce, bobr pleskne ocasem a vydra žongluje s oblázkem; krysák se drbe za uchem a veverka
+ * svobodných kmenů zahrabe žalud. Jen pro oko, hru to neovlivňuje.
+ * Pózy jsou kreslené snímky (`_g1`, `_g2`, `_b` v art/units.px.js), ne roztahování obrázku; jednotka, která snímek
+ * nemá (oči pod brýlemi, jezdec), ten krok vynechá.
  */
 export function gag(sc: MapScene, v: UnitView, kin: string): void {
   if (sc.calm || v.gagging || !v.spr.active) return
@@ -181,10 +202,12 @@ export function gag(sc: MapScene, v: UnitView, kin: string): void {
   const dir = v.spr.flipX ? -1 : 1
   const sx0 = v.spr.scaleX, sy0 = v.spr.scaleY
   const depth = v.c.depth + 0.5
-  const done = () => { if (v.spr.active) { v.spr.setAngle(0); v.spr.y = v.lift ?? 0; v.spr.setScale(sx0, sy0); v.spr.setFrame(v.key) } v.gagging = false }
+  const flip0 = v.spr.flipX
+  const done = () => { if (v.spr.active) { v.spr.setAngle(0); v.spr.y = v.lift ?? 0; v.spr.setScale(sx0, sy0); v.spr.setFrame(v.key); v.spr.setFlipX(flip0) } v.gagging = false }
   /** Jedna částice: malý čtvereček, který doletí o (dx, dy), případně obloukem, a zmizí. */
   const bit = (x: number, y: number, color: number, dx: number, dy: number, ms: number, delay = 0, arc = 0, size = 1) => {
-    const r = sc.add.rectangle(v.c.x + x, v.c.y + y, size, size, color, 1).setDepth(depth).setVisible(false)
+    const u = sc.fine ? 0.5 : 1
+    const r = sc.add.rectangle(v.c.x + x, v.c.y + y, Math.max(1, size) * u, Math.max(1, size) * u, color, 1).setDepth(depth).setVisible(false)
     sc.tweens.add({ targets: r, x: r.x + dx, duration: ms, delay, ease: 'Linear', onStart: () => r.setVisible(true), onComplete: () => r.destroy() })
     if (arc) sc.tweens.add({ targets: r, y: r.y - arc, duration: ms / 2, delay, ease: 'Quad.easeOut', yoyo: false, onComplete: () => { if (r.active) sc.tweens.add({ targets: r, y: r.y + arc + dy, duration: ms / 2, ease: 'Quad.easeIn' }) } })
     else sc.tweens.add({ targets: r, y: r.y + dy, duration: ms, delay, ease: 'Quad.easeIn' })
@@ -192,6 +215,10 @@ export function gag(sc: MapScene, v: UnitView, kin: string): void {
   }
   const cut = v.key.lastIndexOf('_'), step = (i: number) => `${v.key.slice(0, cut)}_w${i}${v.key.slice(cut)}`
   const has = (f: string) => sc.textures.get(A).has(f)
+  /** Snímek výjevu téže jednotky: `b` zavřené oči, `g1` a `g2` pózy. */
+  const pose = (tag: string) => `${v.key.slice(0, cut)}_${tag}${v.key.slice(cut)}`
+  /** Za `ms` ukáže snímek, pokud ho jednotka má (prázdný název = základní podoba). */
+  const at = (ms: number, tag: string) => sc.time.delayedCall(ms, () => { const f = tag ? pose(tag) : v.key; if (v.spr.active && has(f)) v.spr.setFrame(f) })
   switch (kin) {
     case 'tark': {
       // vlk zvedne zadní nohu a označí si území
@@ -215,20 +242,32 @@ export function gag(sc: MapScene, v: UnitView, kin: string): void {
     }
     case 'sylv': {
       // liška myškuje: přikrčí se, vyskočí vysokým obloukem a dopadne čenichem do trávy
-      sc.tweens.add({ targets: v.spr, y: 1, scaleY: sy0 * 0.9, duration: 260, ease: 'Quad.easeOut', onComplete: () => {
+      // Přikrčení je kreslený snímek (tělo o dva body níž na zkrácených nohou); kdo ho nemá, jen o bod klesne.
+      // Tři kreslené pózy: přikrčení (`_a1`), natažený skok (`_a2`) a dopad s čenichem v trávě (`_g1`).
+      // Jednotka bez nich (jezdec, střelec) skáče postaru natočením obrázku.
+      const drawn = has(pose('a1')) && has(pose('a2')) && has(pose('g1'))
+      if (drawn) v.spr.setFrame(pose('a1')); else v.spr.y = 1
+      sc.time.delayedCall(260, () => {
         if (!v.spr.active) { done(); return }
-        v.spr.setScale(sx0, sy0)
+        v.spr.setFrame(drawn ? pose('a2') : v.key); v.spr.y = 0
         sc.tweens.add({ targets: v.spr, y: -9, duration: 260, ease: 'Quad.easeOut', yoyo: true })
-        sc.tweens.add({ targets: v.spr, angle: { from: -25 * dir, to: 30 * dir }, duration: 520, ease: 'Sine.easeInOut', onComplete: () => {
+        const land = () => {
+          if (drawn && v.spr.active) v.spr.setFrame(pose('g1'))
           for (let k = 0; k < 5; k++) bit(7 * dir, 8, 0x8ed65a, (Math.random() * 6 - 1) * dir, -1, 360, k * 30, 3)
-          sc.time.delayedCall(420, done)
-        } })
-      } })
+          sc.time.delayedCall(drawn ? 620 : 420, done)
+        }
+        if (drawn) sc.time.delayedCall(520, land)
+        else sc.tweens.add({ targets: v.spr, angle: { from: -25 * dir, to: 30 * dir }, duration: 520, ease: 'Sine.easeInOut', onComplete: land })
+      })
       break
     }
     case 'morv': {
-      // medvěd se protáhne a zívne
-      sc.tweens.add({ targets: v.spr, scaleY: sy0 * 1.08, scaleX: sx0 * 0.96, angle: -4 * dir, duration: 700, ease: 'Sine.easeInOut', yoyo: true, hold: 500, onComplete: done })
+      // medvěd zívne: zavře oko, otevře tlamu dokořán a o bod zvedne hlavu, pak ji zase sklapne
+      at(0, 'b'); at(220, 'g1')
+      sc.time.delayedCall(220, () => { if (v.spr.active) v.spr.y = (v.lift ?? 0) - 1 })
+      sc.time.delayedCall(1500, () => { if (v.spr.active) v.spr.y = v.lift ?? 0 })
+      at(1500, 'b')
+      sc.time.delayedCall(1750, done)
       sc.time.delayedCall(500, () => sc.floater?.(v.c.x + 8 * dir, v.c.y - 12, 'z', '#cdd6e6'))
       sc.time.delayedCall(950, () => sc.floater?.(v.c.x + 11 * dir, v.c.y - 16, 'z', '#8a90a2'))
       break
@@ -242,7 +281,8 @@ export function gag(sc: MapScene, v: UnitView, kin: string): void {
     case 'zahi': {
       // křeček si cpe zrní do lící, až se nafouknou
       for (let k = 0; k < 4; k++) bit(9 * dir, 4, 0xf2c230, -7 * dir, -8, 260, k * 260, 2)
-      sc.tweens.add({ targets: v.spr, scaleX: sx0 * 1.22, duration: 260, yoyo: true, repeat: 3, ease: 'Sine.easeInOut', onComplete: done })
+      at(300, 'g1'); at(820, 'g2'); at(1750, 'g1')
+      sc.time.delayedCall(1950, done)
       break
     }
     case 'aur': {
@@ -255,6 +295,25 @@ export function gag(sc: MapScene, v: UnitView, kin: string): void {
       // vydra si pohazuje oblázkem
       for (let k = 0; k < 3; k++) bit(6 * dir, -1, 0xcdd6e6, 1 * dir, 0, 520, k * 560, 11, 2)
       sc.tweens.add({ targets: v.spr, y: -1, duration: 280, yoyo: true, repeat: 2, repeatDelay: 280, onComplete: () => sc.time.delayedCall(200, done) })
+      break
+    }
+    case 'barb': {
+      // krysák se zuřivě drbe za uchem a odskáčou z něj blechy
+      if (!has(pose('g1'))) { v.gagging = false; break }
+      for (let k = 0; k < 10; k++) at(k * 110, k % 2 ? 'g2' : 'g1')
+      for (let k = 0; k < 5; k++) bit(-5 * dir, -5, 0x1a1426, -(4 + Math.random() * 6) * dir, 12, 420, 200 + k * 190, 4 + Math.random() * 3)
+      sc.time.delayedCall(1150, done)
+      break
+    }
+    case 'free': {
+      // veverka upustí žalud, zahrabe ho a rozhlédne se na obě strany, jestli ji nikdo neviděl
+      bit(1 * dir, 1, 0xb8791e, 3 * dir, 8, 320, 0, 2, 2)
+      sc.tweens.add({ targets: v.spr, y: 1, duration: 90, yoyo: true, repeat: 4, delay: 340 })
+      for (let k = 0; k < 10; k++) bit(6 * dir, 10, k % 2 ? 0xb07f42 : 0x5f3a26, (4 + Math.random() * 7) * dir, 1, 420, 380 + k * 80, 3 + Math.random() * 4)
+      sc.time.delayedCall(1350, () => { if (v.spr.active) v.spr.setFlipX(!flip0) })
+      at(1650, 'b'); at(1800, '')
+      sc.time.delayedCall(1800, () => { if (v.spr.active) v.spr.setFlipX(flip0) })
+      sc.time.delayedCall(2300, done)
       break
     }
     default: v.gagging = false

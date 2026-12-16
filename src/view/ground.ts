@@ -280,6 +280,8 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   //    Kreslí se v hustotě 1 (stejné pixely jako animovaná voda pod ním), z jemné mapy si bere každý S-tý bod.
   const fine = (px: number, py: number): number => (py * S + (S >> 1)) * cw + px * S + (S >> 1)
   const shore: ImageData[] = []
+  /** Směs dvou barev (ABGR), `t` = podíl druhé. */
+  const mix = (p: number, q: number, t: number): number => { let o = 0xff000000; for (const sh of [0, 8, 16]) o |= Math.round(((p >>> sh) & 255) * (1 - t) + ((q >>> sh) & 255) * t) << sh; return o >>> 0 }
   const SHALLOW = (RIPPLE & 0x00ffffff) | (0x50 << 24)
   const ICE = [c('#e2effb'), c('#c4dcf2'), c('#abcbe9'), c('#86aed8')]
   const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, y]) => [x, y] as [number, number])
@@ -319,8 +321,13 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
       }
       if (d > 8) continue
       const wv = vn(px / 5, py / 5, seed + 70) * 1.3
-      if (d < 0.9 + off) fo[at] = z
-      else if (d < 2.1 + off + wv * 0.5) fo[at] = FOAM
+      // Hrana písku a pěny se neposouvá jen po celých bodech: bod, který pěna překrývá zčásti, dostane mezitón
+      // (dvě úrovně krytí), takže se příboj mezi čtyřmi snímky přelévá plynuleji bez dalších snímků.
+      const ks = 0.9 + off - d + 0.5, kf = 2.1 + off + wv * 0.5 - d + 0.5
+      if (ks >= 0.83) fo[at] = z
+      else if (ks > 0.17) fo[at] = mix(FOAM, z, ks >= 0.5 ? 0.66 : 0.33)
+      else if (kf >= 0.83) fo[at] = FOAM
+      else if (kf > 0.17) fo[at] = ((FOAM & 0x00ffffff) | ((kf >= 0.5 ? 0xb0 : 0x58) << 24)) >>> 0
       else if (d < 3.6 + off + wv && (px + (py >> 1) * 3 + f) % 5 < 2 && hash01(px >> 1, py, 71) < 0.6) fo[at] = RIPPLE
       else if (d < 5 + wv * 1.6) fo[at] = SHALLOW
     }

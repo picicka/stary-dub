@@ -4,21 +4,26 @@ import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { tileYield, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, unitAsleep, seasonOf, isWinter, isIce, isOpenWater } from '../game/rules.ts'
+import { tileYield, iceBound, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, unitAsleep, seasonOf, isWinter, isIce, isOpenWater, recommendJob, pathMap, maxMoves, neighbors } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
 import { elegy, sfx } from '../audio.ts'
 
 import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
-import { moveWalkers, syncRoutes } from './routeArt.ts'
+import { moveWalkers, playRoute, syncRoutes } from './routeArt.ts'
+import { siteScore } from '../game/ai.ts'
+import { routeYield, yieldText } from '../game/trade.ts'
 import { kinUnitName } from '../game/world.ts'
 import { roleOf } from '../game/roles.ts'
 import { shotFor } from './shots.ts'
 
 /** Druhy s drobnými výjevy a šance na výjev za jeden takt nečinné jednotky. */
-const KIN_GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume']
-const GAG_CHANCE = 0.002
+const KIN_GAGS = ['aur', 'khar', 'thal', 'sylv', 'tark', 'zahi', 'morv', 'lume', 'barb', 'free']
+/** Šance na výjev v jednom kroku oživení (170 ms): jedna jednotka ho předvede zhruba jednou za půl minuty. */
+const GAG_CHANCE = 0.005
+/** Šance na mrknutí v jednom kroku oživení: zhruba jednou za pět sekund. */
+const BLINK_CHANCE = 0.035
 
 import { cursorCss, type CursorKind } from './cursor.ts'
 
@@ -30,6 +35,9 @@ import * as textures from './textures.ts'
 import * as unitAnim from './unitAnim.ts'
 import { A, D_FOG, seaBorder, hash01, WATER_RANK, DECALS, EDGE_ENDS } from './mapData.ts'
 
+
+/** Pohled na mapu: práce pro hrabáče, pole ohrožená příští tah, území rodů. */
+export type Lens = '' | 'work' | 'danger' | 'owner' | 'trade' | 'settle'
 
 export interface MapHost {
   state: GameState
@@ -44,7 +52,7 @@ export interface MapHost {
   onUnitHit?(id: number, hp: number): void
 }
 
-export interface UnitView { /** Zimní spánek medvědů: tři stoupající „z“ a pomalý dech ležící jednotky. */ zzz?: Phaser.GameObjects.Image[]; nap?: Phaser.Tweens.Tween; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { /** Vločka u plavidla zamrzlého v ledu. */ ice?: Phaser.GameObjects.Image; /** Zimní spánek medvědů: tři stoupající „z“ a pomalý dech ležící jednotky. */ zzz?: Phaser.GameObjects.Image[]; nap?: Phaser.Time.TimerEvent; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; /** Má na jeden krok zavřené oči (mrknutí). */ blink?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
 
 export class MapScene extends Phaser.Scene {
@@ -188,6 +196,80 @@ export class MapScene extends Phaser.Scene {
       if (!this.yieldLayer?.active) this.yieldLayer = this.add.image(0, 0, 'yields').setOrigin(0, 0).setScale(1 / R).setDepth(D_FOG - 14)
     }
     this.yieldLayer.setVisible(true)
+  }
+
+  /** Pohled na mapu: barevné podbarvení polí pod jednotkami; přepíná se klávesou O nebo tlačítky nad mapkou. */
+  lens: Lens = ''
+  private lensMarks: Phaser.GameObjects.Image[] = []
+  setLens(l: Lens): void { this.lens = l; if (this.ready && this.host?.state) { this.syncLens(); syncRoutes(this) } }
+
+  private syncLens(): void {
+    for (const m of this.lensMarks) m.destroy()
+    this.lensMarks = []
+    // Obchodní stezky kreslí routeArt, tady se nepodbarvuje nic.
+    if (!this.lens || this.lens === 'trade') return
+    const s = this.host.state, my = this.host.me, me = s.players[my]
+    const put = (i: number, tint: number, alpha: number, frame = 'hex_mask') => {
+      const [, , px, py] = this.tilePos(i)
+      this.lensMarks.push(this.pic(px, py, A, frame).setOrigin(0, 0).setTint(tint).setAlpha(alpha).setDepth(D_FOG - 16))
+    }
+    if (this.lens === 'work') {
+      // Vlastní pole, kde mají hrabáči co dělat: zlatě surovina bez vylepšení, červeně oprava, zeleně ostatní práce.
+      for (let i = 0; i < s.tiles.length; i++) {
+        const t = s.tiles[i]
+        if (t.owner !== my) continue
+        const job = recommendJob(s, i, my)
+        if (!job) continue
+        const tint = job === 'repair' ? 0xff5a4a : t.res && resourceVisible(me, t.res) ? 0xffd23a : 0x7be08a
+        put(i, tint, 0.55); put(i, tint, 1, 'hex_worked')
+      }
+    } else if (this.lens === 'danger') {
+      // Kam příští tah dojde viditelné nepřátelské vojsko (sytě) a pole hned vedle, na která odtud zaútočí (slabě).
+      const reach = new Set<number>()
+      for (const u of s.units) {
+        if (u.owner === my || isCivilian(u) || !atWar(s, my, u.owner) || !me.visible[idx(s, u.x, u.y)]) continue
+        const mv = maxMoves(s, u), pm = pathMap(s, u, mv)
+        reach.add(idx(s, u.x, u.y))
+        for (let i = 0; i < s.tiles.length; i++) if (pm.dist[i] <= mv) reach.add(i)
+      }
+      const edge = new Set<number>()
+      for (const i of reach) for (const [x, y] of neighbors(s, i % s.W, (i / s.W) | 0)) { const j = idx(s, x, y); if (!reach.has(j)) edge.add(j) }
+      for (const i of reach) if (me.explored[i]) put(i, 0xff3b30, 0.5)
+      for (const i of edge) if (me.explored[i]) put(i, 0xff3b30, 0.2)
+    } else if (this.lens === 'settle') {
+      // Kde by šlo založit sídlo a jak dobré to místo je: stejné hodnocení, jakým se řídí počítač. Zeleně nejlepší, žlutě slušná, oranžově slabá.
+      const sites: [number, number][] = []
+      for (let i = 0; i < s.tiles.length; i++) {
+        if (!me.explored[i]) continue
+        const v = siteScore(s, my, i % s.W, (i / s.W) | 0)
+        if (v >= 0) sites.push([i, v])
+      }
+      // shortcut: barvy jsou poměrné mezi nejhorším a nejlepším místem na mapě (po třetinách), protože hodnocení bývá v úzkém pásmu; pevná stupnice by chtěla změřit rozložení hodnot.
+      const vals = sites.map(x => x[1]), lo = Math.min(...vals), span = Math.max(...vals) - lo || 1
+      for (const [i, v] of sites) { const q = (v - lo) / span; put(i, q >= 0.66 ? 0x5fe07a : q >= 0.33 ? 0xffd23a : 0xff8a3a, q >= 0.66 ? 0.6 : q >= 0.33 ? 0.45 : 0.3) }
+      // Hodnocení místa číslem: jedno plátno přes celou mapu, ať nevznikají stovky textů.
+      const R = 3
+      const w = (s.W * TILE_W + 16) * R, h = (s.H * ROW_H + 8) * R
+      let tex = this.textures.exists('sitenum') ? this.textures.get('sitenum') as Phaser.Textures.CanvasTexture : null
+      if (tex && (tex.width !== w || tex.height !== h)) { this.textures.remove('sitenum'); tex = null }
+      tex ??= this.textures.createCanvas('sitenum', w, h)!
+      const ctx = tex.getContext()
+      ctx.clearRect(0, 0, w, h)
+      ctx.font = `bold ${7 * R}px ${getComputedStyle(document.body).fontFamily}`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'
+      ctx.lineWidth = R * 1.5; ctx.strokeStyle = '#1a1426'; ctx.fillStyle = '#fff6d8'
+      for (const [i, v] of sites) { const [, , px, py] = this.tilePos(i), n = String(Math.round(v)); ctx.strokeText(n, (px + 16) * R, (py + 24) * R); ctx.fillText(n, (px + 16) * R, (py + 24) * R) }
+      tex.refresh()
+      this.lensMarks.push(this.add.image(0, 0, 'sitenum').setOrigin(0, 0).setScale(1 / R).setDepth(D_FOG - 15))
+    } else {
+      for (let i = 0; i < s.tiles.length; i++) {
+        const t = s.tiles[i]
+        if (t.owner < 0 || !me.explored[i]) continue
+        const c = t.city >= 0 ? s.cities.find(o => o.id === t.city) : undefined
+        const nat = c?.state || !s.players[t.owner] ? 'free' : s.players[t.owner].nation
+        put(i, NATIONS[nat as keyof typeof NATIONS]?.color ?? 0xaaaaaa, 0.45)
+      }
+    }
   }
 
   setGrid(on: boolean): void {
@@ -667,8 +749,10 @@ export class MapScene extends Phaser.Scene {
     } else if (t.t === 'hills') {
       // Pahorky: kopule se stínem, aby pahorkatina byla poznat i pod jednotkou a lesem.
       const hv = 1 + ((t.variant + x * 5 + y * 3) % 2)
-      const hd = this.fine && this.textures.get(A).has(`fh_hills_${hv}`)
-      const hf = hd ? `fh_hills_${hv}` : `f_hills_${hv}`
+      // V zimě jsou kopule zasněžené (`_s`), jinak by z bílé země trčely zelené.
+      const hs = this.season === 'winter' && this.textures.get(A).has(`f_hills_${hv}_s`) ? '_s' : ''
+      const hd = this.fine && this.textures.get(A).has(`fh_hills_${hv}${hs}`)
+      const hf = hd ? `fh_hills_${hv}${hs}` : `f_hills_${hv}${hs}`
       objs.push(this.add.image(px, py, this.sk(hf), hf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setFlipX((x + y) % 3 === 0).setDepth(d + 1))
     }
     // Řeky vedou po hranách pole; kreslí se nad hranicemi rodů.
@@ -719,7 +803,7 @@ export class MapScene extends Phaser.Scene {
     const size = city ? (city.pop < 4 ? 1 : city.pop < 8 ? 2 : 3) : 0
     const res = t.res && resourceVisible(me, t.res) ? t.res : ''
     const wonder = this.wonderTile === i
-    const oak = s.oaks?.find(o => o.tile === i), sling = s.slings?.find(o => o.tile === i)
+    const oak = s.oaks?.find(o => o.tile === i && (o.owner === me.id || !o.known || o.known.includes(me.id))), sling = s.slings?.find(o => o.tile === i)
     const wild = (t.wild ?? 0) >= s.turn
     // Prak s žaludem v kapse: nabitý a rod má dospělý dub.
     const loaded = !!sling && sling.ready <= s.turn && !!s.oaks?.some(o => o.owner === sling.owner && o.stage >= 3)
@@ -771,7 +855,8 @@ export class MapScene extends Phaser.Scene {
       ;(city.state?.guard ?? []).slice(0, 2).forEach((type, k) => {
         const frame = this.unitFrame(type, 'free')
         if (!this.textures.get(A).has(frame)) return
-        objs.push(this.pic(px + (k ? 28 : 4), py + (k ? 23 : 22), A, frame).setScale(this.unitScale(frame) * 0.8).setFlipX(!k).setDepth(d + 4.6))
+        // V plné velikosti jako jednotky kolem (dřív zmenšené na 80 %, tedy s jinak velkými body), proto stojí dál od středu.
+        objs.push(this.pic(px + (k ? 33 : -1), py + (k ? 24 : 23), A, frame).setScale(this.unitScale(frame)).setFlipX(!k).setDepth(d + 4.6))
       })
     } else {
       // Vypleněné vylepšení je ztmavlé a kouří se z něj.
@@ -869,7 +954,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Jemná podoba obrázku převedená z hotového (`h2_<jméno>`, viz art/hd2.px.js), pokud je jemná grafika zapnutá a existuje. */
-  private hd(frame: string): string { return this.fine && this.textures.get(A).has(`h2_${frame}`) ? `h2_${frame}` : frame }
+  hd(frame: string): string { return this.fine && this.textures.get(A).has(`h2_${frame}`) ? `h2_${frame}` : frame }
 
   /** Obrázek z atlasu; v jemné grafice jeho jemná podoba zmenšená na polovinu, takže zabírá stejné místo. */
   pic(x: number, y: number, key: string, frame: string): Phaser.GameObjects.Image {
@@ -950,6 +1035,7 @@ export class MapScene extends Phaser.Scene {
     this.syncBorders()
     this.syncUnits()
     this.syncYields()
+    this.syncLens()
   }
 
   private syncBorders(): void {
@@ -1094,9 +1180,16 @@ export class MapScene extends Phaser.Scene {
     }
     // Vybraná jednotka přešlapuje pořád, ostatní se jednou za čas zhoupnou; plavidla se kolébají na vlnách.
     if (!this.playing) for (const [id, v] of this.units) {
+      // Mrknutí trvá jeden krok: oči se zase otevřou, i kdyby jednotka mezitím začala pracovat.
+      if (v.blink) { v.blink = false; if (!v.gagging && v.spr.frame.name === this.poseFrame(v.key, 'b')) v.spr.setFrame(v.key) }
       if (v.work || v.gagging) continue
-      // Čas od času si zvíře, které zrovna nic nedělá, uleví po svém (asi jednou za minutu).
+      // Čas od času si zvíře, které zrovna nic nedělá, uleví po svém (asi jednou za půl minuty).
       if (v.kin && id !== this.selId && v.c.visible && Math.random() < GAG_CHANCE && view.contains(v.c.x, v.c.y)) { unitAnim.gag(this, v, v.kin); continue }
+      // Mrknutí: snímek se zavřenýma očima na jeden krok. Má ho každé zvíře, kterému jsou oči vidět.
+      if (!v.lift && v.c.visible && Math.random() < BLINK_CHANCE && view.contains(v.c.x, v.c.y)) {
+        const shut = this.poseFrame(v.key, 'b')
+        if (v.spr.frame.name === v.key && this.textures.get(A).has(shut)) { v.spr.setFrame(shut); v.blink = true }
+      }
       if (v.lift) {
         // Sova nad vodou visí ve vzduchu a mává křídly.
         const cut = v.key.lastIndexOf('_'), fr = `${v.key.slice(0, cut)}_w${tick % 2 ? 1 : 2}${v.key.slice(cut)}`
@@ -1148,6 +1241,10 @@ export class MapScene extends Phaser.Scene {
    * loď se houpe. Stín zůstává na zemi, zvedá se jen postava.
    */
   stride(v: UnitView, dur: number, gait: unitAnim.Gait): void { unitAnim.stride(this, v, dur, gait) }
+  /** Snímek pózy téže jednotky (`b` mrknutí, `g1`/`g2` výjev): značka patří před příponu rodu. */
+  private poseFrame(key: string, tag: string): string { const cut = key.lastIndexOf('_'); return `${key.slice(0, cut)}_${tag}${key.slice(cut)}` }
+  /** Spustí výjev jednotky hned (náhledy a zkoušení); `kin` = čí výjev, jinak podle jejího rodu. */
+  gagNow(id: number, kin?: string): void { const v = this.units.get(id); if (v) unitAnim.gag(this, v, kin ?? v.kin ?? '') }
 
   // ------------------------------------------------------------ jednotky
 
@@ -1258,13 +1355,14 @@ export class MapScene extends Phaser.Scene {
     const [px, py] = this.unitXY(u)
     v.c.setPosition(px, py).setDepth(u.y * 10 + (this.inTower(u) ? 4 : ({ eng: 5, civ: 6, mil: 7 } as const)[slotOf(u)])).setVisible(this.unitVisible(u))
     const inCity = s.cities.some(c => c.x === u.x && c.y === u.y)
-    v.c.setScale(inCity ? 0.82 : 1)
-    if (inCity) v.c.setPosition(px + 6, py + 5)
+    // Jednotka v sídle se nezmenšuje (měla by jinak velké body než sídlo), jen stojí stranou před ním.
+    if (inCity) v.c.setPosition(px + 9, py + 6)
     this.showHp(v, u.hp)
     // Sova nad vodou zůstává ve vzduchu; jinde po doletu dosedne.
     v.lift = kin(s.players[u.owner], 'lume') && isEmbarked(s, u) ? -7 : 0
     // Drobné výjevy mají jen živá zvířata na souši: ne stroje, vory ani plavci.
-    const pn = s.players[u.owner].nation
+    // Veverka zlodějka patří k havěti, ale je to veverka: má výjev svobodných kmenů (zahrabává žalud).
+    const pn = UNITS[u.type].thief ? 'free' : s.players[u.owner].nation
     v.kin = KIN_GAGS.includes(pn) && !isNaval(u) && !isEmbarked(s, u) && !UNITS[u.type].siege ? pn : undefined
     v.spr.y = v.lift
     const spent = u.owner === this.host.me && u.moves <= 0
@@ -1332,12 +1430,22 @@ export class MapScene extends Phaser.Scene {
       v.fort.setTint(u.fortWait ? 0x8f96aa : 0xffffff)
     }
     v.fort?.setVisible(fort)
+    // Plavidlo zamrzlé v ledu má u trupu vločku, dokud led nepovolí.
+    const ice = iceBound(s, u)
+    if (ice && !v.ice) { v.ice = this.pic(11, 7, A, 'mk_ice'); v.c.add(v.ice) }
+    v.ice?.setVisible(ice)
+    if (ice && fort) v.fort?.setPosition(-10, 8); else v.fort?.setPosition(10, 8)
     // Medvědi v zimním spánku: nad každou spící jednotkou stoupají „z“ (civilní jednotky nespí).
     const zzz = unitAsleep(s, u)
     // Spáč leží a pomalu oddychuje (viz frameOf); po probuzení se dech zastaví.
     const lying = zzz && this.sleeps(u)
-    if (lying && !v.nap && !this.calm) v.nap = this.tweens.add({ targets: v.spr, scaleY: { from: v.spr.scaleY, to: v.spr.scaleY * 1.07 }, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
-    if (!lying && v.nap) { v.nap.stop(); v.nap = undefined; v.spr.setScale(this.unitScale(v.key)) }
+    // Dech jsou dva kreslené snímky (nádech `_n` zvedne hřbet o bod), ne roztahování obrázku.
+    if (lying && !v.nap && !this.calm) v.nap = this.time.addEvent({ delay: 1500, loop: true, callback: () => {
+      const breath = this.poseFrame(v.key, 'n')
+      if (!v.spr.active || !this.textures.get(A).has(breath)) return
+      v.spr.setFrame(v.spr.frame.name === breath ? v.key : breath)
+    } })
+    if (!lying && v.nap) { v.nap.remove(); v.nap = undefined; if (v.spr.active) v.spr.setFrame(v.key) }
     if (zzz && !v.zzz) {
       v.zzz = [0, 1, 2].map(k => {
         const z = this.pic(5 + k * 3, -9 - k * 5, A, 'mk_z'), base = z.scaleX
@@ -1699,9 +1807,19 @@ export class MapScene extends Phaser.Scene {
             await this.lob(fx, fy - 4, tx, ty - 4, shot.frame, shot.n, (shot.n === 1 ? 420 : 300) * sp, shot.arc, shot.spin)
           } else if (v) {
             const ox = v.c.x, oy = v.c.y, dir = tx < fx ? -1 : 1
-            // Nápřah dozadu, výpad s náklonem do úderu a máchnutí zbraní před útočníkem.
-            await this.tween({ targets: v.spr, angle: -14 * dir, duration: 80 * sp, ease: 'Quad.easeOut' })
-            this.tweens.add({ targets: v.spr, angle: 20 * dir, duration: 90 * sp, ease: 'Quad.easeIn', onComplete: () => { this.tweens.add({ targets: v.spr, angle: 0, duration: 160 * sp, ease: 'Quad.easeOut' }) } })
+            // Nápřah a výpad jsou kreslené pózy (`_a1` přikrčení či záklon, `_a2` skok či předklon; sova a jezdec mají
+            // místo výpadu snímek křídel či cvalu). Kdo je nemá, nakloní se postaru natočením obrázku.
+            const hasF = (f: string) => this.textures.get(A).has(f)
+            const windup = this.poseFrame(v.key, 'a1'), lunge = [this.poseFrame(v.key, 'a2'), this.poseFrame(v.key, 'w1')].find(hasF)
+            if (!this.calm && !v.gagging && lunge) {
+              if (hasF(windup)) v.spr.setFrame(windup)
+              await this.tween({ targets: v.spr, x: -2 * dir, duration: 90 * sp, ease: 'Quad.easeOut' })
+              v.spr.setFrame(lunge); v.spr.x = 0
+              this.time.delayedCall(230 * sp, () => { if (v.spr.active && v.spr.frame.name === lunge) v.spr.setFrame(v.key) })
+            } else {
+              await this.tween({ targets: v.spr, angle: -14 * dir, duration: 80 * sp, ease: 'Quad.easeOut' })
+              this.tweens.add({ targets: v.spr, angle: 20 * dir, duration: 90 * sp, ease: 'Quad.easeIn', onComplete: () => { this.tweens.add({ targets: v.spr, angle: 0, duration: 160 * sp, ease: 'Quad.easeOut' }) } })
+            }
             await this.tween({ targets: v.c, x: ox + (tx - fx) * 0.55, y: oy + (ty - fy) * 0.55, duration: 90 * sp, ease: 'Quad.easeIn' })
             if (!this.calm) {
               const hd = this.fine && this.textures.get(A).has('h2_fx_slash_0')
@@ -1790,6 +1908,17 @@ export class MapScene extends Phaser.Scene {
             // Všichni z brlohu jdou naráz, na doběhnutí se nečeká.
             this.tweens.add({ targets: v.c, x: cx, y: cy, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => v.c.destroy() })
           } else v.c.destroy()
+        } else if (ev.e === 'route') {
+          // Nová obchodní stezka: vidí ji majitel, majitel cíle a kdo na cíl dohlédne.
+          const s = this.host.state
+          const to = s.cities.find(c => c.id === ev.to), r = s.routes.find(o => o.owner === ev.owner && o.from === ev.from && o.to === ev.to)
+          if (!to || !r || !(ev.owner === this.host.me || to.owner === this.host.me || this.seen(to.x, to.y))) continue
+          const ms = playRoute(this, ev)
+          if (!ms) continue
+          await this.wait(ms * sp)
+          const [cx, cy] = hexCenter(to.x, to.y)
+          this.fx('smoke', 'fx_smoke_0', cx, cy - 4)
+          if (ev.owner === this.host.me) this.floater?.(cx, cy - 16, `${yieldText(routeYield(s, r))} za tah`, '#ffd23a')
         } else if (ev.e === 'found') {
           if (!this.seen(ev.x, ev.y)) continue
           const [cx, cy] = hexCenter(ev.x, ev.y)

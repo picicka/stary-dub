@@ -87,7 +87,7 @@ test('počítač: s jednotkou, která není opevněná, ani s posádkou města s
   assert.deepEqual([block.x, block.y], row[1], 'jednotka, která se sama ještě může hnout, zůstává')
 })
 
-// ---------------------------------------------------------------- flotila a loďstvo
+// ---------------------------------------------------------------- flotila a vorstvo
 import { mergeBlock, mergeUnits, splitBlock, splitUnit, unitSize, formationName, isWater, neighbors } from '../src/game/rules.ts'
 
 /** Dvě (nebo tři) sousední pole pobřežní vody u města hráče 0, nebo null, když u města žádná taková nejsou. */
@@ -102,7 +102,7 @@ function sea(n: number) {
   return null
 }
 
-test('plavidla: dvě stejné plavidla se s Hvězdnou plavbou spojí ve flotilu, tři s Loďařstvím v loďstvo', () => {
+test('plavidla: dvě stejné plavidla se s Hvězdnou plavbou spojí ve flotilu, tři s Loďařstvím ve vorstvo', () => {
   const f = sea(3)
   assert.ok(f, 'mapa má u města vodu')
   const { s, spots } = f!
@@ -117,7 +117,7 @@ test('plavidla: dvě stejné plavidla se s Hvězdnou plavbou spojí ve flotilu, 
   s.players[0].techs.push('shipbuilding')
   assert.ok(mergeUnits(s, c3, a))
   assert.equal(unitSize(a), 3)
-  assert.equal(formationName(3, true), 'Loďstvo')
+  assert.equal(formationName(3, true), 'Vorstvo')
 })
 
 test('plavidla: galéru s triérou spojit nejde a flotila se rozdělí zpátky na vodu', () => {

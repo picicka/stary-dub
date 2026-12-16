@@ -65,7 +65,7 @@ export const PROJECTS: Record<ProjectId, ProjectDef> = {
 export type BuildingId =
   | 'monument' | 'granary' | 'workshop' | 'market' | 'library' | 'walls' | 'barracks'
   | 'temple' | 'aqueduct' | 'academy' | 'court' | 'harbor' | 'bastion' | 'bank' | 'wonder' | 'oak' | 'sling'
-  | 'caravanserai' | 'armory' | 'shipyard' | 'guildhall' | 'university' | 'amphitheater' | 'observatory' | 'sewer' | 'mill' | 'dryer' | 'sawmill' | 'pantry'
+  | 'caravanserai' | 'armory' | 'shipyard' | 'guildhall' | 'university' | 'amphitheater' | 'observatory' | 'sewer' | 'mill' | 'dryer' | 'sawmill' | 'pantry' | 'shelter'
 export type TechId =
   | 'agriculture' | 'husbandry' | 'mining' | 'archery'
   | 'pottery' | 'bronze' | 'writing' | 'wheel' | 'masonry' | 'forestry'
@@ -194,6 +194,10 @@ export const TUNE = {
   cityHp: 200,
   cityHeal: 10,
   /** Roční období (viz SEASON v rules.ts). Vypíná se jen pro srovnání v testech a měření; medvědí zimní spánek platí dál. */
+  /** Strom na poli, které získá jiný rod, připadne jemu (false = strom zaniká). */
+  oakCapture: true,
+  /** Pachová značka sazenici neprozradí (false = rod se značkou o ní ví hned). */
+  oakHidden: true,
   seasons: true,
   /** Vlastní pravidla druhů (hráze, smečka, zásoby, zimní spánek…). Vypíná se jen pro srovnání v testech a měření. */
   kin: true,
@@ -211,9 +215,15 @@ export const ROAD = { name: 'Stezka', verb: 'Vyšlapat stezku', turns: 2, rough:
  */
 export const TRADE = {
   tech: 'currency' as TechId,
-  base: 1, distStep: 5, distMax: 3, resMax: 3, foreign: 2, partner: 1,
+  base: 2, distStep: 5, distMax: 3, resMax: 3, foreign: 2, partner: 2,
+  /** Stezka do cizího rodu vynáší víc, když s ním máte pachovou značku a otevřené hranice. */
+  embassy: 1, open: 1,
+  /** Stezka do svobodného kmene: tolik toho, čím kmen je, pro výchozí sídlo, a bod vztahu jednou za `tribeRel` tahů (do hranice spojenectví). */
+  tribe: 2, tribeRel: 8,
+  /** Zdrojů strategické suroviny, které přiveze stezka do cizího sídla s ložiskem (0 = vypnuto); 1 = vlastní stezka do sídla rodu je smlouva, kterou válka porušuje. */
+  carry: 1, treaty: 1,
   /** Počet stezek rodu: `slots` + jedna za každý karavanseraj. */
-  slots: 1, slotBuilding: 'caravanserai' as BuildingId,
+  slots: 2, slotBuilding: 'caravanserai' as BuildingId,
   /** Nejdelší trasa v polích. */
   maxPath: 40,
   /** Přepadení: kořist v žaludech a na kolik tahů stezka přestane vynášet. */
@@ -278,7 +288,7 @@ export interface UnitDef {
 
 export const UNITS: Record<UnitId, UnitDef> = {
   settler: { name: 'Stěhovaví', desc: 'Založí nové město.', cost: 62, move: 2, str: 0, civilian: true },
-  trader: { name: 'Krosnář', desc: 'Dojde k jinému sídlu a založí obchodní stezku ze sídla, kde vznikl. Stezka pak každý tah vynáší žaludy.', cost: 40, move: 2, str: 0, civilian: true, tech: 'currency' },
+  trader: { name: 'Krosnář', desc: 'Dojde k jinému sídlu a založí obchodní stezku ze sídla, kde vznikl. Stezka pak každý tah vynáší žaludy; ze svobodného kmene nosí i to, čím kmen je, a sbližuje vás s ním.', cost: 40, move: 2, str: 0, civilian: true, tech: 'currency' },
   worker: { name: 'Hrabáči', desc: 'Vylepšují pole, stavějí stezky a opravují, co nepřítel vyplenil.', cost: 45, move: 2, str: 0, civilian: true },
   scout: { name: 'Čenich', desc: 'Rychlý průzkumník, terén ho nezpomaluje.', cost: 22, move: 3, str: 5, ignoreTerrain: true, sight: 3, upgrade: ['horseman'] },
   warrior: { name: 'Rváč', desc: 'Základní pěchota.', cost: 28, move: 2, str: 8, upgrade: ['swordsman', 'spearman'] },
@@ -299,7 +309,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
   ram: { name: 'Kláda', desc: 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která ji kryje. Stojí-li hned u nepřátelského města, má vaše pěchota při útoku na to město +50 % síly, palisády od ní berou plnou ránu a vaše jednotky hned u města mají +50 % obrany.', cost: 40, move: 2, str: 4, tech: 'bronze', siege: true, engine: true, ram: true, upgrade: ['tower'] },
   tower: { name: 'Posed', desc: 'Do boje nejde a jezdí s pěchotou: smí stát na jednom poli s bojovou jednotkou, která z něj vykukuje. Ta při útoku na sousední město přeleze palisády – rána jde rovnou na obránce a palisády městu nepřidají obranu. Proti odvetě i vrhům z palisád se navíc brání o 50 % lépe.', cost: 64, move: 2, str: 6, tech: 'engineering', siege: true, engine: true, tower: true },
   manatarms: { name: 'Pancéřník', desc: 'Pěchota v plném krunýři, nejsilnější v boji zblízka. Vyžaduje křemen. +25 % proti pěchotě s bodci.', cost: 84, move: 2, str: 20, tech: 'steel', needs: 'iron', antiSpear: true },
-  knight: { name: 'Kopiník na kozlu', desc: 'Těžký rychlý útočník. Vyžaduje kozly.', cost: 88, move: 4, str: 21, mounted: true, tech: 'chivalry', needs: 'horses' },
+  knight: { name: 'Trkač na kozlu', desc: 'Těžký rychlý útočník. Vyžaduje kozly.', cost: 88, move: 4, str: 21, mounted: true, tech: 'chivalry', needs: 'horses' },
   trebuchet: { name: 'Velký prak', desc: 'Těžké dobývání na dálku s dostřelem 3 pole: trojnásobný účinek proti městům, proti jednotkám poloviční.', cost: 98, move: 2, str: 5, ranged: 13, range: 3, tech: 'siegecraft', siege: true },
   squirrel: { name: 'Veverka', desc: 'Havěť z lesa: nebojuje, jen krade žaludy u sídel. Kdo ji chytí, dostane všechno, co nakradla.', cost: 0, move: 3, str: 3, ignoreTerrain: true, thief: true, nation: 'barb' },
   swan: { name: 'Labuť', desc: 'Havěť z vody: přiveze krysáky nebo veverku a pak žere jídlo ze břehu, dokud ji někdo nezabije. Sama neútočí, ale brání se; zblízka na ni dosáhne i pěšák ze břehu.', cost: 0, move: 4, str: 4, naval: true, swan: true, nation: 'barb' },
@@ -307,14 +317,16 @@ export const UNITS: Record<UnitId, UnitDef> = {
   trireme: { name: 'Velký vor', desc: 'Těžké plavidlo se střelci: vrhá na 2 pole, i na břeh a na města. Smí na hlubinu.', cost: 76, move: 5, str: 12, ranged: 11, range: 2, tech: 'navigation', naval: true, ocean: true, sight: 3 },
 }
 
-export interface BuildingDef { name: string; desc: string; cost: number; tech?: TechId; maint: number }
+export interface BuildingDef { name: string; desc: string; cost: number; tech?: TechId; maint: number; /** Přestavba: stavba jde postavit jen v sídle, kde stojí tato nižší stavba téže řady. Nižší stavba zůstává a její účinek platí dál; sídlo jen ukazuje nejvyšší stupeň řady. */ upgrades?: BuildingId }
 // Ceny rostou se stupněm výzkumu rychleji než výroba měst: stavby do 2. stupně jsou levné (30–60), od 3. stupně
 // zdražují (zhruba +25 %, +50 %, +80 % a +110 % proti původní řadě), aby pozdní stavba trvala městu podobně dlouho
-// jako raná a byla dražší než jednotka téhož stupně. Hlídá to tests/costs.test.ts.
+// jako raná a byla dražší než jednotka téhož stupně. Přestavby (`upgrades`) nižší stavby stojí zhruba polovinu:
+// sídlo už za základ řady zaplatilo a pozdních staveb bylo víc, než se stihlo postavit (měření v NAPADY.md, 14. 12. 2026).
+// Hlídá to tests/costs.test.ts.
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   monument: { name: 'Totem', desc: '+2 kultura (rychlejší růst hranic).', cost: 30, maint: 0 },
-  granary: { name: 'Zásobárna', desc: '+2 jídlo.', cost: 48, tech: 'pottery', maint: 1 },
-  workshop: { name: 'Hrabárna', desc: '+2 výroba.', cost: 60, tech: 'wheel', maint: 1 },
+  granary: { name: 'Zásobárna', desc: '+2 jídlo.', cost: 48, tech: 'agriculture', maint: 1 },
+  workshop: { name: 'Hrabárna', desc: '+2 výroba.', cost: 60, tech: 'mining', maint: 1 },
   mill: { name: 'Vodní mlýnek', desc: '+1 výroba z každého obdělávaného pole u řeky. Jen ve městě u řeky.', cost: 56, tech: 'wheel', maint: 1 },
   market: { name: 'Trh pod lípou', desc: '+2 žaludy a +25 % žaludů města.', cost: 82, tech: 'currency', maint: 0 },
   library: { name: 'Síň svitků', desc: '+3 věda.', cost: 58, tech: 'writing', maint: 1 },
@@ -322,25 +334,26 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   barracks: { name: 'Cvičiště', desc: 'Nové jednotky jsou veteráni (+15 % síla).', cost: 65, tech: 'tactics', maint: 1 },
   temple: { name: 'Svatyně', desc: '+3 kultura, +1 žalud.', cost: 70, tech: 'mysticism', maint: 0 },
   aqueduct: { name: 'Strouha', desc: 'Město smí růst přes 6 obyvatel (u řeky přes 8) až do 12. Po růstu zůstane městu 40 % zásob jídla.', cost: 98, tech: 'construction', maint: 1 },
-  academy: { name: 'Sovinec', desc: '+3 věda a +15 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
+  academy: { name: 'Dutina mudrců', desc: '+3 věda a +15 % vědy města.', cost: 132, tech: 'philosophy', maint: 1 },
   court: { name: 'Sněmovní pařez', desc: '+4 žaludy.', cost: 105, tech: 'law', maint: 0 },
   harbor: { name: 'Přístaviště', desc: '+1 jídlo z každého obdělávaného vodního pole a +2 žaludy. Jen v pobřežním městě.', cost: 54, tech: 'sailing', maint: 1 },
-  bastion: { name: 'Trnitý val', desc: 'Dalších 100 bodů palisád a +25 % obrana města. Vyžaduje palisády.', cost: 150, tech: 'engineering', maint: 1 },
-  bank: { name: 'Žaludnice', desc: '+3 žaludy a +20 % žaludů města.', cost: 194, tech: 'banking', maint: 0 },
+  bastion: { name: 'Trnitý val', desc: 'Dalších 100 bodů palisád a +25 % obrana města.', cost: 150, tech: 'engineering', maint: 1, upgrades: 'walls' },
+  bank: { name: 'Žaludnice', desc: '+3 žaludy a +20 % žaludů města.', cost: 105, tech: 'banking', maint: 0, upgrades: 'market' },
   caravanserai: { name: 'Hospoda u stezky', desc: '+3 žaludy, je-li město spojené stezkou, řekou nebo přístavištěm s hlavním městem. Rod smí mít o jednu obchodní stezku víc.', cost: 105, tech: 'commerce', maint: 0 },
-  armory: { name: 'Zbrojná nora', desc: 'Nové bojové jednotky začínají s 10 zkušenostmi.', cost: 120, tech: 'armory', maint: 1 },
+  armory: { name: 'Zbrojná nora', desc: 'Nové bojové jednotky začínají s 10 zkušenostmi.', cost: 66, tech: 'armory', maint: 1, upgrades: 'barracks' },
   shipyard: { name: 'Vorárna', desc: 'Plavidla se tu stavějí o polovinu rychleji. Jen v pobřežním městě.', cost: 114, tech: 'shipbuilding', maint: 1 },
   guildhall: { name: 'Řemeslné doupě', desc: '+2 výroba a +1 výroba za každé 4 obyvatele.', cost: 172, tech: 'guilds', maint: 1 },
-  university: { name: 'Vysoká síň', desc: '+3 věda a +2 výroba (učni).', cost: 198, tech: 'education', maint: 2 },
-  amphitheater: { name: 'Zpěvná mýtina', desc: '+4 kultura.', cost: 210, tech: 'architecture', maint: 1 },
+  university: { name: 'Vysoká síň', desc: '+3 věda a +2 výroba (učni).', cost: 100, tech: 'education', maint: 2, upgrades: 'library' },
+  amphitheater: { name: 'Zpěvná mýtina', desc: '+4 kultura.', cost: 108, tech: 'architecture', maint: 1, upgrades: 'temple' },
   observatory: { name: 'Hvězdná větev', desc: '+2 věda; další +2, stojí-li město na pahorkatině nebo hned u hor.', cost: 218, tech: 'astronomy', maint: 1 },
-  dryer: { name: 'Sušárna', desc: '+1 jídlo z každého obdělávaného záhonu a ohrady.', cost: 116, tech: 'irrigation', maint: 1 },
+  dryer: { name: 'Sušárna', desc: '+1 jídlo z každého obdělávaného záhonu a ohrady.', cost: 60, tech: 'pottery', maint: 1 },
   sawmill: { name: 'Pila', desc: '+1 výroba z každé obdělávané dřevárny a lomu.', cost: 124, tech: 'math', maint: 1 },
-  pantry: { name: 'Zimní spíž', desc: '+3 jídlo. V zimě město nepřijde hladem o obyvatele.', cost: 160, tech: 'engineering', maint: 1 },
-  sewer: { name: 'Odvodňovací stoka', desc: 'Město smí růst přes 12 obyvatel. Vyžaduje strouhu.', cost: 198, tech: 'engineering', maint: 1 },
+  pantry: { name: 'Zimní spíž', desc: '+3 jídlo. V zimě město nepřijde hladem o obyvatele.', cost: 86, tech: 'engineering', maint: 1, upgrades: 'granary' },
+  sewer: { name: 'Odvodňovací stoka', desc: 'Město smí růst přes 12 obyvatel.', cost: 198, tech: 'engineering', maint: 1, upgrades: 'aqueduct' },
+  shelter: { name: 'Kryt pod kořeny', desc: 'Obří žalud vezme sídlu jen 3\u00a0obyvatele místo 6, sídlo po zásahu nezanikne a přijde jen o\u00a0palisády, ne o\u00a0další stavby.', cost: 200, tech: 'architecture', maint: 1 },
   wonder: { name: 'Velký sněm', desc: 'Div hvozdu. Stavět se nedá; stojí jen v Dubové tvrzi, a kdo ji dobude a udrží 15 tahů, vyhrává.', cost: 800, tech: 'calendar', maint: 0 },
-  oak: { name: 'Projekt Starý dub', desc: 'Sídlo zasadí na svém území Starý dub. Dorůstá ve třech stupních po 3 tazích (v zimě neroste) a je vidět všem. Dospělý dub dává rodu obří žaludy pro žaludové praky. Rod smí mít jeden; nepřítel ho může pokácet. Pozor: dokud strom roste, soupeři na dosah proti němu vytáhnou do války bez ohledu na smlouvy. Vojsko si připravte předem.', cost: 500, tech: 'calendar', maint: 0 },
-  sling: { name: 'Velký žaludový prak', desc: 'Nepohyblivý prak na poli u sídla. S dospělým Starým dubem dostřelí obřím žaludem kamkoli na mapě: zásah zničí jednotky, sídlu vezme 6 obyvatel a palisády a kraj zaroste houštím. Odpal stojí 120 žaludů a prak se pak 5 tahů nabíjí. Praků smí být víc.', cost: 200, tech: 'astronomy', maint: 0 },
+  oak: { name: 'Projekt Starý dub', desc: 'Vědecký projekt, ne stavba: zakládá se ve výzkumu. Sazenici zasadíte hned na kterékoli volné pole svého území a roste vědou rodu místo výzkumu, ve třech stupních. Stojí 600 vědy a 8 žaludů za každý tah; bez žaludů projekt stojí, ale nehroutí se. V zimě strom neroste a věda projektu se mění na žaludy (1 žalud za 2 vědy). Sazenice je tajemství: ví o ní jen spojenec a kdo na ni dohlédne; dospělý dub vidí všichni. Dospělý dub dává rodu obří žaludy pro žaludové praky. Rod smí mít jeden; nepřátelské pěší vojsko ho může pokácet i s vloženou vědou a kdo získá pole pod ním, získá i strom. Pozor: soupeři na dosah, kteří se o rostoucím stromu dozvědí, proti němu vytáhnou do války; lovci stromů i přes smlouvy. Vojsko si připravte předem a cizí čenichy držte dál.', cost: 500, tech: 'calendar', maint: 0 },
+  sling: { name: 'Velký žaludový prak', desc: 'Nepohyblivý prak: vyrobí ho sídlo a postavíte ho na kterékoli volné pole svého území. S dospělým Starým dubem dostřelí obřím žaludem kamkoli na mapě: zásah zničí jednotky, sídlu vezme 6 obyvatel a palisády a kraj zaroste houštím. Odpal stojí 120 žaludů a prak se pak 5 tahů nabíjí. Praků smí být víc.', cost: 200, tech: 'astronomy', maint: 0 },
 }
 
 /**
@@ -359,7 +372,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 export const SQUIRREL = { from: 15, every: { easy: 16, normal: 11, hard: 9, brutal: 7 }, rich: 30, share: 0.1, min: 5, max: 25, bag: 2, reach: 12, lost: 6 }
 /** Labuť: kolik jídla sežere za každé sousední pole břehu, jak daleko od sídla se drží (ne hned vedle něj) a jak často místo krysáků přiveze veverku. */
 export const SWAN = { eat: 2, away: 2, squirrel: 0.35 }
-export const OAK = { stages: 3, stageTurns: 3, shot: 120, reload: 5, pop: 6, splash: 60, wild: 10, ruin: 2, attFirst: -20, attNext: -10 }
+/** `shelterPop`: tolik obyvatel vezme zásah sídlu s Krytem pod kořeny (a sídlo nezanikne). `scoreStage`, `scoreRaze`: body do skóre za každý stupeň vlastního stromu a za každé sídlo srovnané se zemí. */
+/** `cost` = věda na celý projekt (v běžné hře; s délkou hry se mění jako technologie), `fee` = žaludy za každý tah, kdy projekt běží, `winterRate` = kolik žaludů dá v zimě jedna věda projektu. */
+export const OAK = { stages: 3, cost: 600, fee: 8, winterRate: 0.5, shot: 120, reload: 5, pop: 6, splash: 60, wild: 10, ruin: 2, attFirst: -20, attNext: -10, shelterPop: 3, scoreStage: 10, scoreRaze: 20 }
 export const OAK_STAGES = ['Sazenice', 'Doubek', 'Dub', 'Starý dub']
 
 /** Věda města: tolik za obyvatele (zaokrouhleno nahoru), pevný přínos knihovny a univerzity, díl, o který vědu města zvedá akademie, a soví přídavek za síň svitků a svatyni (pevná věda a díl vědy sídla za každou). */
@@ -396,7 +411,7 @@ export const EUREKA: Partial<Record<TechId, string>> = {
   irrigation: 'Mějte tři záhony.',
   law: 'Mějte čtyři města.',
   shipbuilding: 'Mějte dvě plavidla.',
-  education: 'Postavte sovinec.',
+  education: 'Postavte dutinu mudrců.',
   steel: 'Mějte lom na křemeni.',
   engineering: 'Postavte strouhu.',
   guilds: 'Mějte tři trhové vsi.',
@@ -407,14 +422,14 @@ export const EUREKA: Partial<Record<TechId, string>> = {
   banking: 'Nastřádejte 300 žaludů.',
   calendar: 'Postavte hvězdnou větev.',
 }
-/** Běžná délka hry; ceny výzkumu jsou nastavené na ni a s jinou délkou se úměrně mění. */
-export const BASE_TURNS = 160
+/** Běžná délka hry; ceny výzkumu jsou nastavené na ni a s jinou délkou se úměrně mění. Do 14. 12. 2026 to bylo 160 tahů při stejných cenách: strom výzkumu končí kolem 150. tahu a posledních 50 tahů je na Starý dub a praky. */
+export const BASE_TURNS = 200
 /** Volby délky hry v nové hře. */
 export const GAME_LENGTHS: [number, string, string][] = [
-  [100, 'Krátká', 'Rychlá partie: výzkum je o třetinu levnější.'],
-  [160, 'Běžná', 'Výchozí tempo.'],
-  [220, 'Dlouhá', 'Výzkum je o třetinu dražší, na každý věk je víc času.'],
-  [300, 'Epická', 'Výzkum je skoro dvakrát dražší; války a stavby mají v každém věku dost prostoru.'],
+  [100, 'Krátká', 'Rychlá partie: výzkum je o polovinu levnější.'],
+  [200, 'Běžná', 'Výchozí tempo: strom výzkumu vystačí zhruba na tři čtvrtiny hry, závěr patří Starému dubu a žaludovým prakům.'],
+  [250, 'Dlouhá', 'Výzkum je o čtvrtinu dražší, na každý věk je víc času.'],
+  [300, 'Epická', 'Výzkum je o polovinu dražší; války a stavby mají v každém věku dost prostoru.'],
 ]
 /**
  * Rodová stavba: obdoba běžné stavby, kterou rod staví místo ní. V seznamu staveb města je uložená pod jménem běžné stavby
@@ -439,55 +454,80 @@ export function nationBuilding(nation: NationId | undefined, id: BuildingId): Na
 /** Jméno obrázku stavby (bez přípony): národní stavba má vlastní `b_n_<národ>`. */
 export const buildingIcon = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id) ? `b_n_${nation}` : `b_${id}`
 export const buildingName = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id)?.name ?? BUILDINGS[id].name
-export const buildingDesc = (id: BuildingId, nation?: NationId): string => nationBuilding(nation, id)?.desc ?? BUILDINGS[id].desc
+export const buildingDesc = (id: BuildingId, nation?: NationId): string => (nationBuilding(nation, id)?.desc ?? BUILDINGS[id].desc) + upgradeNote(id, nation)
+/** Dovětek popisu přestavby: kterou stavbu sídlo potřebuje a že o její účinek nepřijde. */
+export const upgradeNote = (id: BuildingId, nation?: NationId): string => { const u = BUILDINGS[id].upgrades; return u ? ` Přestavba: jde postavit jen v sídle se stavbou ${buildingName(u, nation)}; její účinek zůstává a tento se k němu přičte.` : '' }
+/** Stavby sídla, jak je ukazuje rozhraní: z každé řady přestaveb jen nejvyšší stojící stupeň. */
+export const shownBuildings = (built: BuildingId[]): BuildingId[] => built.filter(b => !built.some(o => BUILDINGS[o].upgrades === b))
+/** Nižší stupně řady pod stavbou `id` (od nejbližšího), které v sídle stojí. */
+export function upgradeBases(id: BuildingId, built: BuildingId[]): BuildingId[] { const out: BuildingId[] = []; for (let u = BUILDINGS[id].upgrades; u && built.includes(u); u = BUILDINGS[u].upgrades) out.push(u); return out }
 
 /** Rodová jednotka nestárne: za každý věk, o který rod pokročil za věk jejího objevu, má o tento díl víc síly i ceny. */
 export const UNIQUE_SCALE = 0.2
 
 export interface TechDef { name: string; tier: number; row: number; cost: number; req: TechId[]; unlocks: string; /** Lze zkoumat opakovaně; každé další kolo je dražší. */ repeat?: boolean }
-const C = [0, 20, 45, 80, 125, 190, 280, 380, 500]
+/**
+ * Cena technologie podle sloupce stromu (1–9) a opakovatelné Správy hvozdu (10). Ke Kalendáři hvozdu vede 31 z 36
+ * technologií, proto jsou sloupce levnější, než byly stupně starého stromu: cesta ke Kalendáři má stát podobně jako dřív.
+ */
+const C = [0, 16, 32, 48, 72, 96, 128, 168, 216, 270, 500]
 /** O kolik zdraží opakovatelná technologie s každým dokončením. */
 export const REPEAT_STEP = 150
-/** Každá technologie vyžaduje aspoň jednu ze stupně těsně pod sebou, takže stupně nejdou přeskakovat. */
+/**
+ * Strom ve vrstvách (14. 12. 2026): devět sloupců, každý předpoklad je přesně ze sloupce těsně před technologií, takže
+ * žádná čára nevede přes sloupec a nic nejde přeskočit. Řádky jsou větve: 0 vědění, 1 stezky a žaludy, 2 dřevo a stavby,
+ * 3 zbraně, 4 voda – ale větve se proplétají a ke Kalendáři hvozdu se sbíhají všechny kromě kupecké:
+ * Kůly vedou k Tesařství, Sedlání a Kůly k Válečnému šiku, Hvězdná plavba k Počtům, Počty ke Stavbě vorů, a Hvězdopravectví
+ * (Velký žaludový prak) chce Klenby z kořenů i Dobývání – bez Velkého praku není ani ten žaludový.
+ * Mimo cestu zůstává jen kupecký konec (Výměnný obchod, Zvykové právo, Řemeslné tlupy, Úvěr) a Čest hvozdu.
+ * První stavby jsou už v 1. sloupci (Zásobárna, Hrabárna, Přístaviště).
+ */
 export const TECHS: Record<TechId, TechDef> = {
-  agriculture: { name: 'Sběr semen', tier: 1, row: 0, cost: C[1], req: [], unlocks: 'Záhony' },
+  agriculture: { name: 'Sběr semen', tier: 1, row: 0, cost: C[1], req: [], unlocks: 'Záhony, Zásobárna' },
   husbandry: { name: 'Pastevectví', tier: 1, row: 1, cost: C[1], req: [], unlocks: 'Ohrady (kozli, zvěř)' },
-  mining: { name: 'Hrabání', tier: 1, row: 2, cost: C[1], req: [], unlocks: 'Lomy' },
-  archery: { name: 'Praky', tier: 1, row: 3, cost: C[1], req: [], unlocks: 'Prakovník' },
+  archery: { name: 'Praky', tier: 1, row: 2, cost: C[1], req: [], unlocks: 'Prakovník' },
+  mining: { name: 'Hrabání', tier: 1, row: 3, cost: C[1], req: [], unlocks: 'Lomy, Hrabárna' },
   sailing: { name: 'Vorařství', tier: 1, row: 4, cost: C[1], req: [], unlocks: 'Vor, přístaviště, plavba' },
-  pottery: { name: 'Proutí a hlína', tier: 2, row: 0, cost: C[2], req: ['agriculture'], unlocks: 'Zásobárna' },
-  wheel: { name: 'Trakař', tier: 2, row: 1, cost: C[2], req: ['husbandry'], unlocks: 'Hrabárna, Vodní mlýnek, stezky' },
-  bronze: { name: 'Bodce', tier: 2, row: 2, cost: C[2], req: ['mining'], unlocks: 'Bodlinář, kláda, mýcení lesa' },
-  masonry: { name: 'Kůly', tier: 2, row: 3, cost: C[2], req: ['mining'], unlocks: 'Palisády' },
-  forestry: { name: 'Okus', tier: 2, row: 4, cost: C[2], req: ['archery'], unlocks: 'Dřevárny' },
-  writing: { name: 'Znamení', tier: 2, row: 5, cost: C[2], req: ['agriculture'], unlocks: 'Síň svitků, pachová značka' },
-  fishing: { name: 'Vrše', tier: 2, row: 6, cost: C[2], req: ['sailing'], unlocks: 'Loviště' },
-  mysticism: { name: 'Pověsti', tier: 3, row: 0, cost: C[3], req: ['pottery'], unlocks: 'Svatyně, slavnosti' },
+  writing: { name: 'Znamení', tier: 2, row: 0, cost: C[2], req: ['agriculture'], unlocks: 'Síň svitků, pachová značka' },
+  wheel: { name: 'Trakař', tier: 2, row: 1, cost: C[2], req: ['husbandry'], unlocks: 'Vodní mlýnek, stezky' },
+  forestry: { name: 'Okus', tier: 2, row: 2, cost: C[2], req: ['archery'], unlocks: 'Dřevárny' },
+  bronze: { name: 'Bodce', tier: 2, row: 3, cost: C[2], req: ['mining'], unlocks: 'Bodlinář, kláda, mýcení lesa' },
+  fishing: { name: 'Vrše', tier: 2, row: 4, cost: C[2], req: ['sailing'], unlocks: 'Loviště' },
+  currency: { name: 'Žaludová měna', tier: 3, row: 0, cost: C[3], req: ['writing', 'wheel'], unlocks: 'Trh pod lípou, trhové vsi, směna, krosnář a obchodní stezky' },
   riding: { name: 'Sedlání', tier: 3, row: 1, cost: C[3], req: ['wheel'], unlocks: 'Běžec' },
-  iron: { name: 'Kamenné ostří', tier: 3, row: 2, cost: C[3], req: ['bronze'], unlocks: 'Drápník' },
-  tactics: { name: 'Válečný šik', tier: 3, row: 3, cost: C[3], req: ['bronze', 'archery'], unlocks: 'Cvičiště, šik' },
-  construction: { name: 'Tesařství', tier: 3, row: 4, cost: C[3], req: ['masonry', 'wheel'], unlocks: 'Strouha, lávky' },
-  currency: { name: 'Žaludová měna', tier: 3, row: 5, cost: C[3], req: ['writing'], unlocks: 'Trh pod lípou, trhové vsi, směna, krosnář a obchodní stezky' },
-  navigation: { name: 'Hvězdná plavba', tier: 3, row: 6, cost: C[3], req: ['fishing'], unlocks: 'Velký vor, plavba přes hlubinu, flotila' },
-  philosophy: { name: 'Rozjímání', tier: 4, row: 0, cost: C[4], req: ['mysticism', 'writing'], unlocks: 'Sovinec' },
-  commerce: { name: 'Výměnný obchod', tier: 4, row: 1, cost: C[4], req: ['currency'], unlocks: 'Hospoda u stezky, výnosnější vsi' },
-  armory: { name: 'Krunýře', tier: 4, row: 2, cost: C[4], req: ['iron', 'tactics'], unlocks: 'Zbrojná nora, vrhač žaludů, voj' },
-  math: { name: 'Počty', tier: 4, row: 3, cost: C[4], req: ['currency', 'wheel'], unlocks: 'Vrhač šišek, pila' },
-  irrigation: { name: 'Stružky', tier: 4, row: 4, cost: C[4], req: ['construction', 'agriculture'], unlocks: 'Sušárna, záhony u řeky +1 jídlo, slunečnicová pole na poušti' },
-  law: { name: 'Zvykové právo', tier: 4, row: 5, cost: C[4], req: ['currency'], unlocks: 'Sněmovní pařez' },
-  shipbuilding: { name: 'Stavba vorů', tier: 4, row: 6, cost: C[4], req: ['navigation'], unlocks: 'Vorárna, loďstvo' },
-  education: { name: 'Učení mláďat', tier: 5, row: 0, cost: C[5], req: ['philosophy', 'math'], unlocks: 'Vysoká síň, hrabáči pracují o 2 tahy rychleji' },
-  steel: { name: 'Tvrzený krunýř', tier: 5, row: 2, cost: C[5], req: ['armory'], unlocks: 'Pancéřník' },
-  engineering: { name: 'Zemní práce', tier: 5, row: 3, cost: C[5], req: ['math', 'construction'], unlocks: 'Trnitý val, stoka, zimní spíž' },
-  guilds: { name: 'Řemeslné tlupy', tier: 5, row: 5, cost: C[5], req: ['commerce', 'law'], unlocks: 'Řemeslné doupě' },
-  architecture: { name: 'Klenby z kořenů', tier: 6, row: 0, cost: C[6], req: ['engineering', 'education'], unlocks: 'Zpěvná mýtina' },
-  astronomy: { name: 'Hvězdopravectví', tier: 6, row: 1, cost: C[6], req: ['education', 'engineering'], unlocks: 'Hvězdná větev, Velký žaludový prak' },
-  chivalry: { name: 'Čest hvozdu', tier: 6, row: 2, cost: C[6], req: ['steel', 'riding'], unlocks: 'Kopiník na kozlu' },
-  siegecraft: { name: 'Dobývání', tier: 6, row: 3, cost: C[6], req: ['engineering', 'steel'], unlocks: 'Velký prak' },
-  banking: { name: 'Úvěr', tier: 6, row: 5, cost: C[6], req: ['guilds', 'math'], unlocks: 'Žaludnice' },
-  calendar: { name: 'Kalendář hvozdu', tier: 7, row: 1, cost: C[7], req: ['astronomy', 'architecture'], unlocks: 'Projekt Starý dub' },
-  empire: { name: 'Správa hvozdu', tier: 8, row: 1, cost: C[8], req: ['calendar'], unlocks: '+1 žalud ve městech, opakovaně', repeat: true },
+  pottery: { name: 'Proutí a hlína', tier: 3, row: 2, cost: C[3], req: ['forestry'], unlocks: 'Sušárna' },
+  masonry: { name: 'Kůly', tier: 3, row: 3, cost: C[3], req: ['bronze'], unlocks: 'Palisády' },
+  navigation: { name: 'Hvězdná plavba', tier: 3, row: 4, cost: C[3], req: ['fishing'], unlocks: 'Velký vor, plavba přes hlubinu, flotila' },
+  mysticism: { name: 'Pověsti', tier: 4, row: 0, cost: C[4], req: ['pottery'], unlocks: 'Svatyně, slavnosti' },
+  tactics: { name: 'Válečný šik', tier: 4, row: 1, cost: C[4], req: ['riding', 'masonry'], unlocks: 'Cvičiště, šik' },
+  construction: { name: 'Tesařství', tier: 4, row: 2, cost: C[4], req: ['pottery', 'masonry'], unlocks: 'Strouha, lávky' },
+  iron: { name: 'Kamenné ostří', tier: 4, row: 3, cost: C[4], req: ['masonry'], unlocks: 'Drápník' },
+  math: { name: 'Počty', tier: 4, row: 4, cost: C[4], req: ['currency', 'navigation'], unlocks: 'Vrhač šišek, pila' },
+  philosophy: { name: 'Rozjímání', tier: 5, row: 0, cost: C[5], req: ['mysticism'], unlocks: 'Dutina mudrců' },
+  commerce: { name: 'Výměnný obchod', tier: 5, row: 1, cost: C[5], req: ['math'], unlocks: 'Hospoda u stezky, výnosnější vsi' },
+  irrigation: { name: 'Stružky', tier: 5, row: 2, cost: C[5], req: ['construction'], unlocks: 'Záhony u řeky +1 jídlo, slunečnicová pole na poušti' },
+  armory: { name: 'Krunýře', tier: 5, row: 3, cost: C[5], req: ['tactics', 'iron'], unlocks: 'Zbrojná nora, vrhač žaludů, voj' },
+  shipbuilding: { name: 'Stavba vorů', tier: 5, row: 4, cost: C[5], req: ['construction', 'math'], unlocks: 'Vorárna, vorstvo' },
+  education: { name: 'Učení mláďat', tier: 6, row: 0, cost: C[6], req: ['philosophy'], unlocks: 'Vysoká síň, hrabáči pracují o 2 tahy rychleji' },
+  law: { name: 'Zvykové právo', tier: 6, row: 1, cost: C[6], req: ['commerce'], unlocks: 'Sněmovní pařez' },
+  engineering: { name: 'Zemní práce', tier: 6, row: 2, cost: C[6], req: ['irrigation', 'shipbuilding'], unlocks: 'Trnitý val, stoka, zimní spíž' },
+  steel: { name: 'Tvrzený krunýř', tier: 6, row: 3, cost: C[6], req: ['armory'], unlocks: 'Pancéřník' },
+  architecture: { name: 'Klenby z kořenů', tier: 7, row: 0, cost: C[7], req: ['education', 'engineering'], unlocks: 'Zpěvná mýtina, Kryt pod kořeny' },
+  guilds: { name: 'Řemeslné tlupy', tier: 7, row: 1, cost: C[7], req: ['law'], unlocks: 'Řemeslné doupě' },
+  siegecraft: { name: 'Dobývání', tier: 7, row: 2, cost: C[7], req: ['engineering', 'steel'], unlocks: 'Velký prak' },
+  chivalry: { name: 'Čest hvozdu', tier: 7, row: 3, cost: C[7], req: ['steel'], unlocks: 'Trkač na kozlu' },
+  // Klenby jsou v předpokladech první schválně: nejkratší cesta (`techPath`) tak vede napřed přes Tesařství a Zemní práce (strouha, stoka) a válečnou větev bere až nakonec.
+  astronomy: { name: 'Hvězdopravectví', tier: 8, row: 0, cost: C[8], req: ['architecture', 'siegecraft'], unlocks: 'Hvězdná větev, Velký žaludový prak' },
+  banking: { name: 'Úvěr', tier: 8, row: 1, cost: C[8], req: ['guilds'], unlocks: 'Žaludnice' },
+  calendar: { name: 'Kalendář hvozdu', tier: 9, row: 0, cost: C[9], req: ['astronomy'], unlocks: 'Projekt Starý dub' },
+  // Opakovatelná technologie stojí ve stromu ve sloupci Kalendáře pod ním (viz `techCol`).
+  empire: { name: 'Správa hvozdu', tier: 10, row: 2, cost: C[10], req: ['calendar'], unlocks: '+1 žalud ve městech, opakovaně', repeat: true },
 }
+/** Počet sloupců stromu a sloupec technologie (opakovatelná sdílí poslední sloupec). */
+export const TECH_COLS = 9
+export const techCol = (t: TechId): number => Math.min(TECHS[t].tier, TECH_COLS)
+/** Věk, do kterého technologie patří (0–4): devět sloupců stromu rozložených na pět věků. */
+export const techEra = (t: TechId): number => Math.min(ERAS.length - 1, Math.round((TECHS[t].tier - 1) * 0.75))
 export const TECH_IDS = Object.keys(TECHS) as TechId[]
 export const UNIT_IDS = Object.keys(UNITS) as UnitId[]
 export const BUILDING_IDS = Object.keys(BUILDINGS) as BuildingId[]
@@ -558,9 +598,16 @@ export interface PersonaDef {
   peaceAfter: number
 }
 
+/** Pořadí výzkumu srovnané tak, aby každá technologie měla své předpoklady před sebou (chybějící se vloží těsně před ni). */
+export function reqFirst(order: TechId[]): TechId[] {
+  const out: TechId[] = []
+  const add = (t: TechId): void => { if (out.includes(t)) return; for (const r of TECHS[t].req) add(r); out.push(t) }
+  for (const t of order) add(t)
+  return out
+}
 /** Klidné pořadí výzkumu a staveb: řídí se jím rádce hráče a automatika sídel. */
-export const R_BUILDER: TechId[] = ['agriculture', 'pottery', 'mining', 'husbandry', 'archery', 'writing', 'bronze', 'wheel', 'mysticism', 'masonry', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire']
-const R_WAR: TechId[] = ['mining', 'bronze', 'archery', 'agriculture', 'husbandry', 'wheel', 'iron', 'tactics', 'pottery', 'writing', 'currency', 'math', 'armory', 'riding', 'masonry', 'construction', 'steel', 'engineering', 'siegecraft', 'chivalry', 'sailing', 'forestry', 'fishing', 'navigation', 'mysticism', 'irrigation', 'philosophy', 'law', 'commerce', 'education', 'guilds', 'banking', 'shipbuilding', 'astronomy', 'architecture', 'calendar', 'empire']
+export const R_BUILDER: TechId[] = reqFirst(['agriculture', 'pottery', 'mining', 'husbandry', 'archery', 'writing', 'bronze', 'wheel', 'mysticism', 'masonry', 'currency', 'philosophy', 'math', 'construction', 'education', 'engineering', 'astronomy', 'architecture', 'calendar', 'sailing', 'forestry', 'law', 'commerce', 'irrigation', 'guilds', 'banking', 'iron', 'tactics', 'fishing', 'armory', 'steel', 'riding', 'navigation', 'shipbuilding', 'siegecraft', 'chivalry', 'empire'])
+const R_WAR: TechId[] = reqFirst(['mining', 'bronze', 'archery', 'agriculture', 'husbandry', 'wheel', 'iron', 'tactics', 'pottery', 'writing', 'currency', 'math', 'armory', 'riding', 'masonry', 'construction', 'steel', 'engineering', 'siegecraft', 'chivalry', 'sailing', 'forestry', 'fishing', 'navigation', 'mysticism', 'irrigation', 'philosophy', 'law', 'commerce', 'education', 'guilds', 'banking', 'shipbuilding', 'astronomy', 'architecture', 'calendar', 'empire'])
 export const B_BUILDER: BuildingId[] = ['monument', 'granary', 'library', 'workshop', 'walls', 'mill', 'temple', 'market', 'academy', 'harbor', 'aqueduct', 'dryer', 'sawmill', 'university', 'court', 'caravanserai', 'guildhall', 'observatory', 'amphitheater', 'sewer', 'pantry', 'bank', 'barracks', 'shipyard', 'armory', 'bastion']
 const B_WAR: BuildingId[] = ['monument', 'granary', 'barracks', 'workshop', 'mill', 'library', 'walls', 'armory', 'market', 'temple', 'aqueduct', 'dryer', 'sawmill', 'academy', 'guildhall', 'court', 'bastion', 'university', 'caravanserai', 'sewer', 'pantry', 'bank', 'observatory', 'amphitheater', 'harbor', 'shipyard']
 
@@ -614,6 +661,7 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   },
 }
 export const PERSONA_IDS = Object.keys(PERSONAS) as PersonaId[]
+for (const k of PERSONA_IDS) PERSONAS[k].research = reqFirst(PERSONAS[k].research)
 
 export const NATIONS: Record<NationId, NationDef> = {
   aur: {
@@ -637,7 +685,7 @@ export const NATIONS: Record<NationId, NationDef> = {
   thal: {
     name: 'Vydry', adjective: 'vydří', leader: 'Mokřena Hbitá', title: 'Kněžna peřejí',
     color: 0x3aa0d8, colorDark: 0x235a94, css: '#4bb0e8', fur: 0x8c6a4a, furDark: 0x5a4030,
-    trait: 'Vládkyně vln', traitDesc: 'Začínají s Vorařstvím. Pobřežní vody dávají +1 žalud, vory mají +1 pohyb a rodí se zkušené. Nákup za žaludy je o 30 % levnější.',
+    trait: 'Vládkyně vln', traitDesc: 'Začínají s Vorařstvím. Pobřežní vody dávají +1 žalud, vory mají +1 pohyb a rodí se zkušené. Nákup za žaludy je o 15 % levnější.',
     way: 'Voda je domov', wayDesc: 'Jejich pozemní jednotky plavou bez voru: vstup do vody je nezdrží a na vodě se brání jako na souši.',
     unique: 'hoplite',
     lore: 'Hravé a bystré kupkyně z peřejí. Kde jiní vidí konec cesty, ony skočí do vody – a svá sídla stavějí tam, kde ostatní neumějí ani stát.',

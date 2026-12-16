@@ -5,18 +5,22 @@ import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar, cityById, kin, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   adoptTradition, traditionAdvice, traditionReady, techPath, canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
-  type PathMap, swapBlock, swapUnits, isIce, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN } from './rules.ts'
-import { acornBlock, fireAcorn, oakGrown, oakOf, slingsOf } from './oak.ts'
+  type PathMap, swapBlock, swapUnits, isIce, riverBetween, KIN_RULES, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN, EMBASSY_SIGHT } from './rules.ts'
+import { acornBlock, acornRazes, canFell, fireAcorn, oakCity, oakCost, oakGrown, oakKnown, oakLeft, oakOf, oakPlantBlock, oakTiles, plantOak, sheltered, slingSites, slingsOf } from './oak.ts'
+import { verminVoice } from './voice.ts'
 import { giveGold } from './diplo.ts'
-import { stateAttacked, stateCities, stateHostile, stateLevel } from './states.ts'
+import { KEEP_RANGE, stateAttacked, stateCities, stateHostile, stateLevel, stateLord } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
 
 /** Povaha, podle které se rod rozhoduje; lidskému hráči radí stavitel. */
-const per = (p: Player): PersonaDef => PERSONAS[p.personality as PersonaId] ?? PERSONAS.builder
+/** Rádce hráče: klidný stavitel s původním pořadím staveb a výzkumu, bez stálého vojska v míru. Na povaze Stavitele řízeného počítačem nezávisí. */
+const ADVISOR: PersonaDef = { ...PERSONAS.builder, research: R_BUILDER, build: B_BUILDER, settleUntil: 85, armyBase: 1, armyPace: 40, alwaysArm: false }
+let advising = false
+const per = (p: Player): PersonaDef => (advising && p.personality === 'builder' ? ADVISOR : PERSONAS[p.personality as PersonaId] ?? PERSONAS.builder)
 
 export function aiTurn(s: GameState, pid: number): void {
   const p = s.players[pid]
@@ -25,6 +29,7 @@ export function aiTurn(s: GameState, pid: number): void {
   // Když počítač hraje za člověka (rychlý posun partie), vybere za něj i tradice: jinak by kultura ležela ladem.
   if (p.human) while (traditionReady(p) && traditionAdvice(p)) adoptTradition(s, p, traditionAdvice(p)!)
   aiResearch(s, p)
+  aiOak(s, p)
   aiDiplomacy(s, p)
   for (const c of citiesOf(s, pid)) aiCityBuild(s, p, c)
   const claimed = new Set<number>()
@@ -59,7 +64,15 @@ function comeAshore(s: GameState, u: Unit): void {
 }
 
 /** Rod, kterému se vyplatí moře: Thalassové vždy, v souostroví všichni. */
-const seafarer = (s: GameState, p: Player): boolean => p.nation === 'thal' || s.scenario === 'islands'
+/** Ostrovní mapa: víc než 60 % polí je voda (ostrovní mapy mají kolem 75 %, ostatní nejvýš 46 %). Platí i pro náhodnou mapu s ostrovy, ne jen pro scénář Souostroví. */
+const ISLAND_WATER = 0.6
+const waterShare = new WeakMap<object, number>()
+function islandMap(s: GameState): boolean {
+  let w = waterShare.get(s.tiles)
+  if (w === undefined) { w = s.tiles.filter(t => isWater(t)).length / s.tiles.length; waterShare.set(s.tiles, w) }
+  return w > ISLAND_WATER
+}
+const seafarer = (s: GameState, p: Player): boolean => p.nation === 'thal' || s.scenario === 'islands' || islandMap(s)
 
 /** Od kolika objevených technologií má cesta ke Kalendáři hvozdu přednost před pořadím povahy. */
 const OAK_FROM = 14
@@ -72,10 +85,146 @@ function aiResearch(s: GameState, p: Player): void {
   if (seafarer(s, p)) order = ['sailing', 'fishing', ...(p.techs.length >= 5 ? ['navigation' as TechId] : []), ...order]
   // Cíl hry je Starý dub: po základech jde rod ke Kalendáři hvozdu nejkratší cestou, ať strom stihne dorůst a střílet.
   const toOak = p.techs.length >= OAK_FROM && !hasTech(p, 'calendar') ? techPath(p, 'calendar').find(t => avail.includes(t)) : undefined
-  p.research = toOak ?? order.find(t => avail.includes(t)) ?? avail[0]
+  // Rod v písku: má-li v dosahu sídel aspoň pět holých pouštních polí, jdou Stružky (slunečnice) hned po základech.
+  const sand = p.techs.length >= 6 && !hasTech(p, 'irrigation') && sandFields(s, p) >= 5 ? techPath(p, 'irrigation').find(t => avail.includes(t)) : undefined
+  p.research = sand ?? toOak ?? order.find(t => avail.includes(t)) ?? avail[0]
+}
+
+/** Holá pouštní pole rodu na dosah práce jeho sídel (do dvou polí), kde by šly osít slunečnice. */
+function sandFields(s: GameState, p: Player): number {
+  let n = 0
+  for (const c of citiesOf(s, p.id)) for (const [x, y] of tilesWithin(s, c.x, c.y, 2)) { const t = s.tiles[idx(s, x, y)]; if (t.owner === p.id && t.city === c.id && t.t === 'desert' && !t.imp && !t.special && !t.res) n++ }
+  return n
 }
 
 // ---------------------------------------------------------------- diplomacie
+
+/** Kolik tahů předem počítač s válkou proti medvědům (a medvědi s jakoukoli) čeká na konec zimy: tak dlouho trvá nachystat a dovést tažení. */
+export const WINTER_WAIT = 4
+/** Od kolika stran krytých řekou se sídlo počítá za schované za vodou a kolikrát ochotněji na něj počítač vyrazí, když dojde po ledu. */
+const MOAT_SIDES = 2, ICE_RUSH = 1.6
+/** Přepínače novějších pravidel počítače, aby šel jejich účinek změřit zvlášť (`scripts/balance.mjs --set ice=0`). */
+export const AI_OPT = { ice: true, dams: true, tunnels: true, shelterEarly: true, oakGuard: true, oakSecret: true, oakSteps: true, oakScout: true, oakTake: true, oakHide: true, oakStrike: true }
+/**
+ * Projekt Starý dub je vědecký projekt (15. 12. 2026): sazenice se sází hned na vlastní pole a roste vědou rodu.
+ * Povahy mají tři plány. Pěstitel (Učenec, Stavitel) sází brzy a spoléhá na tajemství; lovec stromů (Výbojný, Vypočítavý) posílá
+ * čenichy k rodům s Kalendářem a na cizí sazenici táhne i přes smlouvy; strážce (Obránce, Rozpínavý) strom schová stejně, ale drží u něj vojsko.
+ * Sází se, až má rod aspoň `OAK_GUARD` síly nejsilnějšího rodu na dosah (pěstitel `OAK_GUARD_GROWER`); do té doby zbrojí.
+ * Počká nejdéle do chvíle, kdy by strom dospěl méně než `OAK_LATE` tahů před koncem hry.
+ */
+const OAK_GUARD = 0.9, OAK_GUARD_GROWER = 0.7, OAK_LATE = 15
+type OakPlan = 'grower' | 'hunter' | 'guard'
+const OAK_PLANS: Record<PersonaId, OakPlan> = { scholar: 'grower', builder: 'grower', aggressive: 'hunter', opportunist: 'hunter', defender: 'guard', expansionist: 'guard' }
+const oakPlan = (p: Player): OakPlan => OAK_PLANS[p.personality as PersonaId] ?? 'grower'
+/** S jakým dílem síly nejsilnějšího rodu na dosah se rod odváží sázet. */
+const oakGuardRatio = (p: Player): number => oakPlan(p) === 'grower' ? OAK_GUARD_GROWER : OAK_GUARD
+/** Lovec táhne na cizí sazenici už s tímto dílem síly jejího majitele; ostatní jen na souseda a s větší jistotou. */
+const OAK_HUNT = 0.6, OAK_NEIGHBOUR = 0.8
+
+/** Za kolik tahů by rodu strom dospěl při dnešní vědě (zimy, kdy neroste, se přičítají) a kolik z nich je zimních. */
+function oakTurns(s: GameState, p: Player, o = oakOf(s, p.id)): { all: number; winter: number } {
+  const sci = Math.max(1, playerIncome(s, p.id).sci)
+  let left = Math.ceil(Math.max(0, oakCost(s) - (o?.sci ?? 0)) / sci), all = 0, winter = 0
+  while (left > 0 && all < 400) { all++; if (seasonAt(s.turn + all - 1) === 'winter') winter++; else left-- }
+  return { all, winter }
+}
+/** Stihne strom dospět aspoň `spare` tahů před koncem hry? */
+function oakInTime(s: GameState, p: Player, spare = 0): boolean { return TUNE.lastStanding || s.turn + oakTurns(s, p).all + spare <= s.maxTurns }
+/** Pokryje zásoba a příjem žaludů (v zimě i přeměna vědy) poplatek po celou dobu projektu? */
+function oakFunds(s: GameState, p: Player): boolean {
+  const inc = playerIncome(s, p.id), n = oakTurns(s, p)
+  return p.gold + n.all * inc.gold + n.winter * Math.floor(inc.sci * OAK.winterRate) >= n.all * OAK.fee
+}
+/** Rod chce sázet, ale ještě na to nemá sílu: do té doby sídla zbrojí. */
+function oakArming(s: GameState, p: Player, power: number, rival: number): boolean {
+  if (!AI_OPT.oakGuard || DIFFICULTY[s.difficulty].brain < 1 || oakOf(s, p.id) || oakPlantBlock(s, p.id)) return false
+  return power < rival * oakGuardRatio(p) && oakInTime(s, p, OAK_LATE)
+}
+
+/** Vzdálenost pole k nejbližšímu cizímu sídlu (krysáci a svobodné kmeny se nepočítají za zvědy, ale za hrozbu ano). */
+function foeDist(s: GameState, pid: number, x: number, y: number): number {
+  let d = 99
+  for (const c of s.cities) if (c.owner !== pid) d = Math.min(d, hexDist(x, y, c.x, c.y))
+  return d
+}
+/** Kam zasadit: hluboko ve vlastním území, daleko od cizích sídel, mimo cizí dohled a mimo okolí hlavního města, kam vidí pachové značky; blízko vlastního sídla, které ho ubrání. */
+function oakSpot(s: GameState, p: Player): number | null {
+  const cities = citiesOf(s, p.id)
+  const cap = cities.find(c => c.capital)
+  const others = s.players.filter(q => q.id !== p.id && q.id !== barbId(s) && q.alive)
+  const marked = others.some(q => hasEmbassy(s, q.id, p.id))
+  let best: number | null = null, bv = -Infinity
+  for (const i of oakTiles(s, p.id)) {
+    const x = i % s.W, y = (i / s.W) | 0, t = s.tiles[i]
+    const home = Math.min(...cities.map(c => hexDist(x, y, c.x, c.y)))
+    let v = Math.min(14, foeDist(s, p.id, x, y)) * 3 - Math.max(0, home - 1) * 3 - (t.res ? 5 : 0) - (t.imp ? 2 : 0) + (t.forest ? 1 : 0)
+    // Hloubka v území: kolik polí kolem je vlastních.
+    for (const [ax, ay] of tilesWithin(s, x, y, 2)) if (s.tiles[idx(s, ax, ay)].owner === p.id) v += 0.4
+    if (AI_OPT.oakHide) {
+      if (others.some(q => !allied(s, q.id, p.id) && q.visible[i])) v -= 40
+      if (marked && cap && hexDist(x, y, cap.x, cap.y) <= EMBASSY_SIGHT + 1) v -= 40
+    }
+    if (v > bv) { bv = v; best = i }
+  }
+  return best
+}
+/** Kam postavit prak: dál od cizích sídel a ne hned vedle stromu (jeden zásah by vzal obojí). */
+function slingSpot(s: GameState, p: Player, c: City): number | undefined {
+  const oak = oakOf(s, p.id), cities = citiesOf(s, p.id)
+  let best: number | undefined, bv = -Infinity
+  for (const i of slingSites(s, c)) {
+    const x = i % s.W, y = (i / s.W) | 0, t = s.tiles[i]
+    const home = Math.min(...cities.map(o => hexDist(x, y, o.x, o.y)))
+    const v = Math.min(14, foeDist(s, p.id, x, y)) * 3 - Math.max(0, home - 1) * 2 - hexDist(x, y, c.x, c.y) * 0.5 - (t.res ? 5 : 0) - (t.imp ? 2 : 0) + (t.t === 'hills' ? 1 : 0)
+      - (oak && hexDist(x, y, oak.tile % s.W, (oak.tile / s.W) | 0) <= 1 ? 12 : 0) - ((s.slings ?? []).some(q => hexDist(x, y, q.tile % s.W, (q.tile / s.W) | 0) <= 1) ? 6 : 0)
+    if (v > bv) { bv = v; best = i }
+  }
+  return best
+}
+
+/**
+ * Projekt Starý dub: rod se stromem do něj dává vědu, dokud nedospěje (sám projekt nepřerušuje; bez žaludů ho zastaví pravidla).
+ * Rod bez stromu projekt založí, když strom stihne dorůst, má na poplatek a vojsko, které ho ubrání.
+ */
+function aiOak(s: GameState, p: Player): void {
+  const o = oakOf(s, p.id)
+  if (o) { if (!oakGrown(o)) p.oakWork = true; return }
+  if (oakPlantBlock(s, p.id)) return
+  const k = per(p), brain = DIFFICULTY[s.difficulty].brain
+  if (p.war.some(w => w !== barbId(s)) && !k.wonderInWar) return
+  if (!oakInTime(s, p)) return
+  const power = militaryPower(s, p.id), rival = strongestNear(s, p, citiesOf(s, p.id))
+  if (oakArming(s, p, power, rival)) return
+  // Na poplatek musí být; kdo už nemá čas čekat, sází i tak (projekt se bez žaludů jen zastaví).
+  if (brain >= 1 && !oakFunds(s, p) && oakInTime(s, p, OAK_LATE)) return
+  const i = oakSpot(s, p)
+  if (i === null) return
+  const n = oakTurns(s, p)
+  if (plantOak(s, p.id, i)) log(s, p.id, 'dub', () => `projekt založen (${oakPlan(p)}): síla ${Math.round(power)} proti ${Math.round(rival)}, dospěje asi za ${n.all} tahů (zimních ${n.winter}), žaludů ${p.gold}`)
+}
+
+/** Lovec stromů: rod s Kalendářem hvozdu, o jehož stromu ještě nevíme. K jeho sídlům posíláme čenicha (čenich projde i zavřenou hranicí). */
+function spyTarget(s: GameState, p: Player): City | null {
+  if (!AI_OPT.oakScout || DIFFICULTY[s.difficulty].brain < 1 || oakPlan(p) !== 'hunter') return null
+  const mine = citiesOf(s, p.id)
+  if (!mine.length) return null
+  const near = (q: Player) => Math.min(...s.cities.filter(c => c.owner === q.id).map(c => Math.min(...mine.map(a => hexDist(a.x, a.y, c.x, c.y)))))
+  const q = majors(s, p).filter(q => p.met.includes(q.id) && !allied(s, p.id, q.id) && hasTech(q, 'calendar') && !oakGrown(oakOf(s, q.id)) && !(oakOf(s, q.id) && oakKnown(oakOf(s, q.id)!, p.id)) && s.cities.some(c => c.owner === q.id))
+    .sort((a, b) => near(a) - near(b) || a.id - b.id)[0]
+  if (!q) return null
+  const cs = s.cities.filter(c => c.owner === q.id).sort((a, b) => a.id - b.id)
+  return cs[Math.floor(s.turn / 5) % cs.length]
+}
+
+/** Kolik stran sídla kryje řeka: útočník zblízka přes ni mimo zimu ztrácí sílu. */
+function moat(s: GameState, c: City): number {
+  const i = idx(s, c.x, c.y)
+  return neighbors(s, c.x, c.y).filter(([x, y]) => riverBetween(s, i, idx(s, x, y))).length
+}
+/** Tažení vyhlášené teď dorazí k cíli v zimě: řeky jsou zamrzlé a sídlo za vodou o svou výhodu přijde. */
+function iceRoad(s: GameState): boolean { return !!seasonOf(s) && seasonAt(s.turn + WINTER_WAIT) === 'winter' }
+/** Je zima, nebo začne do `n` tahů? */
+function winterWithin(s: GameState, n: number): boolean { for (let t = s.turn; t <= s.turn + n; t++) if (seasonAt(t) === 'winter') return true; return false }
 
 function majors(s: GameState, p: Player): Player[] {
   return s.players.filter(q => q.id !== p.id && q.id !== barbId(s) && q.alive)
@@ -87,7 +236,7 @@ export function warDuration(s: GameState, p: Player): number { return s.turn - p
 export function aiAcceptsPeace(s: GameState, aiId: number, from = 0): boolean {
   const p = s.players[aiId]
   // Kdo drží Velký sněm nebo mu dorůstá Starý dub, s tím se mír neuzavírá.
-  if (s.mission.wonderBy === from || oakRising(s, from)) return false
+  if (s.mission.wonderBy === from || oakRising(s, from, aiId)) return false
   if (warDuration(s, p) < 6) return false
   const mine = militaryPower(s, aiId), theirs = militaryPower(s, from)
   if (mine < theirs * 1.35) return true
@@ -99,7 +248,7 @@ export function peaceRefusal(s: GameState, aiId: number, from = 0): string {
   if (aiAcceptsPeace(s, aiId, from)) return ''
   const p = s.players[aiId]
   if (s.mission.wonderBy === from) return 'Dokud držíte Velký sněm, mír s vámi neuzavřou.'
-  if (oakRising(s, from)) return 'Dokud vám roste Starý dub, mír s vámi neuzavřou.'
+  if (oakRising(s, from, aiId)) return 'Dokud vám roste Starý dub, mír s vámi neuzavřou.'
   const d = warDuration(s, p)
   if (d < 1) return 'Válka právě začala. O\u00a0míru začnou jednat nejdřív po 6\u00a0tazích.'
   if (d < 6) return `Válka trvá teprve ${d}\u00a0${d === 1 ? 'tah' : d >= 2 && d <= 4 ? 'tahy' : 'tahů'}. O\u00a0míru začnou jednat nejdřív po 6\u00a0tazích.`
@@ -142,13 +291,22 @@ function aiDiplomacy(s: GameState, p: Player): void {
   // Zášť: koho rod nenávidí, toho bere jako bližší cíl (při ATT.hate 2 váží vztah −50 jako deset polí).
   const spite = (q: Player) => ATT.hate * Math.max(0, -(p.attitude[q.id] ?? 0)) / 10
   const order = majors(s, p).map(q => ({ q, d: reach(q) })).sort((a, b) => (a.d + militaryPower(s, a.q.id) / 4 - (lead(a.q) ? 6 : 0) - spite(a.q)) - (b.d + militaryPower(s, b.q.id) / 4 - (lead(b.q) ? 6 : 0) - spite(b.q)) || a.q.id - b.q.id)
+  // Dospělý strom je k tomu, aby se z něj střílelo (`AI_OPT.oakStrike`): rod s nabitým prakem a žaludy na dva odpaly, který s nikým neválčí,
+  // vyhlásí válku nejsilnějšímu rodu, se kterým ho neváže spojenectví, přátelství ani čerstvý mír. Pěstitel a strážce jen tomu, kdo sám dospělý strom s prakem nemá.
+  if (AI_OPT.oakStrike && brain >= 1 && !p.war.some(w => w !== barbId(s)) && oakGrown(oakOf(s, p.id)) && p.gold >= OAK.shot * 2 && slingsOf(s, p.id).some(q => q.ready <= s.turn)) {
+    const hunter = oakPlan(p) === 'hunter'
+    const q = majors(s, p).filter(q => p.met.includes(q.id) && s.turn >= p.pactUntil[q.id] && (p.attitude[q.id] ?? 0) < FRIEND && s.turn >= (p.peaceUntil[q.id] ?? 0) && s.cities.some(c => c.owner === q.id)
+      && (hunter || !(oakGrown(oakOf(s, q.id)) && slingsOf(s, q.id).length)) && !(q.human && s.difficulty === 'easy'))
+      .sort((a, b) => score(s, b.id) - score(s, a.id) || a.id - b.id)[0]
+    if (q) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: Starý dub nese žaludy a praky jsou nabité`); declareWar(s, p.id, q.id) }
+  }
   for (const { q, d: dist } of order) {
     if (!p.met.includes(q.id)) continue
     const theirs = militaryPower(s, q.id)
     if (atWar(s, p.id, q.id)) {
       const dur = warDuration(s, p)
       // Mír se neuzavírá s držitelem sněmu, při slibném obléhání, a mezi počítači ani tehdy, když obléhá druhá strana.
-      if (s.mission.wonderBy === q.id || oakRising(s, q.id) || pressing(s, p, q) || (!q.human && pressing(s, q, p))) continue
+      if (s.mission.wonderBy === q.id || oakRising(s, q.id, p.id) || pressing(s, p, q) || (!q.human && pressing(s, q, p))) continue
       if (mine >= theirs * 1.2 && dur < 45) continue
       if (dur >= 10 && (mine < theirs * k.peaceRatio || dur >= k.peaceAfter)) {
         if (q.human) {
@@ -163,45 +321,51 @@ function aiDiplomacy(s: GameState, p: Player): void {
     // Držitel Velkého sněmu vítězí za pár tahů: proti němu se zvedne každý, kdo na něj dosáhne, bez ohledu na smlouvy.
     if (s.mission.wonderBy === q.id && myMil >= 2 && dist <= far + 12) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: drží Velký sněm`); declareWar(s, p.id, q.id); continue }
     // Komu dorůstá Starý dub, bude brzy střílet přes celý kraj: dokud strom nedospěl, jde se ho pokácet. Dospělý dub naopak odrazuje.
-    if (oakRising(s, q.id) && myMil >= 2 && dist <= far + 12) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: dorůstá mu Starý dub`); declareWar(s, p.id, q.id); continue }
+    if (oakRising(s, q.id, p.id) && myMil >= 2) {
+      // Po stupních (`AI_OPT.oakSteps`): spojenec nikdy, příteli jen ochladne vztah, lovec táhne i přes smlouvy a s menší silou, ostatní jen na souseda a jen bez vlastního stromu.
+      const hunter = oakPlan(p) === 'hunter'
+      const go = !AI_OPT.oakSteps ? dist <= far + 12
+        : s.turn < p.pactUntil[q.id] ? false
+        : (p.attitude[q.id] ?? 0) >= FRIEND ? (shiftAttitude(s, p.id, q.id, -1), false)
+        : hunter ? dist <= far + 12 && mine >= theirs * OAK_HUNT
+        : dist <= far && !oakOf(s, p.id) && mine >= theirs * OAK_NEIGHBOUR && s.turn >= (p.peaceUntil[q.id] ?? 0)
+      if (go) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: dorůstá mu Starý dub`); declareWar(s, p.id, q.id); continue }
+    }
     if (oakGrown(oakOf(s, q.id)) && slingsOf(s, q.id).length && !oakGrown(oakOf(s, p.id))) continue
     if (s.turn < (p.peaceUntil[q.id] ?? 0)) continue
     // Spojence ani přítele nenapadne.
     if (s.turn < p.pactUntil[q.id] || p.attitude[q.id] >= FRIEND) continue
     if (p.war.length > 0) continue
     let want = false
-    // Soupeř, který staví div, je hrozbou pro každého.
-    const wCity = s.cities.find(c => c.owner === q.id && c.build?.kind === 'building' && c.build.id === 'oak')
-    const qWonder = !!wCity && wCity.prod > BUILDINGS.oak.cost * 0.5
-    // Na stavitele sněmu se chystá tažení hned, jak stavbu začne; válka přijde, až bude vojsko připravené nebo stavba pokročí.
-    if (wCity && myMil >= 3 && dist <= far + 8 && s.turn >= (p.peaceUntil[q.id] ?? 0) && (!p.siege || (p.siege.pre && p.siege.city !== wCity.id))) {
-      p.siege = { city: wCity.id, go: false, since: s.turn, pre: true }
-      log(s, p.id, 'tažení', `plán na město ${wCity.name} (${nat(s, q.id)}): staví Projekt Starý dub; vlastních jednotek ${myMil}`)
-      continue
-    }
-    if (qWonder && mine >= theirs * 0.8 && myMil >= 3 && dist <= far + 8) want = true
-    if (dist <= far && s.turn >= k.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro / (lead(q) ? 1.25 : 1))) want = rand(s) < k.warChance * aggro * (lead(q) ? 1.6 : 1) * (1 + ATT.hate * Math.max(0, -(p.attitude[q.id] ?? 0)) / 50)
+    // Pohnutka jen pro ladicí záznam a měření (scripts/balance.mjs ji ukládá k válce).
+    let why = ''
+    // Sídla za řekou se mimo zimu dobývají špatně. Chytřejší počítač proto na souseda, který se za vodou schovává, vyráží tak, aby dorazil po ledu.
+    const frozen = AI_OPT.ice && brain >= 1 && iceRoad(s) && s.cities.some(c => c.owner === q.id && moat(s, c) >= MOAT_SIDES && myCities.some(a => hexDist(a.x, a.y, c.x, c.y) <= far))
+    if (dist <= far && s.turn >= k.warFrom / aggro && myMil >= k.warMil && mine >= theirs * ((k.warRatio + 0.3) / aggro / (lead(q) ? 1.25 : 1))) { want = rand(s) < k.warChance * aggro * (lead(q) ? 1.6 : 1) * (1 + ATT.hate * Math.max(0, -(p.attitude[q.id] ?? 0)) / 50) * (frozen ? ICE_RUSH : 1); if (want) why = lead(q) ? 'převaha nad vedoucím rodem' : 'převaha' }
     // Vypočítavý rod udeří na toho, kdo už válčí s někým jiným a nemá navrch.
-    if (!want && k.dogpile > 0 && dist <= far && s.turn >= 20 / aggro && myMil >= 3 && mine >= theirs * 0.85 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) want = rand(s) < k.dogpile * aggro
+    if (!want && k.dogpile > 0 && dist <= far && s.turn >= 20 / aggro && myMil >= 3 && mine >= theirs * 0.85 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) { want = rand(s) < k.dogpile * aggro; if (want) why = 'přisazení' }
     // Na vedoucí rod, který už s někým válčí, se přidá i povaha, která by jinak sama nezačala.
-    if (!want && lead(q) && dist <= far && myMil >= 4 && mine >= theirs * 0.7 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) want = rand(s) < 0.12
+    if (!want && lead(q) && dist <= far && myMil >= 4 && mine >= theirs * 0.7 && q.war.some(w => w !== barbId(s) && w !== p.id && s.players[w].alive)) { want = rand(s) < 0.12; if (want) why = 'přisazení k vedoucímu rodu' }
     // Neopatrný počítač si hráče všímá méně: polovinu chutí k válce s ním nechá být.
-    if (want && q.human && brain === 0 && !qWonder && rand(s) < 0.5) want = false
+    if (want && q.human && brain === 0 && rand(s) < 0.5) want = false
     // Na lehké obtížnosti dostane hráč na začátku klid.
-    if (q.human && s.difficulty === 'easy' && s.turn < 45 && !qWonder) want = false
+    if (q.human && s.difficulty === 'easy' && s.turn < 45) want = false
     // Obchodní cesty mezi oběma rody válku oddalují: přišlo by se o ně.
-    if (want && !qWonder && routesBetween(s, p.id, q.id) > 0 && rand(s) < 0.5) want = false
+    if (want && routesBetween(s, p.id, q.id) > 0 && rand(s) < 0.5) want = false
     // Dobré vztahy válku oddalují.
-    if (want && p.attitude[q.id] >= 15 && !qWonder && rand(s) < 0.6) want = false
+    if (want && p.attitude[q.id] >= 15 && rand(s) < 0.6) want = false
+    // Zima a medvědi: spící medvědí sídla se brání o polovinu líp a jejich vojsko se každý tah doléčí, takže tažení, které by k nim dorazilo v zimě, počká na jaro.
+    // Medvědi sami válku před zimou nezačínají: vojsko by jim usnulo v cizím kraji.
+    if (want && brain >= 1 && (kin(q, 'morv') || kin(p, 'morv')) && winterWithin(s, WINTER_WAIT)) want = false
     // Kdo drží většinu sídel a blíží se vítězství dobytím, proti tomu se zvedne každý, kdo může.
-    const urgent = (qWonder && want) || (s.conquest?.by === q.id && myMil >= 2)
-    if (urgent) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: ${qWonder ? 'dostavuje Velký sněm' : 'drží většinu sídel'}`); declareWar(s, p.id, q.id); continue }
+    const urgent = s.conquest?.by === q.id && myMil >= 2
+    if (urgent) { log(s, p.id, 'válka', `rodu ${nat(s, q.id)}: drží většinu sídel`); declareWar(s, p.id, q.id); continue }
     // Válku nevyhlašuje hned: nejdřív si u hranic nachystá vojsko a stroje (aiMilitary), vyhlásí ji až s připraveným tažením.
     if (want && !p.siege) {
       let best: City | null = null, bd = Infinity
-      for (const c of s.cities) if (c.owner === q.id) for (const a of myCities) { const d = hexDist(a.x, a.y, c.x, c.y) + cityTotal(c) / 80 - (c.seat >= 0 ? TUNE.seatFocus : 0); if (d < bd) { bd = d; best = c } }
-      if (best) { p.siege = { city: best.id, go: false, since: s.turn, pre: true }; log(s, p.id, 'tažení', `plán na město ${best.name} (${nat(s, q.id)}), ${Math.round(bd)} polí od vlastního města; síla ${Math.round(mine)} proti ${Math.round(theirs)}, jednotek ${myMil}`) }
-      else { log(s, p.id, 'válka', `rodu ${nat(s, q.id)} bez cíle tažení`); declareWar(s, p.id, q.id) }
+      for (const c of s.cities) if (c.owner === q.id) for (const a of myCities) { const d = hexDist(a.x, a.y, c.x, c.y) + cityTotal(c) / 80 - (c.seat >= 0 ? TUNE.seatFocus : 0) - (frozen && moat(s, c) >= MOAT_SIDES ? 3 : 0); if (d < bd) { bd = d; best = c } }
+      if (best) { p.siege = { city: best.id, go: false, since: s.turn, pre: true }; log(s, p.id, 'tažení', `plán na město ${best.name} (${nat(s, q.id)})${frozen && moat(s, best) >= MOAT_SIDES ? ' přes zamrzlou řeku' : ''}, ${Math.round(bd)} polí od vlastního města; síla ${Math.round(mine)} proti ${Math.round(theirs)}, jednotek ${myMil}; důvod: ${why}`) }
+      else { log(s, p.id, 'válka', `rodu ${nat(s, q.id)} bez cíle tažení; důvod: ${why}`); declareWar(s, p.id, q.id) }
     }
   }
   // Výbojný rod, který zrovna s nikým neválčí, si občas vyhlédne blízký svobodný kmen.
@@ -250,7 +414,7 @@ const GIFT_FROM = 80
 function aiGifts(s: GameState, p: Player): void {
   if (p.gold < GIFT_FROM || p.war.some(w => w !== barbId(s))) return
   const cities = citiesOf(s, p.id)
-  if (!cities.some(c => c.build?.kind === 'building' && c.build.id === 'oak')) return
+  if (!hasTech(p, 'calendar') || oakGrown(oakOf(s, p.id))) return
   const far = 16 + Math.floor(s.turn / 8)
   const near = (q: Player) => s.cities.some(b => b.owner === q.id && cities.some(a => hexDist(a.x, a.y, b.x, b.y) <= far))
   const q = majors(s, p).filter(q => !q.human && p.met.includes(q.id) && !atWar(s, p.id, q.id) && (q.attitude[p.id] ?? 0) < FRIEND && near(q))
@@ -350,6 +514,10 @@ export function siteScore(s: GameState, pid: number, x: number, y: number): numb
   if (isCoastal(s, x, y)) v += seafarer(s, s.players[pid]) ? 12 : 4
   // Sídlo u řeky: sladká voda (vyšší strop obyvatel), vodní mlýnek a spojení po řece.
   if (t.river) v += 5
+  // Bobři: každé holé pole u řeky v prvních dvou okruzích je budoucí hráz.
+  if (AI_OPT.dams && kin(p, 'aur')) for (const [tx, ty] of tilesWithin(s, x, y, 2)) { const tt = s.tiles[idx(s, tx, ty)]; if (tt.river && !tt.forest && !isWater(tt) && (tt.t === 'grass' || tt.t === 'plains') && (!p.human || p.explored[idx(s, tx, ty)])) v += 0.8 }
+  // Jezevci: sídlo na dosah chodby od jiného vlastního se dá bránit i zásobovat za jediný tah; osamělé ne.
+  if (AI_OPT.tunnels && kin(p, 'khar') && own.length) v += own.some(c => hexDist(c.x, c.y, x, y) <= KIN_RULES.tunnel) ? 4 : -4
   return v
 }
 
@@ -407,7 +575,7 @@ function aiSettler(s: GameState, p: Player, u: Unit, claimed: Set<number>): void
 function aiTrader(s: GameState, p: Player, u: Unit): void {
   const pm = pathMap(s, u)
   let best: City | null = null, spot: [number, number] | null = null, bv = -Infinity
-  for (const { city, gold } of tradeTargets(s, u)) {
+  for (const { city, worth: gold } of tradeTargets(s, u)) {
     const sp = tradeSpot(s, u, city, pm)
     if (!sp) continue
     // Výnos rozhoduje, dlouhá cesta ho o něco sráží.
@@ -517,7 +685,11 @@ function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void 
     if (unsafe(s, p.id, foes, i)) continue
     const worked = s.cities.some(c => c.owner === p.id && c.worked.includes(i))
     // Rozdělaná práce má přednost před novou: zbývá jí míň tahů a pole jinak leží ladem.
-    const v = (t.res ? 6 : 0) + (worked ? 4 : 0) + (job === 'repair' ? 5 : 0) + (jobPending(t) && t.job === job ? PENDING_BONUS : 0) - dist * 1.2
+    // Poušť se neobdělává, dokud na ní nic neroste, takže by na ni řada nikdy nepřišla: první dvě slunečnicová pole u sídla mají přednost jako obdělávané pole.
+    const sow = job === 'sunflower' && !worked && sunPlots(s, t.city, x, y, claimed) < 2 ? 5 : 0
+    // Bobři: záhon u řeky je hráz, takže říční pole jdou na řadu dřív.
+    const dam = AI_OPT.dams && job === 'farm' && t.river && kin(p, 'aur') ? 3 : 0
+    const v = (t.res ? 6 : 0) + (worked ? 4 : 0) + sow + dam + (job === 'repair' ? 5 : 0) + (jobPending(t) && t.job === job ? PENDING_BONUS : 0) - dist * 1.2
     picks.push({ i, v, job })
   }
   // Nejlepší pole, na jehož cestě hrabáči letos nezůstanou stát nepříteli na dosah.
@@ -534,6 +706,15 @@ function aiWorker(s: GameState, p: Player, u: Unit, claimed: Set<number>): void 
   if (!p.human && isWater(s.tiles[best])) u.sea = true
   if (u.x !== x || u.y !== y) moveUnit(s, u, x, y)
   if (u.x === x && u.y === y && u.moves > 0) startWork(s, u, bestJob)
+}
+
+/** Kolik slunečnicových polí (hotových i rozdělaných a zamluvených) už sídlo má; pole dál než dvě od sídla se nepočítá a vrací strop, ať se neosévá. */
+function sunPlots(s: GameState, city: number, x: number, y: number, claimed: Set<number>): number {
+  const c = cityById(s, city)
+  if (!c || hexDist(c.x, c.y, x, y) > 2) return 99
+  let n = 0
+  for (let i = 0; i < s.tiles.length; i++) { const t = s.tiles[i]; if (t.city === city && (t.imp === 'sunflower' || (t.job === 'sunflower' && (jobPending(t) || claimed.has(i))))) n++ }
+  return n
 }
 
 /** Když není co vylepšovat, hrabáči propojují města cestou do hlavního města. */
@@ -628,12 +809,13 @@ function frontier(s: GameState, p: Player, cities: City[]): City | null {
   return best
 }
 
-/** Stihne sídlo strom dostavět a nechat dorůst (v zimě neroste), než hra skončí? */
-function oakInTime(s: GameState, c: City): boolean {
-  const prod = Math.max(1, cityYields(s, c).prod)
-  const build = Math.ceil(Math.max(0, itemCost({ kind: 'building', id: 'oak' }, s.players[c.owner], c) - c.prod) / prod)
-  const grow = Math.ceil(OAK.stages * OAK.stageTurns * 1.3)
-  return s.turn + build + grow <= s.maxTurns
+/**
+ * Rod je ve válce s rodem, který má silnější vojsko: dokud sílu nedorovná, sídla stavějí vojsko místo staveb a žaludy jdou
+ * do jednotek. Platí pro všechny povahy (14. 12. 2026): klidné povahy ve válce nedoplňovaly ztráty a přicházely o sídla.
+ */
+function pressed(s: GameState, p: Player): boolean {
+  const power = militaryPower(s, p.id)
+  return p.war.some(w => w !== barbId(s) && s.players[w]?.alive && militaryPower(s, w) > power)
 }
 
 function aiCityBuild(s: GameState, p: Player, c: City): void {
@@ -668,7 +850,7 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   // Krosnář: v klidu, když zbývá místo pro obchodní cestu a je kam ji po souši vést.
   if (!war && threat === 0 && mil >= cities.length && c.buildings.length >= 2 && canBuildUnit(s, c, 'trader')
     && routeFree(s, p.id, cities.filter(o => o.id !== c.id && o.build?.kind === 'unit' && o.build.id === 'trader').length) >= 1
-    && (cityTradeTargets(s, p.id, c, true)[0]?.gold ?? 0) >= 3) { setU('trader'); return }
+    && (cityTradeTargets(s, p.id, c, true)[0]?.worth ?? 0) >= 3) { setU('trader'); return }
   // Další stavba podle povahy rodu, kterou město může a smí postavit.
   const nextBuilding = (): BuildingId | null => {
     // Rodová stavba je lepší než běžná obdoba za stejnou cenu: jakmile ji město umí, jde hned po základech (totem, sýpka).
@@ -694,14 +876,10 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   const rival = strongestNear(s, p, cities)
   const power = militaryPower(s, p.id)
   const outgunned = brain >= 1 && rival > power * PARITY
-  if (canBuildBuilding(s, c, 'oak')) {
-    const bestProd = cities.slice().sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod)[0]
-    if (bestProd.id === c.id && (k.wonderInWar || !war) && oakInTime(s, c)) {
-      // Sněm přitáhne výpravy všech sousedů: nejdřív palisády, chytrý počítač i trnitý val.
-      if (brain >= 1) for (const b of (brain >= 2 ? ['walls', 'bastion'] : ['walls']) as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-      setB('oak'); return
-    }
-  }
+  // Slabší než nejsilnější rod na dosah: sazenice by jen přivolala válku, kterou rod neustojí. Dokud je čas, napřed vojsko.
+  if (oakArming(s, p, power, rival) && (playerIncome(s, p.id).gold >= 0 || p.gold >= 40) && setU(bestMilitary(s, p, c, false))) return
+  // Lovec stromů bez čenicha: jeden se hodí, jakmile má některý soused Kalendář hvozdu.
+  if (c.capital && threat === 0 && !units.some(u => u.type === 'scout') && !cities.some(o => o.build?.kind === 'unit' && o.build.id === 'scout') && spyTarget(s, p) && canBuildUnit(s, c, 'scout')) { setU('scout'); return }
   // Praky ke stromu: jeden, než strom dospěje, pak podle pokladny; staví je sídla s nejvyšší výrobou.
   const oak = oakOf(s, p.id)
   // Bez zasazeného stromu je prak k ničemu a soupeř ho rozboří jako první: staví se, až strom stojí, a ne v sídle u hranice.
@@ -710,13 +888,20 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
     const want = !oakGrown(oak) ? 1 : Math.min(4, 1 + Math.floor(Math.max(0, playerIncome(s, p.id).gold) / 12) + (war ? 1 : 0))
     const edge = cities.length >= 3 ? frontier(s, p, cities) : null
     const top = cities.filter(o => o.id !== edge?.id).sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod).slice(0, 2)
-    if (have < want && top.some(o => o.id === c.id) && threat === 0) { setB('sling'); return }
+    if (have < want && top.some(o => o.id === c.id) && threat === 0) { setB('sling'); c.site = slingSpot(s, p, c); return }
+  }
+  // Kryt pod kořeny: jakmile cizí rod sází nebo má Starý dub, kryje se sídelní město a největší sídla.
+  // Chytřejší počítač nečeká na zasazení: sídelní město kryje, už když některý soused zná Kalendář hvozdu a je na tom s výrobou dobře.
+  const oakSoon = AI_OPT.shelterEarly && brain >= 1 && c.capital && c.buildings.length >= 7 && s.players.some(q => q.id !== p.id && q.id !== barbId(s) && q.alive && q.techs.includes('calendar') && p.met.includes(q.id))
+  if (threat === 0 && garrison && canBuildBuilding(s, c, 'shelter') && (oakSoon || s.oaks?.some(o => o.owner !== p.id && oakKnown(o, p.id)))) {
+    const big = cities.slice().sort((a, b) => b.pop - a.pop || a.id - b.id).slice(0, 2)
+    if (c.seat >= 0 || c.capital || big.some(o => o.id === c.id)) { setB('shelter'); return }
   }
   // Pevné minimum i pro rod, který pořád válčí: na každé tři obyvatele jedna stavba (palisády se nepočítají).
   // Přednost má jen přímé ohrožení města a chybějící posádka; rozšiřování říše (stěhovaví, hrabáči) a Velký sněm se rozhodly výš.
   const civic = c.buildings.filter(b => b !== 'walls' && b !== 'bastion').length
   if (civic < Math.ceil(c.pop * 0.35) && threat === 0 && garrison) { const b = nextBuilding(); if (b) { setB(b); return } }
-  // Loďstvo: pár plavidel na obranu pobřeží, ve válce o jednu víc.
+  // Plavidla: pár plavidel na obranu pobřeží, ve válce o jednu víc.
   const sea = seafarer(s, p)
   if (sea && isCoastal(s, c.x, c.y) && c.buildings.length >= 2 && canBuildBuilding(s, c, 'harbor')) { setB('harbor'); return }
   if (isCoastal(s, c.x, c.y) && mil >= cities.length + (sea ? 0 : 1) && s.turn > (sea ? 14 : 30)) {
@@ -726,13 +911,16 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
   }
   // Kdo drží sněm, musí ho ubránit.
   const holds = s.mission.wonderBy === p.id || !!oak
-  if (holds && (c.buildings.includes('wonder') || oak?.city === c.id)) for (const b of ['walls', 'bastion'] as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
-  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? 4 : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(o => isWonderSite(s, o)) ? 2 : 0)
+  // Sídlo u stromu se opevňuje podle obtížnosti: neopatrný počítač nic, běžný palisády, chytrý i trnitý val.
+  if (holds && (c.buildings.includes('wonder') || (oak && oakCity(s, oak)?.id === c.id))) for (const b of (c.buildings.includes('wonder') || brain >= 2 ? ['walls', 'bastion'] : brain >= 1 ? ['walls'] : []) as BuildingId[]) if (canBuildBuilding(s, c, b)) { setB(b); return }
+  const armyTarget = cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + (war ? 3 : 0) + (holds ? (oak && oakPlan(p) === 'guard' ? 6 : 4) : 0) + (p.siege ? 9 : 0) + (!holds && brain >= 1 && cities.some(o => isWonderSite(s, o)) ? 2 : 0)
   // Stroje na chystané tažení se staví, i když je vojska jinak dost.
   if (p.siege && setU(wantedEngine(s, p, c))) return
   // Město má držet krok s vlastním růstem: na každých pět obyvatel aspoň tři stavby (palisády se nepočítají).
   // Dokud za tím zaostává, staví – ledaže mu hrozí nepřítel, říše nemá ani základní posádky, chystá se tažení,
   // nebo ve válce chybí víc než třetina vojska. Bez toho zbrojivé povahy nestavěly celou hru skoro nic.
+  // Silnější nepřítel ve válce: vojsko má přednost před stavbami, dokud ho pokladna uživí.
+  if (pressed(s, p) && (playerIncome(s, p.id).gold >= 0 || p.gold >= 40)) { if (setU(bestMilitary(s, p, c, false))) return }
   const behind = civic < Math.ceil(c.pop * 0.6)
   const calm = threat === 0 && !p.siege && mil >= cities.length * 1.5 && !(war && mil < armyTarget * 0.65)
   if (behind && calm) { const b = nextBuilding(); if (b) { setB(b); return } }
@@ -754,12 +942,19 @@ const ENDGAME = 5
 function aiSpend(s: GameState, p: Player): void {
   // Válečné povahy drží menší rezervu a žaludy dávají hlavně do vojska.
   const martial = per(p).martial
-  const reserve = martial ? Math.min(per(p).reserve, 30) : per(p).reserve
+  const hardPressed = pressed(s, p)
+  const reserve = hardPressed ? 15 : martial ? Math.min(per(p).reserve, 30) : per(p).reserve
   // Posledních pár tahů: žaludy po konci hry nic neznamenají, kdežto každá stavba se počítá do skóre.
-  if (s.turn > s.maxTurns - ENDGAME && !p.war.some(w => w !== barbId(s))) {
+  if (!TUNE.lastStanding && s.turn > s.maxTurns - ENDGAME && !p.war.some(w => w !== barbId(s))) {
     const open = citiesOf(s, p.id).filter(c => c.build?.kind === 'building' && c.build.id !== 'oak' && c.build.id !== 'sling').sort((a, b) => buyCost(s, a) - buyCost(s, b) || a.id - b.id)
     for (const c of open) { const cost = buyCost(s, c); if (cost > 0 && p.gold >= cost) buy(s, c) }
     return
+  }
+  // Ve válce se silnějším nepřítelem jde zásoba žaludů do jednotek: dokoupí se rozestavěné vojsko, kolik pokladna unese.
+  if (hardPressed) {
+    const arming = citiesOf(s, p.id).filter(c => c.build?.kind === 'unit' && !UNITS[c.build.id].civilian)
+      .sort((a, b) => threatNear(s, p.id, b.x, b.y, 3) - threatNear(s, p.id, a.x, a.y, 3) || buyCost(s, a) - buyCost(s, b) || a.id - b.id)
+    for (const c of arming) { const cost = buyCost(s, c); if (cost > 0 && p.gold - cost >= reserve) buy(s, c) }
   }
   if (p.gold < reserve) return
   // Zastaralé jednotky přezbrojit, když je to levné.
@@ -906,11 +1101,12 @@ function punch(s: GameState, units: Unit[], c: City, rounds: number): number {
 
 /** Staví se ve městě Velký sněm, nebo už v něm stojí? */
 function isWonderSite(s: GameState, c: City): boolean {
-  return c.buildings.includes('wonder') || (c.build?.kind === 'building' && c.build.id === 'oak') || !!s.oaks?.some(o => o.city === c.id)
+  return c.buildings.includes('wonder') || !!s.oaks?.some(o => s.tiles[o.tile].city === c.id)
 }
 
 /** Dorůstá rodu Starý dub (zasazený, ale ještě nedospělý)? Tehdy ho jde pokácet a soupeři na něj táhnou. */
-function oakRising(s: GameState, pid: number): boolean { const o = oakOf(s, pid); return !!o && !oakGrown(o) }
+/** Dorůstá rodu `pid` strom? S `by` jen tehdy, když o něm rod `by` ví (`AI_OPT.oakSecret`): o cizí sazenici se počítač musí dozvědět jako hráč. */
+function oakRising(s: GameState, pid: number, by?: number): boolean { const o = oakOf(s, pid); return !!o && !oakGrown(o) && (by === undefined || !AI_OPT.oakSecret || oakKnown(o, by)) }
 
 /**
  * Odpaly obřích žaludů: každý nabitý prak střílí, dokud jsou žaludy. Cíle ve válce podle ceny: cizí Starý dub (přímý zásah ho zničí),
@@ -926,11 +1122,13 @@ function aiAcorns(s: GameState, p: Player): void {
       if ([[x, y] as [number, number], ...neighbors(s, x, y)].some(n => unitsAt(s, n[0], n[1]).some(u => u.owner === p.id))) return
       bv = v; best = [x, y]
     }
-    for (const o of s.oaks ?? []) if (o.owner !== p.id && atWar(s, p.id, o.owner)) tryAt(o.tile % s.W, (o.tile / s.W) | 0, 200 + o.stage * 20)
+    // Na cizí sazenici se míří, jen když o ní rod ví.
+    for (const o of s.oaks ?? []) if (o.owner !== p.id && atWar(s, p.id, o.owner) && (!AI_OPT.oakSecret || oakKnown(o, p.id))) tryAt(o.tile % s.W, (o.tile / s.W) | 0, 200 + o.stage * 20)
     for (const c of s.cities) {
       if (c.owner === p.id || c.owner === barbId(s) || c.state || !atWar(s, p.id, c.owner)) continue
-      const raze = c.pop <= OAK.pop
-      tryAt(c.x, c.y, (raze ? 60 : 20) + (c.seat >= 0 ? 80 : 0) + c.pop * 3 + (c.capital ? 10 : 0))
+      const raze = acornRazes(c)
+      // Sídlo s krytem ztratí jen pár obyvatel: cíl až po těch, která kryt nemají.
+      tryAt(c.x, c.y, (raze ? 60 : sheltered(c) ? 4 : 20) + (c.seat >= 0 ? (sheltered(c) ? 20 : 80) : 0) + c.pop * (sheltered(c) ? 1 : 3) + (c.capital ? 10 : 0))
     }
     if (!best) continue
     const [x, y] = best as [number, number]
@@ -984,9 +1182,13 @@ function aiMilitary(s: GameState, p: Player): void {
   const assigned = new Set<number>()
 
   // Průzkumníci.
+  let spied = false
   for (const u of army) {
     if (u.type !== 'scout') continue
     assigned.add(u.id)
+    // Lovec stromů: první čenich obchází sídla rodu s Kalendářem, dokud jeho sazenici nenajde.
+    const spy = spied ? null : spyTarget(s, p)
+    if (spy) { spied = true; if (hexDist(u.x, u.y, spy.x, spy.y) > 2) approach(s, u, spy.x, spy.y, 2); continue }
     explore(s, p, u)
   }
 
@@ -1014,8 +1216,9 @@ function aiMilitary(s: GameState, p: Player): void {
   const brain = DIFFICULTY[s.difficulty].brain
   const shrine = brain >= 1 ? cities.find(o => isWonderSite(s, o)) : undefined
   if (shrine) {
-    const tree = s.oaks?.find(o => o.city === shrine.id && o.owner === pid)
-    const want = (shrine.buildings.includes('wonder') || tree ? 2 : 1) + (brain >= 2 ? 1 : 0)
+    const tree = s.oaks?.find(o => s.tiles[o.tile].city === shrine.id && o.owner === pid)
+    // Strážce drží u stromu víc vojska než ostatní.
+    const want = (shrine.buildings.includes('wonder') || tree ? 2 : 1) + (brain >= 2 ? 1 : 0) + (tree && oakPlan(p) === 'guard' ? 2 : 0)
     const pool = army.filter(u => !assigned.has(u.id) && s.units.includes(u) && !UNITS[u.type].siege && hexDist(u.x, u.y, shrine.x, shrine.y) <= 10)
       .sort((a, b) => hexDist(a.x, a.y, shrine.x, shrine.y) - hexDist(b.x, b.y, shrine.x, shrine.y) || a.id - b.id).slice(0, want)
     // První ze stráže stojí přímo na stromě: kdo by ho chtěl kácet, musí ji napřed porazit.
@@ -1037,19 +1240,50 @@ function aiMilitary(s: GameState, p: Player): void {
     }
   }
 
+  // Hlídka u podrobeného kmene: bez bojové jednotky do KEEP_RANGE polí by se kmen vzbouřil. Jedna jednotka u něj zůstává stát.
+  for (const c of stateCities(s)) {
+    if (stateLord(c) !== pid) continue
+    const near = (v: Unit) => hexDist(v.x, v.y, c.x, c.y)
+    const free = army.filter(v => !assigned.has(v.id) && s.units.includes(v) && !UNITS[v.type].siege)
+    const u = free.filter(v => near(v) <= KEEP_RANGE).sort((a, b) => b.hp - a.hp || a.id - b.id)[0] ?? free.filter(v => near(v) <= 12).sort((a, b) => near(a) - near(b) || a.id - b.id)[0]
+    if (!u) continue
+    assigned.add(u.id)
+    if (near(u) > KEEP_RANGE) approach(s, u, c.x, c.y, KEEP_RANGE - 1)
+    if (s.units.includes(u) && !tryAttack(s, u) && near(u) <= KEEP_RANGE && u.moves >= UNITS[u.type].move && !u.attacked) u.fortified = true
+  }
+
   // Kácení: na cizí Starý dub, se kterým rod válčí, se postaví nejbližší jednotka a zůstane tam, dokud strom nepadne.
+  // Kdo vlastní strom nemá, cizí sazenici u sídla nekácí, ale bere ji i se sídlem (`oakSpare`); když už dorůstá, pokácí ji přece.
+  p.oakSpare = []
   for (const o of s.oaks ?? []) {
     if (o.owner === pid || !atWar(s, pid, o.owner)) continue
     const ox = o.tile % s.W, oy = (o.tile / s.W) | 0
+    const oc = oakCity(s, o)
+    if (AI_OPT.oakTake && TUNE.oakCapture && !oakOf(s, pid) && !oakGrown(o) && oc && hexDist(ox, oy, oc.x, oc.y) <= 2 && oakLeft(s, o) > 3) { p.oakSpare.push(o.owner); continue }
     const on = unitsAt(s, ox, oy).find(u => !isCivilian(u))
-    if (on?.owner === pid) { assigned.add(on.id); if (UNITS[on.type].ranged) tryAttack(s, on); continue }
-    if (on) continue
-    const u = army.filter(v => !assigned.has(v.id) && s.units.includes(v) && !UNITS[v.type].siege && v.hp >= 50 && hexDist(v.x, v.y, ox, oy) <= 6)
+    if (on?.owner === pid && canFell(on)) { assigned.add(on.id); if (UNITS[on.type].ranged) tryAttack(s, on); continue }
+    if (on && on.owner !== pid) continue
+    const u = army.filter(v => !assigned.has(v.id) && s.units.includes(v) && canFell(v) && v.hp >= 50 && hexDist(v.x, v.y, ox, oy) <= 6)
       .sort((a, b) => hexDist(a.x, a.y, ox, oy) - hexDist(b.x, b.y, ox, oy) || a.id - b.id)[0]
     if (!u) continue
     assigned.add(u.id)
     moveUnit(s, u, ox, oy)
     if (s.units.includes(u) && (u.x !== ox || u.y !== oy)) tryAttack(s, u)
+  }
+
+  // Labuť u vlastního břehu žere sídlu jídlo a sama neodpluje: nejbližší volná jednotka ji jde zabít (střelec z dálky, pěšák ze břehu).
+  for (const sw of s.units.filter(v => UNITS[v.type].swan)) {
+    if (!swanCities(s, sw).some(c => c.owner === pid)) continue
+    const near = (v: Unit) => hexDist(v.x, v.y, sw.x, sw.y)
+    const hunters = army.filter(v => !assigned.has(v.id) && s.units.includes(v) && !UNITS[v.type].siege && v.hp >= 50 && near(v) <= 7)
+      .sort((a, b) => near(a) - near(b) || a.id - b.id).slice(0, 2)
+    for (const u of hunters) {
+      if (!s.units.includes(sw)) break
+      assigned.add(u.id)
+      const r = UNITS[u.type].ranged ? UNITS[u.type].range! : 1
+      if (near(u) > r) approach(s, u, sw.x, sw.y, r)
+      if (s.units.includes(u) && near(u) <= r && !u.attacked && u.moves > 0) attack(s, u, sw.x, sw.y)
+    }
   }
 
   const field = army.filter(u => !assigned.has(u.id) && s.units.includes(u))
@@ -1069,7 +1303,7 @@ function aiMilitary(s: GameState, p: Player): void {
       log(s, pid, 'tažení', `plán na ${throne.name}: strážci starého hvozdu, obrana ${cityTotal(throne)}; vlastních jednotek ${field.length}`)
     }
   }
-  const prize = (c: City) => c.buildings.includes('wonder') || !!s.oaks?.some(o => o.city === c.id && o.owner === c.owner)
+  const prize = (c: City) => c.buildings.includes('wonder') || !!s.oaks?.some(o => s.tiles[o.tile].city === c.id && o.owner === c.owner && oakKnown(o, pid))
   const temple = s.cities.find(c => prize(c) && foeCity(s, p, c)) ?? null
   const kept = p.siege ? s.cities.find(c => c.id === p.siege!.city && foeCity(s, p, c)) ?? null : null
   const busy = !!kept && !!p.siege?.go && (cityTotal(kept) < cityFull(kept) * 0.6 || army.filter(u => hexDist(u.x, u.y, kept.x, kept.y) <= 4).length >= 3)
@@ -1111,7 +1345,7 @@ function aiMilitary(s: GameState, p: Player): void {
     stage = cities.slice().sort((a, b) => hexDist(a.x, a.y, target!.x, target!.y) - hexDist(b.x, b.y, target!.x, target!.y) || a.id - b.id)[0] ?? null
     const k = per(p)
     // Na sněm v rukou jiného rodu se spěchá (běží odpočet); na strážce Dubové tvrze ne, tam se čeká na plnou sílu.
-    const rush = target.owner !== barbId(s) && (target.buildings.includes('wonder') || oakRising(s, target.owner) && prize(target) || (isWonderSite(s, target) && target.prod > BUILDINGS.oak.cost * 0.5))
+    const rush = target.owner !== barbId(s) && (target.buildings.includes('wonder') || oakRising(s, target.owner, pid) && prize(target))
     const need = rush ? 2 : k.marchAt
     const full = cityFull(target)
     if (!plan.go) {
@@ -1222,8 +1456,12 @@ function aiMilitary(s: GameState, p: Player): void {
       }
       const d = dT(u)
       // Na seřadiště: dojít pár polí před město a počkat na ostatní.
+      // Stroj bez pěchoty mezi sebou a cílem je kořist: na pochodu se drží za čelem a couvá, když krytí padne a nepřítel je na dosah.
+      const footOf = (o: Unit) => o !== u && !UNITS[o.type].ranged && !UNITS[o.type].siege
+      const lead = !ud.siege || !fit.some(footOf) || fit.some(o => footOf(o) && dT(o) <= d)
+      if (ud.siege && !lead && brain >= 1 && d > ud.range! && threatNear(s, pid, u.x, u.y, 2) > 0 && near) { approach(s, u, near.x, near.y, 1); continue }
       if (rally) {
-        if (d > RALLY) approach(s, u, target.x, target.y, RALLY)
+        if (d > RALLY && (lead || brain === 0)) approach(s, u, target.x, target.y, RALLY)
         else if (u.moves >= ud.move) u.fortified = true
         if (s.units.includes(u)) tryAttack(s, u, 6)
         continue
@@ -1294,7 +1532,7 @@ function cartMove(s: GameState, u: Unit, target: City, fit: Unit[], brain: numbe
 /** Plavidla: střílejí a útočí na vše v dosahu, stíhají nepřítele u pobřeží, ve válce ostřelují přímořská města, jinak hlídkují doma. */
 function aiNavy(s: GameState, p: Player): void {
   const pid = p.id
-  // Ve válce s jiným rodem se zdravé stejné plavidla spojují ve flotilu či loďstvo: na moři rozhoduje síla jedné
+  // Ve válce s jiným rodem se zdravé stejné plavidla spojují ve flotilu či vorstvo: na moři rozhoduje síla jedné
   // lodi, ne jejich počet. Aspoň dvě samostatná plavidla si rod nechává, ať má čím hlídat pobřeží.
   if (p.war.some(w => w !== barbId(s))) {
     let afloat = unitsOf(s, pid).filter(isNaval).length
@@ -1627,7 +1865,7 @@ function spawnSquirrel(s: GameState): void {
   // Ten tah, kdy vyleze, se jen rozhlíží: rod má jeden tah na to, aby ji zahnal dřív, než doběhne k sídlu.
   u.moves = 0
   emit({ e: 'spawn', unit: u.id, x, y })
-  note(s, c.owner, `Z\u00a0lesa u\u00a0města ${c.name} vylezla veverka. Když ji nechytíte, začne krást žaludy.`, 'bad', x, y)
+  note(s, c.owner, `Z\u00a0lesa u\u00a0města ${c.name} vylezla veverka. Když ji nechytíte, začne krást žaludy. Veverka: „${verminVoice('out', s.turn + x + y)}“`, 'bad', x, y)
   s.squirrelAt = s.turn + (seasonOf(s) === 'autumn' ? Math.ceil(every / 2) : every)
 }
 
@@ -1658,7 +1896,7 @@ function squirrelTurn(s: GameState, u: Unit): void {
       const p = s.players[c.owner], n = squirrelTake(p.gold)
       p.gold -= n
       u.loot = (u.loot ?? 0) + n; u.thefts = (u.thefts ?? 0) + 1; u.robbed = c.owner
-      note(s, c.owner, `Veverka ukradla u\u00a0města ${c.name} ${n}\u00a0žaludů. Kdo ji chytí, dostane všechno, co nese (${u.loot}).`, 'bad', u.x, u.y)
+      note(s, c.owner, `Veverka ukradla u\u00a0města ${c.name} ${n}\u00a0žaludů. Kdo ji chytí, dostane všechno, co nese (${u.loot}). Veverka: „${verminVoice('steal', s.turn + u.x + u.y)}“`, 'bad', u.x, u.y)
       emit({ e: 'thief', kind: 'steal', pid: c.owner, n })
       if (p.human) emit({ e: 'sound', id: 'steal' })
       log(s, c.owner, 'havěť', () => `veverka ukradla ${n} žaludů u města ${c!.name}`)
@@ -1669,7 +1907,7 @@ function squirrelTurn(s: GameState, u: Unit): void {
   u.thefts = Math.max(SQUIRREL.bag, u.thefts ?? 0) + 1
   const chased = (x: number, y: number) => s.units.some(o => o.owner !== barbId(s) && !isCivilian(o) && hexDist(o.x, o.y, x, y) <= 2)
   const gone = () => {
-    if (u.robbed !== undefined && (u.loot ?? 0) > 0 && s.players[u.robbed]?.alive) note(s, u.robbed, `Veverka utekla do lesa i\u00a0s\u00a0${u.loot}\u00a0žaludy.`, 'info', u.x, u.y)
+    if (u.robbed !== undefined && (u.loot ?? 0) > 0 && s.players[u.robbed]?.alive) note(s, u.robbed, `Veverka utekla do lesa i\u00a0s\u00a0${u.loot}\u00a0žaludy. „${verminVoice('gone', s.turn + u.x + u.y)}“`, 'info', u.x, u.y)
     emit({ e: 'thief', kind: 'flee', pid: u.robbed ?? -1, n: u.loot ?? 0 })
     killUnit(s, u, true)
   }
@@ -1758,7 +1996,7 @@ function seaRaid(s: GameState): void {
     u.sea = true
     emit({ e: 'spawn', unit: u.id, x: u.x, y: u.y })
   })
-  note(s, c.owner, thief ? `Labuť u\u00a0města ${c.name}! Veze veverku zlodějku a\u00a0sama bude žrát jídlo ze břehu, dokud ji nezabijete.` : `Krysí piráti! K\u00a0městu ${c.name} připlula labuť s\u00a0nájezdníky; sama bude žrát jídlo ze břehu, dokud ji nezabijete.`, 'bad', first[0], first[1])
+  note(s, c.owner, thief ? `Labuť u\u00a0města ${c.name}! Veze veverku zlodějku a\u00a0sama bude žrát jídlo ze břehu, dokud ji nezabijete. Labuť: „${verminVoice('land', s.turn + first[0] + first[1])}“` : `Krysí piráti! K\u00a0městu ${c.name} připlula labuť s\u00a0nájezdníky; sama bude žrát jídlo ze břehu, dokud ji nezabijete. Krysáci: „${verminVoice('sail', s.turn + first[0] + first[1])}“`, 'bad', first[0], first[1])
 }
 
 /** Stavby, kterým dává přednost město se zvoleným zaměřením (v tomto pořadí). */
@@ -1778,7 +2016,8 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
   const keep = { build: c.build, prod: c.prod, queue: c.queue, rng: s.rng, pers: p.personality, siege: p.siege }
   // Plán tažení, který si mohl nechat počítač hrající za hráče, do rady nepatří.
   p.personality = mode === 'war' ? 'aggressive' : 'builder'; c.prod = 0; c.build = null; p.siege = null
-  aiCityBuild(s, p, c)
+  advising = true
+  try { aiCityBuild(s, p, c) } finally { advising = false }
   let out = c.build as BuildItem | null
   c.build = keep.build; c.prod = keep.prod; c.queue = keep.queue; s.rng = keep.rng; p.personality = keep.pers; p.siege = keep.siege
   if (out?.kind === 'project') out = null
@@ -1794,7 +2033,10 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
     const same = (it: BuildItem | null | undefined) => it?.kind === 'unit' && (d.civilian ? it.id === out!.id : !UNITS[it.id].civilian)
     const elsewhere = citiesOf(s, p.id).some(o => o.id !== c.id && (same(o.build) || o.queue.some(same)))
     const threat = threatNear(s, p.id, c.x, c.y, 3) > 0
-    if ((elsewhere && !threat) || (out.id === 'settler' && c.pop < 3)) out = calmBuilding(s, p, c) ?? out
+    // Jednotku radí jen sídlu s nejvyšší výrobou: ostatním by trvala nejdéle a stejná rada ve všech sídlech nic neříká.
+    const bare = !d.civilian && !militaryAt(s, c.x, c.y)
+    const slower = !topProducer(s, c) && !bare
+    if (((elsewhere || slower) && !threat) || (out.id === 'settler' && c.pop < 3)) out = calmBuilding(s, p, c) ?? out
     if (out.kind === 'unit' && out.id === 'settler' && c.pop < 3) out = null
   }
   // Zaměření města: je-li rada obyčejná stavba (ne div, palisády ani strouhu u stropu obyvatel), dostane přednost stavba, která zaměření slouží.
@@ -1817,32 +2059,77 @@ function calmBuilding(s: GameState, p: Player, c: City): BuildItem | null {
   return null
 }
 
+/** Sídlo s nejvyšší výrobou v rodu (při shodě starší). */
+function topProducer(s: GameState, c: City): boolean {
+  let best = c, top = -1
+  for (const o of citiesOf(s, c.owner)) { const v = cityYields(s, o).prod; if (v > top) { top = v; best = o } }
+  return best.id === c.id
+}
+
 /** Tip pro hráče: kterou dostupnou technologii zkoumat. `peace`: nejdřív to, co potřebuje jeho země (suroviny bez vylepšení, město u stropu obyvatel), pak podle stavitele. `war`: podle válečníka. */
 export function adviseTech(s: GameState, p: Player, mode: 'peace' | 'war' = 'peace'): TechId | null {
+  return techAdvice(s, p, mode)?.[0] ?? null
+}
+
+/** Rada na výzkum i s důvodem pro bublinu (věta bez tečky, malým písmenem; u rady pro válku prázdný). */
+export function techAdvice(s: GameState, p: Player, mode: 'peace' | 'war' = 'peace'): [TechId, string] | null {
   const avail = availableTechs(p)
   if (!avail.length) return null
   // Rada pro válku: pořadí válečníka (zbraně, stroje, zbroj) bez ohledu na to, co potřebují města.
-  if (mode === 'war') return PERSONAS.aggressive.research.find(t => avail.includes(t)) ?? null
+  if (mode === 'war') { const t = PERSONAS.aggressive.research.find(x => avail.includes(x)); return t ? [t, ''] : null }
   // Suroviny na vlastním území, které ještě neumí zpracovat: technologie, která jich odemkne nejvíc.
-  const want = new Map<TechId, number>()
+  const want = new Map<TechId, number>(), what = new Map<TechId, Set<string>>()
   for (const t of s.tiles) {
     if (t.owner !== p.id || !t.res || t.imp) continue
     const r = RESOURCES[t.res], imp = r.improvement
-    for (const tech of [r.tech, imp ? IMPROVEMENTS[imp].tech : undefined, t.res === 'fish' ? 'fishing' as TechId : undefined]) if (tech && !p.techs.includes(tech) && avail.includes(tech)) want.set(tech, (want.get(tech) ?? 0) + 1)
+    for (const tech of [r.tech, imp ? IMPROVEMENTS[imp].tech : undefined, t.res === 'fish' ? 'fishing' as TechId : undefined]) if (tech && !p.techs.includes(tech) && avail.includes(tech)) {
+      want.set(tech, (want.get(tech) ?? 0) + 1)
+      if (!what.has(tech)) what.set(tech, new Set())
+      what.get(tech)!.add(r.name.toLowerCase())
+    }
   }
   const top = [...want].sort((a, b) => b[1] - a[1] || TECHS[a[0]].cost - TECHS[b[0]].cost)[0]
-  if (top) return top[0]
+  if (top) return [top[0], `na vašem území leží bez užitku ${[...what.get(top[0])!].slice(0, 3).join(', ')} (polí: ${top[1]})`]
   // Město na stropu obyvatel potřebuje strouhu (Tesařství), později stoku (Inženýrství).
   const cities = citiesOf(s, p.id)
   for (const [b, tech] of [['aqueduct', 'construction'], ['sewer', 'engineering']] as [BuildingId, TechId][]) {
-    if (p.techs.includes(tech) || !cities.some(c => c.pop >= popCap(s, c) && !c.buildings.includes(b) && (b === 'aqueduct' || c.buildings.includes('aqueduct')))) continue
+    const stuck = cities.find(c => c.pop >= popCap(s, c) && !c.buildings.includes(b) && (b === 'aqueduct' || c.buildings.includes('aqueduct')))
+    if (p.techs.includes(tech) || !stuck) continue
     const path = (x: TechId): TechId | null => avail.includes(x) ? x : TECHS[x].req.map(path).find(Boolean) ?? null
     const step = path(tech)
-    if (step) return step
+    if (step) return [step, `${stuck.name} stojí na stropu obyvatel a ${step === tech ? 'tahle technologie přinese' : `cesta k technologii ${TECHS[tech].name} přinese`} stavbu ${BUILDINGS[b].name}`]
   }
+  const sea = seafarer(s, p)
   let order = R_BUILDER
-  if (seafarer(s, p)) order = ['sailing', 'fishing', ...(p.techs.length >= 5 ? ['navigation' as TechId] : []), ...order]
-  return order.find(t => avail.includes(t)) ?? avail[0]
+  if (sea) order = ['sailing', 'fishing', ...(p.techs.length >= 5 ? ['navigation' as TechId] : []), ...order]
+  const t = order.find(x => avail.includes(x)) ?? avail[0]
+  return [t, sea && ['sailing', 'fishing', 'navigation'].includes(t) ? 'rod žije u vody a bez plavby se nerozroste' : 'další na řadě v klidném rozvoji rodu']
+}
+
+/** Proč rádce radí právě tuhle výrobu: věta bez tečky, malým písmenem. Jen to, co jde na mapě ověřit; jinak prázdný řetězec. */
+export function buildWhy(s: GameState, c: City, it: BuildItem, mode: 'peace' | 'war' = 'peace'): string {
+  const p = s.players[c.owner]
+  const threat = threatNear(s, p.id, c.x, c.y, 3) > 0
+  const war = p.war.some(w => w !== barbId(s))
+  if (it.kind === 'building') {
+    const cap = popCap(s, c)
+    if ((it.id === 'aqueduct' || it.id === 'sewer') && c.pop >= cap - 1) return c.pop >= cap ? `sídlo stojí na stropu obyvatel (${cap}) a bez ní neroste` : `sídlo má ${c.pop} z ${cap} obyvatel a bez ní brzy přestane růst`
+    if (it.id === 'walls' || it.id === 'bastion') return threat ? 'nepřítel je na dohled' : war ? 'jste ve válce a sídlo nemá čím zadržet útok' : 'sídlo nemá čím zadržet útok'
+    if (c.focus && FOCUS_BUILD[c.focus]?.includes(it.id)) return `slouží zaměření sídla (${c.focus === 'food' ? 'jídlo' : c.focus === 'prod' ? 'výroba' : 'žaludy'})`
+    if (NATION_BUILDING[p.nation]?.base === it.id) return 'stavba vašeho rodu, lepší než běžná obdoba za stejnou cenu'
+    return mode === 'war' ? '' : 'další na řadě v klidném rozvoji sídla'
+  }
+  if (it.kind !== 'unit') return ''
+  if (it.id === 'settler') return 'v dosahu je dobré místo pro další sídlo'
+  if (it.id === 'worker') {
+    const raw = tilesWithin(s, c.x, c.y, 2).map(([x, y]) => s.tiles[idx(s, x, y)]).filter(t => t.owner === p.id && t.res && !t.imp && resourceVisible(p, t.res)).length
+    return raw ? `kolem sídla čekají suroviny bez vylepšení (polí: ${raw})` : 'rod má na svá sídla málo hrabáčů'
+  }
+  if (UNITS[it.id].civilian) return it.id === 'trader' ? 'je volné místo pro obchodní stezku' : ''
+  if (threat) return 'nepřítel je na dohled'
+  if (!militaryAt(s, c.x, c.y)) return 'sídlo nemá posádku'
+  if (mode === 'war') return ''
+  return war ? 'jste ve válce a vojska je málo' : 'rod má na svou velikost málo vojska'
 }
 
 /** Doporučení výroby pro hráče (tlačítko „Poradit“) – stejná logika jako AI stavitel. */
@@ -1852,7 +2139,8 @@ export function adviseBuild(s: GameState, c: City): void {
   p.personality = 'builder'
   const prod = c.prod
   c.prod = 0
-  aiCityBuild(s, p, c)
+  advising = true
+  try { aiCityBuild(s, p, c) } finally { advising = false }
   c.prod = prod
   p.personality = saved
   assignWorkers(s, c)

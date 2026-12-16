@@ -210,11 +210,32 @@ anim("fx_smoke", { w: 16, h: 16, fps: 8, loop: false, frames: 4 }, (c) => {
   }
   if (f === 3) for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) c.px(x, y, "_")
 })
+// Střely, které se v letu točí, mají čtyři předkreslené polohy po čtvrtotáčkách (`_r1` až `_r3`): otáčí se kresba
+// po celých bodech, ne obrázek, takže body střely zůstávají stejně velké jako body mapy.
+const spinSprite = (name, g) => {
+  let rows = g.trim().split("\n").map((r) => r.trim().split(""))
+  sprite(name, g)
+  for (let k = 1; k <= 3; k++) {
+    rows = rows[0].map((_, x) => rows.map((r) => r[x]).reverse())
+    sprite(`${name}_r${k}`, rows.map((r) => r.join("")).join("\n"))
+  }
+}
+// Rychlé střely mají uprostřed letu protažený snímek (`_s`): delší tělo s blednoucím koncem místo šmouhy z natočení.
+sprite("fx_arrow_s", `
+  ..........w..
+  Ttbbbllllwwww
+  ..........w..`)
+sprite("fx_harpoon_s", `
+  b.............W..
+  Ttbbbbbbbbbbbbuww
+  b.............W..`)
+sprite("fx_splinter_s", `
+  tlLLLLLLlb`)
 sprite("fx_arrow", `
   ......w..
   bbllllwww
   ......w..`)
-sprite("fx_rock", `
+spinSprite("fx_rock", `
   .uuu.
   uWutT
   uuttT
@@ -229,7 +250,7 @@ sprite("mk_z", `
   kwwwk
   kkkkk`)
 // Střely zvířecích střelců: co mají na kresbě v tlapě, to letí (výběr v src/view/shots.ts).
-sprite("fx_boulder", `
+spinSprite("fx_boulder", `
   ..tuut.
   .uWWuut
   uWwWuut
@@ -239,25 +260,25 @@ sprite("fx_boulder", `
 sprite("fx_pebble", `
   uW
   tu`)
-sprite("fx_bone", `
+spinSprite("fx_bone", `
   ww...ww
   wWwwwWw
   wWuuuWw
   ww...ww`)
-sprite("fx_clod", `
+spinSprite("fx_clod", `
   .GgG.
   lbblb
   bBbbB
   .BBB.`)
-sprite("fx_acorn", `
+spinSprite("fx_acorn", `
   BbB
   YyY
   .Y.`)
-sprite("fx_nut", `
+spinSprite("fx_nut", `
   BBB
   lLl
   .l.`)
-sprite("fx_shell", `
+spinSprite("fx_shell", `
   .xLx.
   xLxLx
   LxLxL
@@ -266,7 +287,7 @@ sprite("fx_grain", `
   yY`)
 sprite("fx_splinter", `
   LLLLlb`)
-sprite("fx_log", `
+spinSprite("fx_log", `
   .bbbbbbLL.
   blllllLbbL
   .BBBBBBLL.`)
@@ -438,6 +459,16 @@ hdPair("an_deer_g", "anh_deer_g", { w: 13, h: 12, outline: "k" }, `
   .l.b...lllll.
   .l.b...l.blL.
   .B.B...B.BlE.`)
+
+// Plavidlo zamrzlé v ledu: vločka u trupu, do jara se nehne.
+sprite("mk_ice", { w: 7, h: 7, outline: "k" }, `
+  ...w...
+  .w.w.w.
+  ..wvw..
+  wwvIvww
+  ..wvw..
+  .w.w.w.
+  ...w...`)
 
 sprite("mk_fort", { w: 7, h: 7, outline: "k" }, `
   WwwwwwW
