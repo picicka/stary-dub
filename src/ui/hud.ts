@@ -9,6 +9,7 @@ import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePric
 
 import { acornWord, unitFor, SUNFLOWER, ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { GAIN_KEYS, PER_BONUS, buildingNow, techBuildings, techIcons, techNow } from './techGain.ts'
+import { logoHtml } from './intro.ts'
 import { currentViewer, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
@@ -203,7 +204,7 @@ export class Hud {
   private tip = h('div', { id: 'tip', class: 'panel hidden' })
   private waiting = h('div', { id: 'waiting', class: 'hidden' }, 'Soupeři táhnou…')
   private modal = h('div', { id: 'modal', class: 'hidden' })
-  private menu = h('div', { id: 'menu' })
+  readonly menu = h('div', { id: 'menu' })
   private tipBox = h('div', { id: 'tooltip', class: 'hidden' })
   /** Chat síťové hry: zprávy této hry (jen v paměti), počet nepřečtených a okno, které se nepřekresluje s ostatním rozhraním. */
   private chat = h('div', { id: 'chat', class: 'panel hidden' })
@@ -669,7 +670,7 @@ export class Hud {
     this.menu.className = ''
     setViewer(null)
     this.menu.innerHTML = worldHtml(`
-      <div class="title"><h1>STARÝ DUB</h1><div class="subtitle">${esc('Hexová tahová strategie o Starý dub uprostřed hvozdu')}</div></div>
+      <div class="title">${logoHtml()}<div class="subtitle">${esc('Hexová tahová strategie o Starý dub uprostřed hvozdu')}</div></div>
       <div class="buttons">
         ${hasSave() ? `<button class="btn main" data-a="m-continue">Pokračovat v${NB}misi</button>` : ''}
         ${this.app.rejoinCode ? `<button class="btn" data-a="n-rejoin" data-v="${this.app.rejoinCode}">Vrátit se do hry po síti</button>` : ''}
@@ -869,7 +870,7 @@ export class Hud {
       g.fillStyle = '#0b1020'; g.fillRect(0, 0, cv.width, cv.height)
       if (id === 'random') {
         g.fillStyle = '#1f4f9c'; g.fillRect(0, 0, cv.width, cv.height)
-        g.fillStyle = '#f2c230'; g.font = '48px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'
+        g.fillStyle = '#f2c230'; g.font = '48px "Dub nadpis", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'
         g.fillText('?', cv.width / 2, cv.height / 2 + 2)
         continue
       }

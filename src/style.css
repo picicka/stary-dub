@@ -1,9 +1,11 @@
-/* Číslice v nadpisovém písmu: Pixelify Sans má 2 a 5 těžko čitelné, bereme je z VT323. */
-@font-face { font-family: 'Cislice'; src: url('../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2') format('woff2'); unicode-range: U+30-39; font-weight: 400 700; size-adjust: 125%; }
+/* Vlastní pixelové písmo hry (art/pismo.py). „Dub nadpis“ je vždy tučný řez; co v písmu chybí (šipky, cizí písmena ve jménech), dodá VT323. */
+@font-face { font-family: 'Dub'; src: url('./fonts/dub-400.woff2') format('woff2'); font-weight: 100 500; }
+@font-face { font-family: 'Dub'; src: url('./fonts/dub-700.woff2') format('woff2'); font-weight: 600 900; }
+@font-face { font-family: 'Dub nadpis'; src: url('./fonts/dub-700.woff2') format('woff2'); font-weight: 100 900; }
 :root {
   --bg: #141a2e; --panel: #1d2540; --panel2: #262f52; --line: #3a466f; --gold: #f2c230; --bronze: #c98a3c;
   --text: #f0e9d2; --muted: #a6adc8; --good: #7ddc6a; --bad: #ff6b5e; --war: #ff9d4a; --sci: #6cc6ff;
-  --font: 'VT323', ui-monospace, monospace; --head: 'Cislice', 'Pixelify Sans', 'VT323', monospace;
+  --font: 'Dub', 'VT323', ui-monospace, monospace; --head: 'Dub nadpis', 'VT323', monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: var(--text); font-family: var(--font); font-size: 21px; line-height: 1.1; -webkit-font-smoothing: none; user-select: none; -webkit-user-select: none; }
@@ -268,8 +270,10 @@ table.scores tr.me td { font-weight: 700; }
 /* menu */
 /* Úvodní obrazovka: pixelová kresba Starého dubu s osadou (title_b_fg, art/title.px.js) nad hladkým přechodem oblohy a moře v rozlišení obrazovky (title_sky.svg). */
 #menu { position: absolute; inset: 0; background: url(/assets/title_b_fg.png) center / cover no-repeat, url(/assets/title_sky.svg) center / cover no-repeat #0b1020; image-rendering: pixelated; display: flex; flex-direction: column; align-items: center; overflow: auto; }
-#menu .title { margin-top: 9vh; text-align: center; }
-#menu h1 { font-size: clamp(54px, 9vw, 120px); margin: 0; font-weight: 700; color: #fff3c4; letter-spacing: 3px; text-shadow: 0 5px 0 #7a3d12, 0 9px 0 #2a1608, 0 0 34px #f2c23088; line-height: 1; }
+#menu .title { margin-top: 5vh; text-align: center; }
+/* Logo (art/logo.px.js): písmena leží přes sebe na ploše 250 × 72 bodů; šířka jen v celých násobcích, aby body zůstaly stejně velké. */
+#menu .logo { position: relative; width: 750px; width: max(250px, round(min(56vw, 82vh), 250px)); aspect-ratio: 250 / 72; margin: 0 auto; filter: drop-shadow(0 6px 0 #1a142666); }
+#menu .logo img { position: absolute; inset: 0; width: 100%; height: 100%; }
 #menu .subtitle { font-size: clamp(18px, 2.2vw, 28px); color: #fff3c4; text-shadow: 0 2px 0 #2a1608, 0 0 12px #000; margin-top: 12px; letter-spacing: 2px; }
 #menu .buttons { margin-top: auto; margin-bottom: 9vh; display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: 380px; max-width: calc(100vw - 32px); }
 #menu .buttons .btn { min-width: 0; box-sizing: border-box; font-size: 24px; padding: 6px 8px; white-space: nowrap; }
@@ -734,7 +738,7 @@ body.fine #menu.setup { background-image: linear-gradient(#0b1020d9, #0b1020f2),
 .pkin .tabbtn { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px 1px 4px; font-size: 18px; }
 .pkin .tabbtn img { width: 24px; height: 24px; image-rendering: pixelated; }
 .pkin .tabbtn.on { border-color: var(--c); box-shadow: inset 0 -3px 0 var(--c); }
-.panel code { font-family: 'VT323', monospace; font-size: 1.05em; background: rgba(0,0,0,.28); border: 1px solid var(--line, #5a4630); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
+.panel code { font-family: var(--font); font-size: 1.05em; background: rgba(0,0,0,.28); border: 1px solid var(--line, #5a4630); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
 .wonderalert .countdown { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 6px 12px; background: rgba(224, 69, 61, .16); border: 2px solid var(--bad); }
 .wonderalert .countdown b { font-size: 44px; line-height: 1; color: var(--bad); font-weight: 600; }
 .wonderalert .countdown span { font-size: 21px; }
@@ -1077,3 +1081,38 @@ table.econ small { color: var(--muted); font-size: 16px; }
 .tradetab .num { display: inline-block; min-width: 22px; text-align: center; border: 2px solid var(--c); color: var(--c); border-radius: 50%; line-height: 18px; }
 .tradetab .idle { color: var(--muted); }
 .tradetab .ic, .tradetab .resic { vertical-align: -3px; margin-right: 2px; }
+
+/* Spouštěcí animace (ui/intro.ts), asi 9 s. Hýbe se jen posunem, měřítkem a průhledností: to počítá grafická karta,
+   takže pohyb neškube ani ve chvíli, kdy se na pozadí načítá mapa. */
+#intro { position: fixed; inset: 0; z-index: 100; overflow: hidden; cursor: pointer; background: radial-gradient(circle at 50% 58%, #232a52, #0b1020 62%); }
+#intro small { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #fff7; font-size: 18px; }
+#intro .scene { --u: max(3px, round(down, .8vmin, 1px)); position: absolute; left: 50%; top: 72%; width: 0; height: 0; }
+#intro .scene > * { position: absolute; opacity: 0; }
+#intro .ground { left: calc(var(--u) * -60); top: calc(var(--u) * -3); width: calc(var(--u) * 120); height: calc(var(--u) * 5); background: linear-gradient(#3f8440 40%, #24543a 0); clip-path: polygon(12% 0, 88% 0, 88% 20%, 96% 20%, 96% 60%, 100% 60%, 100% 100%, 0 100%, 0 60%, 4% 60%, 4% 20%, 12% 20%); }
+/* Mladý a dospělý dub rostou společně jednou křivkou a uprostřed se prolnou; --r srovnává mladý na výšku dospělého. */
+#intro .oak { left: calc(var(--u) * -24); bottom: 0; width: calc(var(--u) * 48); transform-origin: 50% 100%; --r: 1; }
+#intro .young { --r: 1.08; bottom: calc(var(--u) * -5); transform-origin: 50% 92%; }
+#intro .acorn { left: calc(var(--u) * -6); bottom: 0; width: calc(var(--u) * 12); transform-origin: 50% 100%; }
+#intro .glow { left: -60vmin; top: calc(var(--u) * -36 - 60vmin); width: 120vmin; height: 120vmin; background: radial-gradient(circle, #ffe9a8aa, #f2c23044 30%, #f2c23000 65%); }
+#intro .leaf { left: var(--x); top: calc(var(--u) * -34); width: calc(var(--u) * 2); height: calc(var(--u) * 2); background: var(--c); }
+#intro.run { animation: introout 1.8s 6.4s ease-in-out forwards; }
+#intro.run .ground { animation: introin 1s ease-out forwards; }
+#intro.run .acorn { animation: introin .5s ease-out forwards, introfall 1.9s cubic-bezier(.45, 0, .75, .7) both, introsink .9s 1.9s ease-in-out forwards; }
+#intro.run .oak { animation: introgrow 3.6s 2.2s cubic-bezier(.4, 0, .2, 1) both, introin .6s 2.2s ease-out forwards; }
+#intro.run .young { animation: introgrow 3.6s 2.2s cubic-bezier(.4, 0, .2, 1) both, introin .6s 2.2s ease-out forwards, introout 1s 4.2s ease-in-out forwards; }
+#intro.run .old { animation: introgrow 3.6s 2.2s cubic-bezier(.4, 0, .2, 1) both, introin 1s 3.4s ease-in-out forwards; }
+#intro.run .glow { animation: introin 2.6s 3.8s ease-in-out forwards; }
+#intro.run .leaf { animation: introleaf 3.6s var(--t) linear forwards; }
+@keyframes introin { to { opacity: 1; } }
+@keyframes introout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes introfall { from { transform: translateY(-80vh); } to { transform: none; } }
+@keyframes introsink { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.3); } }
+@keyframes introgrow { from { transform: scale(calc(var(--r) * .06)); } to { transform: scale(var(--r)); } }
+@keyframes introleaf { from { opacity: 0; transform: none; } 20% { opacity: 1; } 75% { opacity: 1; } to { opacity: 0; transform: translate(var(--dx), calc(var(--u) * 34)) rotate(200deg); } }
+#menu.intro .logo img { animation: logodrop 1.1s calc(7s + var(--i) * .13s) cubic-bezier(.2, .7, .2, 1) both; }
+#menu.intro .subtitle { animation: introrise .9s 8.3s ease-out both; }
+#menu.intro .buttons > * { animation: introrise .8s 8.1s ease-out both; }
+#menu.intro .buttons > :nth-child(2) { animation-delay: 8.2s; } #menu.intro .buttons > :nth-child(3) { animation-delay: 8.3s; }
+#menu.intro .buttons > :nth-child(n+4) { animation-delay: 8.4s; }
+@keyframes logodrop { from { opacity: 0; transform: translateY(-60%); } }
+@keyframes introrise { from { opacity: 0; transform: translateY(18px); } }

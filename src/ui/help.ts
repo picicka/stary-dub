@@ -57,7 +57,7 @@ export function showAbout(h: Hud): void {
     <p>${esc('Hra se ukládá sama po každém tahu do tohoto prohlížeče. Nic se neodesílá na server; smazáním dat prohlížeče o uloženou hru přijdete.')}</p>
     <p>${esc('Rozehranou hru si můžete také uložit do souboru (Menu, Uložit do souboru) a načíst ji v hlavním menu, třeba na jiném počítači. Načtenou hru jde hrát u jednoho počítače i hostit po síti: hráči si pozice rozeberou znovu, i jinak než posledně. Pozici, na kterou nikdo nesedne, vede počítač, a kdo se připojí později kódem místnosti, vezme si ji. Hostitel obsazení řídí v Menu v oddílu Hráči a pozice: kteréhokoli hráče (i sebe) přesadí na jinou pozici, rod kdykoli předá počítači nebo ho hráči vrátí a místo hráče bez spojení uvolní pro někoho nového. V místnosti před spuštěním může hráče na pozici posadit sám.')}</p>
     <h4>Z čeho je postavená</h4>
-    <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písma Pixelify Sans a VT323. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
+    <p>${esc('Mapu vykresluje Phaser, síťovou hru spojuje PeerJS (WebRTC). Písmo Dub je kreslené přímo pro hru. Grafika je kreslená kódem v nástroji pxl; povrch krajiny, pobřeží a příboj se malují pro každou mapu zvlášť.')}</p>
     <p class="sub">${esc(version ? `Verze ${version} · ` : '')}${buildHtml()}</p>`,
     inGame ? `<button class="btn" data-a="menu">Zpět</button><button class="btn" data-a="close">Zavřít</button>` : undefined, '620px')
 }

@@ -22,6 +22,7 @@ import type { BuildItem, City, CityFocus, GameEvent, GameState, JobId, Unit } fr
 import { barbId } from './game/types.ts'
 import { setMusicMood, setMusicSeason, sfx, unlockAudio } from './audio.ts'
 import { Hud } from './ui/hud.ts'
+import { playIntro } from './ui/intro.ts'
 import type { Lens, MapHost, MapScene } from './view/MapScene.ts'
 import type { CursorKind } from './view/cursor.ts'
 import { BUILD_INFO, buildLabel } from './build.ts'
@@ -117,6 +118,7 @@ export class App implements MapHost {
     this.hud.showTitle()
     const join = cleanCode(new URLSearchParams(location.search).get('hra') ?? '')
     if (join.length === 5) this.hud.showNet(join)
+    else playIntro(this.hud.menu)
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('divak')) window.setInterval(() => void this.watchPoll(), 350)
   }
 
