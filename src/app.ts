@@ -441,6 +441,12 @@ export class App implements MapHost {
     }
   }
 
+  /** Hráč si v místnosti změní jméno; platí i pro příští hry. */
+  rename(name: string): void {
+    this.playerName = name
+    this.net?.rename(this.playerName)
+  }
+
   /** Hostitel spouští hru: rody podle místnosti, zbylá místa vede počítač. */
   netStart(): void {
     const net = this.net, cfg = this.netCfg

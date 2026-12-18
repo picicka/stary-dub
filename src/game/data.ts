@@ -1,9 +1,15 @@
 // Herní data: terén, suroviny, jednotky, budovy, technologie, rody.
 // Čistá data bez závislosti na Phaseru.
 
-export type ScenarioId = 'valley' | 'islands' | 'random' | 'pass' | 'river' | 'throne' | 'oak'
+export type ScenarioId = 'valley' | 'islands' | 'random' | 'pass' | 'river' | 'throne' | 'oak' | 'tutorial'
 export interface ScenarioDef { name: string; short: string; desc: string; intro: string; inPlace: string; over: string; ruinsWhere: string; /** Pevný počet rodů (Souboj). */ nations?: number; /** Doporučená délka hry v tazích. */ turns?: number; /** Hra začíná až v tomto tahu: do té doby ji za všechny odehraje počítač a hráč dostane dospělý Starý dub a praky. */ oakAt?: number; /** Místo trosek stojí město starého hvozdu; kdo ho dobude a udrží, vyhrává. */ throne?: boolean }
 export const SCENARIOS: Record<ScenarioId, ScenarioDef> = {
+  // Výuka se spouští z úvodní obrazovky, ve výběru scénářů není (viz `lessons.ts`).
+  tutorial: {
+    name: 'První kroky', short: 'Výuka', desc: 'Výuková mise na malé mapě: rádce vás krok za krokem provede založením města, výrobou, výzkumem, průzkumem i prvním bojem. Soused za horami na vás nezaútočí.',
+    intro: 'přivádí svůj rod do klidného údolí. Za horami sídlí jediný soused a ten vás nechá na pokoji.',
+    inPlace: 'v údolí', over: 'Nad údolím', ruinsWhere: 'na pahorku mezi oběma údolími', nations: 2,
+  },
   valley: {
     name: 'Údolí Starého dubu', short: 'Údolí', desc: 'Ručně navržená mapa: jeden kraj, úrodné kouty oddělené horami s průsmyky a opuštěná lidská ves uprostřed.',
     intro: 'přivádí svůj rod do jednoho z úrodných koutů údolí. Za horami se ale usazují další rody se stejným cílem.',

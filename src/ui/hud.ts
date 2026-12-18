@@ -23,6 +23,7 @@ import { cityTradeTargets, routeFree, routePath, routeSlots, routeValue, routeYi
 import { CHAT_MAX, cleanCode } from '../net/session.ts'
 
 import { tipKey } from '../game/commands.ts'
+import { LESSONS, lessonNow, lessonsDone } from '../game/lessons.ts'
 
 import { ALLY, bonusText, campOutlook, FATES, fateOptions, FOE_TURNS, FRIEND, giftUnitTarget, guardText, isState, KEEP_RANGE, LORD_LEVEL, QUEST_POINTS, questText, REVOLT_TURNS, STATE_KINDS, stateBonus, stateCities, stateHostile, stateLevel, stateLord, type StateCity, type StateFate } from '../game/states.ts'
 import { barbId, type BuildItem, type City, type GameState, type CityFocus, type Note, type Unit } from '../game/types.ts'
@@ -273,7 +274,7 @@ export class Hud {
       else if (el.id === 'vol-sfx') setSfxVolume(Number(el.value) / 100)
       else if (el.id === 'netcode') { this.netCode = cleanCode(el.value); if (el.value !== this.netCode) el.value = this.netCode }
     })
-    this.root.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'netcode') { sfx('click'); void this.app.joinGame(this.netCode) } })
+    this.root.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'netcode') { sfx('click'); void this.app.joinGame(this.netCode) } else if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement).id === 'roomname') { sfx('click'); this.app.rename((e.target as HTMLInputElement).value) } })
     this.chat.innerHTML = worldHtml(`<h2>${ic('chat', 's')}Chat<button class="x" data-a="chat" data-tip="Zavřít chat">✕</button></h2><div class="log"></div><input id="chatin" type="text" maxlength="${CHAT_MAX}" autocomplete="off" placeholder="Napište zprávu a stiskněte Enter">`)
     this.chat.addEventListener('keydown', e => {
       e.stopPropagation()
@@ -540,6 +541,8 @@ export class Hud {
       case 'n-join': sfx('click'); void app.joinGame(this.netCode); break
       case 'n-rejoin': sfx('click'); void app.joinGame(arg); break
       case 'n-pick': sfx('select'); app.net?.pick(arg as NationId); break
+      case 'n-name': sfx('click'); app.rename(this.menu.querySelector<HTMLInputElement>('#roomname')?.value ?? ''); break
+      case 'n-prepared': { const n = app.net; if (n?.role === 'client') { sfx('select'); n.prepare(arg === '1') } break }
       case 'n-start': sfx('found'); app.netStart(); break
       case 'n-bot': { const n = app.net; if (n?.role === 'host') { sfx('click'); n.addBot() } break }
       case 'n-bot-x': { const n = app.net; if (n?.role === 'host') { sfx('click'); n.removeBot(Number(arg)) } break }
@@ -564,6 +567,14 @@ export class Hud {
       case 'm-size': this.pickSize = Number(arg) as -1 | 0 | 1; sfx('click'); this.showSetup(); break
       case 'm-barb': this.pickBarb = Number(arg) as 0 | 1 | 2 | 3; sfx('click'); this.showSetup(); break
       case 'm-back-title': sfx('click'); this.showTitle(); break
+      case 'm-tutorial': {
+        sfx('click')
+        const go = () => app.newGame(['aur'], 'easy', 'tutorial')
+        // Výuka začíná jedním kliknutím, a tak se na rozehranou misi nejdřív zeptá.
+        if (hasSave()) this.confirm('Začít výuku?', 'Rozehraná mise se výukou přepíše. Chcete-li si ji nechat, uložte ji nejdřív ve hře v Menu do souboru.', 'Začít výuku', go)
+        else go()
+        break
+      }
       case 'm-continue': sfx('click'); if (!app.continueGame()) this.showTitle(); break
       case 'm-help': sfx('click'); this.showGuide(0); break
       case 'm-back': sfx('click'); if (this.picks.length) { this.pickNation = this.picks.pop()!; this.showSetup() } else if (this.setupStep === 1) { this.setupStep = 0; this.showSetup() } else if (this.netMode) this.showNet(); else this.showTitle(); break
@@ -675,6 +686,7 @@ export class Hud {
         ${hasSave() ? `<button class="btn main" data-a="m-continue">Pokračovat v${NB}misi</button>` : ''}
         ${this.app.rejoinCode ? `<button class="btn" data-a="n-rejoin" data-v="${this.app.rejoinCode}">Vrátit se do hry po síti</button>` : ''}
         <button class="btn${hasSave() ? '' : ' main'}" data-a="m-new">Nová hra</button>
+        <button class="btn" data-a="m-tutorial"${tip(`Výuka: ${SCENARIOS.tutorial.name}|${SCENARIOS.tutorial.desc}`)}>Výuka: první kroky</button>
         <button class="btn" data-a="m-net">Hra po síti</button>
         <button class="btn" data-a="file-load"${tip('Načíst hru ze souboru|Soubor vznikne ve hře v Menu tlačítkem Uložit do souboru. Jde v něm pokračovat tady i po síti.')}>Načíst hru ze souboru</button>
         <button class="btn" data-a="pedia" data-v="guide">Jak hrát a${NB}encyklopedie</button>
@@ -734,7 +746,7 @@ export class Hud {
     const mine = l.members[l.you]?.nation ?? PLAYABLE[0]
     const rows = l.members.map((m, i) => {
       const n = NATIONS[m.nation]
-      return `<div class="member" style="--c:${n.css}"><img src="${UI}em_${m.nation}.png" alt=""><b>${esc(m.name)}</b><span>${n.name}</span><small>${[m.host ? 'hostitel' : '', i === l.you ? 'vy' : ''].filter(Boolean).join(', ')}</small>${host && l.slots && i !== l.you ? l.slots.filter(sl => !sl.dead && !l.members.some(o => o.nation === sl.nation)).map(sl => `<button class="btn" data-a="n-move" data-v="${i}:${sl.nation}"${tip(`Přesadit hráče|${m.name} bude hrát za rod ${NATIONS[sl.nation].name}.`)}><img src="${UI}em_${sl.nation}.png" alt="" style="width:20px;height:20px;vertical-align:-4px">${NATIONS[sl.nation].name}</button>`).join('') : ''}</div>`
+      return `<div class="member" style="--c:${n.css}"><img src="${UI}em_${m.nation}.png" alt=""><b>${esc(m.name)}</b><span>${n.name}</span><small>${[m.host ? 'hostitel' : '', i === l.you ? 'vy' : ''].filter(Boolean).join(', ')}</small>${m.host ? '' : `<small class="${m.prepared ? 'prep' : ''}">${m.prepared ? 'připraven' : 'ještě vybírá'}</small>`}${host && l.slots && i !== l.you ? l.slots.filter(sl => !sl.dead && !l.members.some(o => o.nation === sl.nation)).map(sl => `<button class="btn" data-a="n-move" data-v="${i}:${sl.nation}"${tip(`Přesadit hráče|${m.name} bude hrát za rod ${NATIONS[sl.nation].name}.`)}><img src="${UI}em_${sl.nation}.png" alt="" style="width:20px;height:20px;vertical-align:-4px">${NATIONS[sl.nation].name}</button>`).join('') : ''}</div>`
     }).join('') + l.bots.map((b, i) => {
       const n = NATIONS[b]
       return `<div class="member bot" style="--c:${n.css}"><img src="${UI}em_${b}.png" alt=""><b>Počítač</b><span>${n.name}</span><small>${esc(PERSONAS[n.persona].name.toLowerCase())}</small>${host && !l.slots ? `<button class="btn" data-a="n-bot-n" data-v="${i}"${tip('Jiný rod|Dá soupeři další volný rod.')}>Jiný rod</button><button class="btn" data-a="n-bot-x" data-v="${i}"${tip('Odebrat soupeře')}>✕</button>` : ''}</div>`
@@ -758,20 +770,30 @@ export class Hud {
           ${kinWay(mine) ? `<div class="trait way"><b>${esc(kinWay(mine)!.name)}</b>${esc(kinWay(mine)!.desc)}</div>` : ''}
           ${NATION_BUILDING[mine] ? `<div class="trait"><img src="${UI}b_n_${mine}.png" alt=""><b>${esc(NATION_BUILDING[mine]!.name)}</b>${esc(NATION_BUILDING[mine]!.desc)} (místo: ${BUILDINGS[NATION_BUILDING[mine]!.base].name})</div>` : ''}</div>
       </div>`
+    const guests = l.members.filter(m => !m.host), waits = guests.filter(m => !m.prepared).map(m => m.name)
+    const prepared = !!l.members[l.you]?.prepared
     const scroll = this.menu.scrollTop
+    // Místnost se překresluje i změnou u jiného hráče: rozepsané jméno a kurzor v něm zůstanou.
+    const typed = this.menu.querySelector<HTMLInputElement>('#roomname')
+    const draft = typed && { value: typed.value, from: typed.selectionStart, to: typed.selectionEnd }
     this.menu.innerHTML = worldHtml(`
       <h2>Místnost <span class="roomcode">${l.code}</span></h2>
       <div class="lead">${esc(l.info)}</div>
       ${host ? `<div class="setuprow"><span>Pošlete spoluhráčům kód nebo odkaz:</span><input id="neturl" class="seed url" readonly value="${this.app.joinUrl}"><button class="btn" data-a="n-copy">Kopírovat odkaz</button></div>` : ''}
+      <div class="setuprow"><span>Vaše jméno:</span><input id="roomname" class="seed wide" maxlength="20" autocomplete="off" aria-label="Vaše jméno" placeholder="jak vás uvidí ostatní"><button class="btn" data-a="n-name">Změnit jméno</button></div>
       <div class="members">${rows}</div>
       ${host && free > 0 && !slots ? `<div class="setuprow"><button class="btn" data-a="n-bot"${tip('Přidat soupeře|Obsadí jedno volné místo rodem, který povede počítač. Rod pak můžete změnit.')}>Přidat soupeře vedeného počítačem</button></div>` : ''}
       <div class="setupinfo">${esc(slots ? (free > 0 ? `${free === 1 ? 'Jedna pozice je volná' : `Volné pozice: ${free}`}. Co při spuštění zůstane volné, povede počítač; kdo se připojí později stejným kódem, pozici si vezme.` : 'Všechny pozice jsou obsazené.') : free > 0 ? `${free === 1 ? 'Zbývá jedno volné místo' : free < 5 ? `Zbývají ${free} volná místa` : `Zbývá ${free} volných míst`} pro další hráče. Co při spuštění zůstane volné, povede počítač s vylosovaným rodem.` : l.bots.length ? 'Všechna místa jsou obsazená.' : 'Všechna místa jsou obsazená lidmi.')}</div>
       <div class="ntiles pick">${tiles}</div>
       ${detail}
-      <div class="setupinfo">${esc(slots ? (host ? 'Každý si vybere pozici, za kterou bude hrát – nemusí to být ta, kterou měl posledně. Pak hru spusťte.' : 'Vyberte si pozici a počkejte, až hostitel hru spustí.') : host ? (l.members.length < 2 ? 'Počkejte, až se připojí aspoň jeden spoluhráč.' : 'Až budou všichni připraveni, spusťte hru. Později už se nikdo nový nepřipojí.') : 'Vyberte si rod a počkejte, až hostitel hru spustí.')}</div>
-      <div class="setuprow"><button class="btn big" data-a="n-leave">${host ? 'Zavřít místnost' : 'Odejít'}</button>${host ? `<button class="btn big" data-a="n-start" ${l.members.length < 2 && !slots ? 'disabled' : ''}>${slots ? 'Pokračovat ve hře' : 'Spustit hru'}</button>` : ''}</div>
+      <div class="setupinfo">${esc(slots ? (host ? 'Každý si vybere pozici, za kterou bude hrát – nemusí to být ta, kterou měl posledně. Pak hru spusťte.' : 'Vyberte si pozici, potvrďte, že jste připraveni, a počkejte, až hostitel hru spustí.') : host ? (l.members.length < 2 ? 'Počkejte, až se připojí aspoň jeden spoluhráč.' : 'Až budou všichni připraveni, spusťte hru. Později už se nikdo nový nepřipojí.') : 'Vyberte si rod, potvrďte, že jste připraveni, a počkejte, až hostitel hru spustí.')}</div>
+      ${guests.length ? `<div class="setupinfo ${waits.length ? '' : 'prep'}">${waits.length ? `Čeká se na: ${esc(waits.join(', '))}` : 'Všichni hráči jsou připraveni.'}</div>` : ''}
+      <div class="setuprow"><button class="btn big" data-a="n-leave">${host ? 'Zavřít místnost' : 'Odejít'}</button>${host ? `<button class="btn big" data-a="n-start" ${l.members.length < 2 && !slots ? 'disabled' : ''}>${slots ? 'Pokračovat ve hře' : 'Spustit hru'}</button>` : `<button class="btn big ${prepared ? 'on' : ''}" data-a="n-prepared" data-v="${prepared ? 0 : 1}">${prepared ? 'Ještě počkat' : 'Připraven ke hře'}</button>`}</div>
       <div class="nethelp">${esc(host ? 'Někomu se nedaří připojit? Záznam o spojení ukáže, jestli jeho pokus k vám vůbec dorazil.' : 'Zlobí spojení? Záznam o něm pomůže najít příčinu.')}<button class="btn small" data-a="net-log">Stáhnout záznam o spojení</button></div>`)
+    const name = this.menu.querySelector<HTMLInputElement>('#roomname')!
+    name.value = draft?.value ?? this.app.playerName
     this.menuFocus()
+    if (draft && document.activeElement === name) name.setSelectionRange(draft.from, draft.to)
     this.menu.scrollTop = scroll
   }
 
@@ -807,7 +829,7 @@ export class Hud {
       </div>`
     const players = this.pickNations
     const [lo, hi] = TIERS[tierOf(players)]
-    const scens = SCENARIO_IDS.map(sid => {
+    const scens = SCENARIO_IDS.filter(sid => sid !== 'tutorial').map(sid => {
       const random = sid === 'random'
       const sz = mapSize(sid, { players, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) })
       return `<button class="scen panel ${sid === this.pickScenario ? 'sel' : ''}" data-a="m-scen" data-v="${sid}">
@@ -1188,9 +1210,9 @@ export class Hud {
       <div class="actions">${orders.join('')}</div>`)
   }
 
-  private itemIcon(it: BuildItem, owner: number): string { return it.kind === 'unit' ? this.unitIcon(it.id, owner) : it.kind === 'project' ? `${UI}ic_${PROJECTS[it.id].icon}.png` : `${UI}${buildingIcon(it.id, this.s.players[owner]?.nation)}.png` }
+  private itemIcon(it: BuildItem, owner: number): string { return it.kind === 'unit' ? this.unitIcon(it.id, owner) : it.kind === 'project' ? `${UI}ic_${PROJECTS[it.id].icon === 'gold' ? goldIcon() : PROJECTS[it.id].icon}.png` : `${UI}${buildingIcon(it.id, this.s.players[owner]?.nation)}.png` }
   /** Co projekt městu za tah dává, slovy (např. „+4 žaludů za tah“). */
-  private projectGain(it: BuildItem, prod: number): string { if (it.kind !== 'project') return ''; const pr = PROJECTS[it.id]; return `+${Math.floor(prod * pr.rate)} ${pr.gives === 'gold' ? 'zlata' : 'kultury'} za tah` }
+  private projectGain(it: BuildItem, prod: number): string { if (it.kind !== 'project') return ''; const pr = PROJECTS[it.id], n = Math.floor(prod * pr.rate); return `+${n} ${pr.gives === 'gold' ? acornWord(n) : 'kultury'} za tah` }
 
   private renderCity(): void {
     const c = this.app.city
@@ -1564,7 +1586,7 @@ export class Hud {
   }
 
   private renderOverview(): void {
-    const on = this.overviewOn && !this.app.city
+    const on = this.overviewOn
     this.overview.classList.toggle('hidden', !on)
     this.root.classList.toggle('with-overview', on)
     if (!on) return
@@ -1623,7 +1645,24 @@ export class Hud {
   private tipOpen = false
   private tipSeen = ''
 
+  /** Výuková mise: zapíše právě splněné lekce a ukáže tu, která je na řadě. Vrací, jestli výuka ještě běží. */
+  private renderLesson(): boolean {
+    for (const el of this.root.querySelectorAll('.lesson-point')) el.classList.remove('lesson-point')
+    this.tip.classList.remove('lesson')
+    const got = lessonsDone(this.s, this.my).filter(l => this.app.cmd({ t: 'tip', id: `lesson:${l.id}` }).ok)
+    if (got.length) { sfx('quest'); this.toast(`Splněno: ${got.map(l => l.title).join(', ')}.`) }
+    const now = lessonNow(this.s, this.my)
+    if (!now) return false
+    const { n, lesson } = now, last = n === LESSONS.length - 1
+    this.tip.className = 'panel lesson'
+    this.tip.innerHTML = worldHtml(`<div class="row"><img src="${UI}em_${this.me.nation}.png" alt=""><div><small>Výuka · krok ${n + 1} z${NB}${LESSONS.length}</small><h4>${esc(lesson.title)}</h4><p>${esc(lesson.text)}</p><p class="why">${esc(lesson.why)}</p>
+      <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn small" data-a="tip-ok" data-v="lesson:${lesson.id}"${last ? '' : tip('Přeskočit krok|Krok se odškrtne i bez splnění a výuka pokračuje dalším.')}>${last ? 'Dokončit výuku' : 'Přeskočit'}</button></div></div></div>`)
+    if (lesson.point) this.root.querySelector(lesson.point)?.classList.add('lesson-point')
+    return true
+  }
+
   private renderTip(): void {
+    if (this.renderLesson()) return
     const t = this.app.city ? null : this.nextTip()
     if (!t) { this.tip.classList.add('hidden'); return }
     this.tip.classList.remove('hidden')
@@ -2114,6 +2153,15 @@ export class Hud {
 
   showBriefing(): void {
     const n = NATIONS[this.me.nation]
+    if (this.s.scenario === 'tutorial') {
+      this.open('brief', `Výuka: ${esc(SCENARIOS.tutorial.name)}`, `
+        <div style="display:flex;gap:16px"><img src="${portraitUrl(this.me.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
+        <div><p>${esc(`Vedete rod zvířat, který si hledá nový domov. ${n.name} začínají s hrstkou stěhovavých a jedním strážcem; z toho postavíte města, pole a vojsko.`)}</p>
+        <p>${esc(`Výuka má ${LESSONS.length} kroků. Vpravo nahoře vždy uvidíte, co udělat a proč, a tlačítko, na které máte kliknout, bude blikat. Krok se odškrtne sám, jakmile ho splníte.`)}</p>
+        <p style="color:var(--muted)">${esc('Nic tu nejde pokazit: soused za horami na vás nezaútočí a čas vás nehoní.')}</p></div></div>`,
+      `<button class="btn big" data-a="close">Začít</button>`, '760px')
+      return
+    }
     const rivals = this.rivals
     this.open('brief', `Mise: ${esc(SCENARIOS[this.s.scenario].name)}`, `
       <div style="display:flex;gap:16px"><img src="${portraitUrl(this.me.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">

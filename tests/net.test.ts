@@ -125,6 +125,31 @@ test('místnost: připojení, výběr rodu, plná hra, jiná verze', async () =>
   await until(() => r.hs.lobby().members.length === 1, 'uvolnění místa')
 })
 
+test('místnost: změna jména a potvrzení připravenosti', async () => {
+  const r = room()
+  const a = await r.joinIn('Anna')
+  const me = () => a.g.lobby!.members[1]
+  a.cs.rename('  Anežka z velmi dlouhého hvozdu ')
+  a.cs.prepare(true)
+  await until(() => !!me().prepared, 'připravena')
+  assert.equal(me().name, 'Anežka z velmi dlouh')
+  assert.equal(r.hs.lobby().members[0].prepared, undefined)
+  r.hs.rename('Kuba')
+  a.cs.rename(' ')
+  a.cs.prepare(false)
+  await until(() => !me().prepared, 'zase nepřipravena')
+  assert.deepEqual(a.g.lobby!.members.map(m => m.name), ['Kuba', 'Hráč'])
+  // Po výpadku se hráč ohlásí novým jménem a připravenost potvrzuje znovu.
+  a.cs.rename('Anežka')
+  a.cs.prepare(true)
+  await until(() => !!me().prepared, 'znovu připravena')
+  r.links[0].close()
+  await until(() => r.hs.lobby().members.length === 1, 'výpadek')
+  await until(() => r.hs.lobby().members.length === 2, 'návrat')
+  assert.equal(r.hs.lobby().members[1].name, 'Anežka')
+  assert.equal(r.hs.lobby().members[1].prepared, undefined)
+})
+
 test('tři hráči po síti hrají stejnou hru', async () => {
   const r = room()
   const a = await r.joinIn('Anna'), b = await r.joinIn('Bob')

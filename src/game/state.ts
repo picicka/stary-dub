@@ -149,6 +149,8 @@ export function createGame(nation: NationId, difficulty: Difficulty, scenario: S
     }
   }
   // V souostroví umějí plout všichni od začátku.
+  // Výuka: počítač má s hráčem trvalý mír, takže na něj ani nechystá výpravu (válku mu nevyhlásí, viz `declareWar` v ai.ts).
+  if (scenario === 'tutorial') for (const p of players) if (!p.human) p.peaceUntil[0] = 1e9
   if (scenario === 'islands') for (const p of players) if (p.id !== BARB && !p.techs.includes('sailing')) p.techs.push('sailing')
   if (opts.simul && humans.length > 1) { s.simul = true; s.done = []; s.groups = turnGroups(s); s.begun = players.filter(p => p.human).map(p => p.id) }
   for (const p of players) updateVisibility(s, p.id)

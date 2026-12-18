@@ -516,6 +516,7 @@ input.seed.url { width: min(520px, 60vw); font-size: 18px; }
 .member b { font-weight: 400; color: #fff; min-width: 160px; text-align: left; }
 .member span { color: var(--c); flex: 1; text-align: left; }
 .member small { color: var(--muted); }
+.member small.prep, .setupinfo.prep { color: var(--good); }
 .member.bot b { color: var(--muted); }
 .member .btn { font-size: 18px; padding: 1px 8px; }
 .ntile.small { width: 104px; font-size: 18px; }
@@ -1116,3 +1117,11 @@ table.econ small { color: var(--muted); font-size: 16px; }
 #menu.intro .buttons > :nth-child(n+4) { animation-delay: 8.4s; }
 @keyframes logodrop { from { opacity: 0; transform: translateY(-60%); } }
 @keyframes introrise { from { opacity: 0; transform: translateY(18px); } }
+
+/* Výuková mise: panel lekce a blikající prvek, na který se má kliknout. */
+#tip.lesson { width: 420px; border-color: var(--gold); }
+#tip.lesson small { color: var(--muted); font-size: 18px; }
+#tip.lesson .why { color: var(--muted); font-size: 19px; }
+.lesson-point { animation: lessonpoint 1.1s ease-in-out infinite; position: relative; z-index: 3; }
+@keyframes lessonpoint { 0%, 100% { box-shadow: 0 0 0 0 #f2c23000; } 50% { box-shadow: 0 0 0 4px #f2c230, 0 0 18px #f2c230aa; } }
+@media (prefers-reduced-motion: reduce) { .lesson-point { animation: none; box-shadow: 0 0 0 4px #f2c230; } }

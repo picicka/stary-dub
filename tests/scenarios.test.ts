@@ -24,11 +24,11 @@ function reach(sc: Scenario, from: [number, number]): Set<number> {
 }
 
 test('scénáře: každý má popis a ruční scénáře se staví pro každou svou velikost', () => {
-  assert.deepEqual([...SCENARIO_IDS].sort(), ['islands', 'oak', 'pass', 'random', 'river', 'throne', 'valley'])
+  assert.deepEqual([...SCENARIO_IDS].sort(), ['islands', 'oak', 'pass', 'random', 'river', 'throne', 'tutorial', 'valley'])
   for (const id of SCENARIO_IDS) {
     assert.ok(SCENARIOS[id].name && SCENARIOS[id].desc && SCENARIOS[id].intro, id)
     if (id === 'random') continue
-    for (const players of id === 'pass' ? [2] : [3, 5, 8]) {
+    for (const players of SCENARIOS[id].nations ? [SCENARIOS[id].nations!] : [3, 5, 8]) {
       const sc = generateScenario(handSeed(id, tierOf(players)), id, { players })
       assert.deepEqual(mapSize(id, { players }), { W: sc.W, H: sc.H }, `${id} ${players}: rozměry`)
       assert.ok(sc.starts.length >= players, `${id} ${players}: dost startů`)

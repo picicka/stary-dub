@@ -5,7 +5,7 @@ import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar, cityById, kin, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar as declareWarRaw, cityById, kin, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   adoptTradition, traditionAdvice, traditionReady, techPath, canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, isIce, riverBetween, KIN_RULES, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN, EMBASSY_SIGHT } from './rules.ts'
@@ -15,6 +15,12 @@ import { giveGold } from './diplo.ts'
 import { KEEP_RANGE, stateAttacked, stateCities, stateHostile, stateLevel, stateLord } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
 import { barbId, type BuildItem, type City, type GameState, type JobId, type Player, type Unit } from './types.ts'
+
+/** Vyhlášení války počítačem. Ve výukové misi počítač na hráče nezaútočí. */
+function declareWar(s: GameState, a: number, b: number): void {
+  if (s.scenario === 'tutorial' && s.players[b].human) return
+  declareWarRaw(s, a, b)
+}
 
 /** Povaha, podle které se rod rozhoduje; lidskému hráči radí stavitel. */
 /** Rádce hráče: klidný stavitel s původním pořadím staveb a výzkumu, bez stálého vojska v míru. Na povaze Stavitele řízeného počítačem nezávisí. */

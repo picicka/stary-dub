@@ -10,6 +10,9 @@ import { PLAYABLE, type NationId } from '../game/data.ts'
 export type Msg =
   | { t: 'hello'; name: string; token: string; v: string }
   | { t: 'pick'; nation: NationId }
+  | { t: 'rename'; name: string }
+  /** Hráč v místnosti hlásí, že hra může začít (nebo to bere zpět). */
+  | { t: 'prepared'; on: boolean }
   /** Od hráče bez čísla (`n` = 0); od hostitele s pořadím `n` a hráčem `pid`. */
   | { t: 'cmd'; n: number; pid?: number; cmd: Command }
   | { t: 'hash'; n: number; h: string }
@@ -37,7 +40,7 @@ export interface HostEnd {
   close(): void
 }
 
-export interface Member { name: string; nation: NationId; online: boolean; host: boolean; /** Místo v běžící hře je volné: může si ho vzít kdokoli, kdo se připojí. */ open?: boolean }
+export interface Member { name: string; nation: NationId; online: boolean; host: boolean; /** Místo v běžící hře je volné: může si ho vzít kdokoli, kdo se připojí. */ open?: boolean; /** Hráč v místnosti potvrdil, že hra může začít. */ prepared?: boolean }
 
 /** Pozice z uložené hry, kterou si hráči v místnosti rozebírají: rod a jméno toho, kdo za něj hrál naposled. */
 export interface Slot { nation: NationId; name: string; /** Rod už ve hře nežije: pozice se nenabízí. */ dead?: boolean }
@@ -84,7 +87,7 @@ export interface NetEvents {
 /** Uložená sestava hráčů, aby šla rozehraná hra znovu hostit. */
 export interface SavedSeat { token: string; name: string; nation: NationId; open?: boolean }
 
-interface Peer extends SavedSeat { link: Link | null; ready: boolean; pending: Msg[] }
+interface Peer extends SavedSeat { link: Link | null; /** Má stav hry a dostává příkazy. */ ready: boolean; pending: Msg[]; prepared?: boolean }
 
 export class HostSession {
   readonly role = 'host' as const
@@ -125,7 +128,7 @@ export class HostSession {
   seats(): SavedSeat[] { return this.peers.map(p => ({ token: p.token, name: p.name, nation: p.nation, ...(p.open ? { open: true } : {}) })) }
 
   lobby(you = this.seat): Lobby {
-    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === this.seat, ...(p.open ? { open: true } : {}) })), ...(this.slots ? { slots: this.slots } : {}) }
+    return { code: this.code, info: this.info, max: this.max, started: this.started, you, bots: this.bots.slice(), members: this.peers.map((p, i) => ({ name: p.name, nation: p.nation, online: this.online(i), host: i === this.seat, ...(p.open ? { open: true } : {}), ...(p.prepared ? { prepared: true } : {}) })), ...(this.slots ? { slots: this.slots } : {}) }
   }
 
   private announce(): void {
@@ -140,6 +143,11 @@ export class HostSession {
     if (this.slots && !this.slots.some(s => s.nation === nation && !s.dead)) return
     if (this.started || this.bots.includes(nation) || this.peers.some((p, i) => i !== seat && p.nation === nation)) return
     this.peers[seat].nation = nation
+    this.announce()
+  }
+
+  rename(name: string, seat = this.seat): void {
+    this.peers[seat].name = name.trim().slice(0, 20) || (seat === this.seat ? 'Hostitel' : 'Hráč')
     this.announce()
   }
 
@@ -213,6 +221,8 @@ export class HostSession {
     if (seat < 0 || seat === this.seat) return
     const p = this.peers[seat]
     if (m.t === 'pick') this.pick(m.nation, seat)
+    else if (m.t === 'rename') this.rename(m.name, seat)
+    else if (m.t === 'prepared') { if (!this.started) { p.prepared = m.on; this.announce() } }
     else if (m.t === 'leave') { link.close(); this.drop(link) }
     else if (m.t === 'resync') { this.ev.note?.(`hostitel: ${p.name} hlásí rozejití stavu, posílám mu svůj (příkaz ${this.seq})`); if (this.started) this.sync(p, false) }
     else if (m.t === 'chat') { const text = m.text.slice(0, CHAT_MAX).trim(); if (text) { this.ev.chat(seat, text); this.tell({ t: 'chat', from: seat, text }, seat) } }
@@ -460,6 +470,9 @@ export class ClientSession {
   }
 
   pick(nation: NationId): void { this.link?.send({ t: 'pick', nation }) }
+  /** Jméno si pamatuje i pro ohlášení po výpadku spojení. */
+  rename(name: string): void { this.me.name = name; this.link?.send({ t: 'rename', name }) }
+  prepare(on: boolean): void { this.link?.send({ t: 'prepared', on }) }
   say(text: string): void { this.link?.send({ t: 'chat', text: text.slice(0, CHAT_MAX) }) }
   ring(): void { this.link?.send({ t: 'ring' }) }
 
