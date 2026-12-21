@@ -1,4 +1,5 @@
 // Projekt Starý dub: vědecký projekt rodu. Sazenice se sází na vlastní pole a roste vědou, žaludové praky stojí na polích a střílejí obří žaludy.
+import { marvelBusy, sackMarvel } from './marvel.ts'
 import { BUILDINGS, NATIONS, OAK, OAK_STAGES, TERRAIN, TUNE, UNITS, acornWord, type BuildingId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { log } from './log.ts'
@@ -43,7 +44,7 @@ export const oakBusy = (s: GameState, i: number): boolean => !!oakAt(s, i) || !!
 /** Volné pole rodu: vlastní souš bez sídla, zvláštního místa, stromu, praku a houští. */
 function tileFree(s: GameState, pid: number, i: number): boolean {
   const t = s.tiles[i]
-  return t.owner === pid && TERRAIN[t.t].land && TERRAIN[t.t].passable && !t.special && !oakBusy(s, i) && !isWild(s, t) && !s.cities.some(o => idx(s, o.x, o.y) === i)
+  return t.owner === pid && TERRAIN[t.t].land && TERRAIN[t.t].passable && !t.special && !oakBusy(s, i) && !marvelBusy(s, i) && !isWild(s, t) && !s.cities.some(o => idx(s, o.x, o.y) === i)
 }
 const tilesOf = (s: GameState, pid: number): number[] => s.tiles.map((_, i) => i).filter(i => tileFree(s, pid, i))
 
@@ -363,6 +364,8 @@ export function fireAcorn(s: GameState, pid: number, from: number, x: number, y:
     if (!TERRAIN[t.t].land || cityAt(s, ax, ay)) continue
     t.wild = s.turn + OAK.wild
     clearTile(t)
+    // Div v dopadu je vypleněný (opraví se, až houští ustoupí), staveniště je pryč.
+    sackMarvel(s, i, nm(s, pid))
     if (t.road) t.roadRuin = true
     if (t.owner >= 0) owners.add(t.owner)
     if (i === ti) {

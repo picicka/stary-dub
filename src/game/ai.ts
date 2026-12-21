@@ -1,5 +1,5 @@
 // Umělá inteligence soupeřů a krysáků.
-import { TUNE, THRONE_REFILL, OAK, B_BUILDER, R_BUILDER, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, THRONE_REFILL, MARVEL, MARVEL_IDS, isMarvel, OAK, B_BUILDER, R_BUILDER, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
@@ -11,6 +11,7 @@ import {
   type PathMap, swapBlock, swapUnits, isIce, riverBetween, KIN_RULES, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN, EMBASSY_SIGHT } from './rules.ts'
 import { acornBlock, acornRazes, canFell, fireAcorn, oakCity, oakCost, oakGrown, oakKnown, oakLeft, oakOf, oakPlantBlock, oakTiles, plantOak, sheltered, slingSites, slingsOf } from './oak.ts'
 import { verminVoice } from './voice.ts'
+import { hasMarvel, marvelSites, marvelSpot, marvelsOf } from './marvel.ts'
 import { giveGold } from './diplo.ts'
 import { KEEP_RANGE, stateAttacked, stateCities, stateHostile, stateLevel, stateLord } from './states.ts'
 import { cityTradeTargets, establishRoute, routeFree, routesBetween, tradeBlock, tradeSpot, tradeTargets } from './trade.ts'
@@ -896,6 +897,18 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
     const top = cities.filter(o => o.id !== edge?.id).sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod).slice(0, 2)
     if (have < want && top.some(o => o.id === c.id) && threat === 0) { setB('sling'); c.site = slingSpot(s, p, c); return }
   }
+  // Divy hvozdu: staví je sídla s nejvyšší výrobou, která už mají základ staveb, v klidu (za války jen povahy, které stavějí i tehdy).
+  // Kolik divů najednou, určuje povaha; první je ten z nejstarší technologie, pro který má sídlo místo.
+  if (TUNE.marvels && k.marvels > 0 && threat === 0 && garrison && !outgunned && (!war || k.wonderInWar) && c.pop >= 4 && c.buildings.length >= 3) {
+    const mine = marvelSites(s).filter(o => o.city.owner === p.id).length
+    const top = [...cities].sort((a, b) => cityYields(s, b).prod - cityYields(s, a).prod).slice(0, 2)
+    // Strop na rod (hotové i rozestavěné), aby jeden stavitel nevybral celý svět: trojnásobek toho, kolik jich smí stavět najednou.
+    if (mine < k.marvels && marvelsOf(s, p.id).length + mine < k.marvels * MARVEL.wants && top.some(o => o.id === c.id)) {
+      const id = MARVEL_IDS.find(m => canBuildBuilding(s, c, m))
+      const tile = id ? marvelSpot(s, c, id) : undefined
+      if (id && tile !== undefined) { c.build = { kind: 'building', id, tile }; log(s, p.id, 'div', () => `${c.name} staví ${BUILDINGS[id].name}`); return }
+    }
+  }
   // Kryt pod kořeny: jakmile cizí rod sází nebo má Starý dub, kryje se sídelní město a největší sídla.
   // Chytřejší počítač nečeká na zasazení: sídelní město kryje, už když některý soused zná Kalendář hvozdu a je na tom s výrobou dobře.
   const oakSoon = AI_OPT.shelterEarly && brain >= 1 && c.capital && c.buildings.length >= 7 && s.players.some(q => q.id !== p.id && q.id !== barbId(s) && q.alive && q.techs.includes('calendar') && p.met.includes(q.id))
@@ -952,7 +965,7 @@ function aiSpend(s: GameState, p: Player): void {
   const reserve = hardPressed ? 15 : martial ? Math.min(per(p).reserve, 30) : per(p).reserve
   // Posledních pár tahů: žaludy po konci hry nic neznamenají, kdežto každá stavba se počítá do skóre.
   if (!TUNE.lastStanding && s.turn > s.maxTurns - ENDGAME && !p.war.some(w => w !== barbId(s))) {
-    const open = citiesOf(s, p.id).filter(c => c.build?.kind === 'building' && c.build.id !== 'oak' && c.build.id !== 'sling').sort((a, b) => buyCost(s, a) - buyCost(s, b) || a.id - b.id)
+    const open = citiesOf(s, p.id).filter(c => c.build?.kind === 'building' && c.build.id !== 'oak' && c.build.id !== 'sling' && !isMarvel(c.build.id)).sort((a, b) => buyCost(s, a) - buyCost(s, b) || a.id - b.id)
     for (const c of open) { const cost = buyCost(s, c); if (cost > 0 && p.gold >= cost) buy(s, c) }
     return
   }
@@ -1855,7 +1868,8 @@ function spawnSquirrel(s: GameState): void {
   const every = Math.round(SQUIRREL.every[s.difficulty] * (s.vermin === 1 ? 1.5 : s.vermin === 3 ? 0.67 : 1))
   const live = s.players.filter(p => p.id !== barbId(s) && p.alive).length
   if (s.units.filter(u => UNITS[u.type].thief).length >= 1 + (live >> 1)) return
-  const marks = s.cities.filter(c => !c.state && c.owner !== barbId(s) && s.players[c.owner].gold >= SQUIRREL.rich)
+  // Strašák: k rodu s tímto divem veverky nechodí.
+  const marks = s.cities.filter(c => !c.state && c.owner !== barbId(s) && s.players[c.owner].gold >= SQUIRREL.rich && !hasMarvel(s, c.owner, 'scarecrow'))
   if (!marks.length) return
   const c = marks[randInt(s, marks.length)]
   // Vylézá z lesa pár polí od sídla, nejraději z lesa, který nikomu nepatří.
@@ -1978,11 +1992,11 @@ function swanTurn(s: GameState, u: Unit): void {
   for (const c of swanCities(s, u)) assignWorkers(s, c)
 }
 
-/** Nájezd z moře: u pobřežního města se objeví labuť a na ní havěť – krysí nájezdníci, nebo veverka zlodějka. */
+/** Nájezd z moře: u pobřežního města se objeví labuť a na ní havěť – morská prasátka, nebo veverka zlodějka. */
 function seaRaid(s: GameState): void {
   if (unitsOf(s, barbId(s)).filter(isNaval).length >= 3) return
   // Cílem jsou města u moře i kousek ve vnitrozemí – nájezdníci k nim dojdou pěšky.
-  const targets = s.cities.filter(c => !c.state && tilesWithin(s, c.x, c.y, 4).some(([x, y]) => s.tiles[idx(s, x, y)].t === 'coast'))
+  const targets = s.cities.filter(c => !c.state && !hasMarvel(s, c.owner, 'scarecrow') && tilesWithin(s, c.x, c.y, 4).some(([x, y]) => s.tiles[idx(s, x, y)].t === 'coast'))
   if (!targets.length) return
   const c = targets[randInt(s, targets.length)]
   const spots = tilesWithin(s, c.x, c.y, 7).filter(([x, y]) => {
@@ -1996,13 +2010,14 @@ function seaRaid(s: GameState): void {
   emit({ e: 'spawn', unit: ship.id, x: ship.x, y: ship.y })
   // Veverku přiveze jen k rodu, který má co ukrást, a jen když se ve hře veverky objevují.
   const thief = !s.noSquirrels && s.players[c.owner].gold >= SQUIRREL.rich && rand(s) < SWAN.squirrel
-  const crew: UnitId[] = thief ? ['squirrel'] : s.turn < 55 ? ['warrior'] : s.turn < 85 ? ['spearman', 'warrior'] : ['swordsman', 'spearman']
+  // Morská prasátka místo krysáků (20. 12. 2026): síla 9, časem jich z labutě vystoupí víc (dřív rváč 8 → bodlinář a rváč 19 → drápník a bodlinář 26).
+  const crew: UnitId[] = thief ? ['squirrel'] : Array(s.turn < 55 ? 1 : s.turn < 85 ? 2 : 3).fill('guinea')
   crew.slice(0, near.length).forEach((type, k) => {
     const u = makeUnit(s, barbId(s), type, near[k][0], near[k][1])
     u.sea = true
     emit({ e: 'spawn', unit: u.id, x: u.x, y: u.y })
   })
-  note(s, c.owner, thief ? `Labuť u\u00a0města ${c.name}! Veze veverku zlodějku a\u00a0sama bude žrát jídlo ze břehu, dokud ji nezabijete. Labuť: „${verminVoice('land', s.turn + first[0] + first[1])}“` : `Krysí piráti! K\u00a0městu ${c.name} připlula labuť s\u00a0nájezdníky; sama bude žrát jídlo ze břehu, dokud ji nezabijete. Krysáci: „${verminVoice('sail', s.turn + first[0] + first[1])}“`, 'bad', first[0], first[1])
+  note(s, c.owner, thief ? `Labuť u\u00a0města ${c.name}! Veze veverku zlodějku a\u00a0sama bude žrát jídlo ze břehu, dokud ji nezabijete. Labuť: „${verminVoice('land', s.turn + first[0] + first[1])}“` : `Morská prasátka! U\u00a0města ${c.name} vystupují z\u00a0labutě; ta sama bude žrát jídlo ze břehu, dokud ji nezabijete. Morské prasátko: „${verminVoice('sail', s.turn + first[0] + first[1])}“`, 'bad', first[0], first[1])
 }
 
 /** Stavby, kterým dává přednost město se zvoleným zaměřením (v tomto pořadí). */
@@ -2046,7 +2061,7 @@ export function recommendBuild(s: GameState, c: City, mode: 'peace' | 'war' = 'p
     if (out.kind === 'unit' && out.id === 'settler' && c.pop < 3) out = null
   }
   // Zaměření města: je-li rada obyčejná stavba (ne div, palisády ani strouhu u stropu obyvatel), dostane přednost stavba, která zaměření slouží.
-  if (out?.kind === 'building' && c.focus && !['oak', 'sling', 'walls', 'bastion'].includes(out.id) && !(c.pop >= popCap(s, c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
+  if (out?.kind === 'building' && c.focus && !['oak', 'sling', 'walls', 'bastion'].includes(out.id) && !isMarvel(out.id) && !(c.pop >= popCap(s, c) - 1 && (out.id === 'aqueduct' || out.id === 'sewer'))) {
     const f = FOCUS_BUILD[c.focus]?.find(b => canBuildBuilding(s, c, b))
     if (f) out = { kind: 'building', id: f }
   }

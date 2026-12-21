@@ -167,9 +167,10 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
       const sl = slope(wx, wy, 11, 8, seed + 40, 1.5, seed + 41, 25, 21, 0.7)
       col = sl > 0.06 ? A : sl < -0.06 ? K : e
     } else {
-      // Skalnatý, tmavší podklad hor.
+      // Podhůří: stejná olivová zem jako pahorkatina, jen o stupeň tmavší ve stínech – mění se s obdobím jako okolí
+      // (dřív sytě tmavě zelená skvrna, pak šedá suť, která špinila trávu a na podzim ani na jaře se neměnila).
       const sl = slope(wx, wy, 9, 7, seed + 42, 1.5, seed + 43, 22, 18, 0.7)
-      col = sl > 0.07 ? e : sl < -0.06 ? H : K
+      col = sl > 0.07 ? e : sl < -0.06 ? tint(K, 74, 96, 70, 0.35) : K
     }
     // Pláž: pruh písku podél vody, různě široký; u vody tmavší mokrý písek.
     const reach = 2.2 + vn(wx / 7, wy / 7, seed + 60) * 3.6
@@ -198,6 +199,8 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
     out[at] = col
   }
 
+  // Zima si bere jen hladké terénní vlny: letní drobná kresba by se ve sněhu změnila v šum.
+  const smooth = season === 'winter' ? out.slice() : out
   // Drobná kresba: trsy, květy, stébla, kamínky. Jen tam, kde se celá vejde do jednoho terénu.
   const dot = (px: number, py: number, k: number, col: number): void => {
     if (px < 0 || py < 0 || px >= cw || py >= ch || kindMap[py * cw + px] !== k) return
@@ -230,49 +233,73 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
 
   // Roční období: hotová krajina se přebarví celá najednou, takže terénní vlny, stíny i drobná kresba zůstanou
   // a jen změní kabát – na jaře svěží zeleň plná květů, na podzim žaludy a rez se spadaným listím, v zimě sníh
-  // s modrými stíny, ze kterého místy trčí zmrzlá tráva.
+  // s modrými stíny. Pod sněhem zůstává podpis terénu: na louce řídké ostré trsy trávy, na pláních suchá žlutá stébla,
+  // na pahorkatině a v horách holá skála. Hodnoty drží zimní plán: sníh světlý, led střední, předměty tmavé.
   if (season && season !== 'summer') {
     const lum = (col: number): number => ((col & 255) * 0.3 + ((col >> 8) & 255) * 0.59 + ((col >> 16) & 255) * 0.11)
     const rgb = (r: number, g: number, b: number): number => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0
-    const SNOW = [rgb(150, 170, 208), rgb(178, 196, 226), rgb(205, 218, 238), rgb(228, 236, 248), rgb(246, 249, 255)]
+    // sníh podle terénu: stín, polostín, plocha, světlo (louka čistě bílá, pláně teplejší, pahorky a hory šedší)
+    const SNOW: Record<number, number[]> = {
+      [GRASS]: [rgb(190, 206, 234), rgb(218, 229, 246), rgb(236, 242, 252), rgb(248, 250, 255)],
+      [PLAINS]: [rgb(198, 206, 226), rgb(226, 230, 240), rgb(242, 242, 244), rgb(252, 251, 246)],
+      [HILLS]: [rgb(170, 186, 218), rgb(202, 214, 236), rgb(226, 234, 247), rgb(244, 247, 254)],
+      [MOUNTAIN]: [rgb(150, 164, 198), rgb(182, 194, 222), rgb(208, 218, 238), rgb(232, 238, 250)],
+    }
+    const TUFT = rgb(78, 104, 86), TUFT_TIP = rgb(128, 150, 118), STALK = rgb(190, 152, 76), STALK_D = rgb(128, 98, 58), ROCK = rgb(132, 140, 162), ROCK_D = rgb(84, 92, 118), ROCK_L = rgb(176, 184, 204)
     const LEAVES = [rgb(240, 138, 44), rgb(214, 69, 61), rgb(242, 194, 48), rgb(184, 121, 30)]
     const BLOOM = [rgb(247, 183, 210), rgb(255, 255, 255), rgb(255, 240, 160), rgb(247, 183, 210), rgb(214, 140, 220)]
     for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
       const at = py * cw + px, k = kindMap[at]
       if (k <= WATER) continue
       const wx = px / S, wy = py / S
-      let col = out[at]
+      let col = season === 'winter' ? smooth[at] : out[at]
       const L = lum(col)
       if (season === 'winter') {
         if (k === DESERT) col = tint(col, 238, 242, 250, 0.5 + vn(wx / 17, wy / 13, seed + 96) * 0.3)
-        else if (k === BEACH) col = tint(col, 226, 236, 247, 0.62)
+        // Břeh: u vody tmavý pruh zmrzlého mokrého písku (odděluje sníh od ledu), dál písek pod poprašek.
+        else if (k === BEACH) col = toWater[at] / S < 1.7 ? rgb(92, 106, 136) : toWater[at] / S < 2.6 ? rgb(146, 156, 178) : tint(col, 232, 236, 242, 0.72)
         else {
-          // Jas původní kresby určí, jestli je sníh na slunci, nebo ve stínu; hrubý šum přidá závěje.
-          const [lo, hi] = k === GRASS ? [100, 182] : k === PLAINS ? [118, 214] : k === HILLS ? [116, 186] : [70, 190]
-          const drift = (vn(wx / 14, wy / 9, seed + 97) - 0.5) * 0.3
-          const f = Math.max(0, Math.min(0.999, (L - lo) / (hi - lo) * 0.8 + 0.2 + drift))
-          const snow = SNOW[Math.floor(f * SNOW.length)]
-          // Místy sníh slehl a prosvítá zmrzlá tráva (na pahorkatině a v horách skála).
-          const bare = vn(wx / 24, wy / 18, seed + 95) * 0.7 + vn(wx / 6, wy / 5, seed + 98) * 0.3
-          const thin = k === MOUNTAIN ? 0.16 : bare > 0.63 ? Math.min(0.62, (bare - 0.63) * 4.2) : 0
-          col = thin > 0 ? tint(snow, (col & 255) * 0.62 + 46, ((col >> 8) & 255) * 0.5 + 50, ((col >> 16) & 255) * 0.6 + 44, thin) : snow
+          // Jas letní krajiny určí, jestli je sníh na slunci, nebo ve stínu; hrubý šum přidá táhlé závěje.
+          const [lo, hi] = k === GRASS ? [100, 182] : k === PLAINS ? [118, 214] : [116, 186]
+          const drift = (vn(wx / 22, wy / 9, seed + 97) - 0.5) * 0.5
+          const f = Math.max(0, Math.min(0.999, (L - lo) / (hi - lo) * 0.55 + 0.4 + drift))
+          col = SNOW[k][Math.floor(f * 4)]
         }
       } else if (season === 'autumn') {
         const rust = Math.max(0, vn(wx / 34, wy / 27, seed + 95) - 0.48) * 2
         if (k === GRASS) col = tint(tint(col, 190, 158, 64, 0.4), 188, 104, 48, rust * 0.42)
         else if (k === PLAINS) col = tint(tint(col, 214, 168, 84, 0.36), 176, 110, 56, rust * 0.36)
-        else if (k === HILLS) col = tint(tint(col, 166, 138, 74, 0.38), 150, 96, 54, rust * 0.3)
+        else if (k === HILLS || k === MOUNTAIN) col = tint(tint(col, 166, 138, 74, 0.38), 150, 96, 54, rust * 0.3)
         // Spadané listí: nejhustší v rezavých pásech.
         if ((k === GRASS || k === PLAINS || k === HILLS) && hash01(px, py, seed + 99) * S < 0.006 + rust * 0.02) col = LEAVES[Math.floor(hash01(px, py, 98) * LEAVES.length)]
       } else {
         const fresh = 0.2 + vn(wx / 40, wy / 31, seed + 95) * 0.16
         if (k === GRASS) col = tint(col, 120, 220, 92, fresh)
         else if (k === PLAINS) col = tint(col, 168, 208, 92, fresh + 0.08)
-        else if (k === HILLS) col = tint(col, 150, 204, 96, fresh)
+        else if (k === HILLS || k === MOUNTAIN) col = tint(col, 150, 204, 96, fresh)
         // Louky kvetou všude, ne jen v pár koutech.
         if ((k === GRASS || k === PLAINS) && hash01(px, py, seed + 99) * S < 0.012 + Math.max(0, vn(wx / 21, wy / 21, seed + 94) - 0.45) * 0.05) col = BLOOM[Math.floor(hash01(px, py, 98) * BLOOM.length)]
       }
       out[at] = col
+    }
+    // Podpis terénu ve sněhu: ostrá drobná kresba na stejných místech jako letní trsy, nic rozmazaného.
+    if (season === 'winter') for (let py = 2; py < ch - 1; py++) for (let px = 1; px < cw - 2; px++) {
+      const k = kindMap[py * cw + px]
+      if (k !== GRASS && k !== PLAINS && k !== HILLS && k !== MOUNTAIN) continue
+      const v = hash01(px, py, seed + 20) * S
+      // trsy a stébla rostou v hnízdech, mezi nimi zůstává čistý sníh
+      const nest = vn(px / S / 13, py / S / 10, seed + 93)
+      if (k === GRASS) {
+        if (v < 0.0012 + Math.max(0, nest - 0.52) * 0.06) { dot(px, py, k, TUFT); dot(px - 1, py - 1, k, TUFT_TIP); dot(px + 1, py - 1, k, TUFT); if (S > 1) dot(px + 1, py - 2, k, TUFT_TIP) }
+      } else if (k === PLAINS) {
+        if (v < 0.006 + Math.max(0, nest - 0.4) * 0.07) { const len = 2 + Math.floor(hash01(px, py, 23) * (S > 1 ? 3 : 2)); dot(px, py, k, STALK_D); for (let i = 1; i < len; i++) dot(px, py - i, k, STALK); if (len > 3) dot(px + 1, py - len, k, STALK) }
+      } else if (v < (k === HILLS ? 0.0012 : 0.012 + Math.max(0, nest - 0.5) * 0.04)) {
+        // kámen: světlý vršek vlevo, tmavý spodek vpravo
+        const big = hash01(px, py, 24) < 0.4
+        dot(px, py, k, ROCK); dot(px + 1, py, k, ROCK_D)
+        if (big || S > 1) { dot(px, py - 1, k, ROCK_L); dot(px + 1, py - 1, k, ROCK) }
+        if (big && S > 1) { dot(px - 1, py, k, ROCK); dot(px + 2, py, k, ROCK_D); dot(px, py - 2, k, ROCK_L) }
+      } else if (k === HILLS && v / S > 0.997) { dot(px, py, k, TUFT); dot(px + 1, py - 1, k, TUFT_TIP) }
     }
   }
 
@@ -283,7 +310,8 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   /** Směs dvou barev (ABGR), `t` = podíl druhé. */
   const mix = (p: number, q: number, t: number): number => { let o = 0xff000000; for (const sh of [0, 8, 16]) o |= Math.round(((p >>> sh) & 255) * (1 - t) + ((q >>> sh) & 255) * t) << sh; return o >>> 0 }
   const SHALLOW = (RIPPLE & 0x00ffffff) | (0x50 << 24)
-  const ICE = [c('#e2effb'), c('#c4dcf2'), c('#abcbe9'), c('#86aed8')]
+  // Led: sklovitá modrošedá o stupeň tmavší než sníh – navátý sníh, odlesk, plocha, stín, prasklina.
+  const ICE = [c('#eef4fc'), c('#b4cde6'), c('#9dbbda'), c('#89a9cd'), c('#6485b0')]
   const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, y]) => [x, y] as [number, number])
   for (let f = 0; f < 4; f++) {
     const fi = new ImageData(w1, h1), fo = new Uint32Array(fi.data.buffer)
@@ -311,12 +339,16 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
         if (ti >= 0 && s.tiles[ti].t === 'coast') {
           const rim = toSea + (vn(px / 5, py / 4, seed + 72) - 0.5) * 3
           if (rim > 4.5) {
-            const crack = Math.abs(vn(px / 6, py / 6, seed + 74) - 0.5) < 0.016 || Math.abs(vn(px / 11, py / 4, seed + 75) - 0.5) < 0.011
-            const sheen = vn(px / 8, py / 5, seed + 76), drift = vn(px / 13, py / 9, seed + 78)
-            fo[at] = crack && d > 1.5 ? ICE[3] : d < 1.2 || drift > 0.7 ? ICE[0] : sheen > 0.66 ? ICE[0] : sheen < 0.36 ? ICE[2] : ICE[1]
-          } else if (floe > 0.5 - rim * 0.04) fo[at] = floe > 0.7 ? ICE[0] : ICE[1]
+            // pár dlouhých prasklin, ne síť čárek
+            const crack = Math.abs(vn(px / 17, py / 13, seed + 74) + (vn(px / 4, py / 4, seed + 75) - 0.5) * 0.06 - 0.5) < 0.007
+            // odlesky jsou dlouhé šikmé pruhy (sklo), ne zrnění; sníh na ledě leží jen v pár závějích
+            // (směr odlesků se po ploše mění a místy chybí, aby nebyly na každém poli stejné)
+            const turn = vn(px / 45, py / 38, seed + 73), sh = turn > 0.5 ? vn((px - py * 0.8) / 8, (px * 0.8 + py) / 34, seed + 76) : vn((px + py * 0.5) / 30, (py - px * 0.5) / 7, seed + 76)
+            const sheen = Math.abs(turn - 0.5) < 0.07 ? 0.5 : sh, drift = vn(px / 15, py / 8, seed + 78) * 0.72 + vn(px / 4, py / 3, seed + 79) * 0.28
+            fo[at] = d < 1.3 ? ICE[4] : crack ? ICE[4] : drift > 0.75 ? ICE[0] : sheen > 0.74 ? ICE[1] : sheen < 0.24 ? ICE[3] : ICE[2]
+          } else if (floe > 0.5 - rim * 0.04) fo[at] = floe > 0.7 ? ICE[1] : ICE[2]
           else fo[at] = SHALLOW
-        } else if (toIce < 99 && floe > 0.6 + toIce * 0.035) fo[at] = floe > 0.8 ? ICE[0] : ICE[1]
+        } else if (toIce < 99 && floe > 0.6 + toIce * 0.035) fo[at] = floe > 0.8 ? ICE[1] : ICE[2]
         continue
       }
       if (d > 8) continue
@@ -362,7 +394,8 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
     }
     if (tileKind[own] === MOUNTAIN) shadow *= 0.4
     const dark = Math.max(b < 0 ? Math.min(0.15, -b * 0.55) : 0, shadow > 0 ? shadow * 0.4 : 0)
-    if (dark > 0.004) rgba(light, i, 12, 14, 40, dark)
+    // v zimě jsou stíny na sněhu slabší: země musí zůstat světlejší než led
+    if (dark > 0.004) rgba(light, i, 12, 14, 40, season === 'winter' ? dark * 0.5 : dark)
     else if (b > 0) rgba(light, i, 255, 240, 200, Math.min(0.11, b * 0.45))
     // Hloubka moře: u břehu prosvítá mělčina, dál od něj voda plynule tmavne.
     if (kindMap[src] === WATER) {

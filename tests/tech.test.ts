@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
 import type { GameOver } from '../src/game/types.ts'
-import { BUILDINGS, BUILDING_IDS, ERAS, IMPROVEMENTS, techCol, PERSONAS, PERSONA_IDS, TECHS, TECH_IDS, UNITS, UNIT_IDS, type TechId } from '../src/game/data.ts'
+import { isMarvel, BUILDINGS, BUILDING_IDS, ERAS, IMPROVEMENTS, techCol, PERSONAS, PERSONA_IDS, TECHS, TECH_IDS, UNITS, UNIT_IDS, type TechId } from '../src/game/data.ts'
 import { SIEGE_VS_CITY, SIEGE_VS_UNIT, unitStrength, RAM_BONUS, SIEGE_UNITS, besieged, previewAttack, idx, WONDER_TURNS, checkVictory, wonderLeft, canBuildBuilding, citiesOf, cityMaxHp, wallMax, cityStrength, cityYields, foundCity, makeUnit, techPath, unitsOf, upgradeTarget, availableTechs, grantTech, techCost } from '../src/game/rules.ts'
 
 const game = () => {
@@ -68,7 +68,7 @@ test('povahy počítače mají v plánu výzkumu každou technologii právě jed
     assert.equal(r.length, TECH_IDS.length, k)
     assert.equal(new Set(r).size, TECH_IDS.length, k)
     for (const b of PERSONAS[k].build) assert.ok(BUILDINGS[b], `${k}: ${b}`)
-    for (const b of BUILDING_IDS) if (b !== 'wonder' && b !== 'oak' && b !== 'sling' && b !== 'shelter') assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
+    for (const b of BUILDING_IDS) if (b !== 'wonder' && b !== 'oak' && b !== 'sling' && b !== 'shelter' && !isMarvel(b)) assert.ok(PERSONAS[k].build.includes(b), `${k} nestaví ${b}`)
   }
 })
 

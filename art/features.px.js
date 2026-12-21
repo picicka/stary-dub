@@ -115,52 +115,82 @@ tall("f_ruins", [shadowBlob(16, 42, 13, 3)], (c) => {
   c.px(5, 22, "G"); c.px(4, 23, "g"); c.px(5, 24, "G"); c.px(4, 26, "G"); c.px(13, 30, "g"); c.px(14, 31, "G"); c.px(22, 33, "g"); c.px(21, 34, "G")
 })
 
-// hide tent: apex (x, y), half-width hw, height h
-const tent = (c, x, y, hw, h) => {
-  c.poly([x, y, x + hw + 1, y + h, x - hw, y + h], "L")
-  c.poly([x, y, x + 1, y, x + hw + 1, y + h, x + 2, y + h], "l")       // shaded right flank
-  c.line(x, y + 1, x - hw + 1, y + h - 1, "z")
-  c.poly([x, y + h - 5, x + 2, y + h, x - 1, y + h], "E")                // door
-  c.px(x - 1, y - 1, "B"); c.px(x + 1, y - 1, "B"); c.px(x, y, "B")      // crossed poles
-  c.px(x - Math.round(hw / 2), y + h - 3, "l"); c.px(x - Math.round(hw / 2) - 1, y + h - 2, "l"); c.hline(x - hw, y + h, 2 * hw + 2, "b")   // hide patch stitches
-}
-// Tábor ve dvou snímcích: oheň plápolá.
-const camp = (name, flick) => tall(name, [shadowBlob(15, 42, 13, 3)], (c) => {
-  // palisade arc behind
-  for (let i = 0; i < 9; i++) {
-    const x = 2 + i * 3, top = 22 - Math.round(Math.sin(i / 8 * Math.PI) * 4) + (i % 2)
-    c.rect(x, top, 2, 34 - top, "B"); c.vline(x, top, 34 - top, "b"); c.px(x, top - 1, "b")
+// Kupa se světlem zleva shora: `lite` na temeni vlevo, `dark` vpravo a u paty. Staví se z ní hromady, drny i klobouky hub.
+const zDome = (c, cx, yb, rx, ry, lite, mid, dark) => {
+  for (let y = Math.floor(yb - ry); y <= yb; y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - yb) / ry
+    if (nx * nx + ny * ny > 1) continue
+    const b = -nx * 0.62 - ny * 0.7
+    c.px(x, y, b > 0.72 ? lite : nx > 0.5 || b < 0.18 ? dark : mid)
   }
-  c.hline(2, 29, 26, "E")
-  tent(c, 9, 22, 6, 13)
-  tent(c, 21, 26, 5, 11)
-  // skull banner pole
-  c.vline(15, 12, 16, "B"); c.rect(16, 13, 5, 4, "r"); c.hline(16, 16, 5, "R"); c.px(20, 15, "."); c.px(18, 14, "w"); c.px(18, 15, "w")
-  // campfire
-  c.hline(12, 41, 6, "B"); c.px(11, 41, "t"); c.px(18, 41, "t"); c.px(14, 42, "T")
-  if (!flick) { c.rect(13, 38, 4, 3, "a"); c.px(14, 37, "a"); c.px(15, 36, "y"); c.rect(14, 39, 2, 2, "y"); c.px(15, 38, "x"); c.px(13, 38, "r"); c.px(16, 38, "r") }
-  else { c.rect(13, 38, 4, 3, "a"); c.px(15, 37, "a"); c.px(14, 36, "a"); c.px(14, 35, "y"); c.rect(14, 39, 2, 2, "y"); c.px(14, 38, "x"); c.px(13, 39, "r"); c.px(16, 38, "r"); c.px(17, 36, "y") }
+}
+// Sněhová čepice na kupě z `zDome`: temeno bílé, pravý bok a zubatý spodní okraj v modrém stínu.
+const zSnowCap = (c, cx, yb, rx, ry, lim0 = -0.4) => {
+  for (let y = Math.floor(yb - ry); y <= yb; y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - yb) / ry, lim = lim0 + Math.sin(x * 1.3) * 0.09
+    if (nx * nx + ny * ny <= 1 && ny < lim) c.px(x, y, nx > 0.4 || ny > lim - 0.12 ? "W" : "w")
+  }
+}
+// Krysí brloh: smetiště ve stylu krysího sídla (kin.px.js, `barb`) – hromady hlíny a haraburdí s trčícími prkny,
+// zahrabané kolo, nora, ze které svítí rudé oči, kost, hadrový prapor s lebkou na křivé tyči a ohníček v plecháči.
+// Dva snímky: oheň plápolá.
+const camp = (name, flick) => tall(name, [shadowBlob(15, 43, 13, 3)], (c) => {
+  const plank = (x0, y0, x1, y1) => { c.line(x0, y0, x1, y1, "l"); c.line(x0 + 1, y0, x1 + 1, y1, "b"); c.px(x1, y1, "L") }
+  plank(21, 31, 25, 21); plank(14, 31, 12, 23); plank(24, 34, 28, 28)
+  zDome(c, 17, 42, 11, 12, "l", "b", "B"); c.hline(7, 42, 21, "E")
+  // zubatý vršek: hroudy a odpadky přes obrys
+  for (const [x, y] of [[11, 32], [16, 29], [21, 31]]) { c.rect(x, y, 2, 2, "l"); c.px(x + 1, y, "L") }
+  // zahrabané kolo od vozu
+  c.ring(24, 37, 3, "B"); c.hline(22, 37, 5, "b"); c.vline(24, 35, 5, "b"); c.px(24, 37, "t"); c.px(22, 35, "l")
+  // menší hromada vpředu vlevo
+  zDome(c, 6, 43, 6, 6, "l", "b", "B"); c.hline(1, 43, 11, "E")
+  // haraburdí: střepy, plech, hadr, kost
+  for (const [x, y, k] of [[12, 36, "t"], [14, 34, "W"], [19, 33, "u"], [21, 35, "r"], [10, 39, "L"], [17, 31, "T"], [20, 37, "W"], [4, 40, "t"], [7, 39, "W"], [26, 40, "u"], [9, 41, "E"], [3, 42, "L"]]) c.px(x, y, k)
+  c.hline(5, 41, 3, "w"); c.px(4, 40, "w"); c.px(8, 40, "w")
+  // nora s očima
+  c.rect(13, 37, 7, 6, "E"); c.px(13, 37, "b"); c.px(19, 37, "b"); c.px(14, 37, "B"); c.px(18, 37, "B"); c.hline(14, 36, 5, "l"); c.px(12, 42, "l"); c.px(20, 42, "B")
+  c.px(15, 39, "r"); c.px(17, 39, "r"); c.px(15, 38, "x")
+  // hadrový prapor s lebkou na křivé tyči
+  c.line(8, 37, 9, 27, "B"); c.line(9, 27, 8, 16, "B"); c.px(8, 15, "b")
+  c.rect(9, 17, 6, 5, "r"); c.hline(9, 21, 6, "R"); c.px(10, 21, "_"); c.px(13, 21, "_"); c.px(14, 17, "_")
+  c.rect(11, 18, 2, 2, "w"); c.px(11, 20, "w"); c.px(12, 20, "R")
+  // ohníček v otlučeném plecháči
+  c.rect(22, 41, 5, 3, "T"); c.hline(21, 41, 7, "t"); c.px(22, 42, "u"); c.px(26, 43, "U")
+  if (!flick) { c.rect(23, 38, 3, 3, "a"); c.px(24, 37, "a"); c.px(24, 36, "y"); c.rect(24, 39, 1, 2, "y"); c.px(24, 39, "x"); c.px(23, 38, "r") }
+  else { c.rect(23, 38, 3, 3, "a"); c.px(23, 37, "a"); c.px(23, 36, "a"); c.px(23, 35, "y"); c.rect(24, 39, 1, 2, "y"); c.px(23, 39, "x"); c.px(25, 38, "r"); c.px(26, 36, "y") }
 })
 camp("f_camp", false)
 camp("f_camp_w", true)
 
-// Kmenová vesnice: tři kulaté chýše se slaměnou střechou kolem totemu, bez palisády – na rozdíl od tábora přátelská.
-const roundHut = (c, x, yb, w, h) => {
-  c.rect(x, yb - h, w, h, "L"); c.rect(x + w - 2, yb - h, 2, h, "l"); c.hline(x, yb - 1, w, "b")
-  c.rect(x + (w >> 1) - 1, yb - Math.min(4, h), 2, Math.min(4, h), "E")
-  const ty = yb - h, ax = x + w / 2
-  c.poly([x - 2, ty, ax, ty - h - 1, x + w + 1, ty], "y"); c.poly([ax, ty - h - 1, x + w + 1, ty, ax + 1, ty], "Y")
-  c.hline(x - 2, ty, w + 4, "Y"); c.px(Math.floor(ax), ty - h - 1, "x")
-}
-tall("f_hut", [shadowBlob(15, 42, 13, 3)], (c) => {
-  roundHut(c, 3, 31, 8, 5)
-  roundHut(c, 18, 30, 9, 5)
-  // totem uprostřed
-  c.rect(14, 22, 2, 12, "b"); c.vline(14, 22, 12, "l"); c.rect(12, 24, 6, 2, "r"); c.px(13, 24, "w"); c.px(16, 24, "w"); c.rect(13, 28, 4, 2, "d"); c.rect(13, 20, 4, 2, "y"); c.px(14, 19, "x")
-  roundHut(c, 10, 41, 10, 6)
-  // sušák s kůží a džbán
-  c.vline(23, 35, 6, "b"); c.vline(28, 35, 6, "b"); c.hline(23, 35, 6, "l"); c.rect(24, 36, 4, 3, "L"); c.px(25, 37, "l")
-  c.rect(4, 38, 2, 3, "b"); c.px(4, 38, "l")
+// Poustevna: jediný dutý pařez poustevníka – kulatá dvířka, okénko, ze kterého svítí, hubová stříška nad vchodem,
+// roura komínku, lucerna na holi a pár hub u kořenů. Přátelské místo, žádná palisáda.
+tall("f_hut", [shadowBlob(15, 43, 12, 3)], (c) => {
+  // kmen: dole se rozšiřuje do kořenů
+  for (let y = 22; y <= 43; y++) {
+    const fl = y > 37 ? y - 37 : 0, x0 = 8 - Math.round(fl * 0.7), x1 = 21 + Math.round(fl * 0.55)
+    for (let x = x0; x <= x1; x++) c.px(x, y, x < x0 + 3 ? "l" : x > x1 - 3 ? "B" : "b")
+  }
+  c.px(3, 43, "_"); c.px(4, 42, "_"); c.px(25, 43, "_")
+  for (const [x, y0, n] of [[12, 26, 5], [18, 28, 6], [10, 34, 4], [19, 37, 5], [15, 24, 3]]) c.vline(x, y0, n, "B")
+  c.vline(9, 25, 9, "L")
+  // ulomený vršek: štěpiny a řez s letokruhy
+  c.rect(8, 19, 2, 3, "l"); c.px(8, 18, "L"); c.rect(11, 20, 2, 2, "l"); c.rect(19, 18, 3, 4, "b"); c.px(21, 17, "b"); c.vline(21, 18, 4, "B")
+  c.ellipse(14, 22, 6, 1, "L"); c.hline(11, 22, 7, "l"); c.px(14, 22, "b")
+  // mladý výhonek z pařezu
+  c.line(20, 17, 23, 12, "b"); c.rect(23, 10, 3, 2, "g"); c.px(23, 10, "h"); c.rect(20, 12, 2, 2, "G"); c.px(25, 12, "G")
+  // komínek
+  c.rect(11, 15, 2, 5, "t"); c.vline(11, 15, 5, "u"); c.hline(10, 14, 4, "T"); c.px(12, 12, "#cdd6e6b0"); c.px(13, 10, "#cdd6e690")
+  // okénko
+  c.rect(16, 27, 3, 3, "y"); c.px(16, 27, "x"); c.hline(15, 30, 5, "L"); c.px(17, 28, "B")
+  // hubová stříška nad vchodem a dvířka
+  c.rect(10, 33, 8, 2, "r"); c.hline(11, 32, 6, "r"); c.px(12, 32, "w"); c.px(15, 33, "w"); c.hline(10, 34, 8, "R")
+  c.rect(11, 36, 6, 8, "E"); c.px(11, 36, "b"); c.px(16, 36, "b"); c.vline(10, 37, 7, "L"); c.vline(17, 37, 7, "B")
+  c.rect(12, 38, 4, 6, "l"); c.vline(12, 38, 6, "L"); c.px(15, 40, "y"); c.hline(12, 41, 4, "b")
+  // lucerna na holi
+  c.vline(3, 30, 13, "B"); c.px(4, 29, "B"); c.rect(4, 30, 3, 3, "y"); c.px(5, 31, "x"); c.hline(4, 30, 3, "T"); c.px(5, 33, "T")
+  // houby u kořenů
+  c.rect(24, 39, 4, 2, "r"); c.px(25, 39, "w"); c.hline(24, 40, 4, "R"); c.rect(25, 41, 2, 2, "z")
+  c.rect(27, 42, 2, 1, "a"); c.px(27, 43, "z")
 })
 
 // Sun Temple: golden stepped pyramid, stair, shrine and sun disc
@@ -194,17 +224,45 @@ const hut = (c, x, y, roof = "l", roofD = "b") => {       // 9x8 hut, (x, y) = t
   c.poly([x + 4, y, x + 5, y, x + 9, y + 4, x, y + 4], roof); c.poly([x + 5, y, x + 9, y + 4, x + 6, y + 4], roofD)
   c.hline(x, y + 4, 9, roofD)
 }
-// Farma: malý dvorek uprostřed pole – chalupa, kupka sena a tři záhony v tlumených barvách, ať nepřebije krajinu.
+// Políčko farmy: ostře ohraničený záhon zkypřené hlíny přes většinu pole (stejná řeč jako slunečnicové pole) – tmavý
+// okraj, vodorovné tmavé brázdy, vlevo řádky zlatého obilí, vpravo trsy zelené natě, mezi nimi vyšlapaná pěšina.
+// Hnědá půda pod plodinami drží kontrast i na žluté rovině a na podzimní zemi. `S` = měřítko (2 = jemná grafika),
+// `v` = podoba. `winter`: holé tmavé brázdy se sněhem v řádcích (pole musí být na bílé zemi vidět), pěšina do šeda.
+const farmField = (S, v, winter = false) => (c) => {
+  for (let Y = 25 * S; Y < 47 * S; Y++) for (let X = S; X < 31 * S; X++) {
+    const x = (X + 0.5) / S, y = (Y + 0.5) / S
+    const d = ((x - 16) / 14.2) ** 2 + ((y - 36.2) / 9.8) ** 2
+    if (d > 1) continue
+    if (d > 0.87) { c.px(X, Y, y > 36.2 ? "E" : "B"); continue }      // pevný okraj záhonu
+    const side = (x - 15.5) + (y - 36) * (v === 2 ? -0.5 : 0.55)
+    const Xf = Math.floor(X * 2 / S), Yf = Math.floor(Y * 2 / S), r = Yf % 4
+    if (Math.abs(side) < 0.85) { c.px(X, Y, winter ? (hash2(X, Y, 8) < 0.3 ? "t" : "u") : hash2(X, Y, 8) < 0.25 ? "L" : "l"); continue }
+    if (winter) {
+      // sníh leží v brázdách, hřebeny hlíny z něj trčí; lán má vodorovné řádky, záhon šikmé jako v létě
+      const col = (((Xf + (v === 2 ? -Yf : Yf) * 0.5) % 6) + 6) % 6 | 0
+      c.px(X, Y, side < 0 ? (S === 1 ? (Y % 2 ? "B" : "W") : r === 0 ? "w" : r === 1 ? "b" : r === 2 ? "B" : "E") : col === 1 ? "w" : col === 2 ? "W" : col === 4 ? "E" : "B")
+      continue
+    }
+    // brázda je jen o tón tmavší hlína (tmavá linka dělala z lánu cihlovou zeď)
+    const furrow = S === 1 ? Y % 2 === 1 : r === 3, tuft = (Xf + (Yf >> 2) * 2) % 4
+    if (furrow) c.px(X, Y, "B")
+    else if (side < 0) c.px(X, Y, S === 1 ? (hash2(X, Y, 3) < 0.3 ? "q" : "y") : r === 0 ? (hash2(X >> 1, Yf, 3) < 0.35 ? "x" : "y") : r === 1 ? "y" : "Y")     // obilí: souvislé zlaté řádky
+    else c.px(X, Y, S === 1 ? (X % 2 ? "g" : "b") : tuft < 2 && r < 2 ? (r === 0 ? "h" : "G") : "b")                              // nať: kulaté trsy v hlíně
+  }
+}
+// Farma: drnová nora hospodáře na kraji pole a kupka sena. Jemná podoba (dvě varianty) je v hd.px.js.
 sprite("_o_i_farm", { w: 30, h: 46, outline: "k" }, (c) => {
-  hut(c, 15, 22, "s", "Z")
-  c.rect(8, 29, 3, 3, "y"); c.rect(8, 29, 3, 1, "x"); c.px(10, 31, "Y")      // hay stack
+  zDome(c, 19, 31, 8, 7, "m", "g", "G"); c.rect(18, 27, 3, 5, "E"); c.hline(18, 26, 3, "l"); c.px(17, 27, "l"); c.px(21, 27, "l"); c.rect(13, 28, 2, 2, "y"); c.rect(23, 23, 2, 2, "t")
+  c.rect(8, 28, 3, 3, "p"); c.rect(8, 28, 3, 1, "q"); c.px(10, 30, "P")      // kupka sena
 })
-sprite("i_farm", { w: 32, h: 48 },
-  clip((x, y) => inHexT(x, y),
-    field(7, 33, 9, 6, "q", "p", false),
-    field(17, 32, 9, 5, "m", "G", true),
-    field(12, 40, 10, 4, "p", "P", false)),
-  stamp("_o_i_farm", 0, 0))
+sprite("i_farm", { w: 32, h: 48 }, clip((x, y) => inHexT(x, y), farmField(1, 1)), stamp("_o_i_farm", 0, 0))
+// Zimní farma: nora pod sněhovou čepicí s tmavými dvířky a svítícím okénkem, kupka sena pod sněhem.
+sprite("_o_i_farm_winter", { w: 30, h: 46, outline: "k" }, (c) => {
+  zDome(c, 19, 31, 8, 7, "B", "B", "E"); zSnowCap(c, 19, 31, 8, 7)
+  c.rect(18, 27, 3, 5, "E"); c.hline(18, 26, 3, "l"); c.px(17, 27, "l"); c.px(21, 27, "l"); c.rect(13, 28, 2, 2, "y"); c.rect(23, 23, 2, 2, "t"); c.hline(23, 22, 2, "w")
+  c.rect(7, 29, 4, 2, "b"); c.hline(7, 28, 4, "w"); c.px(10, 30, "B")      // hranice dříví pod sněhem
+})
+sprite("i_farm_winter", { w: 32, h: 48 }, clip((x, y) => inHexT(x, y), farmField(1, 1, true)), stamp("_o_i_farm_winter", 0, 0))
 
 // Vylepšení jsou schválně drobná (zhruba polovina pole kolem středu), ať krajina pod nimi zůstane čitelná.
 // Důl: skalka se vstupem do štoly a hromádkou rudy.
@@ -231,6 +289,17 @@ tall("i_pasture", [ellipse(16, 34, 7, 4, "m"), px(13, 33, "h"), px(19, 35, "G")]
   c.rect(13, 32, 3, 2, "w"); c.hline(13, 33, 3, "W"); c.px(16, 32, "E"); c.px(13, 34, "E"); c.px(15, 34, "E")
 })
 
+// Zimní ohrada: kruh plotu na ušlapaném sněhu (plot bez obrysu, ať je vzdušný) a ovce s tmavým obrysem.
+sprite("_o_i_pasture_winter", { w: 30, h: 46, outline: "k" }, (c) => { for (const [x, y] of [[10, 31], [16, 34]]) { c.rect(x, y, 4, 2, "w"); c.hline(x, y + 1, 4, "W"); c.px(x + 4, y, "E"); c.px(x, y + 2, "E"); c.px(x + 3, y + 2, "E") } })
+sprite("i_pasture_winter", { w: 32, h: 48 }, clip(inHexT, (c) => {
+  c.ellipse(16, 35, 10, 6, "u"); c.ellipse(15, 34, 6, 3, "W"); c.px(12, 37, "b"); c.px(20, 33, "b"); c.px(17, 38, "t")
+  for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * Math.PI * 2, x = Math.round(16 + Math.cos(a) * 11), y = Math.round(35 + Math.sin(a) * 6.5), a2 = (i + 1.5) / 10 * Math.PI * 2; if (i !== 2) c.line(x, y - 1, Math.round(16 + Math.cos(a2) * 11), Math.round(35 + Math.sin(a2) * 6.5) - 1, "B"); c.vline(x, y - 2, 3, "E") }
+}), stamp("_o_i_pasture_winter", 0, 0))
+// Zimní loviště: bouda rybářů na ledě a vysekaná díra.
+tall("i_fishery_winter", [ellipse(22, 39, 3, 1, "O")], (c) => {
+  c.rect(9, 31, 8, 6, "b"); c.rect(15, 31, 2, 6, "B"); c.rect(11, 33, 2, 4, "E"); c.poly([7, 31, 12, 26, 18, 31], "w"); c.poly([12, 26, 18, 31, 13, 31], "W"); c.line(18, 34, 21, 37, "B")
+})
+
 // Pila: hranice klád a pařez se sekerou.
 tall("i_lumber", [shadowBlob(16, 39, 8, 2)], (c) => {
   const log = (x, y) => { c.rect(x, y, 4, 4, "l"); c.px(x, y, "b"); c.px(x + 3, y, "b"); c.px(x, y + 3, "b"); c.px(x + 3, y + 3, "B"); c.px(x + 1, y + 1, "L"); c.px(x + 2, y + 2, "b") }
@@ -240,12 +309,13 @@ tall("i_lumber", [shadowBlob(16, 39, 8, 2)], (c) => {
   c.px(17, 38, "L"); c.px(23, 38, "l")
 })
 
-// Trhová ves: jeden domek a krám s pruhovanou plachtou.
-tall("i_village", [shadowBlob(16, 39, 8, 2)], (c) => {
-  hut(c, 14, 26, "r", "R")
-  c.rect(7, 31, 6, 2, "r"); c.px(8, 31, "w"); c.px(10, 31, "w"); c.px(12, 31, "w"); c.px(8, 32, "w"); c.px(10, 32, "w"); c.px(12, 32, "w")
-  c.vline(7, 33, 4, "b"); c.vline(12, 33, 4, "b"); c.rect(8, 35, 4, 2, "y"); c.hline(8, 35, 4, "x")
-  c.rect(19, 36, 2, 2, "l"); c.px(19, 36, "L")
+// Trhová ves: dva krámky pod klobouky hub (velký červený a menší hnědý) na ušlapaném plácku, bedna a košík.
+tall("i_village", [ellipse(16, 38, 11, 5, "S"), ellipse(15, 37, 7, 3, "s")], (c) => {
+  c.rect(8, 31, 5, 7, "z"); c.vline(12, 31, 7, "s"); c.rect(9, 33, 3, 3, "E"); c.px(10, 35, "y")
+  zDome(c, 10.5, 31, 6, 5, "a", "r", "R"); c.px(8, 28, "w"); c.px(12, 29, "w"); c.px(10, 27, "w")
+  c.rect(19, 33, 4, 5, "z"); c.vline(22, 33, 5, "s"); c.rect(20, 35, 2, 3, "E")
+  zDome(c, 21, 33, 4.5, 3.5, "L", "l", "b"); c.px(20, 31, "z")
+  c.rect(14, 36, 3, 3, "l"); c.hline(14, 36, 3, "L"); c.px(16, 38, "b"); c.px(25, 38, "a"); c.px(26, 38, "y")
 })
 
 // Loviště: malý rybářský člun a dva plováky.
@@ -298,4 +368,4 @@ sunField("i_sunflower_autumn", ["l", "b"], (c, x, y) => {
   c.vline(x, y, 4, "Y"); c.px(x, y + 3, "B")
   c.rect(x + 1, y - 1, 2, 2, "B"); c.px(x + 1, y - 1, "b"); c.px(x + 2, y + 1, "E"); c.px(x - 1, y + 2, "Z")
 })
-sunField("i_sunflower_winter", ["w", "W"], (c, x, y) => { if ((x + y) % 2) c.px(x, y + 2, "b") })
+sunField("i_sunflower_winter", ["B", "E"], (c, x, y) => { c.vline(x, y, 3, "b"); c.px(x, y - 1, (x + y) % 2 ? "w" : "l") })

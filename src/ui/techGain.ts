@@ -8,8 +8,11 @@ const BUILDING_ICONS: Record<BuildingId, string[]> = {
   temple: ['culture', 'gold'], aqueduct: ['pop'], academy: ['sci'], court: ['gold'], harbor: ['food', 'gold'], bastion: ['shield'], bank: ['gold'],
   caravanserai: ['gold', 'trade'], armory: ['str'], shipyard: ['anchor'], guildhall: ['prod'], mill: ['prod'], dryer: ['food'], sawmill: ['prod'], pantry: ['food'], shelter: ['shield'], university: ['sci', 'prod'], amphitheater: ['culture'],
   observatory: ['sci'], sewer: ['pop'], wonder: ['star'], oak: ['star'], sling: ['str'],
+  // Divy hvozdu: značka divu a to, čemu div slouží.
+  dam: ['marvel', 'food'], anthill: ['marvel', 'prod', 'work'], honey: ['marvel', 'food'], burrow: ['marvel'], vault: ['marvel', 'gold'], owlnest: ['marvel', 'sci'], circle: ['marvel', 'culture'], roots: ['marvel', 'sci'],
+  beacon: ['marvel', 'gold', 'anchor'], icecave: ['marvel'], mazeroot: ['marvel', 'shield'], mound: ['marvel', 'str'], scarecrow: ['marvel', 'food'], belfry: ['marvel', 'shield'], amber: ['marvel', 'trade'], machine: ['marvel', 'str'],
 }
-const ICON_ORDER = ['food', 'prod', 'gold', 'sci', 'culture', 'pop', 'shield', 'str', 'anchor', 'trade', 'work', 'star']
+const ICON_ORDER = ['marvel', 'food', 'prod', 'gold', 'sci', 'culture', 'pop', 'shield', 'str', 'anchor', 'trade', 'work', 'star']
 
 const unlockedBuildings = (id: TechId): BuildingId[] => (Object.keys(BUILDINGS) as BuildingId[]).filter(b => BUILDINGS[b].tech === id)
 

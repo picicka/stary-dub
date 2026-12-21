@@ -2,7 +2,9 @@
 // nakreslené jednou (v létě); jarní, podzimní a zimní podobu z nich hra vyrábí sama, až když ji potřebuje:
 //  – jaro: listnáče kvetou, pole se zelenají;
 //  – podzim: listnáče zezlátnou a zrudnou, tráva a pole zežloutnou;
-//  – zima: jinovatka na listnáčích, sněhové čepice na jehličnanech, střechách, skalách a horách, led na řekách.
+//  – zima: sněhové čepice na jehličnanech, střechách a skalách, led na řekách, ušlapaný sníh na stezkách. Co by
+//    přebarvením na bílé zemi zmizelo (pole, ohrady, hory, obilí, Doubrava), má zimní podobu nakreslenou ručně
+//    (`…_winter`, hory a pahorky `…_s`) a nepřebarvuje se.
 // Každé období má vlastní texturu `season_<období>` se snímky stejných jmen jako v atlasu.
 import Phaser from 'phaser'
 import { NATIONS } from '../game/data.ts'
@@ -17,7 +19,10 @@ type RGB = readonly [number, number, number]
 const RIME: RGB[] = [[104, 120, 152], [146, 164, 196], [188, 204, 230], [224, 234, 248], [248, 250, 255]]
 const AMBER: RGB[] = [[96, 58, 38], [152, 86, 30], [204, 124, 32], [242, 164, 44], [252, 208, 92]]
 const RED: RGB[] = [[84, 30, 36], [138, 36, 51], [192, 58, 48], [228, 98, 50], [246, 152, 70]]
-const ICE: RGB[] = [[150, 186, 224], [186, 210, 238], [214, 228, 246], [240, 246, 255]]
+// Led je o stupeň tmavší a modřejší než sníh (sníh světlý, led střední, předměty tmavé), břeh řeky tmavý.
+const ICE: RGB[] = [[112, 150, 196], [134, 170, 210], [156, 188, 222], [196, 218, 240]], BANK: RGB = [58, 78, 116]
+// Stezka v zimě: vyšlapaná až na hlínu – teplá a tmavá, zřetelně tmavší než stín lesa a mraků na sněhu.
+const TRACK: RGB[] = [[58, 42, 38], [84, 62, 50], [110, 84, 66], [136, 108, 88]]
 const GOLD: RGB = [226, 180, 80], SPROUT: RGB = [120, 214, 92], OCHRE: RGB = [196, 156, 66]
 
 function hash(x: number, y: number, k: number): number {
@@ -27,28 +32,43 @@ function hash(x: number, y: number, k: number): number {
 }
 const ramp = (r: RGB[], t: number): RGB => r[Math.max(0, Math.min(r.length - 1, Math.floor(t * r.length)))]
 
+/** Zeleň světlejší než tohle je záře (světlušky na majáku), ne tráva: období ji nepřebarvuje. */
+const GLOW = 150
+
 /** Jak se má snímek v daném období změnit; null = zůstává letní. */
 function recipe(frame: string, season: SeasonId): string | null {
   if (season === 'summer') return null
   const n = frame.replace(/^h2_/, '')
-  // Ručně kreslené zimní podoby (holé listnáče, zimní sídla) se už nepřebarvují.
-  if (/^(trh?_r2?b|wkcity_)/.test(n)) return null
+  // Ručně kreslené zimní podoby (holé listnáče, zimní sídla, pole, ohrady, suroviny, hory) se už nepřebarvují.
+  if (/^(trh?_r2?b|wkcity_)|_winter(_\d)?$|^fh?_mountain_\d+_s$/.test(n)) return null
   if (/^trh?_r/.test(n)) return season === 'winter' ? 'rime' : season === 'autumn' ? (/_r2/.test(n) ? 'red' : 'amber') : (/_r2/.test(n) ? 'bloomW' : 'bloomP')
   if (/^trh?_p/.test(n)) return season === 'winter' ? 'pine' : null
   if (/^riverh?_/.test(n)) return season === 'winter' ? 'ice' : null
-  if (/^fh?_mountain/.test(n)) return season === 'winter' ? 'peak' : null
+  // Pahorky na podzim žloutnou s krajinou (zimní podobu `_s` mají kreslenou).
+  if (/^fh?_hills_\d+$/.test(n)) return season === 'autumn' ? 'dryH' : null
+  if (/^road_b/.test(n)) return season === 'winter' ? 'cross' : null
+  if (/^road_f/.test(n)) return season === 'winter' ? 'ford' : null
+  if (/^road_/.test(n)) return season === 'winter' ? 'track' : null
   // Starý dub žije s lesem: na jaře kvete, na podzim zlátne, v zimě stojí pod sněhem (zlatý žalud zůstává). Houští na podzim rudne.
-  if (/^f_oak_/.test(n)) return season === 'winter' ? 'cap' : season === 'autumn' ? 'amber' : 'bloomW'
+  if (/^f_oak_/.test(n)) return season === 'winter' ? 'oakW' : season === 'autumn' ? 'amber' : 'bloomW'
   if (/^f_wild_/.test(n)) return season === 'winter' ? 'cap' : season === 'autumn' ? 'red' : null
   if (/^f_sling/.test(n)) return season === 'winter' ? 'cap' : null
   if (/^d_/.test(n)) return season === 'winter' ? 'frost' : season === 'autumn' ? 'dry' : null
   // Slunečnicové pole má všechna období nakreslená ručně.
   if (/^ih?_sunflower/.test(n)) return null
-  if (/^ih?_farm/.test(n)) return season === 'winter' ? 'field' : season === 'autumn' ? 'stubble' : 'sprout'
-  if (/^rh?_wheat/.test(n)) return season === 'winter' ? 'field' : null
+  if (/^ih?_farm/.test(n)) return season === 'autumn' ? 'stubble' : 'sprout'
+  // Suroviny: Doubrava na podzim zlátne; v zimě kámen a ruda pod sněhem ztmavnou, světlí kozli dostanou zimní srst.
+  if (/^rh?_gold_b/.test(n)) return season === 'autumn' ? 'amber' : null
+  if (season === 'winter' && /^rh?_(stone|iron|gold)/.test(n)) return 'rock'
+  if (season === 'winter' && /^rh?_horses/.test(n)) return 'coat'
   // Sídla zvířat stojí ve stromech a mezi nimi: jejich zeleň se mění s lesem.
   if (season !== 'winter' && /^kcity_/.test(n)) return season === 'autumn' ? 'amber' : 'bloomP'
-  if (season === 'winter' && /^(ih?_|k?city_|f_hut|f_camp|f_ruins|f_wonder)/.test(n)) return 'cap'
+  // Divy hvozdu: sníh jen na rovné vršky, jinovatka a podzimní žloutnutí jen na trávu a břečťan (zářivá zeleň světlušek zůstává), hráz zamrzá.
+  if (/^f_m_/.test(n)) return season === 'winter' ? (n === 'f_m_dam' ? 'capMw' : 'capM') : season === 'autumn' ? 'dryM' : null
+  // Světlý kámen (zřícenina, skalka dolu) by pod sněhem splynul se zemí: ztmavne do šedomodra.
+  if (season === 'winter' && /^(ih?_mine|f_ruins)/.test(n)) return 'rock'
+  if (season === 'winter' && /^ih?_village/.test(n)) return 'market'
+  if (season === 'winter' && /^(ih?_|k?city_|f_hut|f_camp|f_wonder)/.test(n)) return 'cap'
   return null
 }
 
@@ -64,8 +84,9 @@ function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: bool
   const q = hd ? 2 : 1
   // Kde na obrázek „nasněží“: pixel, nad kterým je (přes nejvýš obrys) už jen vzduch.
   const depth = new Uint8Array(w * h)
-  const capDepth = (how === 'pine' || how === 'cap' ? 3 : 2) * q
-  if (how === 'cap' || how === 'pine' || how === 'frost' || how === 'peak') {
+  const capM = how === 'capM' || how === 'capMw'
+  const capDepth = (how === 'pine' || how === 'cap' || how === 'oakW' || how === 'market' || capM ? 3 : 2) * q
+  if (how === 'cap' || capM || how === 'pine' || how === 'frost' || how === 'rock' || how === 'cross' || how === 'oakW' || how === 'market') {
     for (let x = 0; x < w; x++) {
       let open = true, run = 0
       for (let y = 0; y < h; y++) {
@@ -76,6 +97,26 @@ function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: bool
         else open = false
       }
     }
+    if (capM) {
+      // Na strmém svahu a na tenké tyči sníh nedrží: čepice jen tam, kde má sloupec vedle sebe vršek skoro stejně vysoko.
+      const top = new Int16Array(w).fill(-99)
+      for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (solid(x, y)) { top[x] = y; break }
+      for (let x = 0; x < w; x++) {
+        const flat = (o: number): boolean => x + o >= 0 && x + o < w && top[x + o] >= 0 && Math.abs(top[x + o] - top[x]) <= q
+        if (!flat(-q) && !flat(q)) for (let y = 0; y < h; y++) depth[y * w + x] = 0
+      }
+    }
+  }
+  // Pole farmy se mění celé, stavby na něm (nora, seno, koš) jen jako tráva: stavba = co leží v řádku i sloupci mezi body obrysu.
+  const built = new Uint8Array(w * h)
+  if (how === 'stubble' || how === 'sprout') {
+    const span = (n: number, m: number, px: (a: number, b: number) => number): Int16Array => {
+      const r = new Int16Array(n * 2).fill(-1)
+      for (let a = 0; a < n; a++) for (let b = 0; b < m; b++) { const i = px(a, b); if (d[i + 3] === 255 && dark(i)) { if (r[a * 2] < 0) r[a * 2] = b; r[a * 2 + 1] = b } }
+      return r
+    }
+    const rows = span(h, w, (y, x) => at(x, y)), cols = span(w, h, (x, y) => at(x, y))
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rows[y * 2] >= 0 && x >= rows[y * 2] && x <= rows[y * 2 + 1] && cols[x * 2] >= 0 && y >= cols[x * 2] && y <= cols[x * 2 + 1]) built[y * w + x] = 1
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = at(x, y)
@@ -101,24 +142,53 @@ function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: bool
         else mix(i, [36, 70, 84], 0.3)
         break
       case 'ice': {
-        const crack = hash(hx, hy, 8) < 0.07
-        set(i, crack ? ICE[0] : ramp(ICE, Math.max(0, Math.min(0.999, (L - 90) / 130)) * 0.75 + 0.25))
+        // tmavá čára břehu drží řeku ve sněhu; hladina je klidná, jen odlesky a sem tam prasklina
+        if (L < 75) set(i, BANK)
+        else set(i, hash(hx, hy, 8) < 0.025 ? ICE[0] : L > 150 ? ICE[3] : L > 112 ? ICE[2] : ICE[1])
         break
       }
-      case 'peak': mix(i, L > 120 ? [250, 252, 255] : [196, 208, 232], cap ? 0.9 : L > 150 ? 0.8 : 0.5); break
+      case 'track': if (d[i] > d[i + 2] + 20) set(i, ramp(TRACK, Math.max(0, Math.min(0.999, (L - 60) / 130)))); break
+      case 'cross': if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240]); break   // lávka: sníh na prknech
+      case 'ford':
+        // brod: přes led vede tmavý prošlapaný pruh a v něm tmavé kameny (bílé kameny na světlém ledu nebyly vidět)
+        if (d[i + 2] > d[i] + 30) set(i, hash(hx, hy, 9) < 0.2 ? [86, 116, 160] : [62, 88, 132])
+        else mix(i, [52, 56, 76], L > 150 ? 0.45 : 0.6)
+        break
+      case 'rock':
+        if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240])
+        else if (green(i)) set(i, [96, 104, 126])   // břečťan v zimě není zelený
+        else if (L > 120) mix(i, [84, 92, 118], 0.42)
+        break
+      case 'oakW':
+        // Starý dub: sníh jen na temeni, pod ním tmavá spleť větví (spodek koruny nejtmavší) s hrstmi sněhu
+        if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240])
+        else if (green(i)) set(i, t > 0.62 && hash(hx >> 1, hy >> 1, 7) < 0.3 ? [222, 232, 246] : t > 0.5 ? [124, 104, 96] : t > 0.25 ? [92, 72, 66] : [62, 46, 46])
+        break
+      case 'market':
+        // trhová ves: písek plácku je v zimě ušlapaný sníh, klobouky hub pod čepicí
+        if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240])
+        else if (d[i] > d[i + 2] + 60 && d[i + 1] > d[i + 2] + 40 && L > 140 && L < 215) set(i, L > 185 ? [196, 204, 222] : [168, 178, 202])
+        break
+      case 'coat': mix(i, L > 150 ? [150, 128, 110] : [96, 84, 80], L > 150 ? 0.8 : 0.35); break
       case 'frost':
         if (cap) set(i, cap <= q ? [246, 249, 255] : [208, 220, 240])
         else if (green(i)) set(i, ramp(RIME, t))
         else mix(i, [214, 224, 242], 0.3)
         break
       case 'dry': if (green(i)) mix(i, OCHRE, 0.62); break
-      case 'field': set(i, ramp(RIME, Math.max(0, Math.min(0.999, (L - 70) / 140)) * 0.7 + 0.3)); break
-      case 'stubble': mix(i, GOLD, green(i) ? 0.7 : 0.35); break
-      case 'sprout': if (!green(i)) mix(i, SPROUT, 0.3); else mix(i, SPROUT, 0.25); break
+      case 'dryH': mix(i, [166, 138, 74], 0.38); break   // stejný posun jako podzimní pahorkatina v ground.ts
+      case 'stubble': if (built[y * w + x]) { if (green(i)) mix(i, OCHRE, 0.62) } else mix(i, GOLD, green(i) ? 0.7 : 0.35); break
+      case 'sprout': if (!built[y * w + x] || green(i)) mix(i, SPROUT, green(i) ? 0.25 : 0.3); break
       case 'cap':
         if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240])
         else if (green(i)) set(i, ramp(RIME, t * 0.85 + 0.15))
         break
+      case 'capM': case 'capMw':
+        if (cap) set(i, cap <= q ? [246, 249, 255] : [206, 219, 240])
+        else if (green(i) && L < GLOW) set(i, ramp(RIME, t * 0.85 + 0.15))
+        else if (how === 'capMw' && d[i + 2] > d[i] + 30 && d[i + 2] >= d[i + 1]) set(i, ramp(ICE, Math.max(0, Math.min(0.999, (L - 90) / 130)) * 0.75 + 0.25))
+        break
+      case 'dryM': if (green(i) && L < GLOW) mix(i, OCHRE, 0.62); break
     }
   }
 }

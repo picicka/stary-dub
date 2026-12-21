@@ -85,15 +85,15 @@ test('značku mezi cizími rody a podrobení či osvobození kmene doprovodí sl
   assert.equal(voiceNews('barb', 'Krysák', 'freeNews', 'Hryzov', 4), '', 'krysáci tu hlas nemají')
 })
 
-test('havěť mluví: veverka, labuť i krysáci z labutě mají ke každé příležitosti tři různé repliky', () => {
+test('havěť mluví: veverka, labuť i morské prasátko z labutě mají ke každé příležitosti aspoň tři různé repliky', () => {
   const all = new Set<string>()
   for (const k of Object.keys(VERMIN) as (keyof typeof VERMIN)[]) {
-    assert.equal(VERMIN[k].length, 3, k)
+    assert.ok(VERMIN[k].length >= 3, k)
     assert.equal(new Set([0, 1, 2].map(i => verminVoice(k, i))).size, 3, `${k}: zazní všechny`)
     assert.equal(verminVoice(k, 8), verminVoice(k, 8))
     for (const l of VERMIN[k]) all.add(l)
   }
-  assert.equal(all.size, 24, 'žádná replika havěti se neopakuje')
+  assert.equal(all.size, Object.values(VERMIN).flat().length, 'žádná replika havěti se neopakuje')
 })
 
 test('hráč, kterému rod dobyl sídlo, dostane okno s dobyvatelem; rod má pro to repliku', () => {

@@ -135,7 +135,7 @@ Jen ve zvířecím světě. Rok má dvacet tahů: jaro 6, léto 6, podzim 5 a z
 | Jaro | Rozvodněné řeky: brod stojí o bod pohybu víc (mosty platí dál). |
 | Léto | Nic – čas tažení. |
 | Podzim | Sklizeň: každé pole dává +1 jídlo. |
-| Zima | Pole −1 jídlo. Řeky zamrznou: přejdou se bez zdržení a útok přes ně není těžší. Zamrzlé pobřeží nepustí ze souše do vody nikoho – nikdo se nenalodí, vydry a bobři neplavou, sovy nad vodu nelétají. Mimo vlastní území se jednotky neléčí. |
+| Zima | Pole −1 jídlo. Sníh: úrodná země mimo les a pole (2 a víc jídla) −1 jídlo, všem rodům. Řeky zamrznou: přejdou se bez zdržení a útok přes ně není těžší. Zamrzlé pobřeží nepustí ze souše do vody nikoho – nikdo se nenalodí, vydry a bobři neplavou, sovy nad vodu nelétají. Mimo vlastní území se jednotky neléčí. |
 
 Kdo je na vodě, když pobřeží zamrzne, smí dál plout a přistát; lodě plují dál.
 

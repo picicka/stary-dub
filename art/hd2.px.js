@@ -55,12 +55,13 @@ const hd2 = (name, frame, w, h) => sprite("h2_" + name + (frame === null ? "" : 
   }
   for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++) if (out[y][x] !== ".") c.px(x, y, out[y][x])
 })
+// Stezky (`h2_road_*`) mají jemnou podobu kreslenou přímo v overlays.px.js.
 // Zdrojové obrázky a jejich rozměry (u animací číslo snímku). Když se změní velikost zdroje, je třeba ji opravit i tady.
 const HD2 = [["d_rock_1",null,6,5],["d_rock_2",null,7,5],["d_rock_s",null,6,5],["d_bush_1",null,7,5],["d_bush_2",null,7,6],["d_stump",null,5,4],["d_cactus",null,6,8],["d_drybush",null,7,5],["d_bones",null,6,5],["d_flowers_1",null,5,3],["d_flowers_2",null,5,3],["d_flowers_3",null,5,3],["d_grass_1",null,6,3],["d_grass_2",null,6,3],["d_pebbles",null,4,3],
   ["f_ruins",null,32,48],["i_job",null,32,48],["f_hut",null,32,48],["f_camp",null,32,48],["f_camp_w",null,32,48],["f_wonder",null,32,48],["f_oak_0",null,32,48],["f_oak_1",null,32,48],["f_oak_2",null,32,48],["f_oak_3",null,48,64],["f_sling",null,32,48],["f_sling_0",null,32,48],["f_wild_1",null,32,48],["f_wild_2",null,32,48],["fx_bigacorn",null,11,13],["i_clear",null,32,48],["i_ruin",null,32,48],
+  ["f_m_dam",null,32,48],["f_m_anthill",null,32,48],["f_m_honey",null,32,48],["f_m_burrow",null,32,48],["f_m_vault",null,32,48],["f_m_owlnest",null,32,48],["f_m_circle",null,32,48],["f_m_roots",null,32,48],["f_m_beacon",null,32,48],["f_m_icecave",null,32,48],["f_m_mazeroot",null,32,48],["f_m_mound",null,32,48],["f_m_scarecrow",null,32,48],["f_m_belfry",null,32,48],["f_m_amber",null,32,48],["f_m_machine",null,32,48],["f_m_site",null,32,48],
   ["hex_cursor",0,32,32],["hex_cursor",1,32,32],["hex_move",null,32,32],["hex_attack",null,32,32],["hex_worked",null,32,32],
   ["border_0",null,32,32],["border_1",null,32,32],["border_2",null,32,32],["border_3",null,32,32],["border_4",null,32,32],["border_5",null,32,32],
-  ["road_0",null,32,32],["road_1",null,32,32],["road_2",null,32,32],["road_3",null,32,32],["road_4",null,32,32],["road_5",null,32,32],["road_c",null,32,32],
   ["fog",null,36,36],["mark_worked",null,32,32],["ic_tip",null,12,12],["path_dot",null,6,6],
   ["tool_pick",null,11,13],["tool_hoe",null,9,13],["tool_hammer",null,9,12],["tool_shovel",null,7,14],["tool_saw",null,15,7],
   ["mk_rank1",null,7,5],["mk_rank2",null,7,8],["mk_rank3",null,7,11],["mk_promo",null,9,9],["mk_up",null,9,9],["mk_fort",null,9,9],["mk_ice",null,9,9],["mk_range2",null,7,4],["mk_range3",null,10,4],["mk_fast",null,8,7],["mk_z",null,5,6],

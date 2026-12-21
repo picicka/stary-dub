@@ -1,9 +1,11 @@
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { aiTurn } from '../src/game/ai.ts'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/state.ts'
 import { barbTurn } from '../src/game/ai.ts'
 import { SWAN, UNITS } from '../src/game/data.ts'
+import { VERMIN } from '../src/game/voice.ts'
 import { hexDist } from '../src/game/hex.ts'
 import { assignWorkers, attack, cityWorkable, cityYields, endPlayerTurn, swanAppetite, swanBite, drainEvents, foundCity, idx, isWater, isWinter, killUnit, makeUnit, neighbors, swanShore, tilesWithin, unitsAt, unitsOf, updateVisibility } from '../src/game/rules.ts'
 import { barbId, type City, type GameState, type Unit } from '../src/game/types.ts'
@@ -111,6 +113,8 @@ test('nájezd z moře připlouvá na labuti a labuť si po výsadku najde břeh 
   const u = s.units.find(o => o.type === 'swan')
   assert.ok(u, 'připlula labuť')
   assert.ok(s.units.some(o => o.owner === barbId(s) && o !== u), 'a na ní havěť')
+  const crew = s.units.filter(o => o.owner === barbId(s) && o !== u)
+  assert.ok(crew.every(o => o.type === 'guinea' || o.type === 'squirrel'), 'vystupují morská prasátka nebo veverka, krysáci už ne')
   assert.ok(!s.units.some(o => o.type === 'galley' && o.owner === barbId(s)), 'pirátský vor už nepřiplouvá')
   let ate = 0
   for (let k = 0; k < 25 && s.units.includes(u!) && !ate; k++) { s.turn = 51; c.food = 60; turn(s); ate = swanBite(s, c) }
@@ -129,4 +133,11 @@ test('počítač labuť u svého břehu cíleně zabije: nejbližší jednotka k
   let n = 0
   while (s.units.includes(u) && n++ < 25) { aiTurn(s, 0); for (const v of s.units) if (v.owner === 0) { v.moves = UNITS[v.type].move; v.attacked = false; if (v.hp < 60) v.hp = 100 } }
   assert.ok(!s.units.includes(u), `labuť padla (po ${n} tazích)`)
+})
+
+test('morské prasátko: má kresbu v havěti a slovenské hlášky na kliknutí', () => {
+  assert.ok(JSON.parse(readFileSync('public/assets/atlas.json', 'utf8')).frames.u_bbarbguinea, 'snímek v atlasu')
+  assert.equal(UNITS.guinea.nation, 'barb', 'rody je nestavějí')
+  assert.ok(VERMIN.click.length >= 5)
+  for (const l of [...VERMIN.click, ...VERMIN.sail]) assert.ok(!/[ěřů]/i.test(l), `slovensky, ne česky: ${l}`)
 })

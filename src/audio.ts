@@ -37,7 +37,42 @@ export function unlockAudio(): void {
   const c = ensure()
   if (!c) return
   if (c.state === 'suspended') void c.resume()
+  if (musicTimer === null && !held) startMusic()
+}
+
+/** Úvodní filmeček drží hudbu zpátky, dokud nevyraší klíček (jinak by ji spustil první klik). */
+let held = false
+let wind: { g: GainNode; stop: () => void } | null = null
+/**
+ * Zvuk úvodního filmečku. `wait`: hudba čeká. `wind`: začne foukat (šum přes pásmovou propust, poryvy dělají dva pomalé
+ * oscilátory). `music`: vítr utichne a zazní úvodní skladba. `off`: všechno z filmečku skončí a hudba jde podle hry.
+ */
+export function introSound(step: 'wait' | 'wind' | 'music' | 'off'): void {
+  if (step === 'wait') { held = true; return }
+  const c = ensure()
+  if (!c) return
+  if (c.state === 'suspended') void c.resume()
+  if (step === 'wind') {
+    if (wind || !sfxGain) return
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.7
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.2, c.currentTime, 0.8)
+    const lfos = ([[0.13, 260, f.frequency], [0.31, 0.09, g.gain]] as const).map(([hz, depth, to]) => {
+      const o = c.createOscillator(), og = c.createGain()
+      o.frequency.value = hz; og.gain.value = depth; o.connect(og); og.connect(to); o.start()
+      return o
+    })
+    src.connect(f); f.connect(g); g.connect(sfxGain); src.start()
+    wind = { g, stop: () => { for (const n of [src, ...lfos]) n.stop(c.currentTime + 4) } }
+    return
+  }
+  if (wind) { wind.g.gain.cancelScheduledValues(c.currentTime); wind.g.gain.setTargetAtTime(0, c.currentTime, 0.7); wind.stop(); wind = null }
+  if (!held) return
+  held = false
   if (musicTimer === null) startMusic()
+  if (step === 'music') startScore(OPENING_NAME, 0.2)
 }
 
 export function isMuted(): boolean { return muted }
@@ -134,6 +169,8 @@ const SFX: Record<string, (t: number, d: AudioNode) => void> = {
   },
   // Důležité hlášení na začátku tahu: dva hluboké, pomalé tóny dolů, ať je slyšet i přes hudbu a neleká.
   alert: (t, d) => { tone(d, t, { f: N(-5), d: 0.5, type: 'triangle', v: 0.3 }); tone(d, t, { f: N(-9), t: 0.32, d: 0.8, type: 'triangle', v: 0.3 }); tone(d, t, { f: N(-21), t: 0.32, d: 0.9, type: 'sine', v: 0.22 }) },
+  // Žalud zapadne do praskliny: duté ťuknutí a drobné dokutálení.
+  drop: (t, d) => { tone(d, t, { f: 520, d: 0.07, slide: 0.5, type: 'triangle', v: 0.3 }); noise(d, t, 0.05, 0.3, 1800); tone(d, t, { f: 300, t: 0.12, d: 0.05, slide: 0.6, type: 'triangle', v: 0.14 }) },
   error: (t, d) => { tone(d, t, { f: 180, d: 0.12, type: 'sawtooth', v: 0.16 }); tone(d, t, { f: 140, t: 0.1, d: 0.14, type: 'sawtooth', v: 0.16 }) },
   defeat: (t, d) => { [12, 8, 5, 0].forEach((s, i) => tone(d, t, { f: N(s - 5), t: i * 0.25, d: 0.45, type: 'triangle', v: 0.26 })) },
 }
@@ -212,7 +249,7 @@ export const ELEGY_NAME = 'Žalozpěv hvozdu'
 const MOOD_NAMES: Record<Mood, string> = { menu: 'Úvod', peace: 'Mír', war: 'Válka' }
 
 export interface Track { name: string; group: string; when: string; seconds: number }
-const pieceSeconds = (p: Piece) => p.prog.length * p.rounds * p.beat * 8
+const pieceSeconds = (p: Piece) => (p.prog.length * p.rounds + 0.55) * p.beat * 8
 
 /** Všechny skladby hry pro přehrávač v menu: skupina, kdy běžně hrají a délka. Nejdřív skládané za běhu, pak psané (roční období, úvod partie, žalozpěv). */
 export function trackList(): Track[] {
@@ -264,7 +301,8 @@ export function setMusicMood(m: Mood, e = 0): void {
   mood = m
   if (!ctx) return
   // Do menu se psaná skladba (roční období, žalozpěv) nenese; válka i mír ji nechají dohrát.
-  if (m === 'menu') stopScore(0.5)
+  // Psaná skladba ze střídání (bez vlastní chvíle) patří k náladě, takže končí s ní.
+  if (m === 'menu' || (playing && !playing.score.when)) stopScore(0.5)
   // Rozehraná skladba doznívá, nová začne po krátké odmlce.
   if (pieceBus) { pieceBus.gain.setTargetAtTime(0, ctx.currentTime, 0.5); pieceBus = null }
   piece = null
@@ -390,6 +428,10 @@ function scheduleBar(): void {
   if (pumpScore()) return
   while (nextBar < ctx.currentTime + 1.2) {
     if (!piece) {
+      // Mezi skládané skladby se občas zařadí psaná skladba téže nálady, která nemá vlastní chvíli (ne dvakrát po sobě).
+      const extra = wished ? [] : allScores().filter(q => !q.when && q.group === MOOD_NAMES[mood] && q.name !== lastPiece)
+      const pickScore = extra[Math.floor(Math.random() * extra.length)]
+      if (pickScore && Math.random() < 0.12 * extra.length && startScore(pickScore.name, 0.5)) { lastPiece = pickScore.name; return }
       piece = wished ?? pickPiece(); wished = null; lastPiece = piece.name; melody = compose(piece); bar = 0
       pieceBus = ctx.createGain(); pieceBus.gain.value = 1; pieceBus.connect(bus)
     }
@@ -399,13 +441,15 @@ function scheduleBar(): void {
     const root = p.prog[bar % p.prog.length]
     const t = Math.max(nextBar, ctx.currentTime + 0.05)
     if (bar === 0) pieceStart = t
-    const beat = p.beat, len = beat * 8
     const round = Math.floor(bar / p.prog.length)
     const last = bar === total - 1
+    // Závěr: předposlední takt zpomalí, poslední se rozšíří a akord v něm doznívá déle.
+    const beat = p.beat * (last ? 1.4 : bar === total - 2 ? 1.15 : 1), len = beat * 8, hold = last ? 1.5 : 0.96
     // Podklad: bordun a kvinta, v dalších kolech i tercie.
-    pad(out, t, deg(root, 0), len * 0.96, 0.26)
-    pad(out, t, deg(root + 4, 0), len * 0.96, 0.12)
-    if (round >= 1) pad(out, t, deg(root + 2, 1), len * 0.96, 0.07)
+    pad(out, t, deg(root, 0), len * hold, 0.26)
+    pad(out, t, deg(root + 4, 0), len * hold, 0.12)
+    if (round >= 1) pad(out, t, deg(root + 2, 1), len * hold, 0.07)
+    if (last) pad(out, t, deg(root, -1), len * hold, 0.16)
     // Rozklad akordu.
     if (p.arp && !last) for (let i = 0; i < 8; i++) {
       if (round === 0 && bar < 2 && i % 2) continue
@@ -416,22 +460,22 @@ function scheduleBar(): void {
     if (bar >= 2 || p.mood === 'war') for (let i = 0; i < 8; i++) {
       const n = m[i]
       if (n === null) continue
-      let hold = 1
-      while (i + hold < 8 && m[i + hold] === null && hold < 3) hold++
-      const f = deg(n, p.lead === 'horn' ? 1 : 2), tt = t + i * beat, d = beat * hold * 0.92
+      let run = 1
+      while (i + run < 8 && m[i + run] === null && (last || run < 3)) run++
+      const f = deg(n, p.lead === 'horn' ? 1 : 2), tt = t + i * beat, d = beat * run * 0.92
       if (p.lead === 'flute') flute(out, tt, f, d, 0.11)
       else if (p.lead === 'horn') horn(out, tt, f, d, 0.1)
       else { pluck(out, tt, f, 0.15); if (round >= 1) pluck(out, tt, f * 2, 0.04) }
     }
     // Bubny ve válce.
-    if (p.drums === 'march') for (const i of [0, 3, 4, 6]) drum(out, t + i * beat, i === 0 ? 0.5 : 0.3)
+    if (p.drums === 'march') for (const i of last ? [0, 4] : [0, 3, 4, 6]) drum(out, t + i * beat, i === 0 ? 0.5 : 0.3)
     if (p.drums === 'siege') { drum(out, t, 0.6, 40); drum(out, t + beat * 4, 0.4, 40); if (bar % 2) drum(out, t + beat * 7, 0.28, 55) }
     bar++
     nextBar = t + len
     if (bar >= total) {
       // Skladba dohrála: chvíle ticha a pak další.
       piece = null; pieceBus = null
-      nextBar += 5 + Math.random() * 5
+      nextBar += 7 + Math.random() * 5
     }
   }
 }
@@ -439,7 +483,8 @@ function scheduleBar(): void {
 // ---------------------------------------------------------------- psané skladby
 // Čtyři roční období a žalozpěv. Na rozdíl od skládané hudby jsou zapsané notu po notě a plánují se po kouscích.
 // Všechny drží náladu žalozpěvu: pomalé tempo, dlouhé plochy smyčců, pod nimi hluboká kytara, elektrické piano
-// nebo kráčející bas, melodie o pár tónech. Nic rychlého ani veselého.
+// nebo kráčející bas, melodie o pár tónech. Skladby bez vlastní chvíle (Stopy v jehličí, Noční lov, Světlušky,
+// Tanec kolem ohně) smějí být rychlejší a mají víc nástrojů; střídají se se skládanou hudbou podle nálady hry.
 
 /** Smyčce: dvě rozladěné pily přes dolní propust, pomalý nástup, vibrato až po chvíli. */
 const strings = (dest: AudioNode, t: number, f: number, d: number, v: number) => {
@@ -477,10 +522,19 @@ const hum = (dest: AudioNode, t: number, f: number, d: number, v: number) => {
   voice(dest, t, f, d * 0.8, { type: 'sine', v, attack: 0.6, release: 1.3, vibrato: f * 0.003 })
   voice(dest, t, f * 2, d * 0.7, { type: 'triangle', v: v * 0.3, attack: 0.8, release: 1.1, cutoff: 420 })
 }
-type Inst = 'strings' | 'twang' | 'epiano' | 'vibes' | 'glass' | 'upright' | 'hum'
+/** Piano: tvrdší úder kladívka, tón rychle zeslábne a dlouho doznívá. */
+const piano = (dest: AudioNode, t: number, f: number, d: number, v: number) => {
+  voice(dest, t, f, 0.03, { type: 'triangle', v, attack: 0.004, release: Math.min(2.2, d + 1.1) })
+  voice(dest, t, f, 0.02, { type: 'sawtooth', v: v * 0.35, attack: 0.003, release: 0.45, cutoff: Math.min(2400, f * 6), detune: 4 })
+  voice(dest, t, f * 2, 0.02, { type: 'sine', v: v * 0.2, attack: 0.003, release: 0.6 })
+}
+/** Klarinet: dutý tón z obdélníkové vlny přes dolní propust. */
+const clar = (dest: AudioNode, t: number, f: number, d: number, v: number) => voice(dest, t, f, d, { type: 'square', v, attack: 0.06, release: 0.25, cutoff: 1100, vibrato: f * 0.003 })
+type Inst = 'strings' | 'twang' | 'epiano' | 'vibes' | 'glass' | 'upright' | 'hum' | 'piano' | 'clar' | 'flute' | 'horn'
 const INST: Record<Inst, { play: (dest: AudioNode, t: number, f: number, d: number, v: number) => void; v: number }> = {
   strings: { play: strings, v: 0.06 }, twang: { play: twang, v: 0.12 }, epiano: { play: epiano, v: 0.1 },
-  vibes: { play: vibes, v: 0.1 }, glass: { play: glass, v: 0.04 }, upright: { play: upright, v: 0.085 }, hum: { play: hum, v: 0.11 },
+  vibes: { play: vibes, v: 0.1 }, glass: { play: glass, v: 0.04 }, upright: { play: upright, v: 0.085 }, hum: { play: hum, v: 0.11 }, piano: { play: piano, v: 0.1 },
+  clar: { play: clar, v: 0.045 }, flute: { play: flute, v: 0.09 }, horn: { play: horn, v: 0.07 },
 }
 
 interface Ev { t: number; play: (dest: AudioNode, at: number) => void }
@@ -489,9 +543,9 @@ interface Score { name: string; group: string; when: string; dur: number; gain: 
 
 /**
  * Úsek skladby: délka šestnáctiny ve vteřinách, nástroj každého hlasu, síla smyčcové plochy pod akordy (0 = žádná),
- * bicí (snap = lusknutí na druhou a čtvrtou dobu, heart = tlukot) a vzdálené hřmění na začátku taktu.
+ * bicí (snap = lusknutí na druhou a čtvrtou dobu, heart = tlukot, drive = buben v kroku 3 + 3 + 2 s virblem a činelkou) a vzdálené hřmění na začátku taktu.
  */
-interface Part { u: number; inst: Inst[]; pad?: number; perc?: 'snap' | 'heart'; rumble?: boolean; dyn?: number }
+interface Part { u: number; inst: Inst[]; pad?: number; perc?: 'snap' | 'heart' | 'drive'; rumble?: boolean; dyn?: number }
 /** Takt: akordy a pod nimi hlasy. Délky jsou v šestnáctinách, takt jich má 16. */
 type BarDef = [string, ...string[]]
 interface ScoreDef { name: string; when: string; group?: string; parts: [Part, BarDef[]][] }
@@ -563,15 +617,28 @@ function buildScore(def: ScoreDef): Score {
       } else parseChords(chords)
       if (part.perc === 'snap') for (const k of [4, 12]) add(start + k * u, (d, w) => { noise(d, w, 0.035, 0.2 * dyn, 3200); noise(d, w + 0.012, 0.03, 0.12 * dyn, 1800) })
       if (part.perc === 'heart') for (const [k, v] of [[0, 0.3], [3, 0.2]]) add(start + k * u, (d, w) => drum(d, w, v * dyn, 36))
+      if (part.perc === 'drive') {
+        for (const [k, v] of [[0, 0.3], [6, 0.18], [8, 0.26]]) add(start + k * u, (d, w) => drum(d, w, v * dyn, 44))
+        for (const k of [4, 12]) add(start + k * u, (d, w) => noise(d, w, 0.09, 0.16 * dyn, 1700))
+        for (const k of [2, 6, 10, 14]) add(start + k * u, (d, w) => noise(d, w, 0.03, 0.06 * dyn, 6000))
+      }
       if (part.rumble) add(start, (d, w) => { noise(d, w, 2.6, 0.2 * dyn, 150); noise(d, w + 0.5, 2.2, 0.12 * dyn, 90) })
       t0 += BAR * u
     })
   }
   events.sort((a, b) => a.t - b.t)
-  return { name: def.name, group: def.group ?? 'Roční období', when: def.when, dur: t0 + 2.5, gain: 1, events }
+  return { name: def.name, group: def.group ?? 'Roční období', when: def.when, dur: t0 + 3.5, gain: 1, events }
 }
 
 export type SeasonName = 'spring' | 'summer' | 'autumn' | 'winter'
+
+/** Doprovodný vzorec taktu: tóny a délky se opakují dokola, dokud takt není plný (r je pomlka). */
+const pat = (notes: string, rhythm: string): string => {
+  const n = notes.split(' '), r = rhythm.split(' ').map(Number), out: string[] = []
+  for (let i = 0, at = 0; at < BAR; at += r[i % r.length], i++) out.push(`${n[i % n.length]}:${r[i % r.length]}`)
+  return out.join(' ')
+}
+const REST = 'r:16'
 
 // Jaro, a moll: pod ledem – elektrické piano obchází v hloubce dva akordy; pak smyčce po krocích stoupají přes C dur
 // až k jedinému taktu A dur (led povolil) a hned se zase zatáhne do moll.
@@ -583,19 +650,36 @@ const SPRING: ScoreDef = {
       ['Am:16', 'a2:4 e3:4 c3:4 e3:4', 'r:8 e4:8'],
       ['F/a:16', 'a2:4 f3:4 c3:4 f3:4', 'f4:12 e4:4'],
     ]],
-    [{ u: 0.22, inst: ['epiano', 'strings'] }, [
-      ['C:16', 'c3:4 g3:4 e3:4 g3:4', 'g4:10 c5:6'],
-      ['G/b:16', 'b2:4 g3:4 d3:4 g3:4', 'b4:10 d5:6'],
-      ['Am:16', 'a2:4 e3:4 c3:4 e3:4', 'c5:10 e5:6'],
-      ['F:16', 'f2:4 f3:4 c3:4 f3:4', 'f5:8 e5:4 c5:4'],
-      ['Dm:16', 'd3:4 a3:4 f3:4 a3:4', 'd5:10 f5:6'],
-      ['Esus:8 E:8', 'e2:4 e3:4 b2:4 e3:4', 'e5:8 g#5:8'],
-      ['A:16', 'a2:4 e3:4 c#3:4 e3:4', 'a5:16'],
-      ['F:16', 'f2:4 f3:4 c3:4 f3:4', 'a5:8 g5:4 f5:4'],
+    [{ u: 0.22, inst: ['epiano', 'strings', 'clar'] }, [
+      ['C:16', 'c3:4 g3:4 e3:4 g3:4', 'g4:10 c5:6', 'e4:16'],
+      ['G/b:16', 'b2:4 g3:4 d3:4 g3:4', 'b4:10 d5:6', 'd4:16'],
+      ['Am:16', 'a2:4 e3:4 c3:4 e3:4', 'c5:10 e5:6', 'e4:16'],
+      ['F:16', 'f2:4 f3:4 c3:4 f3:4', 'f5:8 e5:4 c5:4', 'c4:16'],
+      ['Dm:16', 'd3:4 a3:4 f3:4 a3:4', 'd5:10 f5:6', 'f4:16'],
+      ['Esus:8 E:8', 'e2:4 e3:4 b2:4 e3:4', 'e5:8 g#5:8', 'a3:8 g#3:8'],
+      ['A:16', 'a2:4 e3:4 c#3:4 e3:4', 'a5:16', 'c#4:16'],
+      ['F:16', 'f2:4 f3:4 c3:4 f3:4', 'a5:8 g5:4 f5:4', 'c4:16'],
     ]],
-    [{ u: 0.22, inst: ['epiano', 'strings'], pad: 0.7 }, [
-      ['Am:16', 'a2:4 e3:4 c3:4 e3:4', 'e5:16'],
-      ['Am:16', 'a2:16', 'a4:16'],
+    // Voda se rozběhne: piano teče v osminách, nápěv zpívá flétna, klarinet drží spodek a nahoře kape sklo.
+    [{ u: 0.22, inst: ['epiano', 'flute', 'clar', 'glass'], pad: 0.7 }, [
+      ['Am:16', pat('a2 e3 a3 c4 e4 c4 a3 e3', '2'), 'e5:8 a5:8', 'c4:16', REST],
+      ['Em/g:16', pat('g2 e3 g3 b3 e4 b3 g3 e3', '2'), 'g5:12 e5:4', 'b3:16', 'r:8 b5:4 e6:4'],
+      ['F:16', pat('f2 c3 f3 a3 c4 a3 f3 c3', '2'), 'f5:8 a5:4 c6:4', 'a3:16', REST],
+      ['C/e:16', pat('e2 c3 e3 g3 c4 g3 e3 c3', '2'), 'g5:16', 'c4:16', 'r:8 g5:4 c6:4'],
+      ['Dm:16', pat('d3 a3 d4 f4 a4 f4 d4 a3', '2'), 'f5:8 a5:8', 'd4:16', REST],
+      ['Am/c:16', pat('c3 a3 c4 e4 a4 e4 c4 a3', '2'), 'e5:12 c5:4', 'c4:16', 'r:8 e6:8'],
+      ['F:16', pat('f2 c3 f3 a3 c4 a3 f3 c3', '2'), 'd5:8 c5:4 a4:4', 'a3:16', REST],
+      ['Esus:8 E:8', pat('e2 b2 e3 a3 b3 g#3 e3 b2', '2'), 'b4:16', 'a3:8 g#3:8', REST],
+    ]],
+    // Led povolil podruhé, teď i s flétnou; pak se zatáhne a skladba ve zpomalení dozní.
+    [{ u: 0.22, inst: ['epiano', 'strings', 'flute'] }, [
+      ['A:16', 'a2:4 e3:4 c#3:4 e3:4', 'a5:16', 'c#6:8 e6:8'],
+      ['F:16', 'f2:4 f3:4 c3:4 f3:4', 'a5:8 g5:4 f5:4', 'c6:16'],
+    ]],
+    [{ u: 0.26, inst: ['epiano', 'strings', 'flute'], pad: 0.7 }, [['Am:16', 'a2:4 e3:4 c3:4 e3:4', 'e5:16', 'e5:8 c5:8']]],
+    [{ u: 0.3, inst: ['epiano', 'strings', 'flute'], pad: 0.7 }, [
+      ['Am:16', 'a2:16', 'a4:16', 'a4:16'],
+      ['Am:16', 'r:8 a2:8', 'r:16', 'r:16'],
     ]],
   ],
 }
@@ -610,12 +694,28 @@ const SUMMER: ScoreDef = {
     [{ u: 0.17, inst: ['upright', 'vibes'], pad: 0.5, perc: 'snap' }, su(['r:8 a4:4 c5:4', 'd5:6 c5:2 a4:8', 'r:4 bb4:4 d5:4 f5:4', 'f5:2 d5:6 r:8', 'r:8 ab4:4 bb4:4']).slice(0, 5)],
     [{ u: 0.17, inst: ['upright', 'vibes'], pad: 0.5, perc: 'snap', rumble: true }, [[SU_CH[5], SU_BASS[5], 'c#5:6 e5:2 g5:8']]],
     [{ u: 0.17, inst: ['upright', 'vibes'], pad: 0.5, perc: 'snap' }, [[SU_CH[6], SU_BASS[6], 'f5:4 d5:4 a4:8'], [SU_CH[7], SU_BASS[7], 'r:16']]],
+    // Bouřka se blíží: nový díl od subdominanty, nápěv hraje klarinet, piano přisekává septakordy před dobou.
+    [{ u: 0.17, inst: ['upright', 'clar', 'piano', 'piano', 'vibes'], pad: 0.6, perc: 'snap' }, [
+      ['Gm:16', 'g2:4 bb2:4 d3:4 e3:4', 'r:4 d5:4 bb4:8', pat('r f4', '6 2'), pat('r bb3', '6 2'), REST],
+      ['Gm:16', 'f3:4 d3:4 bb2:4 g2:4', 'g4:12 bb4:4', pat('r f4', '6 2'), pat('r bb3', '6 2'), REST],
+      ['Dm:16', 'd2:4 f2:4 a2:4 b2:4', 'a4:8 f4:4 d4:4', pat('r f4', '6 2'), pat('r c4', '6 2'), REST],
+      ['Dm:16', 'c3:4 a2:4 f2:4 d2:4', 'r:8 a4:4 d5:4', pat('r f4', '6 2'), pat('r c4', '6 2'), 'r:8 f5:2 d5:2 a4:4'],
+      ['Bb7:16', 'bb2:4 d3:4 f3:4 ab3:4', 'f5:6 d5:2 bb4:8', pat('r ab4', '6 2'), pat('r d4', '6 2'), REST],
+      ['A7:16', 'a2:4 c#3:4 e3:4 g3:4', 'e5:6 c#5:2 a4:8', pat('r g4', '6 2'), pat('r c#4', '6 2'), REST],
+      ['Dm:16', 'd3:4 c3:4 a2:4 f2:4', 'd5:8 a4:8', pat('r f4', '6 2'), pat('r c4', '6 2'), REST],
+      ['A7:16', 'a2:4 g2:4 e2:4 c#2:4', 'g4:8 e4:8', pat('r g4', '6 2'), pat('r c#4', '6 2'), 'r:8 c#5:2 e5:2 g5:4'],
+    ]],
     [{ u: 0.17, inst: ['upright', 'vibes', 'strings'], pad: 0.7, perc: 'snap' }, su(
       ['r:10 d5:2 f5:4', 'r:16', 'r:8 bb4:2 d5:2 g5:4', 'r:16', 'r:8 f5:4 d5:4'],
       ['a4:16', 'a4:8 c5:8', 'd5:16', 'd5:8 a4:8', 'ab4:16']).slice(0, 5)],
     [{ u: 0.17, inst: ['upright', 'vibes', 'strings'], pad: 0.7, perc: 'snap', rumble: true }, [[SU_CH[5], SU_BASS[5], 'c#5:4 e5:4 g5:4 bb5:4', 'g4:16']]],
     [{ u: 0.17, inst: ['upright', 'vibes', 'strings'], pad: 0.7, perc: 'snap' }, [[SU_CH[6], SU_BASS[6], 'a5:8 r:8', 'f4:16'], [SU_CH[7], SU_BASS[7], 'r:16', 'd4:16']]],
-    [{ u: 0.17, inst: ['upright', 'vibes'], pad: 0.7 }, [['Dm:16', 'd2:16', 'r:4 a4:4 d5:8']]],
+    // Závěr: ještě jednou dominanta ve zpomalení, pak bouřka dorazí – poslední akord pod hřměním.
+    [{ u: 0.2, inst: ['upright', 'vibes'], pad: 0.7, perc: 'snap' }, [['A7:16', 'a2:4 g2:4 e2:4 c#2:4', 'r:8 e5:4 c#5:4']]],
+    [{ u: 0.24, inst: ['upright', 'vibes'], pad: 0.8, rumble: true }, [
+      ['Dm:16', 'd2:16', 'r:4 a4:4 d5:8'],
+      ['Dm:16', 'r:8 d2:8', 'r:8 a5:8'],
+    ]],
   ],
 }
 
@@ -638,8 +738,23 @@ const AUTUMN: ScoreDef = {
       ['Am:16', 'a2:8 e2:4 g2:4', 'c5:12 e5:4', 'r:16'],
       ['Dm:16', 'd2:8 a2:4 f2:4', 'f5:8 d5:8', 'r:16'],
       ['Gsus:8 G:8', 'g2:8 d3:4 b2:4', 'c5:8 b4:8', 'r:16'],
-      ['Fm:16', 'f2:8 c3:4 ab2:4', 'ab4:12 f4:4', 'r:8 c6:4 ab5:4'],
-      ['C:16', 'c2:16', 'e4:16', 'r:16'],
+    ]],
+    // Druhý díl od a moll: nápěv převezme klarinet, smyčce drží klesající linku a vibrafon padá jako listí.
+    [{ u: 0.22, inst: ['twang', 'strings', 'clar', 'vibes'] }, [
+      ['Am:16', 'a2:8 e2:4 g2:4', 'c5:16', 'e4:8 a4:8', 'r:8 e5:2 c5:2 a4:4'],
+      ['Em:16', 'e2:8 b2:4 g2:4', 'b4:16', 'g4:12 e4:4', REST],
+      ['F:16', 'f2:8 c3:4 a2:4', 'a4:16', 'f4:8 a4:4 c5:4', 'r:8 c6:2 a5:2 f5:4'],
+      ['C:16', 'c2:8 g2:4 a2:4', 'g4:16', 'e4:16', REST],
+      ['Dm:16', 'd2:8 a2:4 f2:4', 'a4:16', 'f4:8 a4:8', 'r:8 a5:2 f5:2 d5:4'],
+      ['Am:16', 'a2:8 e2:4 g2:4', 'a4:16', 'e4:8 c4:8', REST],
+      ['Fm:16', 'f2:8 c3:4 ab2:4', 'ab4:16', 'ab4:12 f4:4', 'r:8 c6:2 ab5:2 f5:4'],
+      ['Gsus:8 G:8', 'g2:8 d3:4 b2:4', 'g4:16', 'c5:8 b4:8', REST],
+    ]],
+    [{ u: 0.22, inst: ['twang', 'strings', 'glass'] }, [['Fm:16', 'f2:8 c3:4 ab2:4', 'ab4:12 f4:4', 'r:8 c6:4 ab5:4']]],
+    // Závěr ve zpomalení: tercie zůstane viset a kytara se ozve ještě jednou.
+    [{ u: 0.27, inst: ['twang', 'strings', 'glass', 'clar'] }, [
+      ['C:16', 'c2:8 g2:8', 'e4:16', 'r:8 e6:8', 'g4:16'],
+      ['C:16', 'r:8 c2:8', 'e4:16', 'r:16', 'r:16'],
     ]],
   ],
 }
@@ -664,7 +779,18 @@ const WINTER: ScoreDef = {
       ['Gb:16', 'bb4:12 gb4:4', 'r:8 db6:8'],
       ['Csus:8 C:8', 'f4:8 e4:8', 'r:16'],
     ]],
-    [{ u: 0.25, inst: ['strings', 'glass'] }, [['Fm:16', 'f4:16', 'r:4 c6:4 ab5:4 f5:4']]],
+    // Nejhlubší mráz: tlukot ustane, piano odbíjí osamělé tóny mimo dobu a hluboko pod smyčci jde klarinet.
+    [{ u: 0.25, inst: ['strings', 'glass', 'piano', 'clar'] }, [
+      ['Bbm:16', 'db5:16', 'r:16', 'r:4 f4:6 db5:6', 'f3:16'],
+      ['Fm:16', 'c5:16', 'r:8 ab5:8', 'r:4 c4:6 ab4:6', 'ab3:16'],
+      ['Gb:16', 'bb4:8 db5:8', 'r:16', 'r:4 db4:6 bb4:6', 'gb3:16'],
+      ['Db:16', 'ab4:16', 'r:8 f5:4 ab5:4', 'r:4 ab3:6 f4:6', 'f3:16'],
+      ['Bbm:16', 'f4:8 bb4:8', 'r:16', 'r:4 f4:6 db5:6', 'db4:16'],
+      ['Csus:8 C:8', 'f4:8 e4:8', 'r:16', 'r:4 g4:6 e4:6', 'c4:16'],
+    ]],
+    // Závěr ve zpomalení: sklo sestoupí, piano uhodí hluboké f a ještě jednou do ticha.
+    [{ u: 0.29, inst: ['strings', 'glass', 'piano'] }, [['Fm:16', 'f4:16', 'r:4 c6:4 ab5:4 f5:4', 'f2:16']]],
+    [{ u: 0.32, inst: ['strings', 'glass', 'piano'] }, [['Fm:16', 'f3:16', 'r:8 c6:8', 'r:8 f2:8']]],
   ],
 }
 
@@ -687,11 +813,21 @@ const BEAR_SLEEP: ScoreDef = {
       ['Cm:16', 'c2:8 g2:8', 'eb4:6 c4:2 eb4:8', 'r:16'],
       ['Db:16', 'db2:8 ab2:8', 'f4:6 db4:2 f4:8', 'r:8 ab5:8'],
     ]],
+    // Sen: kolébání vystoupá do As dur, pod ním zpívá klarinet a vibrafon občas cinkne.
+    [{ u: 0.27, inst: ['hum', 'epiano', 'clar', 'vibes'], pad: 0.6, perc: 'heart' }, [
+      ['Ab:16', 'ab2:8 eb2:8', 'eb5:6 c5:2 ab4:8', 'c4:16', REST],
+      ['Fm:16', 'f2:8 c3:8', 'c5:6 ab4:2 f4:8', 'ab3:8 c4:8', 'r:12 c6:4'],
+      ['Cm:16', 'c2:8 g2:8', 'g4:6 eb4:2 c4:8', 'eb4:16', REST],
+      ['Ab:16', 'ab2:8 eb2:8', 'ab4:6 c5:2 eb5:8', 'c4:8 eb4:8', 'r:12 ab5:4'],
+      ['Db:16', 'db2:8 ab2:8', 'f5:6 db5:2 ab4:8', 'f4:16', REST],
+      ['Gsus:8 G:8', 'g2:8 d3:8', 'g4:6 f4:2 d4:8', 'c4:8 b3:8', 'r:12 g5:4'],
+    ]],
     [{ u: 0.31, inst: ['hum', 'epiano', 'glass'], pad: 0.7 }, [
       ['Gsus:8 G:8', 'g2:16', 'c4:8 b3:8', 'r:16'],
       ['Cm:16', 'c2:16', 'c4:6 eb4:2 g4:8', 'r:16'],
       ['Cm:16', 'c2:16', 'c4:16', 'r:4 g5:4 eb5:4 c5:4'],
     ]],
+    [{ u: 0.35, inst: ['hum', 'epiano', 'glass'], pad: 0.7 }, [['Cm:16', 'r:8 c2:8', 'r:16', 'r:16']]],
   ],
 }
 
@@ -718,13 +854,91 @@ const OPENING: ScoreDef = {
       ['Am6:16', 'r:2 a2:6 r:2 e2:6', 'a5:3 g5:3 f#5:6 e5:4', 'c4:8 e4:8'],
       ['Bsus:8 B7:8', 'r:2 b2:6 r:2 b2:6', 'e5:8 d#5:8', 'f#4:16'],
     ]],
+    // Mlha se na chvíli zvedne: nápěv zpívá klarinet, vibrafon a piano se ozývají jen na koncích taktů.
+    [{ u: 0.28, inst: ['upright', 'vibes', 'strings', 'clar', 'piano'], pad: 0.6, dyn: 0.85 }, [
+      ['C:16', 'r:2 c2:6 r:2 g2:6', 'r:16', 'g4:16', 'e5:6 g5:2 c5:8', 'r:12 g5:4'],
+      ['Am:16', 'r:2 a2:6 r:2 e2:6', 'r:10 e5:6', 'e4:16', 'c5:6 e5:2 a4:8', 'r:16'],
+      ['Em:16', 'r:2 e2:6 r:2 b2:6', 'r:16', 'g4:8 b4:8', 'b4:12 g4:4', 'r:12 e5:4'],
+      ['C:16', 'r:2 c2:6 r:2 g2:6', 'r:10 b5:6', 'e4:16', 'g4:6 c5:2 e5:8', 'r:16'],
+      ['Am6:16', 'r:2 a2:6 r:2 e2:6', 'r:16', 'f#4:16', 'f#5:6 e5:2 c5:8', 'r:12 f#5:4'],
+      ['Bsus:8 B7:8', 'r:2 b2:6 r:2 b2:6', 'r:10 a5:6', 'e4:8 d#4:8', 'b4:16', 'r:8 b5:8'],
+    ]],
     [{ u: 0.32, inst: ['hum', 'vibes', 'strings'], pad: 0.8, dyn: 0.85 }, [
       ['Em:16', 'e2:16', 'r:4 b4:4 e5:8', 'g4:16'],
       ['Em:16', 'e2:16', 'r:8 b5:8', 'e4:16'],
     ]],
+    [{ u: 0.36, inst: ['hum', 'vibes', 'strings'], pad: 0.8, dyn: 0.85 }, [['Em:16', 'r:8 e2:8', 'r:16', 'e4:16']]],
   ],
 }
 export const OPENING_NAME = OPENING.name
+
+// Stopy v jehličí, g moll: střídání rukou na pianu. Levá ruka bije hluboký tón na dobu, pravá odpovídá dvojzvukem
+// mimo dobu, takže se ruce pravidelně střídají po osminách. Nejdřív piano samo, pak nad ním dlouhá melodie smyčců,
+// ve třetím dílu pravá ruka vystoupá o oktávu a rozloží dvojzvuk. Pak se vše zopakuje rychleji a s tlukotem: skladba
+// díl od dílu zrychluje (šestnáctina 0,21 → 0,145 s), vystoupá k vrcholu a závěr se rozšíří do dlouhého akordu.
+const TR_PIANO: Inst[] = ['piano', 'piano', 'piano', 'strings']
+/** Takt střídání: bas levé ruky (čtyři doby) a dva hlasy pravé ruky (čtyři údery o osminu později). */
+const hands = (ch: string, left: string, top: string, low: string, tune = 'r:16'): BarDef => {
+  const off = (v: string) => { const n = v.split(' '), at = (i: number) => n[i % n.length]; return `r:2 ${at(0)}:4 ${at(1)}:4 ${at(2)}:4 ${at(3)}:2` }
+  return [ch, left.split(' ').map(n => `${n}:4`).join(' '), off(top), off(low), tune]
+}
+/** Díl, ve kterém pravá ruka vystoupá o oktávu a rozloží dvojzvuk. */
+const TR_HIGH: BarDef[] = [
+  hands('Eb:16', 'eb2 eb2 bb2 eb2', 'g4 bb4', 'eb4', 'g5:16'),
+  hands('F:16', 'f2 f2 c3 f2', 'a4 c5', 'f4', 'a5:12 f5:4'),
+  hands('D7/f#:16', 'f#2 f#2 d2 f#2', 'a4 c5 a4 d5', 'd4', 'f#5:8 a5:8'),
+  hands('Gm:16', 'g2 g2 d2 g2', 'bb4 d5', 'g4', 'g5:16'),
+]
+const TRACKS: ScoreDef = {
+  name: 'Stopy v jehličí', when: '', group: 'Mír', parts: [
+    [{ u: 0.21, inst: TR_PIANO, pad: 0, dyn: 0.9 }, [
+      ['Gm:16', 'g2:4 g2:4 g2:4 g2:4', 'r:16', 'r:16', 'r:16'],
+      hands('Gm:16', 'g2 g2 g2 g2', 'd4', 'bb3'),
+      hands('Eb/g:16', 'g2 g2 g2 g2', 'eb4', 'bb3'),
+      hands('D/f#:16', 'f#2 f#2 f#2 d2', 'd4', 'a3'),
+    ]],
+    [{ u: 0.19, inst: TR_PIANO, pad: 0.5 }, [
+      hands('Gm:16', 'g2 g2 g2 d2', 'd4', 'bb3', 'd5:12 bb4:4'),
+      hands('Gm:16', 'g2 g2 g2 d2', 'd4', 'bb3', 'g4:16'),
+      hands('Cm:16', 'c3 c3 c3 g2', 'eb4', 'c4', 'eb5:12 c5:4'),
+      hands('Gm:16', 'g2 g2 g2 d2', 'd4', 'bb3', 'd5:16'),
+      hands('Eb:16', 'eb2 eb2 eb2 bb2', 'eb4', 'bb3', 'g5:8 f5:4 eb5:4'),
+      hands('Cm:16', 'c3 c3 c3 g2', 'eb4', 'c4', 'eb5:8 d5:4 c5:4'),
+      hands('Dsus:8 D:8', 'd2 d2 d2 d2', 'd4', 'g3 g3 f#3 f#3', 'd5:8 c5:4 a4:4'),
+      hands('Gm:16', 'g2 g2 g2 d2', 'd4', 'bb3', 'bb4:16'),
+    ]],
+    [{ u: 0.175, inst: TR_PIANO, pad: 0.7 }, TR_HIGH],
+    // Druhé kolo: rychleji, s tlukotem, bas kývá mezi základem a kvintou a melodie jde o oktávu výš.
+    [{ u: 0.16, inst: TR_PIANO, pad: 0.6, perc: 'heart' }, [
+      hands('Gm:16', 'g2 d2 g2 d2', 'd4 g4', 'bb3', 'd5:12 bb4:4'),
+      hands('Gm:16', 'g2 d2 g2 d2', 'd4 g4', 'bb3', 'g5:16'),
+      hands('Cm:16', 'c3 g2 c3 g2', 'eb4 g4', 'c4', 'eb5:12 g5:4'),
+      hands('Gm:16', 'g2 d2 g2 d2', 'd4 g4', 'bb3', 'd5:8 g5:8'),
+      hands('Eb:16', 'eb2 bb2 eb2 bb2', 'eb4 g4', 'bb3', 'bb5:8 g5:4 eb5:4'),
+      hands('Cm:16', 'c3 g2 c3 g2', 'eb4 g4', 'c4', 'c6:8 bb5:4 g5:4'),
+      hands('Dsus:8 D:8', 'd2 a2 d2 a2', 'd4 a4', 'g3 g3 f#3 f#3', 'a5:8 f#5:8'),
+      hands('Gm:16', 'g2 d2 g2 d2', 'd4 g4', 'bb3', 'g5:16'),
+    ]],
+    // Vrchol místo opakování: nové čtyři takty, pravá ruka rozkládá akord přes oktávu a melodie vystoupá nejvýš.
+    [{ u: 0.145, inst: TR_PIANO, pad: 0.8, perc: 'heart' }, [
+      hands('Cm:16', 'c3 g2 c3 g2', 'eb4 g4 c5 g4', 'c4', 'eb5:8 g5:8'),
+      hands('D7/f#:16', 'f#2 d2 f#2 d2', 'a4 c5 d5 c5', 'd4', 'a5:12 f#5:4'),
+      hands('Eb:16', 'eb2 bb2 eb2 bb2', 'g4 bb4 eb5 bb4', 'eb4', 'bb5:8 g5:8'),
+      hands('Dsus:8 D:8', 'd2 a2 d2 a2', 'd5 a4', 'g4 g4 f#4 f#4', 'a5:8 d6:8'),
+    ]],
+    // Závěr graduje: po vrcholu ještě dva takty naplno, dominanta se rozšíří (zpomalení) a poslední akord
+    // zahrají obě ruce najednou; pod doznívajícími smyčci se levá ruka ozve ještě jednou v hloubce.
+    [{ u: 0.155, inst: TR_PIANO, pad: 0.9, perc: 'heart' }, [
+      hands('Gm:16', 'g2 d2 g2 d2', 'bb4 d5 g5 d5', 'g4', 'g5:16'),
+      hands('Eb:16', 'eb2 bb2 eb2 bb2', 'g4 bb4 eb5 bb4', 'eb4', 'bb5:16'),
+    ]],
+    [{ u: 0.185, inst: TR_PIANO, pad: 1, perc: 'heart' }, [hands('Dsus:8 D:8', 'd2 d2 d2 d2', 'd5 a4', 'g4 g4 f#4 f#4', 'a5:8 d6:8')]],
+    [{ u: 0.24, inst: TR_PIANO, pad: 1 }, [
+      ['Gm:16', 'g2:16', 'd5:16', 'bb4:16', 'g5:16'],
+      ['Gm:16', 'r:4 d3:4 g2:8', 'r:16', 'r:16', 'g4:16'],
+    ]],
+  ],
+}
 
 /**
  * Žalozpěv po dopadu obřího žaludu: pomalá skladba pro syntetické smyčce v d moll (asi minuta).
@@ -751,9 +965,11 @@ function elegyScore(): Score {
   const second = [15, 17, 19, 24, 20, 19, 27, 24, 20, 19, 19, 19]
   const events: Ev[] = []
   chords.forEach((ch, i) => {
-    const last = i === chords.length - 1, d = LEN * (last ? 1.6 : 1.02)
+    const last = i === chords.length - 1, d = LEN * (last ? 2.2 : 1.02)
     events.push({ t: i * LEN, play: (dest, w) => {
       strings(dest, w, D(ch[0] - 12), d, 0.05)
+      // Od vzpomínky dál odbíjí pod smyčci hluboké piano jako zvon.
+      if (i >= 8) piano(dest, w, D(ch[0] - 12), LEN, 0.09)
       // U zadržené kvarty drží střední hlas jen půl taktu; rozvod do tercie zazní v melodii.
       for (const n of ch) strings(dest, w, D(n), ch === A && n === 12 ? d / 2 : d, 0.034)
     } })
@@ -761,12 +977,207 @@ function elegyScore(): Score {
   for (const [b, at, len, n] of tune) events.push({ t: (b + at) * LEN, play: (dest, w) => strings(dest, w, D(n), len * LEN * 0.96, 0.06) })
   second.forEach((n, i) => events.push({ t: (8 + i) * LEN, play: (dest, w) => strings(dest, w, D(n), LEN * (i === second.length - 1 ? 1.5 : 0.98), 0.036) }))
   events.sort((a, b) => a.t - b.t)
-  return { name: ELEGY_NAME, group: 'Starý dub', when: 'Dopad obřího žaludu', dur: chords.length * LEN + 2, gain: 1, events }
+  return { name: ELEGY_NAME, group: 'Starý dub', when: 'Dopad obřího žaludu', dur: chords.length * LEN + 4, gain: 1, events }
+}
+
+const symOf = (ch: string) => ch.split(' ')[0].split(':')[0]
+
+// Noční lov, h moll (válka): stojí na rytmu, ne na zpěvné melodii. Kontrabas a buben běží v kroku 3 + 3 + 2, piano
+// seká dvojzvuky mimo dobu a místo táhlého nápěvu do toho buší krátké úderné motivy kláves s odpovědí v hloubce;
+// vibrafon odpovídá v mezerách. Druhý díl se rozsvítí do D dur, třetí se ztiší, pak se první vrátí hustší.
+const HUNT_ACC: Record<string, [string, string, string]> = {
+  Bm: ['b1 f#2 b2', 'f#4', 'd4'], G: ['g2 d2 g2', 'g4', 'b3'], A: ['a2 e2 a2', 'e4', 'c#4'], Em: ['e2 b2 e2', 'g4', 'e4'],
+  'F#7': ['f#2 c#2 f#2', 'e4', 'a#3'], D: ['d2 a2 d3', 'f#4', 'd4'], 'F#sus': ['f#2 c#2 f#2', 'f#4', 'b3 r b3 r a#3 r a#3'],
+}
+const hunt = (ch: string, tune = REST, under = REST, echo = REST, stabs = true): BarDef => {
+  const [bass, top, low] = HUNT_ACC[symOf(ch)]
+  return [ch, pat(bass, '3 3 2'), stabs ? pat(`r ${top}`, '2') : REST, stabs ? pat(`r ${low}`, '2') : REST, tune, under, echo]
+}
+// Sloupce: akord, úderný motiv piana (krátké tóny v kroku 3 + 3 + 2 a pomlky), odpověď v hloubce, ozvěna vibrafonu.
+const HUNT_A: [string, string, string, string][] = [
+  ['Bm:16', 'b4:3 d5:3 f#5:2 r:2 f#5:2 d5:2 r:2', REST, REST],
+  ['Bm:16', 'e5:3 d5:3 b4:2 r:8', 'r:8 b3:2 r:1 b3:2 r:1 d4:2', 'r:8 f#5:2 d5:2 b4:4'],
+  ['G:16', 'b4:3 d5:3 g5:2 r:2 g5:2 d5:2 r:2', REST, REST],
+  ['A:16', 'e5:3 c#5:3 a4:2 r:8', 'r:8 a3:2 r:1 a3:2 r:1 c#4:2', 'r:8 a5:2 e5:2 c#5:4'],
+  ['Bm:16', 'f#5:3 b5:3 f#5:2 r:2 a5:2 f#5:2 r:2', REST, REST],
+  ['Em:16', 'g5:3 e5:3 b4:2 r:8', 'r:8 e3:2 r:1 e3:2 r:1 g3:2', 'r:8 b5:2 g5:2 e5:4'],
+  ['G:16', 'd5:2 r:1 d5:2 r:1 g5:2 b4:2 r:1 b4:2 r:1 d5:2', REST, REST],
+  ['F#7:16', 'c#5:3 e5:3 a#4:2 r:2 f#4:2 a#4:2 c#5:2', REST, 'r:8 c#5:2 e5:2 f#5:4'],
+]
+const HUNT_B: [string, string, string, string][] = [
+  ['D:16', 'a5:3 f#5:3 d5:2 r:2 d5:2 f#5:2 a5:2', REST, 'r:12 d6:4'],
+  ['A:16', 'e5:3 c#5:3 a4:2 r:8', 'r:8 a3:2 r:1 a3:2 r:1 e4:2', REST],
+  ['Em:16', 'g5:3 e5:3 b4:2 r:2 b4:2 e5:2 g5:2', REST, 'r:12 b5:4'],
+  ['Bm:16', 'd5:3 c#5:3 b4:2 r:8', 'r:8 b3:2 r:1 b3:2 r:1 f#4:2', REST],
+  ['G:16', 'b4:3 d5:3 g5:2 r:2 g5:2 b5:2 d6:2', REST, 'r:12 d6:4'],
+  ['D:16', 'a5:3 f#5:3 d5:2 r:8', 'r:8 d4:2 r:1 d4:2 r:1 a4:2', REST],
+  ['Em:16', 'e5:3 g5:3 b5:2 r:2 b5:2 g5:2 e5:2', REST, 'r:12 e6:4'],
+  ['F#sus:8 F#:8', 'b5:3 b5:3 b5:2 a#5:3 a#5:3 a#5:2', REST, REST],
+]
+/** Obměna prvního dílu: motiv zhoustne do osmin a běhá přes oktávu. */
+const HUNT_A2 = ['b4:2 d5:2 f#5:2 b5:2 r:2 b5:2 f#5:2 d5:2', 'e5:2 r:1 e5:2 r:1 d5:2 b4:2 r:6', 'g4:2 b4:2 d5:2 g5:2 r:2 g5:2 d5:2 b4:2', 'e5:2 r:1 e5:2 r:1 c#5:2 a4:2 r:6',
+  'b5:3 f#5:3 d5:2 b5:3 f#5:3 d5:2', 'g5:3 e5:3 b4:2 g5:3 e5:3 b4:2', 'b5:2 a5:2 g5:2 d5:2 b5:2 a5:2 g5:2 d5:2', 'e5:3 c#5:3 a#4:2 f#5:8']
+/** Ztišení uprostřed: buben ustoupí tlukotu, bas jen brnkne, piano rozkládá akord a nad ním padá pár jednotlivých úderů. */
+const calm = (ch: string, root: string, arp: string, hits: string, echo = REST, low = REST): BarDef => [ch, `${root}:16`, pat(arp, '2'), REST, hits, low, echo]
+const HUNT_C: BarDef[] = [
+  calm('Em:16', 'e2', 'e3 b3 g4 b3', 'r:4 g4:2 a4:2 b4:2 r:6'),
+  calm('Bm:16', 'b1', 'b2 f#3 d4 f#3', 'r:4 d5:2 b4:2 r:8', 'r:8 f#5:4 b5:4'),
+  calm('C:16', 'c2', 'c3 g3 e4 g3', 'r:4 e5:2 d5:2 c5:2 r:6'),
+  calm('F#7:16', 'f#2', 'f#3 a#3 e4 a#3', 'r:4 c#5:2 a#4:2 r:8', 'r:8 e5:4 c#5:4'),
+  calm('Em:16', 'e2', 'e3 b3 g4 b3', 'r:4 b4:2 a4:2 g4:2 r:6'),
+  calm('G:16', 'g2', 'g2 d3 b3 d3', 'r:4 b4:2 d5:2 r:8', 'r:8 g5:4 d5:4'),
+  calm('A:16', 'a2', 'a2 e3 c#4 e3', 'r:4 c#5:2 d5:2 e5:2 r:6'),
+  // Poslední takt ztišení se rozbuší zpátky do tempa.
+  calm('F#sus:8 F#:8', 'f#2', 'f#3 b3 c#4 b3 f#3 a#3 c#4 a#3', 'f#5:3 f#5:3 f#5:2 f#5:2 f#5:2 f#5:2 f#5:2', REST, 'r:8 f#3:2 f#3:2 f#3:2 f#3:2'),
+]
+const HUNT_INST: Inst[] = ['upright', 'piano', 'piano', 'piano', 'piano', 'vibes']
+const HUNT: ScoreDef = {
+  name: 'Noční lov', when: '', group: 'Válka', parts: [
+    [{ u: 0.13, inst: HUNT_INST, pad: 0, perc: 'drive', dyn: 0.9 }, [hunt('Bm:16', REST, REST, REST, false), hunt('Bm:16')]],
+    [{ u: 0.13, inst: HUNT_INST, pad: 0, perc: 'drive' }, HUNT_A.map(([ch, hits]) => hunt(ch, hits))],
+    [{ u: 0.13, inst: HUNT_INST, pad: 0.25, perc: 'drive' }, HUNT_B.map(b => hunt(...b))],
+    [{ u: 0.13, inst: HUNT_INST, pad: 0.3, perc: 'heart', dyn: 0.9 }, HUNT_C],
+    [{ u: 0.13, inst: HUNT_INST, pad: 0.2, perc: 'drive' }, HUNT_A.map(([ch, , low, echo], i) => hunt(ch, HUNT_A2[i], low, echo))],
+    [{ u: 0.13, inst: HUNT_INST, pad: 0.3, perc: 'drive' }, HUNT_B.map(b => hunt(...b))],
+    // Závěr: klamný krok do G dur, dominanta ve zpomalení a poslední úder obou rukou s dozvukem.
+    [{ u: 0.15, inst: HUNT_INST, pad: 0.4, perc: 'drive' }, [hunt('G:16', 'b5:3 g5:3 d5:2 b5:3 g5:3 d5:2')]],
+    [{ u: 0.185, inst: HUNT_INST, pad: 0.5, perc: 'heart' }, [hunt('F#7:16', 'f#5:3 a#5:3 c#6:2 e5:8')]],
+    [{ u: 0.24, inst: HUNT_INST, pad: 0.6 }, [
+      ['Bm:16', 'b1:16', 'f#4:16', 'd4:16', 'b5:16', 'b3:16', 'r:4 f#5:4 b5:8'],
+      ['Bm:16', 'r:8 b1:8', REST, REST, 'r:8 b4:8', 'r:8 b2:8', REST],
+    ]],
+  ],
+}
+
+// Světlušky, B dur (mír): elektrické piano rozkládá akordy v osminách, kontrabas se pohupuje, flétna zpívá
+// melodii, klarinet ji podpírá dlouhým tónem a nahoře občas blikne sklo. Druhý díl sejde do g moll, ve třetím
+// převezme nápěv klarinet nad pianem v kroku 3 + 3 + 2 a první díl se vrátí v obměně.
+const GLOW_ACC: Record<string, [string, string]> = {
+  Bb: ['bb2 f2 bb2', 'bb3 d4 f4 d4'], Gm: ['g2 d2 g2', 'g3 bb3 d4 bb3'], Eb: ['eb2 bb2 eb2', 'g3 bb3 eb4 bb3'], F: ['f2 c3 f2', 'a3 c4 f4 c4'],
+  Dm: ['d2 a2 d2', 'f3 a3 d4 a3'], Cm: ['c3 g2 c3', 'g3 c4 eb4 c4'], Fsus: ['f2 c3 f2', 'bb3 c4 f4 c4 a3 c4 f4 c4'],
+}
+const glow = (ch: string, tune = REST, under = REST, spark = REST, bassR = '6 2 8', arpR = '2'): BarDef => {
+  const [bass, arp] = GLOW_ACC[symOf(ch)]
+  return [ch, pat(bass, bassR), pat(arp, arpR), tune, under, spark]
+}
+const GLOW_A: [string, string, string, string][] = [
+  ['Bb:16', 'd5:6 f5:2 bb5:8', 'f4:16', REST],
+  ['Gm:16', 'a5:3 g5:3 d5:10', 'd4:16', 'r:10 d6:6'],
+  ['Eb:16', 'eb5:6 g5:2 bb5:8', 'g4:16', REST],
+  ['F:16', 'a5:3 g5:3 f5:2 c5:8', 'f4:16', 'r:10 c6:6'],
+  ['Bb:16', 'd5:6 f5:2 d6:8', 'f4:16', REST],
+  ['Dm:16', 'c6:3 a5:3 f5:10', 'f4:16', 'r:10 a5:6'],
+  ['Eb:16', 'g5:4 bb5:4 g5:4 eb5:4', 'g4:16', REST],
+  ['Fsus:8 F:8', 'f5:8 a5:8', 'bb4:8 a4:8', 'r:12 f6:4'],
+]
+const GLOW_B: [string, string, string, string][] = [
+  ['Gm:16', 'bb5:8 a5:4 g5:4', 'd4:16', REST],
+  ['Dm:16', 'f5:8 d5:4 a4:4', 'd4:16', 'r:8 a5:4 d6:4'],
+  ['Eb:16', 'g5:6 bb5:2 eb6:8', 'eb4:16', REST],
+  ['Bb:16', 'd6:8 bb5:8', 'f4:16', 'r:8 f6:8'],
+  ['Cm:16', 'c6:6 bb5:2 g5:8', 'eb4:16', REST],
+  ['Gm:16', 'bb5:6 a5:2 g5:8', 'd4:16', 'r:8 d6:4 bb5:4'],
+  ['Eb:16', 'g5:4 f5:4 eb5:8', 'eb4:16', REST],
+  ['F:16', 'f5:8 c5:4 a5:4', 'c4:16', 'r:12 c6:4'],
+]
+/** Třetí díl: piano přejde z osmin do kroku 3 + 3 + 2, bas kráčí po dobách, nápěv má klarinet a flétna mu odpovídá. */
+const GLOW_C: [string, string, string, string][] = [
+  ['Eb:16', 'r:8 eb6:4 bb5:4', 'bb4:8 g4:8', REST],
+  ['Bb:16', REST, 'f4:6 g4:2 bb4:8', REST],
+  ['Cm:16', 'r:8 g5:4 c6:4', 'c5:8 eb5:8', REST],
+  ['Gm:16', REST, 'd5:6 c5:2 bb4:8', 'r:12 d6:4'],
+  ['Eb:16', 'r:8 g5:4 bb5:4', 'bb4:4 c5:4 eb5:8', REST],
+  ['Bb:16', 'r:8 bb5:4 d6:4', 'd5:8 f5:8', REST],
+  ['Cm:16', REST, 'eb5:6 d5:2 c5:8', REST],
+  ['Fsus:8 F:8', 'r:8 f5:4 c6:4', 'c5:8 a4:8', 'r:12 f6:4'],
+]
+/** Obměna prvního dílu pro návrat. */
+const GLOW_A2 = ['f5:3 d5:3 f5:2 bb5:4 d6:4', 'bb5:3 a5:3 g5:2 d5:8', 'g5:3 eb5:3 g5:2 bb5:4 eb6:4', 'c6:3 a5:3 f5:2 c5:8',
+  'd5:3 f5:3 bb5:2 d6:8', 'c6:3 a5:3 f5:2 a5:4 d5:4', 'g5:4 bb5:4 eb6:4 bb5:4', 'c6:8 a5:8']
+const GLOW_INST: Inst[] = ['upright', 'epiano', 'flute', 'clar', 'glass']
+const GLOW: ScoreDef = {
+  name: 'Světlušky', when: '', group: 'Mír', parts: [
+    [{ u: 0.165, inst: GLOW_INST, pad: 0, dyn: 0.9 }, [glow('Bb:16'), glow('Gm:16', REST, REST, 'r:8 d6:8')]],
+    [{ u: 0.165, inst: GLOW_INST, pad: 0.4 }, GLOW_A.map(([ch, tune]) => glow(ch, tune))],
+    [{ u: 0.165, inst: GLOW_INST, pad: 0.6, perc: 'snap' }, GLOW_B.map(b => glow(...b))],
+    [{ u: 0.165, inst: GLOW_INST, pad: 0.7 }, GLOW_C.map(b => glow(...b, '4', '3 3 2'))],
+    [{ u: 0.165, inst: GLOW_INST, pad: 0.6, perc: 'snap' }, GLOW_A.map(([ch, , under, spark], i) => glow(ch, GLOW_A2[i], under, spark))],
+    // Závěr: ještě jednou subdominanta a zadržená dominanta ve zpomalení, pak dlouhý akord a poslední bliknutí.
+    [{ u: 0.18, inst: GLOW_INST, pad: 0.8 }, [glow('Eb:16', 'g5:8 bb5:8', 'g4:16')]],
+    [{ u: 0.21, inst: GLOW_INST, pad: 0.9 }, [glow('Fsus:8 F:8', 'c6:8 a5:8', 'bb4:8 a4:8', 'r:12 f6:4')]],
+    [{ u: 0.25, inst: GLOW_INST, pad: 1 }, [
+      ['Bb:16', 'bb2:16', 'bb3:2 d4:2 f4:2 bb4:10', 'bb5:16', 'f4:16', 'r:4 f6:4 d6:4 bb5:4'],
+      ['Bb:16', 'r:8 bb2:8', REST, 'd5:16', 'f4:16', 'r:4 f6:12'],
+    ]],
+  ],
+}
+
+// Tanec kolem ohně, d dórská (mír): kolo, které díl od dílu zrychluje (šestnáctina 0,18 → 0,13 s). Kontrabas
+// a buben drží krok 3 + 3 + 2, piano přisekává mimo dobu, flétna hraje nápěv, od druhého dílu ji podpírá klarinet
+// a od čtvrtého se nad vším roztočí vibrafon. Tři nápěvy: první s dovětkem, třetí s odpovědí klarinetu a stoupání k závěru.
+const FIRE_ACC: Record<string, [string, string, string, string]> = {
+  Dm: ['d2 a2', 'a4', 'f4', 'd5 a4 f5 a4'], C: ['c3 g2', 'g4', 'e4', 'c5 g4 e5 g4'], G: ['g2 d3', 'b4', 'g4', 'b4 g4 d5 g4'],
+  F: ['f2 c3', 'a4', 'f4', 'c5 a4 f5 a4'], A: ['a2 e2', 'c#5', 'a4', 'c#5 a4 e5 a4'], Am: ['a2 e3', 'c5', 'a4', 'c5 a4 e5 a4'],
+}
+const fire = (ch: string, tune = REST, under = REST, spin = false, stabs = true): BarDef => {
+  const [bass, top, low, arp] = FIRE_ACC[symOf(ch)]
+  return [ch, pat(bass, '3 3 2'), stabs ? pat(`r ${top}`, '2') : REST, stabs ? pat(`r ${low}`, '2') : REST, tune, under, spin ? pat(arp, '2') : REST]
+}
+const FIRE_T: [string, string, string][] = [
+  ['Dm:16', 'd5:3 f5:3 a5:2 g5:3 f5:3 e5:2', 'a4:16'],
+  ['C:16', 'e5:3 g5:3 c6:2 b5:3 g5:3 e5:2', 'g4:16'],
+  ['G:16', 'd5:3 g5:3 b5:2 a5:3 g5:3 d5:2', 'b4:16'],
+  ['Dm:16', 'f5:3 e5:3 d5:10', 'a4:16'],
+]
+const FIRE_U: [string, string, string][] = [
+  ['F:16', 'a5:3 c6:3 a5:2 f5:8', 'c5:16'],
+  ['C:16', 'g5:3 c6:3 g5:2 e5:8', 'c5:16'],
+  ['G:16', 'b5:3 a5:3 g5:2 d5:8', 'b4:8 d5:8'],
+  ['A:16', 'e5:6 c#5:2 e5:8', 'c#5:16'],
+]
+/** Třetí nápěv (flétna), jeho odpověď (vede klarinet, flétna dopovídá) a stoupání k závěru. */
+const FIRE_V: [string, string, string][] = [
+  ['Dm:16', 'a5:6 f5:2 d5:3 f5:3 a5:2', 'f4:16'],
+  ['Am:16', 'g5:6 e5:2 c5:3 e5:3 g5:2', 'e4:16'],
+  ['C:16', 'e5:3 g5:3 e5:2 c5:3 e5:3 g5:2', 'g4:16'],
+  ['Dm:16', 'f5:3 e5:3 d5:2 a4:8', 'f4:16'],
+]
+const FIRE_V2: [string, string, string][] = [
+  ['Dm:16', 'r:8 a5:4 d6:4', 'd5:6 f5:2 a4:8'],
+  ['Am:16', 'r:8 e5:4 a5:4', 'c5:6 e5:2 a4:8'],
+  ['C:16', 'r:8 g5:4 c6:4', 'e5:6 g5:2 c5:8'],
+  ['Dm:16', 'r:8 d6:8', 'd5:3 e5:3 f5:2 d5:8'],
+]
+const FIRE_W: [string, string, string][] = [
+  ['F:16', 'c6:3 a5:3 f5:2 a5:3 c6:3 a5:2', 'a4:16'],
+  ['G:16', 'd6:3 b5:3 g5:2 b5:3 d6:3 b5:2', 'b4:16'],
+  ['A:16', 'e6:6 c#6:2 a5:8', 'c#5:16'],
+  ['A:16', 'e5:3 a5:3 c#6:2 e6:8', 'e5:16'],
+]
+/** První nápěv naposled, o patro výš. */
+const FIRE_T2 = ['d5:3 a5:3 d6:2 c6:3 a5:3 f5:2', 'e5:3 c6:3 e6:2 d6:3 c6:3 g5:2', 'd5:3 b5:3 d6:2 b5:3 g5:3 d5:2', 'f5:3 a5:3 d6:10']
+const FIRE_INST: Inst[] = ['upright', 'piano', 'piano', 'flute', 'clar', 'vibes']
+const FIRE: ScoreDef = {
+  name: 'Tanec kolem ohně', when: '', group: 'Mír', parts: [
+    [{ u: 0.18, inst: FIRE_INST, pad: 0, perc: 'drive', dyn: 0.9 }, [fire('Dm:16', REST, REST, false, false), fire('Dm:16'), ...FIRE_T.map(([ch, tune]) => fire(ch, tune))]],
+    [{ u: 0.17, inst: FIRE_INST, pad: 0.4, perc: 'drive' }, [...FIRE_T, ...FIRE_U].map(([ch, tune, under]) => fire(ch, tune, under))],
+    [{ u: 0.16, inst: FIRE_INST, pad: 0.5, perc: 'drive' }, [...FIRE_V, ...FIRE_V2].map(([ch, tune, under]) => fire(ch, tune, under))],
+    [{ u: 0.15, inst: FIRE_INST, pad: 0.6, perc: 'drive' }, [...FIRE_T, ...FIRE_U].map(([ch, tune, under]) => fire(ch, tune, under, true))],
+    [{ u: 0.14, inst: FIRE_INST, pad: 0.7, perc: 'drive' }, [...FIRE_V, ...FIRE_W].map(([ch, tune, under]) => fire(ch, tune, under, true))],
+    [{ u: 0.13, inst: FIRE_INST, pad: 0.7, perc: 'drive' }, FIRE_T.map(([ch, , under], i) => fire(ch, FIRE_T2[i], under, true))],
+    // Závěr: kolo se na dominantě zadrhne a zpomalí, poslední akord dlouho doznívá.
+    [{ u: 0.15, inst: FIRE_INST, pad: 0.9, perc: 'drive' }, [fire('A:16', 'e5:3 a5:3 c#6:2 e6:8', 'c#5:16', true)]],
+    [{ u: 0.19, inst: FIRE_INST, pad: 1, perc: 'heart' }, [fire('A:16', 'e6:8 c#6:8', 'e5:16')]],
+    [{ u: 0.24, inst: FIRE_INST, pad: 1 }, [
+      ['Dm:16', 'd2:16', 'a4:16', 'f4:16', 'd6:16', 'a4:16', 'd5:2 a4:2 f5:2 a5:10'],
+      ['Dm:16', 'r:8 d2:8', REST, REST, 'd5:16', 'f4:16', REST],
+    ]],
+  ],
 }
 
 const SEASON_DEFS: Record<SeasonName, ScoreDef> = { spring: SPRING, summer: SUMMER, autumn: AUTUMN, winter: WINTER }
 let scores: Score[] | null = null
-function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), buildScore(BEAR_SLEEP), buildScore(OPENING), elegyScore()]) }
+function allScores(): Score[] { return (scores ??= [...Object.values(SEASON_DEFS).map(buildScore), buildScore(BEAR_SLEEP), buildScore(OPENING), elegyScore(), { ...buildScore(TRACKS), gain: 1.5 }, { ...buildScore(HUNT), gain: 1.15 }, { ...buildScore(GLOW), gain: 1.5 }, { ...buildScore(FIRE), gain: 1.1 }]) }
 
 /** Psané skladby s délkou ve vteřinách (pro testy a ladění). */
 export function scoreList(): { name: string; seconds: number; notes: number }[] {

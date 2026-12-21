@@ -45,23 +45,41 @@ const hField = (x, y, w, h, a, b, vertical) => (c) => {
 const hHut = (c, x, y, roof, roofD) => hHouse(c, x, y, 14, 8, 8, roof, roofD)
 const hSheep = (c, x, y, flip) => { c.rect(x, y, 6, 4, "w"); c.rect(x + 1, y - 1, 4, 1, "w"); c.hline(x, y + 3, 6, "W"); c.rect(flip ? x - 2 : x + 6, y, 2, 3, "E"); c.px(x + 1, y + 4, "E"); c.px(x + 4, y + 4, "E") }
 const hLog = (c, x, y) => { c.rect(x, y, 8, 5, "l"); c.hline(x, y, 8, "L"); c.hline(x, y + 4, 8, "b"); c.rect(x + 6, y + 1, 2, 3, "L"); c.px(x + 7, y + 2, "b") }
-const hFence = (c, pts, gap) => {
+// `winter`: tmavé mokré dřevo, jedna žerď a špetka sněhu na kůlech (víc bílé by se pletlo s ovcemi)
+const hFence = (c, pts, gap, winter = false) => {
   for (let i = 0; i < pts.length; i++) {
     const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length]
-    if (i !== gap) { c.line(x0, y0 - 2, x1, y1 - 2, "L"); c.line(x0, y0, x1, y1, "l") }
+    if (i !== gap) { c.line(x0, y0 - 2, x1, y1 - 2, winter ? "B" : "L"); if (!winter) c.line(x0, y0, x1, y1, "l") }
   }
-  for (const [x, y] of pts) { c.rect(x, y - 4, 2, 6, "b"); c.px(x, y - 4, "L") }
+  for (const [x, y] of pts) { c.rect(x, y - 4, 2, 6, winter ? "E" : "b"); c.px(x, y - 4, winter ? "W" : "L") }
+}
+// Sníh navrch: v každém sloupci výřezu zbělá prvních `n` bodů kresby odshora (poslední z nich do modrého stínu).
+const snowTop = (c, x0, y0, x1, y1, n = 2) => {
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!c.is(x, y, ".")) { for (let k = 0; k < n; k++) c.px(x, y + k, k === n - 1 && n > 1 ? "W" : "w"); break }
 }
 
-// Farma 1: chalupa, kupka sena a tři záhony.
-tallH("ih_farm_1",
-  [hField(14, 66, 18, 12, "q", "p", false), hField(34, 64, 18, 10, "m", "G", true), hField(24, 80, 20, 8, "p", "P", false)],
-  (c) => { hHut(c, 24, 58, "s", "Z"); hHay(c, 14, 56) })
-// Farma 2: dlouhý lán, zelinářská zahrada a stodola stranou.
-tallH("ih_farm_2",
-  [hField(10, 70, 26, 8, "p", "P", false), hField(12, 80, 18, 7, "q", "j", false), hField(38, 72, 12, 14, "m", "n", true),
-    (c) => { for (const [x, y] of [[40, 60], [46, 62], [43, 66]]) { c.rect(x, y, 3, 3, "G"); c.px(x, y, "h"); c.px(x + 2, y + 2, "H") } }],
-  (c) => { hHut(c, 12, 62, "l", "b"); hHay(c, 30, 60); hHay(c, 34, 56) })
+// Farma: drnová nora hospodáře (travnatá kupa s kulatými dvířky, okénkem a komínkem) na kraji zoraného pole, které
+// zabírá většinu políčka (`farmField` ve features.px.js). Obě podoby mají stejnou stavbu i obrys, liší se drobnostmi.
+// `winter`: zmrzlý tmavý drn, na temeni sněhová čepice se zubatým okrajem (vpravo v modrém stínu), z komínku se kouří.
+const hBurrow = (c, cx, yb, winter = false) => {
+  const rx = 15, ry = 13   // nora je dominanta pole, ne drobnost vedle obilí
+  zDome(c, cx, yb, rx, ry, ...(winter ? ["b", "B", "E"] : ["m", "g", "G"]))     // v zimě holá zmrzlá hlína, žádná zeleň
+  if (winter) {
+    zSnowCap(c, cx, yb, rx, ry)
+    c.hline(cx + 5, yb - 19, 5, "w"); c.px(cx + 8, yb - 22, "#cdd6e6c0"); c.px(cx + 9, yb - 24, "#cdd6e6a0"); c.px(cx + 9, yb - 25, "#cdd6e680")
+  } else for (const [x, y] of [[-7, -10], [-1, -13], [5, -11], [10, -7], [-11, -5]]) { c.px(cx + x, yb + y, "h"); c.px(cx + x + 1, yb + y - 1, "h") }
+  c.rect(cx + 6, yb - 17, 3, 6, "t"); c.vline(cx + 6, yb - 17, 6, "u"); c.hline(cx + 5, yb - 18, 5, "T")              // komínek
+  zDome(c, cx, yb, 6, 9, "L", "l", "b"); zDome(c, cx, yb, 4.5, 7.5, "E", "E", "E")                                   // dvířka v rámu
+  c.rect(cx - 3, yb - 5, 6, 6, "l"); c.vline(cx - 3, yb - 5, 6, "L"); c.px(cx + 1, yb - 2, "y"); c.hline(cx - 3, yb, 6, "b")
+  c.rect(cx - 12, yb - 6, 4, 4, "y"); c.px(cx - 12, yb - 6, "x"); c.vline(cx - 10, yb - 6, 4, "B"); c.hline(cx - 13, yb - 2, 6, "L")  // okénko
+}
+const hSack = (c, x, y) => { c.rect(x, y + 1, 5, 6, "s"); c.rect(x + 1, y, 3, 1, "S"); c.vline(x, y + 1, 5, "z"); c.rect(x + 3, y + 3, 2, 4, "S"); c.px(x + 2, y + 1, "b") }
+const hBasket = (c, x, y, a, b) => { c.rect(x, y + 2, 7, 4, "l"); c.hline(x, y + 2, 7, "L"); c.rect(x + 5, y + 3, 2, 3, "b"); c.px(x + 1, y + 1, a); c.px(x + 3, y + 1, b); c.px(x + 5, y + 1, a); c.px(x + 2, y, b); c.px(x + 4, y, a) }
+tallH("ih_farm_1", [farmField(2, 1)], (c) => { hBurrow(c, 40, 62); hHay(c, 15, 54) })
+tallH("ih_farm_2", [farmField(2, 2)], (c) => { hBurrow(c, 40, 62); hSack(c, 14, 54); hSack(c, 19, 56) })
+// Zima kreslená ručně (hra bere `<jméno>_winter`, když existuje): strniště pod sněhem, nora pod čepicí, zásoby pod sněhem.
+tallH("ih_farm_winter_1", [farmField(2, 1, true)], (c) => { hBurrow(c, 40, 62, true); hLog(c, 7, 58); hLog(c, 15, 58); hLog(c, 11, 53); snowTop(c, 7, 50, 23, 60) })
+tallH("ih_farm_winter_2", [farmField(2, 2, true)], (c) => { hBurrow(c, 40, 62, true); hLog(c, 8, 58); hCrate(c, 17, 57); snowTop(c, 8, 54, 23, 60) })
 
 // Důl 1: skalka se vstupem do štoly, výdřevou a vozíkem rudy.
 tallH("ih_mine_1", [], (c) => {
@@ -95,6 +113,35 @@ tallH("ih_pasture_2", [(c) => { c.rect(15, 58, 30, 20, "m"); c.rect(17, 60, 12, 
   hHay(c, 18, 68); hSheep(c, 30, 70, false)
 })
 
+// Zimní ohrady: kruh plotu na ušlapaném sněhu. Plot je kreslený do země bez obrysu (tenký a vzdušný), obrys mají jen
+// zvířata a krmelec – ohrada je tak na bílé zemi vidět jako ohrada, ne jako tmavá hrouda.
+const hPenW = (pts, gap, mud) => (c) => {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length + 1, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length + 1
+  c.poly(pts.flatMap(([x, y]) => [x + 1, y + 1]), "u"); c.ellipse(cx - 3, cy - 2, 11, 5, "W")
+  for (const [x, y, k] of mud) { c.rect(x, y, 3, 2, k); c.px(x + 3, y + 1, k) }
+  hFence(c, pts.map(([x, y]) => [x + 1, y + 1]), gap, true)
+}
+const hSheepW = (c, x, y, flip) => { c.rect(x, y, 8, 5, "w"); c.rect(x + 1, y - 1, 6, 1, "w"); c.hline(x, y + 4, 8, "W"); c.rect(flip ? x - 3 : x + 8, y, 3, 4, "E"); c.px(flip ? x - 3 : x + 10, y + 1, "w"); for (const lx of [x + 1, x + 6]) c.vline(lx, y + 5, 2, "E") }
+{
+  const ring = []
+  for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * Math.PI * 2; ring.push([Math.round(30 + Math.cos(a) * 22), Math.round(69 + Math.sin(a) * 13)]) }
+  tallH("ih_pasture_winter_1", [hPenW(ring, 2, [[20, 74, "b"], [38, 64, "b"], [42, 76, "t"], [26, 62, "t"]])], (c) => { hSheepW(c, 18, 63, false); hSheepW(c, 34, 71, true); hLog(c, 40, 60); snowTop(c, 40, 58, 48, 64, 1) })
+  tallH("ih_pasture_winter_2", [hPenW([[9, 58], [30, 56], [51, 58], [52, 69], [51, 81], [30, 83], [9, 81], [8, 69]], 5, [[24, 76, "b"], [40, 66, "b"], [16, 64, "t"]])], (c) => {
+    c.rect(34, 60, 10, 4, "B"); c.hline(34, 60, 10, "b"); c.hline(35, 61, 8, "W")
+    hSheepW(c, 16, 68, false); hSheepW(c, 36, 73, true)
+  })
+}
+// Zimní loviště: po ledě se nepluje – bouda rybářů se sněhem na střeše, vysekaná díra s prutem, u druhé podoby sáně s úlovkem.
+const hIceHut = (c, x, yb) => {
+  c.rect(x, yb - 10, 16, 10, "b"); c.rect(x + 12, yb - 10, 4, 10, "B"); for (let k = 3; k < 12; k += 3) c.vline(x + k, yb - 10, 10, "B"); c.hline(x, yb - 1, 16, "E")
+  c.rect(x + 5, yb - 7, 4, 7, "E"); c.vline(x + 5, yb - 7, 7, "l"); c.px(x + 8, yb - 4, "y")
+  c.poly([x - 2, yb - 10, x + 8, yb - 18, x + 18, yb - 10], "w"); c.poly([x + 8, yb - 18, x + 18, yb - 10, x + 10, yb - 10], "W"); c.hline(x - 2, yb - 10, 20, "u")
+  c.rect(x + 12, yb - 20, 2, 5, "T"); c.hline(x + 12, yb - 21, 2, "w"); c.px(x + 13, yb - 24, "#cdd6e6b0"); c.px(x + 14, yb - 26, "#cdd6e680")
+}
+const hIceHole = (x, y) => (c) => { c.ellipse(x, y, 7, 3, "#6485b0"); c.ellipse(x, y, 5, 2, "O"); c.hline(x - 2, y, 4, "7"); c.px(x - 7, y - 2, "#eef4fc"); c.px(x + 6, y + 2, "#eef4fc"); c.hline(x + 5, y - 3, 3, "#eef4fc") }
+tallH("ih_fishery_winter_1", [hIceHole(45, 77)], (c) => { hIceHut(c, 14, 74); c.line(36, 62, 43, 70, "B"); c.vline(43, 70, 5, "u"); c.rect(33, 73, 5, 2, "a"); c.px(32, 73, "r"); c.px(36, 73, "y") })
+tallH("ih_fishery_winter_2", [hIceHole(18, 79)], (c) => { hIceHut(c, 26, 72); c.rect(8, 66, 12, 3, "l"); c.hline(8, 66, 12, "L"); c.hline(7, 70, 14, "B"); c.px(6, 69, "B"); c.vline(10, 69, 1, "b"); c.vline(17, 69, 1, "b"); c.rect(10, 64, 4, 2, "a"); c.px(14, 64, "y"); c.rect(15, 63, 4, 3, "s") })
+
 // Pila 1: hranice klád, pařez se sekerou a štípané dříví.
 tallH("ih_lumber_1", [(c) => { c.ellipse(30, 78, 14, 4, "#1a142630") }], (c) => {
   hLog(c, 16, 70); hLog(c, 25, 70); hLog(c, 20, 64)
@@ -110,18 +157,26 @@ tallH("ih_lumber_2", [(c) => { c.ellipse(30, 80, 15, 4, "#1a142630") }], (c) => 
   c.line(40, 70, 44, 78, "b"); c.line(48, 70, 44, 78, "b"); hLog(c, 39, 66)
 })
 
-// Trhová ves 1: domek a krám s pruhovanou plachtou.
-tallH("ih_village_1", [(c) => { c.ellipse(30, 78, 16, 6, "S"); c.ellipse(28, 77, 10, 3, "s") }], (c) => {
-  hHut(c, 28, 66, "r", "R")
-  c.rect(14, 62, 12, 4, "r"); for (let x = 15; x < 26; x += 4) c.rect(x, 62, 2, 4, "w")
-  c.rect(14, 66, 2, 9, "b"); c.rect(24, 66, 2, 9, "b"); c.rect(16, 70, 8, 4, "y"); c.hline(16, 70, 8, "x"); c.px(18, 71, "r"); c.px(21, 72, "g")
-  hCrate(c, 38, 72); hJar(c, 46, 74)
-})
-// Trhová ves 2: dva domky kolem studny.
-tallH("ih_village_2", [(c) => { c.ellipse(30, 78, 17, 6, "S"); c.ellipse(32, 78, 9, 3, "s") }], (c) => {
-  hHut(c, 12, 68, "r", "R"); hHut(c, 34, 64, "a", "r")
-  hWell(c, 26, 72); hJar(c, 44, 78)
-})
+// Trhová ves: dva krámky pod klobouky hub – velký červený s pultem a menší hnědý – na ušlapaném plácku, mezi nimi
+// šňůra praporků. Obě podoby mají stejnou stavbu i obrys, liší se zbožím (bedna a džbán, nebo košíky a pytel).
+const hShroom = (c, cx, yb, sw, sh, rx, ry, lite, mid, dark, dots) => {
+  c.rect(cx - sw / 2, yb - sh, sw, sh, "z"); c.rect(cx + sw / 2 - 2, yb - sh, 2, sh, "s"); c.hline(cx - sw / 2, yb - 1, sw, "S")
+  zDome(c, cx, yb - sh + 1, rx, ry, lite, mid, dark); c.hline(Math.ceil(cx - rx + 1), yb - sh + 1, Math.floor(rx * 2 - 2), dark)
+  for (const [x, y] of dots) { c.rect(cx + x, yb - sh + y, 2, 2, "w"); c.px(cx + x + 1, yb - sh + y + 1, "W") }
+}
+const hVillage = (v) => (c) => {
+  hShroom(c, 21, 72, 10, 12, 13, 10, "a", "r", "R", [[-8, -4], [-2, -8], [5, -5], [1, -3]])
+  c.rect(18, 64, 6, 4, "E"); c.hline(17, 68, 8, "L"); c.hline(17, 69, 8, "b"); c.px(19, 67, "y"); c.px(21, 67, "a"); c.px(22, 66, "g")   // pult se zbožím
+  hShroom(c, 43, 68, 8, 9, 9, 7, "L", "l", "b", [[-5, -3], [2, -5]])
+  c.rect(41, 62, 4, 6, "E"); c.px(42, 64, "y")
+  // šňůra praporků mezi krámky
+  c.line(31, 55, 36, 58, "E"); for (const [x, y, k] of [[32, 56, "y"], [34, 58, "d"], [36, 59, "r"]]) { c.px(x, y, k); c.px(x, y + 1, k) }
+  if (v === 1) { hCrate(c, 30, 72); hJar(c, 50, 72); c.rect(8, 73, 4, 3, "l"); c.hline(8, 73, 4, "L") }
+  else { hBasket(c, 29, 72, "y", "a"); hSack(c, 50, 70); hBasket(c, 6, 71, "r", "g") }
+}
+const hMarket = (c) => { c.ellipse(32, 76, 24, 11, "S"); c.ellipse(29, 75, 16, 6, "s"); for (const [x, y] of [[14, 78], [40, 82], [48, 73], [24, 84]]) c.px(x, y, "Z") }
+tallH("ih_village_1", [hMarket], hVillage(1))
+tallH("ih_village_2", [hMarket], hVillage(2))
 
 // Loviště 1: rybářský člun s plachtou a plováky sítě.
 tallH("ih_fishery_1", [], (c) => {
@@ -178,11 +233,11 @@ const hBare = (w, h, wind) => (c) => {
   const br = (x, y, ang, len, d, id) => {
     const x2 = x + Math.cos(ang) * len, y2 = y - Math.sin(ang) * len
     const X1 = Math.round(x) + sway(y), X2 = Math.round(x2) + sway(y2)
-    c.line(X1, Math.round(y), X2, Math.round(y2), d === 0 ? "B" : "E", d === 0 ? 2 : 1)
+    c.line(X1, Math.round(y), X2, Math.round(y2), d === 0 ? "B" : "E", d <= 1 ? 2 : 1)   // méně větví, zato silných: z dálky koruna, ne zrnění
     // sníh leží na horní straně šikmých větví a na jejich koncích
     if (d >= 1) snow.push([Math.round((X1 + X2) / 2), Math.round((y + y2) / 2) - 1, "W"])
-    if (d >= 2) snow.push([X2, Math.round(y2) - 1, "w"], [X2 + (Math.cos(ang) < 0 ? 1 : -1), Math.round(y2) - 1, "w"])
-    if (d >= 3 || len < 2.2) return
+    if (d >= 2) snow.push([X2, Math.round(y2) - 1, "w"], [X2 + (Math.cos(ang) < 0 ? 1 : -1), Math.round(y2) - 1, "w"], [X2 + (Math.cos(ang) < 0 ? 2 : -2), Math.round(y2), "W"])
+    if (d >= 2 || len < 2.2) return
     const spread = 0.5 + hash2(id, w, 3) * 0.22
     br(x2, y2, ang + spread, len * 0.74, d + 1, id * 3 + 1)
     br(x2, y2, ang - spread * 0.95, len * 0.72, d + 1, id * 3 + 2)
@@ -197,17 +252,7 @@ const hBare = (w, h, wind) => (c) => {
 for (const [name, w, h] of [["rb", 18, 20], ["r2b", 14, 16]]) for (const wind of [0, 1])
   sprite(`trh_${name}${wind ? "_w" : ""}`, { w: w + 4, h: h + 2 }, hBare(w, h, wind))
 
-// ---- hory: stejná stavba štítu jako u původních, jen na dvojnásobné mřížce – hrany, sníh a vrstvy skály vyjdou jemnější
-tallH("fh_mountain_1", [], (c) => {
-  peak(c, 42, 30, 28, 58, 80, 12)
-  peak(c, 22, 6, 0, 48, 84, 24)
-  c.rect(6, 82, 6, 4, "t"); c.rect(6, 82, 3, 1, "u"); c.rect(46, 82, 8, 4, "T"); c.rect(46, 82, 4, 1, "t")
-})
-tallH("fh_mountain_2", [], (c) => {
-  peak(c, 12, 32, 0, 26, 78, 12)
-  peak(c, 38, 4, 12, 58, 82, 24)
-  peak(c, 18, 52, 6, 34, 86, 8)
-})
+// Hory v jemné podobě (`fh_mountain_*`) vznikají spolu s hrubými v terrain.px.js z modelu v hory.px.js.
 
 // ---- řeky: stejný vzorec jako u původních (art/overlays.px.js), jen vzorkovaný po půl bodu – břehy a odlesky vyjdou hladší
 for (let i = 0; i < 6; i++) {
@@ -258,9 +303,10 @@ const hSunPlants = {
     c.rect(x - 3, y + 5, 3, 1, "Z"); c.px(x - 3, y + 6, "Y")
   },
   // zima: jen pahýl po sklizni
-  _winter: (c, x, y) => { if ((x + y) % 3) { c.vline(x, y + 5, 3, "b"); c.px(x + 1, y + 7, "B"); c.px(x, y + 5, "l") } },
+  // zima: zlámaný suchý stonek se špetkou sněhu, sem tam i uschlá hlava
+  _winter: (c, x, y) => { c.vline(x, y + 2, 6, "l"); c.vline(x + 1, y + 3, 5, "b"); c.px(x, y + 1, "w"); c.px(x + 1, y + 2, "W"); if ((x + y) % 3 === 0) { c.rect(x + 1, y, 3, 3, "B"); c.hline(x + 1, y - 1, 3, "w") } },
 }
-const hSunSoils = { "": ["b", "B", "l"], _spring: ["b", "B", "l"], _autumn: ["l", "b", "L"], _winter: ["w", "W", "w"] }
+const hSunSoils = { "": ["b", "B", "l"], _spring: ["b", "B", "l"], _autumn: ["l", "b", "L"], _winter: ["B", "E", "B"] }
 for (const sn of Object.keys(hSunPlants)) for (const v of [1, 2]) {
   sprite(`ih_sunflower${sn}_${v}`, { w: 64, h: 96 }, clip(inHexT2, hSunSoil(...hSunSoils[sn]),
     (c) => {

@@ -1,10 +1,11 @@
 // Vykreslení mapy v Phaseru: terén, města, jednotky, mlha války, zvýraznění a animace událostí.
+import { marvelSites } from '../game/marvel.ts'
 import Phaser from 'phaser'
 import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
-import { tileYield, iceBound, atWar, engineCovered, slotOf, hasRoad, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, unitAsleep, seasonOf, isWinter, isIce, isOpenWater, recommendJob, pathMap, maxMoves, neighbors } from '../game/rules.ts'
+import { tileYield, iceBound, atWar, engineCovered, slotOf, hasRoad, bridged, idx, inMap, isCivilian, isNaval, resourceVisible, isEmbarked, pendingPromos, upgradeBlock, upgradeTarget, kin, unitAsleep, seasonOf, isWinter, isIce, isOpenWater, recommendJob, pathMap, maxMoves, neighbors } from '../game/rules.ts'
 
 import { barbId, type GameEvent, type GameState, type Unit } from '../game/types.ts'
 
@@ -33,6 +34,8 @@ import { seasonFlush, seasonKey, type SeasonId } from './seasonArt.ts'
 
 import * as textures from './textures.ts'
 import * as unitAnim from './unitAnim.ts'
+import { addTilt, type TiltFx } from './tilt.ts'
+import { pad, rowMag, standScale, toScreen, toSource } from './tiltMath.ts'
 import { A, D_FOG, seaBorder, hash01, WATER_RANK, DECALS, EDGE_ENDS } from './mapData.ts'
 
 
@@ -52,8 +55,19 @@ export interface MapHost {
   onUnitHit?(id: number, hp: number): void
 }
 
-export interface UnitView { /** Vločka u plavidla zamrzlého v ledu. */ ice?: Phaser.GameObjects.Image; /** Zimní spánek medvědů: tři stoupající „z“ a pomalý dech ležící jednotky. */ zzz?: Phaser.GameObjects.Image[]; nap?: Phaser.Time.TimerEvent; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; /** Má na jeden krok zavřené oči (mrknutí). */ blink?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
+export interface UnitView { /** Vločka u plavidla zamrzlého v ledu. */ ice?: Phaser.GameObjects.Image; /** Zimní spánek medvědů: tři stoupající „z“ a pomalý dech ležící jednotky. */ zzz?: Phaser.GameObjects.Image[]; nap?: Phaser.Time.TimerEvent; /** Odznak role a pod ním dostřel nebo rychlost. */ role?: Phaser.GameObjects.Image; pips?: Phaser.GameObjects.Image; /** O kolik je postava zvednutá nad zem (sova nad vodou). */ lift?: number; /** Zvířecí druh jednotky, která umí drobné výjevy (jen ve zvířecím světě). */ kin?: string; /** Právě běží drobný výjev. */ gagging?: boolean; /** Má na jeden krok zavřené oči (mrknutí). */ blink?: boolean; foe?: Phaser.GameObjects.Ellipse; fort?: Phaser.GameObjects.Image; rank?: Phaser.GameObjects.Image; promo?: Phaser.GameObjects.Image; up?: Phaser.GameObjects.Image; extra?: Phaser.GameObjects.Image[]; c: Phaser.GameObjects.Container; spr: Phaser.GameObjects.Image; /** Špejle pod figurkou, vidět jen v leporelu. */ stick: Phaser.GameObjects.Rectangle; bar: Phaser.GameObjects.Rectangle; barBg: Phaser.GameObjects.Rectangle; key: string; /** Pluje (loď nebo naloděná jednotka): houpe se na vlnách. */ afloat?: boolean; work?: Phaser.Tweens.Tween; tool?: Phaser.GameObjects.Image; job?: string }
 
+/** Kde má figurka nohy (a stín) pod středem pole. */
+const FEET = 9
+/** Posuny čtyř siluet bílého okraje. */
+const EDGE = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+/** Lampa nad stolem: kde v obrazu kamery stojí její pata (0–1, mimo rozsah = za okrajem obrazovky) a jak vysoko visí (ve výškách obrazovky). */
+const LAMP = [0.36, -0.3, 0.5]
+/** Nejdelší stín v násobcích výšky věci. */
+const SHADOW_MAX = 1.25
+const SHADOW_PX = 13
+/** Tloušťka jedné vrstvy lepenky (země nad vodou, kopec nad zemí) v bodech světa. */
+const LAYER = 3.5
 
 export class MapScene extends Phaser.Scene {
   host!: MapHost
@@ -104,6 +118,33 @@ export class MapScene extends Phaser.Scene {
   /** Dvě vrstvy měkkých vln, které se pomalu posouvají přes moře proti sobě. */
   private shimmer: Phaser.GameObjects.TileSprite[] = []
   /** Mřížka: orámování hexů přes celou mapu; zapíná se v nastavení. */
+  tilted = (() => { try { return localStorage.getItem('stary-dub-tilt') === '1' } catch { return false } })()
+  /** Síla náklonu 0–1, mezi krajními hodnotami jen během přepínání. */
+  tilt = 0
+  private tiltFx?: TiltFx
+  private stood: [UnitView, number, number, number, number, number, boolean, number][] = []
+  /** Otočení desky v radiánech (plynulé) a cíl, ke kterému se točí. */
+  turn = 0
+  private turnTo = 0
+  private paper = new WeakMap<UnitView, { x: number; y: number; a: number; va: number; flip: boolean; turn: number }>()
+  private pool: Phaser.GameObjects.Image[] = []
+  private lent = 0
+  private shades: { c: Phaser.GameObjects.Container; im: Phaser.GameObjects.Image }[] = []
+  private shaded = 0
+  private bases = new Map<string, { x: number; y: number }>()
+  private baseCanvas?: HTMLCanvasElement
+  private board?: Phaser.GameObjects.Graphics
+  private table?: Phaser.GameObjects.TileSprite
+  private boardSize: [number, number] = [0, 0]
+  private seaEdge = 0x1b2c63
+  private boardTurn = NaN
+  /** Vrstva země v leporelu: stín na vodě, tmavý bok a světlá hrana lepenky. */
+  private coast: Phaser.GameObjects.Image[] = []
+  /** Kde na desce stojí pata lampy a jak vysoko lampa visí (v bodech světa); počítá se každý snímek. */
+  private lamp = [0, 0, 1]
+  private lastLook: [number, number] = [0, 0]
+  private stoodArt: [Phaser.GameObjects.Image, number, number, number, number, number, number][] = []
+  private swapped: [Phaser.GameObjects.Image, string, string, number, number][] = []
   grid = (() => { try { return localStorage.getItem('stary-dub-grid') === '1' } catch { return false } })()
   private gridLayer?: Phaser.GameObjects.Image
   private gridKey = ''
@@ -272,6 +313,325 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** Leporelo: deska se nakloní a figurky se na ní postaví. Přepnutí je plynulé. */
+  setTilted(on: boolean): void {
+    this.tilted = on
+    if (this.ready && this.host?.state) this.syncGrid()
+    try { localStorage.setItem('stary-dub-tilt', on ? '1' : '0') } catch { /* nic */ }
+    this.tweens.add({ targets: this, tilt: on ? 1 : 0, duration: this.calm ? 0 : 900, ease: 'Sine.easeInOut' })
+    if (!on) { this.turn = Phaser.Math.Angle.Wrap(this.turn); this.turnTo = 0; this.tweens.add({ targets: this, turn: 0, duration: this.calm ? 0 : 600, ease: 'Sine.easeInOut' }) }
+  }
+
+  /** Bod světa pod ukazatelem; v leporelu se nejdřív vrátí náklon a otočení obrazu. */
+  /** Čtyři rohy obrazovky ve světě (vlevo nahoře, vpravo nahoře, vpravo dole, vlevo dole): v leporelu je záběr lichoběžník a může být otočený. Pro rámeček na minimapě. */
+  viewQuad(): [number, number][] {
+    const v = this.viewRect
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => {
+      const [u, w] = toSource(x, y, this.tilt), [dx, dy] = this.panBy((u - 0.5) * v.width, (w - 0.5) * v.height)
+      return [v.centerX + dx, v.centerY + dy]
+    })
+  }
+
+  private worldOf(p: Phaser.Input.Pointer): [number, number] {
+    if (!this.tilt && !this.turn) return [p.worldX, p.worldY]
+    const v = this.viewRect, [u, w] = toSource(p.x / this.scale.width, p.y / this.scale.height, this.tilt)
+    const [dx, dy] = this.panBy((u - 0.5) * v.width, (w - 0.5) * v.height)
+    return [v.centerX + dx, v.centerY + dy]
+  }
+
+  /**
+   * Kamera v leporelu přesahuje okraje obrazovky, aby náklon měl z čeho brát vzdálené řady. Střed záběru zůstává na místě:
+   * se změnou velikosti kamery se o stejný kus posune i scroll.
+   */
+  private fitCamera(): void {
+    const cam = this.cameras.main, W = this.scale.width, H = this.scale.height
+    const [fx, fy] = this.tilt ? pad(1) : [0, 0], px = Math.ceil(fx * W), py = Math.ceil(fy * H)
+    if (cam.x !== -px || cam.y !== -py || cam.width !== W + 2 * px || cam.height !== H + 2 * py) {
+      const dx = -px - cam.x, dy = -py - cam.y
+      cam.setViewport(-px, -py, W + 2 * px, H + 2 * py)
+      cam.setScroll(cam.scrollX + dx, cam.scrollY + dy)
+    }
+    if (this.tiltFx) {
+      this.tiltFx.rect = [px / cam.width, py / cam.height, W / cam.width, H / cam.height]
+      this.tiltFx.texel = [1 / cam.width, 1 / cam.height]
+    }
+  }
+
+  /** Otočí desku o šestinu kruhu (`dir` ±1); jen v leporelu, kde věci stojí a zůstávají čelem k oku. */
+  setTurn(dir: number): void {
+    if (!this.tilted) return
+    this.turnTo += dir * Math.PI / 3
+    this.tweens.add({ targets: this, turn: this.turnTo, duration: this.calm ? 0 : 450, ease: 'Sine.easeInOut' })
+  }
+
+  /** Bod světa → bod obrazu kamery před náklonem (0–1), včetně otočení desky. */
+  private srcOf(wx: number, wy: number): [number, number] {
+    const v = this.viewRect, c = Math.cos(this.turn), s = Math.sin(this.turn), dx = wx - v.centerX, dy = wy - v.centerY
+    return [0.5 + (dx * c - dy * s) / v.width, 0.5 + (dx * s + dy * c) / v.height]
+  }
+  /** Posun po obrazovce → posun ve světě (deska může být otočená). */
+  private panBy(dx: number, dy: number): [number, number] {
+    const c = Math.cos(this.turn), s = Math.sin(this.turn)
+    return [dx * c + dy * s, -dx * s + dy * c]
+  }
+
+  /**
+   * Po kroku hry a před řazením a vykreslením postaví vše, co stojí, kolmo k oku (natáhne od paty proti zploštění desky,
+   * otočí proti otočení desky, seřadí podle toho, co je vpředu); po vykreslení `unstand` všechno vrátí – animace ani pravidla o leporelu nevědí.
+   */
+  private stand(): void {
+    this.unstand()
+    if (this.tiltFx) { this.tiltFx.t = this.tilt; this.tiltFx.active = this.tilt > 0 }
+    this.board?.setVisible(this.tilt > 0); this.table?.setVisible(this.tilt > 0)
+    for (const o of this.coast) o.setVisible(this.tilt > 0)
+    this.cropFog()
+    if (this.tilt > 0 && this.board && this.boardTurn !== this.turn) this.drawBoard()
+    this.fitCamera()
+    this.cameras.main.setRotation(this.turn)
+    if (this.tilt !== this.lastLook[0] || this.turn !== this.lastLook[1]) { this.lastLook = [this.tilt, this.turn]; document.documentElement.style.setProperty('--turn', -this.turn + 'rad'); this.host?.onCameraMove() } // popisky sídel a táborů jedou s deskou
+    if (!this.tilt || !this.host?.state) return
+    // Výjimka před vykreslením by zastavila celou smyčku hry, proto se leporelo při chybě samo vypne.
+    try { this.standAll() } catch (e) { console.error(e); this.tilt = this.turn = this.turnTo = 0; this.tilted = false }
+  }
+  private standAll(): void {
+    const view = this.viewRect, t = this.tilt, turn = this.turn, dt = Math.min(50, this.game.loop.delta)
+    const cs = Math.cos(turn), sn = Math.sin(turn)
+    // hloubka podle toho, jak blízko oku věc stojí (jen na otočené desce; rovná si nechává řazení po řadách)
+    // Rozkládání: při zapnutí se věci nezvednou naráz, vlna jde od vzdáleného okraje k oku a každá věc lehce přestřelí a dosedne.
+    const py = pad(1)[1]
+    const rise = (v: number) => 1 + (standScale(v, t) - 1) * Phaser.Math.Easing.Back.Out(Phaser.Math.Clamp(t * 1.7 - 0.7 * (v + py) / (1 + 2 * py), 0, 1))
+    // Lampa visí pevně nad stolem za severním okrajem desky: stíny patří k desce a při jejím otáčení se otáčejí s ní
+    // (z druhé strany stolu padají od oka pryč).
+    const [bw, bh] = this.boardSize
+    this.lamp = [bw * LAMP[0], bh * LAMP[1], bh * LAMP[2]]
+    // směr od lampy v místě záběru: tam padá stín vrstev; světlo na obrazovce (filtr) leží směrem k lampě
+    const adx = view.centerX - this.lamp[0], ady = view.centerY - this.lamp[1], al = Math.hypot(adx, ady) || 1, ax = adx / al, ay = ady / al
+    if (this.tiltFx) this.tiltFx.light = [0.5 - (ax * cs - ay * sn) * 0.2, 0.42 - (ax * sn + ay * cs) * 0.16]
+    // Vrstvy papíru: bok vrstvy je vidět směrem k oku, stín padá od lampy.
+    const [nx, ny] = this.panBy(0, 1), [ex, ey] = this.panBy(1, 0)
+    const [wx0, wy0, wx1, wy1] = [nx * LAYER + ax * 3, ny * LAYER + ay * 3, nx * LAYER, ny * LAYER].map(v => v * t)
+    this.coast[0]?.setPosition(wx0, wy0); this.coast[2]?.setPosition(wx0, wy0); this.coast[1]?.setPosition(wx1, wy1); this.coast[3]?.setPosition(wx1, wy1)
+    const feet: number[] = []
+    const front = (v: number, frac: number) => 20000 + v * view.height * 10 / ROW_H + frac
+    for (const v of this.units.values()) {
+      if (!v.c.visible) continue
+      const c = v.c, spr = v.spr
+      this.stood.push([v, c.x, c.y, c.scaleX, c.scaleY, c.rotation, spr.flipX, c.depth])
+      const [fdx, fdy] = this.panBy(0, FEET * c.scaleY), footX = c.x + fdx, foot = c.y + fdy, sv = this.srcOf(footX, foot)[1], s = rise(sv) // pata je na obrazovce vždy pod středem pole, i na otočené desce
+      this.cast(spr, footX + spr.x * c.scaleX * cs, foot - spr.x * c.scaleX * sn, spr.scaleX * c.scaleX, spr.scaleY * c.scaleY, turn ? 19990 : Math.floor(c.depth / 10) * 10 + 2.6)
+      feet.push(footX * cs - foot * sn, footX * sn + foot * cs)
+      // Papír na špejli: při rozjezdu se zakloní, po zastavení dokývá, při změně směru se otočí kolem špejle.
+      const k = this.paper.get(v) ?? { x: c.x, y: c.y, a: 0, va: 0, flip: spr.flipX, turn: 0 }
+      this.paper.set(v, k)
+      const lean = this.calm ? 0 : Phaser.Math.Clamp(((c.x - k.x) * cs - (c.y - k.y) * sn) / dt * 2.5, -0.25, 0.25)
+      k.x = c.x; k.y = c.y
+      k.va += ((lean - k.a) * 0.00012 - k.va * 0.008) * dt
+      k.a = this.calm ? 0 : k.a + k.va * dt
+      if (spr.flipX !== k.flip) { k.flip = spr.flipX; k.turn = this.calm ? 0 : 1 }
+      if (cs < 0) spr.flipX = !spr.flipX // z druhé strany desky se figurka dívá opačně
+      if (k.turn > 0) {
+        k.turn -= dt / 240
+        if (k.turn > 0.5) spr.flipX = !spr.flipX
+        c.scaleX *= Math.max(0.08, Math.abs(Math.cos(Math.PI * k.turn)))
+      }
+      c.scaleY *= s // natažení proti zploštění desky
+      // nohy zůstanou na místě: figurka se natahuje, naklání i otáčí kolem paty špejle
+      const F = FEET * c.scaleY, a = k.a * t - turn
+      c.rotation += a
+      c.x = footX + F * Math.sin(a)
+      c.y = foot - F * Math.cos(a)
+      if (turn) c.depth = front(sv, c.depth % 10)
+      v.stick.setVisible(true)
+      const rc = Math.cos(c.rotation), rs = Math.sin(c.rotation), lx = spr.x * c.scaleX, ly = spr.y * c.scaleY
+      this.edge(spr, c.x + lx * rc - ly * rs, c.y + lx * rs + ly * rc, spr.scaleX * c.scaleX, spr.scaleY * c.scaleY, c.rotation + spr.rotation, 0.5, 0.5, c.depth - 0.01, t)
+    }
+    // Všechno, co z pole trčí (stromy, hory, sídla, zvěř, obilí), se zvedne od paty pole; země, řeky a cesty zůstanou ležet.
+    const w = this.host.state.W, rows = this.tileDyn.length / w
+    const cam = this.cameras.main, hh = (cam.width * Math.abs(sn) + cam.height * Math.abs(cs)) / 2 / cam.zoom // kamera přesahuje obrazovku a může být otočená
+    const y0 = Math.max(0, Math.floor((view.centerY - hh) / ROW_H) - 2), y1 = Math.min(rows, Math.ceil((view.centerY + hh) / ROW_H) + 2)
+    for (let y = y0; y < y1; y++) {
+      for (let i = y * w; i < (y + 1) * w; i++) for (const list of [this.tileStatic[i], this.tileDyn[i]]) for (const o of (list ?? []) as Phaser.GameObjects.Image[]) {
+        if (o.depth >= D_FOG || !o.visible || !o.frame) continue
+        // Kopec má v leporelu vlastní kresbu (art/leporelo.px.js): tytéž kopule bez namalovaného stínu, které stojí jako ostatní
+        // vystřihovánky a stín jim vrhá lampa. Na jeden snímek se vymění a `unstand` je vrátí.
+        const hill = /^f(h?)_hills_(\d)(_s)?$/.exec(o.frame.name)
+        if (hill) {
+          this.swapped.push([o, o.texture.key, o.frame.name, o.y, o.depth])
+          o.setTexture(`lep_hill${hill[1]}_${hill[2]}${hill[3] ?? ''}`).setDepth(y * 10 + 3)
+        }
+        if (o.depth < y * 10 + 3 || /^anh?_(fish|ripple)/.test(o.frame.name)) continue // ryby a kruhy leží na hladině
+        this.stoodArt.push([o, o.x, o.y, o.scaleY, o.rotation, o.depth, o.alpha])
+        // pata: střed nejnižších neprůhledných bodů kresby – odtud se věc zvedá, otáčí i vrhá stín
+        const base = this.baseOf(o)
+        const bx = o.x + o.displayWidth * ((o.flipX ? 1 - base.x : base.x) - o.originX), by = o.y + o.displayHeight * (base.y - o.originY)
+        // na otočené desce věc drží vůči svému poli stejné místo na obrazovce (jinak by ujela na vzdálený okraj pole a popisky by neseděly)
+        const tcx = (i - y * w) * 32 + (y & 1) * 16 + 16, tcy = y * ROW_H + 16, [px, py2] = this.panBy(bx - tcx, by - tcy), fx = tcx + px, fy = tcy + py2
+        const sv = this.srcOf(fx, fy)[1], s = rise(sv)
+        this.cast(o, fx, fy, o.scaleX, o.scaleY, turn ? 19990 : y * 10 + 2.6)
+        // strom nebo hora těsně před figurkou zprůhlední, ať ji nezakryje
+        if (feet.length && /^trh?_|(^|_)fh?_mountain/.test(o.frame.name)) {
+          const ox = fx * cs - fy * sn, oy = fx * sn + fy * cs
+          for (let k = 0; k < feet.length; k += 2) if (Math.abs(ox - feet[k]) < 13 && oy - feet[k + 1] > 1 && oy - feet[k + 1] < 30) { o.setAlpha(o.alpha * (1 - 0.65 * t)); break }
+        }
+        const rx = o.x - bx, ry = (o.y - by) * s
+        o.setPosition(fx + rx * cs + ry * sn, fy - rx * sn + ry * cs)
+        o.scaleY *= s
+        o.rotation -= turn
+        if (turn) o.depth = front(sv, o.depth - y * 10)
+        this.edge(o, o.x, o.y, o.scaleX, o.scaleY, o.rotation, o.originX, o.originY, o.depth - 0.01, hill || /^trh?_|(^|_)fh?_mountain/.test(o.frame.name) ? 0 : t) // stromy, hory a kopce stojí v hustých shlucích, s okrajem by splývaly v šum
+      }
+    }
+  }
+  /** V leporelu mlha neprozkoumaných polí nesmí přetékat přes hranu desky na stůl: krajní obláčky se oříznou podle desky. */
+  private fogCropped = false
+  private fogEdge?: Phaser.GameObjects.Graphics
+  private cropFog(): void {
+    const on = this.tilt > 0
+    if (!on && !this.fogCropped) return
+    this.fogCropped = on
+    const st = this.host?.state
+    if (!st) return
+    const [bw, bh] = this.boardSize, W = st.W, H = st.H
+    // mezi krajními poli a rovnou hranou desky zůstávají zuby moře; pod mlhou je dokryje tmavý podklad
+    const g = this.fogEdge = this.fogEdge?.active ? this.fogEdge : this.add.graphics().setDepth(D_FOG + 0.5)
+    g.setVisible(on).clear().fillStyle(0x161c3a, this.tilt)
+    const one = (i: number) => {
+      const o = this.fog[i]
+      if (!o?.active) return
+      if (!on) { o.setCrop(); return }
+      // jen mezera mezi šestiúhelníkem pole a hranou desky, ne obdélník přes sousední prozkoumaná pole
+      const col = i % W, row = (i - col) / W, x = o.x, y = o.y
+      const poly = (...p: number[]) => g.fillPoints(p.reduce((a, v, k) => (k % 2 ? a[a.length - 1].y = v : a.push({ x: v, y: 0 }), a), [] as { x: number; y: number }[]) as Phaser.Math.Vector2[], true)
+      if (col === W - 1 && !(row & 1)) poly(x + 16, y - 8, bw, y - 16, bw, y + 16, x + 16, y + 8)
+      if (col === 0 && (row & 1)) poly(x - 16, y - 8, 0, y - 16, 0, y + 16, x - 16, y + 8)
+      if (row === 0) { poly(x - 16, y - 8, x - 16, 0, x, 0); poly(x, 0, x + 16, 0, x + 16, y - 8) }
+      if (row === H - 1) { poly(x - 16, y + 8, x - 16, bh, x, bh); poly(x, bh, x + 16, bh, x + 16, y + 8) }
+      const sx = Math.abs(o.scaleX), sy = Math.abs(o.scaleY), l = o.x - o.displayWidth * o.originX, top = o.y - o.displayHeight * o.originY
+      const x0 = Math.max(0, -l) / sx, y0 = Math.max(0, -top) / sy, x1 = Math.min(o.displayWidth, bw - l) / sx, y1 = Math.min(o.displayHeight, bh - top) / sy
+      o.setCrop(o.flipX ? o.width - x1 : x0, y0, x1 - x0, y1 - y0)
+    }
+    for (let x = 0; x < W; x++) for (const y of [0, 1, H - 2, H - 1]) one(y * W + x)
+    for (let y = 2; y < H - 2; y++) for (const x of [0, 1, W - 2, W - 1]) one(y * W + x)
+  }
+
+  private unstand(): void {
+    for (const [v, x, y, sx, sy, rot, flip, depth] of this.stood) { v.c.setPosition(x, y).setScale(sx, sy).setRotation(rot).setDepth(depth); v.spr.flipX = flip; v.stick.setVisible(false) }
+    this.stood.length = 0
+    for (const [o, x, y, sy, rot, depth, alpha] of this.stoodArt) { o.setPosition(x, y).setRotation(rot).setDepth(depth).setAlpha(alpha); o.scaleY = sy }
+    this.stoodArt.length = 0
+    for (const [o, key, frame, y, depth] of this.swapped) { o.setTexture(key, frame).setDepth(depth); o.y = y }
+    this.swapped.length = 0
+    for (let i = 0; i < this.lent; i++) this.pool[i].setVisible(false)
+    this.lent = 0
+    for (let i = 0; i < this.shaded; i++) this.shades[i].c.setVisible(false)
+    this.shaded = 0
+  }
+
+  /** Bílý vystřižený okraj papíru: čtyři světlé siluety o bod vedle, těsně pod věcí samou. Mají ho figurky i vše, co na desce stojí. */
+  private edge(src: Phaser.GameObjects.Image, x: number, y: number, sx: number, sy: number, rot: number, ox: number, oy: number, depth: number, alpha: number): void {
+    if (alpha <= 0) return
+    const c = Math.cos(rot), s = Math.sin(rot)
+    for (const [dx, dy] of EDGE) this.lend(src).setTint(0xfff6e0).setAlpha(alpha).setFlip(src.flipX, src.flipY).setOrigin(ox, oy).setScale(sx, sy).setPosition(x + dx * c - dy * s, y + dx * s + dy * c).setRotation(rot).setDepth(depth)
+  }
+
+  /** Půjčí na jeden snímek jednobarevnou siluetu obrázku `src` (stín, papírový okraj); `unstand` ji zase schová. */
+  private lend(src: Phaser.GameObjects.Image): Phaser.GameObjects.Image {
+    let im = this.pool[this.lent]
+    if (!im?.scene) im = this.pool[this.lent] = this.add.image(0, 0, src.texture.key, src.frame.name).setTintMode(Phaser.TintModes.FILL)
+    this.lent++
+    return im.setTexture(src.texture.key, src.frame.name).setVisible(true)
+  }
+
+  /** Kde kresba stojí: střed (x) a spodek (y) nejnižších neprůhledných bodů snímku, obojí jako podíl 0–1. Počítá se jednou na snímek. */
+  private baseOf(o: Phaser.GameObjects.Image): { x: number; y: number } {
+    const f = o.frame, key = o.texture.key + '/' + f.name
+    let b = this.bases.get(key)
+    if (b) return b
+    b = { x: 0.5, y: 1 }
+    const w = f.cutWidth, h = f.cutHeight, cv = this.baseCanvas ??= document.createElement('canvas')
+    cv.width = w; cv.height = h
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!
+    ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, 0, 0, w, h)
+    const px = ctx.getImageData(0, 0, w, h).data
+    scan: for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 200) {
+      // střed vezmeme ze spodních tří řádků, ať ho neurčí jediný vyčnívající bod
+      let lo = w, hi = 0
+      for (let yy = Math.max(0, y - 2); yy <= y; yy++) for (let xx = 0; xx < w; xx++) if (px[(yy * w + xx) * 4 + 3] > 200) { lo = Math.min(lo, xx); hi = Math.max(hi, xx) }
+      b = { x: (lo + hi + 1) / 2 / w, y: (y + 1) / h }
+      break scan
+    }
+    this.bases.set(key, b)
+    return b
+  }
+
+  /**
+   * Vržený stín: tmavá silueta `src` promítnutá na zem z bodu (`x`, `y`), kde věc stojí. Světlo je lampa nad stolem (`LAMP`),
+   * která má pevné místo nad stolem: stín míří od její paty, u paty věci se jí dotýká a otáčí se spolu s deskou. Zkosení obrázek neumí, proto je silueta ve schránce:
+   * otočení schránky, její nestejné měřítko a otočení obrázku dají dohromady libovolné zkosení (rozklad matice).
+   */
+  private cast(src: Phaser.GameObjects.Image, x: number, y: number, sx: number, sy: number, depth: number): void {
+    let sh = this.shades[this.shaded]
+    if (!sh?.c.scene) {
+      const im = this.add.image(0, 0, src.texture.key, src.frame.name).setTintMode(Phaser.TintModes.FILL).setTint(0x0a1024)
+      sh = this.shades[this.shaded] = { c: this.add.container(0, 0, [im]), im }
+    }
+    this.shaded++
+    const base = this.baseOf(src)
+    // Průmět od lampy: bod ve výšce v nad patou padne na zem o v × (pata − pata lampy) / výška lampy. Šířka siluety běží
+    // po obrazovce vodorovně. Matice se sloupci [směr šířky, směr stínu] se rozloží na otočení, měřítko a otočení.
+    let kx = (x - this.lamp[0]) / this.lamp[2], ky = (y - this.lamp[1]) / this.lamp[2]
+    // jedno pravidlo pro vše: stín nejvýš SHADOW_PX bodů dlouhý, ať vysoká hora či zřícenina nezatopí sousední pole a nízká zvěř má stín podobně silný
+    const far = Math.hypot(kx, ky) || 1, cut = Math.min(1, SHADOW_MAX / far, SHADOW_PX / (far * src.frame.cutHeight * base.y * Math.abs(sy)))
+    kx *= cut; ky *= cut
+    const [m00, m10] = this.panBy(1, 0)
+    const E = (m00 + ky) / 2, F = (m00 - ky) / 2, G = (m10 + kx) / 2, H = (m10 - kx) / 2
+    const Q = Math.hypot(E, H), R = Math.hypot(F, G), a1 = Math.atan2(G, F), a2 = Math.atan2(H, E)
+    sh.im.setTexture(src.texture.key, src.frame.name).setFlip(src.flipX, true).setOrigin(src.flipX ? 1 - base.x : base.x, 1 - base.y).setScale(sx, sy).setRotation((a2 - a1) / 2)
+    sh.c.setPosition(x, y).setScale(Q + R, Q - R).setRotation((a2 + a1) / 2).setAlpha(0.6 * this.tilt).setDepth(depth).setVisible(true)
+  }
+
+  /** Deska z lepenky na stole: prkna stolu (art/leporelo.px.js) a kresba desky, kterou `drawBoard` překreslí při každém otočení. Vidět jen v leporelu. */
+  private makeBoard(w: number, h: number): void {
+    this.board?.destroy(); this.table?.destroy()
+    this.table = this.add.tileSprite(-3000, -3000, w + 6000, h + 6000, 'lep_table').setOrigin(0, 0).setDepth(-52).setVisible(false)
+    this.board = this.add.graphics().setDepth(-50).setVisible(false)
+    this.boardSize = [w, h]
+    this.boardTurn = NaN
+  }
+
+  /**
+   * Deska z vlnité lepenky: kolem mapy světlý okraj (mapa je na lepence natištěná a její zubatý kraj na něm končí),
+   * na stranách přivrácených k oku bok s vlnkou a pod deskou stín na stole. Bok se vytahuje směrem „dolů po obrazovce“,
+   * takže sedí při každém otočení desky.
+   */
+  private drawBoard(): void {
+    const g = this.board!, [w, h] = this.boardSize, RIM = 10, T = 12
+    const [dx, dy] = this.panBy(0, 1), [ox, oy] = this.panBy(9, T + 7)
+    const P = [[-RIM, -RIM], [w + RIM, -RIM], [w + RIM, h + RIM], [-RIM, h + RIM]]
+    const quad = (color: number, pts: number[][], alpha = 1) => g.fillStyle(color, alpha).fillPoints(pts.map(([x, y]) => ({ x, y })) as Phaser.Math.Vector2[], true)
+    const mix = (a: number, b: number, f: number) => [16, 8, 0].reduce((c, sh) => c | Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * f) << sh, 0)
+    g.clear()
+    quad(0x000000, P.map(([x, y]) => [x + ox, y + oy]), 0.38)
+    for (let i = 0; i < 4; i++) {
+      const [ax, ay] = P[i], [bx, by] = P[(i + 1) % 4], len = Math.hypot(bx - ax, by - ay), ex = (bx - ax) / len, ey = (by - ay) / len
+      const facing = ey * dx - ex * dy // jak moc se strana dívá k oku
+      if (facing < 0.02) continue
+      const at = (t: number, d: number) => [ax + ex * t + dx * d, ay + ey * t + dy * d]
+      quad(mix(0x8f6f48, 0xc9a878, facing), [at(0, 0), at(len, 0), at(len, T), at(0, T)])
+      const flute = mix(0x6f5435, 0xa48358, facing)
+      for (let t = 1; t < len - 2; t += 4) quad(flute, [at(t, 3), at(t + 2, 3), at(t + 2, T - 3), at(t, T - 3)])
+      quad(mix(0xa98a5c, 0xe6cda0, facing), [at(0, 0), at(len, 0), at(len, 2), at(0, 2)])
+      quad(mix(0x5e452b, 0x8a6a44, facing), [at(0, T - 2), at(len, T - 2), at(len, T), at(0, T)])
+    }
+    quad(0xd8bb8a, P)
+    g.fillStyle(this.seaEdge).fillRect(0, 0, w, h) // zuby na kraji moře splynou s vodou a hrana tisku je rovná
+    g.lineStyle(1, 0xb39468).strokeRect(-0.5, -0.5, w + 1, h + 1)
+    g.lineStyle(1, 0xecd8ae).strokeRect(-RIM + 1.5, -RIM + 1.5, w + 2 * RIM - 3, h + 2 * RIM - 3)
+    g.lineStyle(1, 0xc4a574).strokeRect(-2.5, -2.5, w + 5, h + 5)
+    this.boardTurn = this.turn
+  }
+
+
   setGrid(on: boolean): void {
     this.grid = on
     try { localStorage.setItem('stary-dub-grid', on ? '1' : '0') } catch { /* nic */ }
@@ -280,7 +640,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Vytvoří, ukáže nebo schová vrstvu mřížky. Maluje se jen jednou pro danou velikost mapy a hustotu krajiny. */
   private syncGrid(): void {
-    if (!this.grid) { this.gridLayer?.setVisible(false); return }
+    if (!this.grid && !this.tilted) { this.gridLayer?.setVisible(false); return } // v leporelu je mřížka vždy: stojící věci zakrývají hranice polí
     const st = this.host.state, S = this.groundScale, key = `${st.W}x${st.H}:${S}`
     if (key !== this.gridKey || !this.gridLayer?.active) {
       this.gridLayer?.destroy()
@@ -372,6 +732,8 @@ export class MapScene extends Phaser.Scene {
 
   preload(): void {
     this.load.atlas(A, 'assets/atlas.png', 'assets/atlas.json')
+    this.load.image('lep_table', 'assets/leporelo/lep_table.png')
+    for (const h of ['', 'h']) for (const v of [1, 2, 3, 4, 5, 6]) for (const sn of ['', '_s']) this.load.image(`lep_hill${h}_${v}${sn}`, `assets/leporelo/lep_hill${h}_${v}${sn}.png`)
     // Ikony pro vrstvu výnosů polí (stejné jako v rozhraní).
     this.load.image('yield_food', 'assets/ui/ic_food.png')
     this.load.image('yield_prod', 'assets/ui/ic_prod.png')
@@ -406,6 +768,10 @@ export class MapScene extends Phaser.Scene {
 
     const cam = this.cameras.main
     cam.setRoundPixels(true)
+    this.tiltFx = addTilt(this)
+    this.tilt = this.tiltFx && this.tilted ? 1 : 0
+    this.events.on('postupdate', this.stand, this)
+    this.events.on('render', this.unstand, this)
     this.z = this.defaultZoom()
     this.applyZoom()
     this.input.mouse?.disableContextMenu()
@@ -420,7 +786,7 @@ export class MapScene extends Phaser.Scene {
         const dx = p.x - this.dragStart.x, dy = p.y - this.dragStart.y
         if (!this.dragging && Math.hypot(dx, dy) > 6 * this.dpr) this.dragging = true
         if (this.dragging) {
-          cam.setScroll(this.dragStart.sx - dx / cam.zoom, this.dragStart.sy - dy / cam.zoom)
+          { const [wx, wy] = this.panBy(dx, dy); cam.setScroll(this.dragStart.sx - wx / cam.zoom, this.dragStart.sy - wy / cam.zoom) }
           this.clampCamera()
           this.host.onCameraMove()
         }
@@ -430,7 +796,7 @@ export class MapScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.dragging) { this.dragging = false; return }
       if (!this.host?.state) return
-      const [x, y] = pixelToHex(p.worldX, p.worldY)
+      const [x, y] = pixelToHex(...this.worldOf(p))
       if (inMap(this.host.state, x, y)) this.host.onTileClick(x, y, p.button === 2, !!(p.event as MouseEvent | undefined)?.shiftKey)
     })
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
@@ -451,12 +817,12 @@ export class MapScene extends Phaser.Scene {
     const cam = this.cameras.main
     const z = Phaser.Math.Clamp(this.z + dir, 1, 5)
     if (z === this.z) return
-    const wx = p ? p.worldX : cam.midPoint.x, wy = p ? p.worldY : cam.midPoint.y
-    const px = p ? p.x : cam.width / 2, py = p ? p.y : cam.height / 2
+    const [wx, wy] = p ? this.worldOf(p) : [cam.midPoint.x, cam.midPoint.y]
+    const px = p ? p.x : this.scale.width / 2, py = p ? p.y : this.scale.height / 2
     this.z = z
     this.applyZoom()
     // Bod pod kurzorem zůstane na místě.
-    cam.centerOn(wx - (px - cam.width / 2) / cam.zoom, wy - (py - cam.height / 2) / cam.zoom)
+    cam.centerOn(wx - (px - this.scale.width / 2) / cam.zoom, wy - (py - this.scale.height / 2) / cam.zoom)
     this.clampCamera()
     this.host.onCameraMove()
   }
@@ -498,7 +864,8 @@ export class MapScene extends Phaser.Scene {
     }
     if (dx || dy) {
       const sp = (520 / this.z) * (dt / 1000)
-      cam.setScroll(cam.scrollX + dx * sp, cam.scrollY + dy * sp)
+      const [wx, wy] = this.panBy(dx, dy)
+      cam.setScroll(cam.scrollX + wx * sp, cam.scrollY + wy * sp)
       this.clampCamera()
       this.host.onCameraMove()
     }
@@ -507,7 +874,7 @@ export class MapScene extends Phaser.Scene {
   private updateHover(p: Phaser.Input.Pointer): void {
     const s = this.host?.state
     if (!s) return
-    const [x, y] = pixelToHex(p.worldX, p.worldY)
+    const [x, y] = pixelToHex(...this.worldOf(p))
     if (x === this.lastHover[0] && y === this.lastHover[1]) return
     this.lastHover = [x, y]
     if (inMap(s, x, y)) {
@@ -565,23 +932,23 @@ export class MapScene extends Phaser.Scene {
   /** Je pole pohodlně v záběru? */
   inView(x: number, y: number, margin = 48): boolean {
     const [cx, cy] = hexCenter(x, y)
-    const v = this.viewRect
-    const m = margin / this.z
-    return cx > v.x + m && cx < v.right - m && cy > v.y + m * 1.6 && cy < v.bottom - m * 2.4
+    const v = this.viewRect, [u, w] = this.srcOf(cx, cy)
+    const mu = margin / this.z / v.width, mw = margin / this.z / v.height
+    return u > mu && u < 1 - mu && w > mw * 1.6 && w < 1 - mw * 2.4
   }
 
-  worldToScreen(wx: number, wy: number): [number, number] {
-    const cam = this.cameras.main
-    const v = this.viewRect
-    // Výsledek je v bodech okna (pro rozhraní), ne plátna.
-    return [(wx - v.x) * this.z, (wy - v.y) * this.z]
+  /** Bod světa → bod okna (pro rozhraní, ne plátna). `dy` posune výsledek svisle až na obrazovce (v bodech světa), takže popisek drží pod či nad věcí i na nakloněné a otočené desce. */
+  worldToScreen(wx: number, wy: number, dy = 0): [number, number] {
+    const v = this.viewRect, src = this.srcOf(wx, wy)
+    const [x, y] = toScreen(...src, this.tilt)
+    return [x * v.width * this.z, y * v.height * this.z + dy * this.z * rowMag(src[1], this.tilt)]
   }
 
   get zoom(): number { return this.z }
   /** Viditelný výřez světa spočítaný přímo ze scrollu a zoomu (cam.worldView se obnovuje až při vykreslení a hned po posunu či zoomu je zastaralý). */
   get viewRect(): Phaser.Geom.Rectangle {
     const cam = this.cameras.main
-    const w = cam.width / cam.zoom, h = cam.height / cam.zoom
+    const w = this.scale.width / cam.zoom, h = this.scale.height / cam.zoom // kamera může v leporelu přesahovat obrazovku
     return new Phaser.Geom.Rectangle(cam.scrollX + cam.width / 2 - w / 2, cam.scrollY + cam.height / 2 - h / 2, w, h)
   }
 
@@ -660,10 +1027,11 @@ export class MapScene extends Phaser.Scene {
     if (fade) this.fadeGround()
     this.groundSig = sig
     this.groundScale = S
-    for (const o of [this.ground, this.surf, this.sea, this.lightLayer, this.depthLayer, ...this.shimmer]) o?.destroy()
+    for (const o of [this.ground, this.surf, this.sea, this.lightLayer, this.depthLayer, ...this.shimmer, ...this.coast]) o?.destroy()
+    this.coast = []
     this.shimmer = []
     if (this.anims.exists('surf')) this.anims.remove('surf')
-    for (const key of ['ground', 'sea', 'light', 'depth', 'surf0', 'surf1', 'surf2', 'surf3']) if (this.textures.exists(key)) this.textures.remove(key)
+    for (const key of ['ground', 'sea', 'light', 'depth', 'surf0', 'surf1', 'surf2', 'surf3', 'surfSolid']) if (this.textures.exists(key)) this.textures.remove(key)
     const art = paintGround(st, this.deep, S, season)
     const put = (key: string, img: ImageData, smooth = false) => {
       const tex = this.textures.createCanvas(key, img.width, img.height)!
@@ -674,9 +1042,29 @@ export class MapScene extends Phaser.Scene {
     put('ground', art.ground)
     put('sea', art.sea)
     art.shore.forEach((img, f) => put(`surf${f}`, img))
+    {
+      // silueta pláže pro bok břehu v leporelu: jen souvislý plný písek a pěna, osamělé vlnky a průsvitná mělčina by dělaly tečkovaný pruh
+      const src = art.shore[0], sw = src.width, sh = src.height, a = src.data, solid = new ImageData(sw, sh), o = new Uint32Array(solid.data.buffer)
+      const full = (x: number, y: number) => x >= 0 && y >= 0 && x < sw && y < sh && a[(y * sw + x) * 4 + 3] === 255
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        if (!full(x, y)) continue
+        let n = 0
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (full(x + dx, y + dy)) n++
+        if (n >= 6) o[y * sw + x] = 0xffffffff
+      }
+      put('surfSolid', solid)
+    }
     // Odspodu: podklad moře (−40), animovaná vodní pole (−30), hloubka moře (−25), krajina (−20), příboj (−19), světlo (−18).
     this.sea = this.add.image(0, 0, 'sea').setOrigin(0, 0).setDepth(-40)
+    // Zimní moře: šedý závoj nad vodou (pod krajinou a ledem) ubere letní sytost, aby otevřená voda ladila se sněhem.
+    this.seaVeil?.destroy()
+    this.seaVeil = season === 'winter' ? this.add.rectangle(0, 0, this.sea.width, this.sea.height, 0x7c8ea6, 0.34).setOrigin(0, 0).setDepth(-24.5) : undefined
+    this.makeBoard(this.sea.width, this.sea.height)
     this.ground = this.add.image(0, 0, 'ground').setOrigin(0, 0).setScale(1 / S).setDepth(-20)
+    // Leporelo: země je vrstva lepenky položená na vodě – pod ní stín na hladině a hnědý bok vrstvy (posouvá je `standAll`).
+    // Pláž a pěna jsou v kresbě příboje, proto má bok i stín druhou kopii z ní: bez ní by bok zmizel pod pískem.
+    this.coast = ([[0x0a1024, 0.4, -20.6, 'ground'], [0x4a3524, 1, -20.4, 'ground'], [0x0a1024, 0.4, -20.5, 'surfSolid'], [0x4a3524, 1, -20.3, 'surfSolid']] as [number, number, number, string][]).map(([tint, alpha, depth, key]) =>
+      this.add.image(0, 0, key).setOrigin(0, 0).setScale(key === 'ground' ? 1 / S : 1).setDepth(depth).setTintMode(Phaser.TintModes.FILL).setTint(tint).setAlpha(alpha).setVisible(false))
     this.groundFilter()
     this.anims.create({ key: 'surf', frames: [0, 1, 2, 3].map(f => ({ key: `surf${f}` })), frameRate: 2.5, repeat: -1 })
     this.surf = this.add.sprite(0, 0, 'surf0').setOrigin(0, 0).setDepth(-19)
@@ -708,6 +1096,7 @@ export class MapScene extends Phaser.Scene {
     this.tweens.add({ targets: img, alpha: 0, duration: 1600, ease: 'Sine.easeInOut', onComplete: () => { img.destroy(); this.textures.remove(key) } })
   }
   private fadeN = 0
+  private seaVeil?: Phaser.GameObjects.Rectangle
 
   /** Roční období, ve kterém je mapa právě nakreslená (jen zvířecí svět). */
   season: SeasonId | null = null
@@ -719,6 +1108,14 @@ export class MapScene extends Phaser.Scene {
     const s = this.host.state
     const i = idx(s, x, y)
     return s.tiles[i].t === 'ocean' && this.deep[i] ? 'deep' : s.tiles[i].t
+  }
+
+  /** Kolik podob obrázku `<prefix>1…N` je v atlasu (hory, pahorky). */
+  private variantN = new Map<string, number>()
+  private variants(prefix: string): number {
+    let n = this.variantN.get(prefix)
+    if (n === undefined) { n = 0; while (this.textures.get(A).has(`${prefix}${n + 1}`)) n++; this.variantN.set(prefix, n = Math.max(1, n)) }
+    return n
   }
 
   private buildStatic(i: number): void {
@@ -742,18 +1139,37 @@ export class MapScene extends Phaser.Scene {
         if (WATER_RANK[other] > WATER_RANK[look]) objs.push(this.pic(px, py, A, `blend_${other}_${look}_${dir}`).setOrigin(0, 0).setDepth(-29))
       }
     } else if (t.t === 'mountain') {
-      const mv = 1 + ((t.variant + x * 7 + y * 13) % 2)
-      const hd = this.fine && this.textures.get(A).has(`fh_mountain_${mv}`)
-      const mf = hd ? `fh_mountain_${mv}` : `f_mountain_${mv}`
-      objs.push(this.add.image(px, py - 16, this.sk(mf), mf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 3))
+      // Podobu, drobný posun a tím i obrys hřebene volí pole samo (vždy stejně), aby pohoří nestálo v řadách jako hřeben.
+      // Zrcadlit nejde – světlo by přišlo zprava; místo toho je podob víc.
+      const mv = 1 + Math.floor(hash01(x, y, 31 + t.variant) * this.variants('f_mountain_'))
+      // V zimě má masiv vlastní kresbu (`_s`): sníh na osvětlených stěnách, stinná strana zůstává skála.
+      const ms = this.season === 'winter' && this.textures.get(A).has(`f_mountain_${mv}_s`) ? '_s' : ''
+      const hd = this.fine && this.textures.get(A).has(`fh_mountain_${mv}${ms}`)
+      const mf = hd ? `fh_mountain_${mv}${ms}` : `f_mountain_${mv}${ms}`
+      // Sousedé: voda (hora se od břehu odtáhne, ať nepřečnívá přes písek a hladinu) a další hory (spojí je sedlo).
+      const wet: boolean[] = [], rock: boolean[] = []
+      for (let dir = 0; dir < 6; dir++) { const [nx, ny] = neighborXY(x, y, dir); const nt = inMap(s, nx, ny) ? s.tiles[idx(s, nx, ny)].t : ''; wet.push(nt !== '' && !TERRAIN[nt].land); rock.push(nt === 'mountain') }
+      const jx = wet[0] ? -3 : wet[3] ? 3 : Math.round((hash01(x, y, 32) - 0.5) * 6)
+      const jy = wet[1] || wet[2] ? -5 : Math.round((hash01(x, y, 33) - 0.5) * 4)
+      objs.push(this.add.image(px + jx, py - 16 + jy, this.sk(mf), mf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 3))
+      // Sedlo na společné hraně se sousední horou (kreslí ho jen jedno z obou polí: směry V, JV, JZ). Východní leží za oběma
+      // vrcholy, šikmá mezi řadami: před horou nahoře, za horou dole.
+      for (let dir = 0; dir < 3; dir++) if (rock[dir]) {
+        const lf = `${hd ? 'fh' : 'f'}_mountain_1${dir}${Math.floor(hash01(x, y, 37 + dir) * 2)}${ms}`
+        if (!this.textures.get(A).has(lf)) continue
+        const m = [[32, 16], [24, 28], [8, 28]][dir]
+        objs.push(this.add.image(px + m[0] - 16, py + m[1] - 26, this.sk(lf), lf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + (dir ? 8 : 2.95)))
+      }
     } else if (t.t === 'hills') {
       // Pahorky: kopule se stínem, aby pahorkatina byla poznat i pod jednotkou a lesem.
-      const hv = 1 + ((t.variant + x * 5 + y * 3) % 2)
-      // V zimě jsou kopule zasněžené (`_s`), jinak by z bílé země trčely zelené.
+      // Podobu volí pole samo; zrcadlit nejde (kopec má osvětlený levý bok), proto je podob víc.
+      const hv = 1 + Math.floor(hash01(x, y, 34 + t.variant) * this.variants('f_hills_'))
+      // V zimě jsou kopce zasněžené (`_s`), jinak by z bílé země trčely zelené.
       const hs = this.season === 'winter' && this.textures.get(A).has(`f_hills_${hv}_s`) ? '_s' : ''
       const hd = this.fine && this.textures.get(A).has(`fh_hills_${hv}${hs}`)
       const hf = hd ? `fh_hills_${hv}${hs}` : `f_hills_${hv}${hs}`
-      objs.push(this.add.image(px, py, this.sk(hf), hf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setFlipX((x + y) % 3 === 0).setDepth(d + 1))
+      const jx = Math.round((hash01(x, y, 35) - 0.5) * 4), jy = Math.round((hash01(x, y, 36) - 0.5) * 3)
+      objs.push(this.add.image(px + jx, py + jy, this.sk(hf), hf).setOrigin(0, 0).setScale(hd ? 0.5 : 1).setDepth(d + 1))
     }
     // Řeky vedou po hranách pole; kreslí se nad hranicemi rodů.
     if (t.river) for (let dir = 0; dir < 6; dir++) if (t.river & (1 << dir)) {
@@ -803,16 +1219,31 @@ export class MapScene extends Phaser.Scene {
     const size = city ? (city.pop < 4 ? 1 : city.pop < 8 ? 2 : 3) : 0
     const res = t.res && resourceVisible(me, t.res) ? t.res : ''
     const wonder = this.wonderTile === i
+    // Div hvozdu na poli (hotový, vypleněný), nebo jeho staveniště.
+    const marvel = this.marvelTiles.get(i) ?? ''
     const oak = s.oaks?.find(o => o.tile === i && (o.owner === me.id || !o.known || o.known.includes(me.id))), sling = s.slings?.find(o => o.tile === i)
     const wild = (t.wild ?? 0) >= s.turn
     // Prak s žaludem v kapse: nabitý a rod má dospělý dub.
     const loaded = !!sling && sling.ready <= s.turn && !!s.oaks?.some(o => o.owner === sling.owner && o.stage >= 3)
-    let roads = 0
+    let roads = 0, cross = ''
     if (t.road || city) {
       roads = 64
-      for (let dir = 0; dir < 6; dir++) { const [nx, ny] = neighborXY(x, y, dir); if (inMap(s, nx, ny) && hasRoad(s, idx(s, nx, ny)) && (t.road || s.tiles[idx(s, nx, ny)].road)) roads |= 1 << dir }
+      // Sousedé, ke kterým odsud stezka vede (−1 = nevede).
+      const nb: number[] = []
+      for (let dir = 0; dir < 6; dir++) { const [nx, ny] = neighborXY(x, y, dir); const ni = inMap(s, nx, ny) ? idx(s, nx, ny) : -1; nb.push(ni >= 0 && hasRoad(s, ni) && (t.road || s.tiles[ni].road) ? ni : -1) }
+      for (let dir = 0; dir < 6; dir++) {
+        const b = nb[dir]
+        if (b < 0) continue
+        // Tři navzájem sousedící pole se stezkou by dala trojúhelník (a plocha stezek mříž): spojnice dvou polí se nekreslí,
+        // když jsou už spojená přes společného souseda s nižším číslem pole. Pravidlo vidí obě pole stejně a síť nerozpojí.
+        const pruned = [nb[(dir + 1) % 6], nb[(dir + 5) % 6]].some(c => c >= 0 && c < i && c < b && (s.tiles[b].road || s.tiles[c].road))
+        if (pruned) continue
+        roads |= 1 << dir
+        // Stezka přes řeku: lávka, kde ji rod umí, jinak brod. Kreslí ji jen jedno z obou polí (směry V, JV, JZ).
+        if (dir < 3 && (t.river ?? 0) & (1 << dir)) cross += `${dir}${bridged(s, i, b) ? 'b' : 'f'}`
+      }
     }
-    const sig = `${roads}|${t.roadRuin ? 'x' : ''}|${t.forest ? 1 : 0}|${t.imp ?? ''}${t.ruin ? 'x' : ''}|${t.special ?? ''}|${res}|${city ? `${size}:${city.owner}:${city.state?.guard?.join(',') ?? ''}` : ''}|${wonder ? 1 : 0}|${oak ? oak.stage : ''}|${sling ? (loaded ? 'l' : 'e') : ''}|${wild ? 1 : 0}|${t.job && t.jobLeft ? 'j' : ''}`
+    const sig = `${roads}${cross}|${t.roadRuin ? 'x' : ''}|${t.forest ? 1 : 0}|${t.imp ?? ''}${t.ruin ? 'x' : ''}|${t.special ?? ''}|${res}|${city ? `${size}:${city.owner}:${city.state?.guard?.join(',') ?? ''}` : ''}|${wonder ? 1 : 0}|${marvel}|${oak ? oak.stage : ''}|${sling ? (loaded ? 'l' : 'e') : ''}|${wild ? 1 : 0}|${t.job && t.jobLeft ? 'j' : ''}`
     if (sig === this.tileSig[i]) return
     this.tileSig[i] = sig
     for (const o of this.tileDyn[i]) o.destroy()
@@ -835,14 +1266,22 @@ export class MapScene extends Phaser.Scene {
     const sway = (frame: string, dd = 3) => { const img = tall(frame, dd); this.swaying.set(i, { imgs: [img], frames: [img.frame.name], camp: frame === 'f_camp', on: false }) }
     if (roads) {
       // Vypleněná cesta zůstává vidět, jen vybledlá.
-      if (t.road) objs.push(this.pic(px, py, A, 'road_c').setOrigin(0, 0).setDepth(d + 1.4).setAlpha(t.roadRuin ? 0.4 : 1))
-      for (let dir = 0; dir < 6; dir++) if (roads & (1 << dir)) objs.push(this.pic(px, py, A, `road_${dir}`).setOrigin(0, 0).setDepth(d + 1.5))
+      // Kus stezky podle toho, kterými hranami z pole vychází (oblouk, výhybka, slepý konec); v sídle jen krátké pahýly k bráně.
+      // Na pahorcích je průsvitnější, ať pod ní kopec nezmizí.
+      const a = (t.roadRuin ? 0.4 : 1) * (t.t === 'hills' ? 0.8 : 1), m = roads & 63
+      if (city) { for (let dir = 0; dir < 6; dir++) if (m & (1 << dir)) objs.push(this.pic(px, py, A, `road_g${dir}`).setOrigin(0, 0).setDepth(d + 1.5).setAlpha(a)) }
+      else objs.push(this.pic(px, py, A, `road_m${m}`).setOrigin(0, 0).setDepth(d + 1.5).setAlpha(a))
+      // Lávka nebo brod leží na hraně pole nad řekou (řeku souseda o řadu níž kreslí až jeho řada, proto hloubka podle ní).
+      for (let k = 0; k < cross.length; k += 2) {
+        const dir = +cross[k], m = [[32, 16], [24, 28], [8, 28]][dir]
+        objs.push(this.pic(px + m[0], py + m[1], A, `road_${cross[k + 1]}${dir}`).setDepth(d + (dir ? 12.7 : 2.7)))
+      }
     }
     if (city) {
       const nation = city.state || (city.throne && city.owner === barbId(s)) ? 'free' : s.players[city.owner].nation
       // Jemná grafika: město stojí na vyšlapané hlíně a vrhá měkký stín, aby do krajiny patřilo.
       if (this.fine) {
-        objs.push(this.blob(px + 16, py + 22, 46 + size * 4, 30 + size * 2, 0xb99a64, 0.75, d + 0.3))
+        objs.push(this.blob(px + 16, py + 22, 46 + size * 4, 30 + size * 2, this.season === 'winter' ? 0x8496b8 : 0xb99a64, this.season === 'winter' ? 0.55 : 0.75, d + 0.3))
         objs.push(this.blob(px + 22, py + 25, 40 + size * 4, 22 + size * 2, 0x0a1024, 0.3, d + 0.35))
       }
       // Každý rod staví po svém (hradiště, sklepení, hnízdo, veverčí pařez, krysí smetiště…).
@@ -861,7 +1300,9 @@ export class MapScene extends Phaser.Scene {
     } else {
       // Vypleněné vylepšení je ztmavlé a kouří se z něj.
       const ruined = (img: Phaser.GameObjects.Image) => { if (t.ruin) img.setTint(0x6a5a55) }
-      if (t.imp === 'farm') ruined(tall('i_farm', 2, impFine('farm')))
+      // Zimní podoba kreslená ručně (`<jméno>_winter`), pokud ji obrázek má: pole, ohrada, obilí, Doubrava.
+      const wn = (name: string) => this.season === 'winter' && this.textures.get(A).has(`${name}_winter`) ? `${name}_winter` : name
+      if (t.imp === 'farm') { const f = wn('i_farm').slice(2); ruined(tall(`i_${f}`, 2, impFine(f))) }
       // Slunečnice mají pro každé roční období vlastní kresbu: klíčky, žlutý lán, suché stonky, holé brázdy.
       if (t.imp === 'sunflower') { const sf = `sunflower${this.season && this.season !== 'summer' ? `_${this.season}` : ''}`; ruined(tall(`i_${sf}`, 2, impFine(sf))) }
       // Starý dub stojí na mýtině: běžný les se pod ním nekreslí.
@@ -870,21 +1311,24 @@ export class MapScene extends Phaser.Scene {
         // Jelen je samostatný obrázek: pase se a přechází (viz ambient).
         const img = this.pic(px + 9.5, py + 19, A, this.an('an_deer')).setScale(this.anScale()).setDepth(d + 4).setFlipX((x * 7 + y * 3) % 2 === 0)
         objs.push(img); this.deer.set(i, { img, home: px + 9.5, busy: 0 })
+      } else if (res === 'fish' && isIce(s, t)) {
+        // Pod ledem ryby neskáčou: zbyde vysekaná díra.
+        objs.push(this.pic(px + 9.5, py + 19, A, this.an('an_icehole')).setScale(this.anScale()).setDepth(d + 4))
       } else if (res === 'fish') {
         // Ryba je samostatný obrázek nad čeřící se hladinou: občas vyskočí (viz ambient).
         const water = this.pic(px + 9.5, py + 19, A, this.an('an_ripple')).setScale(this.anScale()).setDepth(d + 4)
         const img = this.pic(px + 9.5, py + 19, A, this.an('an_fish')).setScale(this.anScale()).setDepth(d + 4)
         objs.push(water, img); this.fish.set(i, { img, water, busy: 0 })
-      } else if (res === 'wheat') {
+      } else if (res === 'wheat' && this.season !== 'winter') {
         // Klasy se v poryvech větru naklánějí (viz ambient).
         const img = this.pic(px, py, A, this.an('r_wheat')).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4)
         objs.push(img); this.wheat.set(i, { img, on: false })
       } else if (res) {
         // Ve zvířecím světě má surovina vlastní kresbu, pokud ji má (Doubrava místo žaludů).
-        const rb = `r_${res}_b`, rf = this.textures.get(A).has(rb) ? rb : `r_${res}`
+        const rb = `r_${res}_b`, rf = wn(this.textures.get(A).has(rb) ? rb : `r_${res}`)
         objs.push(this.pic(px, py, A, this.an(rf)).setOrigin(0, 0).setScale(this.anScale()).setDepth(d + 4))
       }
-      if (t.imp && t.imp !== 'farm' && t.imp !== 'sunflower') { if (this.fine) objs.push(this.blob(px + 20, py + 25, 30, 16, 0x0a1024, 0.28, d + 0.35)); ruined(tall(`i_${t.imp}`, 4, impFine(t.imp))) }
+      if (t.imp && t.imp !== 'farm' && t.imp !== 'sunflower') { if (this.fine) objs.push(this.blob(px + 20, py + 25, 30, 16, 0x0a1024, 0.28, d + 0.35)); const f = wn(`i_${t.imp}`).slice(2); ruined(tall(`i_${f}`, 4, impFine(f))) }
       if (t.imp && t.ruin) tall('i_ruin', 4.5)
       // Rozdělaná práce hrabáčů zůstává na poli vidět, i když od ní odešli.
       if (t.job && t.jobLeft) tall('i_job', 4.6)
@@ -892,6 +1336,13 @@ export class MapScene extends Phaser.Scene {
       if (t.special === 'hut') tall('f_hut', 4)
       if (t.special === 'camp') sway('f_camp', 4)
       if (wonder) tall('f_wonder', 5)
+      if (marvel) {
+        // Staveniště, hotový div, vypleněný div (ztmavený, se značkou vyplenění). Bez vlastní kresby zaskočí obecný div.
+        const [mid, state] = marvel.split(':'), fr = state === 's' ? 'f_m_site' : `f_m_${mid}`
+        if (this.fine) objs.push(this.blob(px + 20, py + 26, 34, 16, 0x0a1024, 0.28, d + 0.35))
+        const img = tall(this.textures.get(A).has(fr) ? fr : 'f_wonder', 4.3)
+        if (state === 'r') { img.setTint(0x8a8a9a); tall('i_ruin', 4.6) }
+      }
       // Zdivočelý hvozd po dopadu žaludu, žaludový prak a Starý dub (dospělý přesahuje pole, proto má vlastní umístění).
       if (wild) tall(`f_wild_${1 + Math.floor(hash01(x, y, 91) * 2)}`, 3.6)
       if (sling) { if (this.fine) objs.push(this.blob(px + 20, py + 26, 34, 16, 0x0a1024, 0.28, d + 0.35)); tall(loaded ? 'f_sling' : 'f_sling_0', 4.1) }
@@ -904,9 +1355,10 @@ export class MapScene extends Phaser.Scene {
       }
       // Prázdné pole oživí pár drobností: kameny, keře, květy. Každé pole má jiné a vždy stejné.
       const list = DECALS[t.t]
-      if (list && !roads && !t.imp && !t.forest && !t.res && !t.special && !wonder && !oak && !sling && !wild) {
+      if (list && !roads && !t.imp && !t.forest && !t.res && !t.special && !wonder && !marvel && !oak && !sling && !wild) {
         const r = hash01(x, y, 40 + t.variant)
-        const n = r < 0.38 ? 0 : r < 0.8 ? 1 : 2
+        // V zimě jen třetina drobností: zasněžené keříky s obrysem by jinak soupeřily se surovinami.
+        const n = this.season === 'winter' && hash01(x, y, 41) < 0.67 ? 0 : r < 0.38 ? 0 : r < 0.8 ? 1 : 2
         for (let k = 0; k < n; k++) {
           const frame = list[Math.floor(hash01(x, y, 50 + k) * list.length)]
           // Kolem středu pole, ale ne přímo pod jednotkou.
@@ -927,21 +1379,24 @@ export class MapScene extends Phaser.Scene {
     const [x, y, px, py] = this.tilePos(i)
     const KINDS = ['tr_p', 'tr_r', 'tr_p', 'tr_r2', 'tr_p2', 'tr_r']
     const imgs: Phaser.GameObjects.Image[] = [], frames: string[] = []
+    const hilly = this.host.state.tiles[i].t === 'hills'
     // Jemná grafika: pod lesem tmavší lesní půda a stín, který z něj padá na jihovýchod. Skvrny sousedních polí splynou.
     if (this.fine) {
       // Lesní půda: v zimě modrý stín na sněhu, na podzim spadané listí.
-      const [floor, fa] = this.season === 'winter' ? [0x7f95b8, 0.5] : this.season === 'autumn' ? [0x7a4f22, 0.55] : [0x1d5230, 0.6]
-      objs.push(this.blob(px + 16, py + 20, 50, 38, floor, fa, y * 10 + 0.2))
-      objs.push(this.blob(px + 21, py + 24, 46, 32, 0x0a1024, 0.24, y * 10 + 0.25))
+      const [floor, fa] = this.season === 'winter' ? [0xa9b8d4, 0.3] : this.season === 'autumn' ? [0x7a4f22, 0.55] : [0x1d5230, 0.6]
+      // Na pahorcích je les řidší, půda pod ním světlejší a stromy stojí na kopcích různě vysoko, aby pahorkatina zůstala vidět.
+      objs.push(this.blob(px + 16, py + 20, 50, 38, floor, hilly ? fa * 0.4 : fa, y * 10 + 0.2))
+      // (v zimě slabší: sníh ve stínu lesa musí zůstat světlejší než led)
+      objs.push(this.blob(px + 21, py + 24, 46, 32, 0x0a1024, this.season === 'winter' ? 0.1 : 0.24, y * 10 + 0.25))
     }
     for (let k = 0; k < 12; k++) {
       // Vnější kruh šesti stromů sahá až k hraně pole (sousední lesy srostou), vnitřní kruh pěti a střed jej vyplní.
       // Sem tam strom chybí, ať les není všude stejně hustý.
-      if (k > 0 && hash01(x, y, 100 + k) < 0.1) continue
+      if (k > 0 && hash01(x, y, 100 + k) < (hilly ? 0.45 : 0.1)) continue
       const outer = k >= 1 && k <= 6
       const ang = outer ? (k - 1) * Math.PI / 3 + 0.5 : (k - 7) * Math.PI * 0.4 + 1.1, rad = k === 0 ? 0 : outer ? 11 : 5.5
       const tx = Math.round(px + 16 + Math.cos(ang) * rad + (hash01(x, y, 110 + k) - 0.5) * 6)
-      const ty = Math.round(py + 21 + Math.sin(ang) * rad * 0.72 + (hash01(x, y, 120 + k) - 0.5) * 5)
+      const ty = Math.round(py + 21 + Math.sin(ang) * rad * 0.72 + (hash01(x, y, 120 + k) - 0.5) * 5) - (hilly ? 1 + Math.round(hash01(x, y, 140 + k) * 4) : 0)
       // V zimě stojí listnáče holé (`tr_rb`, `tr_r2b`), jehličnany dostanou sněhové čepice přebarvením.
       const kind = KINDS[Math.floor(hash01(x, y, 130 + k) * KINDS.length)].replace(/^(tr_r2?)$/, this.season === 'winter' ? '$1b' : '$1')
       // V jemné grafice strom ve dvojnásobném rozlišení (bez vlastního stínu – ten dělá měkká skvrna pod lesem).
@@ -976,6 +1431,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   private wonderTile = -1
+  /** Divy hvozdu a staveniště podle pole: `<id>:d` hotový, `:r` vypleněný, `:s` staveniště. Přepočítá se při každém překreslení mapy. */
+  private marvelTiles = new Map<number, string>()
   /** Div se kreslí na sousední pole města, které jej postavilo. */
   private findWonderTile(): number {
     const s = this.host.state
@@ -999,6 +1456,9 @@ export class MapScene extends Phaser.Scene {
     const s = this.host.state
     const me = s.players[this.host.me]
     this.wonderTile = this.findWonderTile()
+    this.marvelTiles.clear()
+    for (const o of marvelSites(this.host.state)) this.marvelTiles.set(o.tile, `${o.id}:s`)
+    for (const m of this.host.state.marvels ?? []) this.marvelTiles.set(m.tile, `${m.id}:${m.ruin ? 'r' : 'd'}`)
     // Nové roční období: krajina se přemaluje a pole dostanou sezónní obrázky.
     const sn = seasonOf(s)
     if (sn !== this.season) {
@@ -1338,13 +1798,14 @@ export class MapScene extends Phaser.Scene {
 
   private makeUnitView(u: Unit): UnitView {
     const s = this.host.state
-    const shadow = this.add.ellipse(0, 9, 14, 5, 0x000000, 0.28)
+    const shadow = this.add.ellipse(0, FEET, 14, 5, 0x000000, 0.28)
+    const stick = this.add.rectangle(0, FEET + 2, 1, 5, 0xd9b77c).setVisible(false)
     const spr = this.pic(0, 0, A, this.frameOf(u))
     spr.setScale(this.unitScale(spr.frame.name))
     const barBg = this.add.rectangle(0, 12, 16, 4, 0x10131f).setVisible(false)
     const bar = this.add.rectangle(-7, 12, 14, 2, 0x5fd35f).setOrigin(0, 0.5).setVisible(false)
-    const c = this.add.container(0, 0, [shadow, spr, barBg, bar])
-    const v: UnitView = { c, spr, bar, barBg, key: '' }
+    const c = this.add.container(0, 0, [shadow, stick, spr, barBg, bar])
+    const v: UnitView = { c, spr, stick, bar, barBg, key: '' }
     this.units.set(u.id, v)
     return v
   }

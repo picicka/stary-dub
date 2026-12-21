@@ -39,6 +39,18 @@ res("r_wheat", `
   ..G..GG...GG.
   .GG...G...G..
   ..G...G...G..`)
+// zima: po obilí zbylo strniště trčící ze závěje (hra bere `r_<surovina>_winter`, když existuje)
+res("r_wheat_winter", `
+  .............
+  ..Y...Y...Y..
+  .YyY.YyY.YyY.
+  .YYY.YYY.YYY.
+  .YYB.YYB.YYB.
+  ..b...b...b..
+  .YYB.YYB.YYB.
+  .YyY.YyY.YyY.
+  wYYBwYYBwYYBw
+  WwwwWwwwwWwwW`)
 // obilí v poryvu větru: klasy se nahnou o pixel vpravo, stébla u země stojí
 res("r_wheat_w", `
   ...x...x...x.
@@ -51,17 +63,19 @@ res("r_wheat_w", `
   ..G..GG...GG.
   .GG...G...G..
   ..G...G...G..`)
+// Kozli (surovina se v datech jmenuje `horses`): kozel s rohy zahnutými dozadu, bradkou a krátkým ocáskem.
 res("r_horses", `
-  ..........BB.
-  .........Bll.
-  ........BlllE
-  .B.llllllll..
-  B.lllllllb...
-  B.llllllbb...
-  ..llbbblb....
-  ..l.b..l.b...
-  ..l.b..l.b...
-  ..B.B..B.B...`)
+  ......EE.E...
+  .......EEE...
+  ........llLl.
+  .L......lkLLl
+  .lL...lllLLL.
+  .llllllllbb..
+  .Lllllllll.b.
+  .llbbbblll...
+  .ll.B..ll.B..
+  .l..B..l..B..
+  .E..E..E..E..`)
 res("r_iron", `
   .....UU......
   ....UTTU.....
@@ -90,6 +104,19 @@ res("r_gold_b", `
   .GgmGGggGgGn.
   .nGGgGmGGGn..
   ..nnGbGnGn...
+  .....bb......
+  .....bb..BbB.
+  .BbB.bb..yYy.
+  .yYy.bb...Y..
+  ..Y.bBbb.....`)
+// Doubrava v zimě: holý dub se sněhem na větvích, žaludy pod ním zůstávají.
+res("r_gold_b_winter", `
+  ..w..ww..w...
+  .wB.wBBw.Bw..
+  ..BwB..BwB.w.
+  .w.BB..BB.wB.
+  .BB.BBBB.BB..
+  ...BBbBBB....
   .....bb......
   .....bb..BbB.
   .BbB.bb..yYy.
@@ -301,31 +328,126 @@ sprite("fx_harpoon", `
 // continues into the neighbour's centre, and both tiles rasterise the same infinite line clipped to
 // their own hex, so the halves meet without a seam.
 const EDGE_MID = [[32, 16], [24, 28], [8, 28], [0, 16], [8, 4], [24, 4]]
-const ROAD_CORE = 1.15, ROAD_EDGE = 2.2
-const ROAD_U = EDGE_MID.map(([mx, my]) => { const len = Math.hypot(mx - 16, my - 16); return [(mx - 16) / len, (my - 16) / len] })
-// distance of a point (relative to the centre) from the ray of segment i
-const roadDist = (i, px, py) => { const [ux, uy] = ROAD_U[i], t = px * ux + py * uy; return t < 0 ? Math.hypot(px, py) : Math.abs(px * -uy + py * ux) }
-for (let i = 0; i < 6; i++) {
-  const [ux, uy] = ROAD_U[i], sgn = uy < 0 || (uy === 0 && ux < 0) ? -1 : 1
-  sprite("road_" + i, { w: 32, h: 32 }, (c) => {
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
-      if (!inHex(x, y)) continue
-      const px = x + 0.5 - 16, py = y + 0.5 - 16, d = roadDist(i, px, py)
-      if (d < ROAD_CORE) c.px(x, y, (px * -uy + py * ux) * sgn < 0 ? "L" : "l")
-      // dark kerb, but never where another segment's surface could be: any mix of segments can be
-      // drawn in any order without a kerb cutting across a neighbouring segment
-      else if (d < ROAD_EDGE && px * ux + py * uy > 0 && ![0, 1, 2, 3, 4, 5].some((j) => j !== i && roadDist(j, px, py) < ROAD_CORE)) c.px(x, y, "b")
-    }
-  })
+const ROAD_U = EDGE_MID.map(([mx, my]) => { const len = Math.hypot(mx - 16, my - 16); return [(mx - 16) / len, (my - 16) / len, len] })
+// Stezka je vyšlapaná hlína, ne trám: roztřepená krajnice, světlejší ušlapaný střed a sem tam kamínek.
+// Kus se nevybírá po úsecích střed–hrana (ty dávaly lomenou čáru se zlomem v každém poli), ale podle toho, KTERÝMI
+// hranami stezka z pole vychází (`road_m<maska>`, bit = směr 0–5): dva východy spojí oblouk, který pole jen
+// proběhne (rovně, mírnou nebo ostrou zatáčkou), tři a víc se sbíhají do hlavní větve jako výhybky. Na hraně pole
+// míří oblouk vždy ke středu, takže kusy sousedních polí na sebe navazují bez zlomu a řada polí dá jednu plynulou cestu.
+const RMID = EDGE_MID.map(([x, y]) => [x - 16, y - 16])
+const rsc = (p, k) => [p[0] * k, p[1] * k]
+const rcubic = (p0, p1, p2, p3, n = 30) => {
+  const pts = []
+  for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c2 = 3 * u * t * t, d = t * t * t; pts.push([a * p0[0] + b * p1[0] + c2 * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c2 * p2[1] + d * p3[1]]) }
+  return pts
 }
-// junction cap / lone road tile: draw it UNDER the segments (closes the kerb around the hub)
-sprite("road_c", { w: 32, h: 32 }, (c) => {
-  for (let y = 12; y < 20; y++) for (let x = 12; x < 20; x++) {
-    const px = x + 0.5 - 16, py = y + 0.5 - 16, r = Math.hypot(px, py)
-    if (r < 1.6) c.px(x, y, py < 0 ? "L" : "l")
-    else if (r < 2.9) c.px(x, y, "b")
+const rdiff = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 6 - d) }
+// oblouk mezi dvěma východy: čím ostřejší zatáčka, tím dál od středu pole se drží
+const rlink = (a, b) => {
+  const d = rdiff(a, b), k = d === 3 ? 0.5 : d === 2 ? 0.62 : 0.8
+  const pts = rcubic(RMID[a], rsc(RMID[a], 1 - k), rsc(RMID[b], 1 - k), RMID[b])
+  if (d === 3) { // rovný průchod se lehce vlní, ať dlouhá cesta není podle pravítka
+    const [ux, uy] = ROAD_U[b], sg = a % 2 ? 1 : -1
+    pts.forEach((p, i) => { const o = Math.sin(Math.PI * i / (pts.length - 1)) ** 2 * 2 * sg; p[0] += -uy * o; p[1] += ux * o })
   }
-})
+  return pts
+}
+// křivky jednoho kusu: [body, konec s pláckem?]; `gate` = krátký pahýl k sídlu (končí před jeho kresbou)
+const roadCurves = (mask, gate = false) => {
+  const ex = [0, 1, 2, 3, 4, 5].filter((i) => mask & (1 << i)), out = []
+  const stub = (a, reach) => { const [ux, uy] = ROAD_U[a], e = rsc(RMID[a], 1 - reach), q = [e[0] - uy * 1.6, e[1] + ux * 1.6]; return rcubic(RMID[a], rsc(RMID[a], 0.6), [(e[0] + q[0]) / 2 + ux * 2, (e[1] + q[1]) / 2 + uy * 2], q) }
+  if (gate) return ex.map((a) => [stub(a, 0.4), 1.3])
+  if (ex.length === 1) return [[stub(ex[0], 0.85), 2.7]]
+  if (ex.length === 2) return [[rlink(ex[0], ex[1]), 0]]
+  if (ex.length > 2) {
+    // hlavní větev = dvojice nejvíc proti sobě; ostatní se do ní sbíhají obloukem k tomu konci, ke kterému je to plynulejší
+    let ta = ex[0], tb = ex[1]
+    for (const a of ex) for (const b of ex) if (a < b && rdiff(a, b) > rdiff(ta, tb)) { ta = a; tb = b }
+    const trunk = rlink(ta, tb); out.push([trunk, 0])
+    for (const c of ex) {
+      if (c === ta || c === tb) continue
+      const ends = [ta, tb].filter((e) => rdiff(c, e) >= 2)
+      if (ends.length) for (const e of ends) out.push([rlink(c, e), 0])
+      else { const m = trunk[trunk.length >> 1]; out.push([rcubic(RMID[c], rsc(RMID[c], 0.5), m, m), 0]) }
+    }
+  }
+  return out
+}
+const roadPx = (c, X, Y, S, d, w, k) => {
+  const n = hnoise(X, Y, k)
+  if (d < w - 0.85) c.px(X, Y, n < 0.13 ? "L" : n > 0.975 ? "u" : n > 0.93 ? "b" : "l")
+  else if (d < w) c.px(X, Y, n < 0.7 ? "b" : "l")
+  else if (n < 0.45) c.px(X, Y, "#5f3a2670")
+}
+const roadArt = (mask, S, gate = false) => (c) => {
+  const curves = roadCurves(mask, gate)
+  for (let Y = 0; Y < 32 * S; Y++) for (let X = 0; X < 32 * S; X++) {
+    if (!inHex(Math.floor(X / S), Math.floor(Y / S))) continue
+    const px = (X + 0.5) / S - 16, py = (Y + 0.5) / S - 16
+    let d = 1e9, w = 1.75
+    if (!curves.length) { const a = Math.atan2(py, px); d = Math.hypot(px, py * 1.5) - 2.1 - Math.sin(a * 3 + 1) * 0.3 }   // osamělé pole: oválný plácek
+    for (const [pts, cap] of curves) {
+      const n = pts.length - 1
+      for (let i = 0; i < n; i++) {
+        const [x0, y0] = pts[i], dx = pts[i + 1][0] - x0, dy = pts[i + 1][1] - y0
+        const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1)))
+        // šířka kolísá, jen u hrany pole se srovná, aby kusy ze dvou polí navázaly
+        const dd = Math.hypot(px - x0 - dx * t, py - y0 - dy * t) - (hnoise(i >> 1, mask, 7) - 0.5) * 0.8 * Math.min(1, Math.min(i, n - i) / 6)
+        if (dd < d) d = dd
+      }
+      // konec slepé stezky: záměrný ušlapaný plácek
+      if (cap) { const e = pts[n], dd = Math.hypot(px - e[0], (py - e[1]) * 1.25) - (cap - w); if (dd < d) d = dd }
+    }
+    if (d < w + 0.7) roadPx(c, X, Y, S, d, w, 20 + (mask % 7))
+  }
+  // kamínky u konce slepé stezky a kolem osamělého plácku
+  const ends = curves.length ? curves.filter(([, cap]) => cap > 2).map(([pts]) => pts[pts.length - 1]) : [[0, 0]]
+  for (const [ex, ey] of ends) for (const [ox, oy, k] of [[-3.4, -1.6, "u"], [3.2, 1.9, "t"], [0.6, -3, "u"]]) {
+    const X = Math.round((16 + ex + ox) * S), Y = Math.round((16 + ey + oy) * S)
+    for (let j = 0; j < S; j++) for (let i = 0; i < S + 1; i++) c.px(X + i, Y + j, j === S - 1 && i === S ? "T" : j === 0 && i === 0 ? "W" : k)
+    c.px(X + 1, Y + S, "#1a142650")
+  }
+}
+for (let m = 0; m < 64; m++) { sprite("road_m" + m, { w: 32, h: 32 }, roadArt(m, 1)); sprite("h2_road_m" + m, { w: 64, h: 64 }, roadArt(m, 2)) }
+// pahýly k sídlu: stezka končí před jeho kresbou (dřív vedla až do středu pole, za dům a skrz žerď praporu)
+for (let i = 0; i < 6; i++) { sprite("road_g" + i, { w: 32, h: 32 }, roadArt(1 << i, 1, true)); sprite("h2_road_g" + i, { w: 64, h: 64 }, roadArt(1 << i, 2, true)) }
+// stará jména (značka opravy stezky, náhledy): střed = osamělý plácek, `road_<směr>` = slepý konec
+sprite("road_c", { w: 32, h: 32 }, roadArt(0, 1)); sprite("h2_road_c", { w: 64, h: 64 }, roadArt(0, 2))
+for (let i = 0; i < 6; i++) sprite("road_" + i, { w: 32, h: 32 }, roadArt(1 << i, 1))
+
+// Kde stezka kříží řeku (hrana pole ve směru 0 = V, 1 = JV, 2 = JZ): lávka z kulatiny (`road_b`), dokud ji rod neumí,
+// jen brod z plochých kamenů (`road_f`). Obrázek 16×16 se středem na středu hrany.
+const crossArt = (i, S, bridge) => (c) => {
+  const [ux, uy] = ROAD_U[i]
+  if (!bridge) {
+    // brod: světlý pruh mělčiny přes celou řeku a na něm tři velké ploché kameny
+    for (let Y = 0; Y < 16 * S; Y++) for (let X = 0; X < 16 * S; X++) {
+      const px = (X + 0.5) / S - 8, py = (Y + 0.5) / S - 8, t = px * ux + py * uy, o = px * -uy + py * ux
+      const wv = Math.sin(t * 1.3) * 0.5
+      if (Math.abs(t) < 4.6 && Math.abs(o + wv) < 3.2) c.px(X, Y, Math.abs(o + wv) > 2.5 ? "v" : hnoise(X >> (S - 1), Y, 4) < 0.25 ? "v" : "I")
+    }
+    for (const [t, o, r] of [[-3.3, 0.6, 2.1], [0.2, -0.7, 2.3], [3.5, 0.5, 2.0]]) {
+      const cx = 8 + ux * t - uy * o, cy = 8 + uy * t + ux * o
+      for (let Y = 0; Y < 16 * S; Y++) for (let X = 0; X < 16 * S; X++) {
+        const dx = ((X + 0.5) / S - cx) / r, dy = ((Y + 0.5) / S - cy) / (r * 0.72), q = dx * dx + dy * dy
+        if (q > 1) { if (q < 1.5) c.px(X, Y, dy > 0 ? "U" : "T"); continue }
+        c.px(X, Y, dx + dy * 1.4 < -0.45 ? "W" : dx + dy * 1.4 > 0.75 ? "t" : "u")
+      }
+    }
+    return
+  }
+  for (let Y = 0; Y < 16 * S; Y++) for (let X = 0; X < 16 * S; X++) {
+    const px = (X + 0.5) / S - 8, py = (Y + 0.5) / S - 8, t = px * ux + py * uy, o = px * -uy + py * ux
+    const ts = px * ux + (py - 1.2) * uy, os = px * -uy + (py - 1.2) * ux
+    if (Math.abs(t) < 5.6 && Math.abs(o) < 2.6) {
+      const plank = Math.floor((t + 20) * 0.8) % 2
+      c.px(X, Y, Math.abs(t) > 4.9 ? "B" : Math.abs(o) > 1.75 ? (o * (uy > 0.5 ? -1 : 1) < 0 ? "l" : "B") : Math.abs((t + 20) * 0.8 % 1) < 0.22 ? "b" : plank ? "L" : "l")
+    } else if (Math.abs(ts) < 5.6 && Math.abs(os) < 2.6) c.px(X, Y, "#1a142660")          // stín lávky na vodě
+  }
+}
+for (let i = 0; i < 3; i++) for (const [n, br] of [["b", true], ["f", false]]) {
+  sprite(`road_${n}${i}`, { w: 16, h: 16 }, crossArt(i, 1, br)); sprite(`h2_road_${n}${i}`, { w: 32, h: 32 }, crossArt(i, 2, br))
+}
 
 // river along edge i: half of the stream lives in this tile, the other half in the neighbour
 for (let i = 0; i < 6; i++) {
@@ -411,6 +533,19 @@ hdPair("an_fish", "anh_fish", { w: 13, h: 12, outline: "k" }, `
   rrayyyyyyyy..
   rr.axxxxxa...
   r...aaaa.....`)
+// zima: ryby pod ledem prozradí jen vysekaná díra s tmavou vodou
+hdPair("an_icehole", "anh_icehole", { w: 13, h: 12, outline: "k" }, `
+  .............
+  .............
+  .............
+  .........a...
+  ..wW....aya..
+  .w77OW..ra...
+  .W7777Ww.....
+  wO77777OW....
+  .WO7777OW....
+  ..WwOOOW.....
+  ....WWw......`)
 hdPair("an_ripple", "anh_ripple", { w: 13, h: 12, outline: "k" }, `
   .............
   ..........v..

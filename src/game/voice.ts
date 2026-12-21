@@ -480,7 +480,8 @@ export function ratVoice(key: keyof typeof RATS, seed: number): string { const l
 /**
  * Havěť: veverka zlodějka je uspěchaná a o svém právu na cizí žaludy nepochybuje, labuť je povýšená a břeh má za svůj.
  * `out` veverka vylezla z lesa, `steal` kradla, `caught` byla chycena, `gone` utekla s kořistí;
- * `land` labuť připlula, `eat` žere ze břehu, `dead` její poslední slova; `sail` krysáci, které labuť přivezla.
+ * `land` labuť připlula, `eat` žere ze břehu, `dead` její poslední slova; `sail` morská prasátka, která labuť přivezla,
+ * `click` co prasátko řekne, když na ně hráč klikne. Morské prasátko mluví slovensky.
  */
 export const VERMIN = {
   out: ['Jen se dívám. Zatím.', 'Hezká pokladnice. Škoda, že je tak plná.', 'Já tu nejsem. Nikdo tu není.'],
@@ -490,7 +491,19 @@ export const VERMIN = {
   land: ['Tento břeh je odteď můj. Děkuji, že jste ho udržovali.', 'Neobtěžujte se vítáním.', 'Ustupte. Stojíte mi ve výhledu na vaše zásoby.'],
   eat: ['Nic moc. Přidejte.', 'Jím jen z povinnosti. Někdo tu musí mít úroveň.', 'Syčím, tedy jsem.'],
   dead: ['Tohle si odnesete. Mám příbuzné.', 'Takhle se s krásou nezachází.', 'Stejně se to nedalo jíst.'],
-  sail: ['Labuť se neptala, kam chceme. My se neptali, čí je.', 'Po vodě je to k vašim zásobám blíž.', 'Na labuti se nekrade. Proto vystupujeme.'],
+  sail: ['Dobrý deň, sme z\u00a0mora. Kde máte špajzu?', 'Labuť nás vyhodila tu. Vraj konečná.', 'Sme morské, ale plávať nevieme. Preto tá labuť.'],
+  click: [
+    'Čo čumíš? Prasiatko si ešte nevidel?',
+    'Nie som morča. Som morské. To je rozdiel.',
+    'Kvík. To bolo po slovensky.',
+    'Ja som z\u00a0mora. A\u00a0ty si odkiaľ?',
+    'Neklikaj na mňa, šteklí to.',
+    'Máš mrkvu? Nemáš? Tak načo sme sa bavili.',
+    'Rozumieš mi? Dobre. Ja tebe nie.',
+    'Nie prasátko. Prasiatko. Ale píšte si, ako chcete.',
+    'Krysáci? Nepoznám. My sme lepšia spoločnosť.',
+    'Nekradneme. Iba ochutnávame.',
+  ],
 } satisfies Record<string, string[]>
 
 /** Replika havěti; `seed` (tah a místo) vybírá, která zazní. */

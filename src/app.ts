@@ -14,6 +14,9 @@ import { actors, canAct, canResume, clearSave, createGame, deserialize, humanSea
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
 import { BUILDINGS, OAK } from './game/data.ts'
+import { verminVoice } from './game/voice.ts'
+import { marvelSpot, marvelTiles } from './game/marvel.ts'
+import { isMarvel, type MarvelId } from './game/data.ts'
 import { acornBlock, acornLoss, acornRazes, oakPlantBlock, oakTiles, oakWorking, pickSite, sheltered, slingAt, slingSites } from './game/oak.ts'
 import { logClear, logEntries, logging, logNote, logNotes, logOn, logRestore, logText, type LogEntry } from './game/log.ts'
 import { cleanCode, ClientSession, HostSession, roomCode, type Lobby, type NetEvents, type NetGame, type SavedSeat, type Session } from './net/session.ts'
@@ -85,6 +88,8 @@ export class App implements MapHost {
   borderPick = new Set<number>()
   /** Pole, kam může vybrané sídlo zasadit Starý dub nebo postavit prak, který právě staví (klik pole vybere). */
   sitePick = new Set<number>()
+  /** Hráč vybírá pole pro div hvozdu: které sídlo, který div a jestli jde stavba hned na řadu. */
+  marvelPick: { city: number; id: MarvelId; front: boolean } | null = null
   /** Míření obřím žaludem: pole praku, ze kterého se střílí, nebo -1. */
   aim = -1
   /** Hráč vybírá na mapě pole pro sazenici Starého dubu. */
@@ -872,12 +877,16 @@ export class App implements MapHost {
       this.borderPick = c.border === 'manual' ? new Set(borderOptions(this.state, c)) : new Set()
       // Sídlo staví prak: místo růstu hranic se ukazují pole rodu, kam může přijít, a to zvolené.
       const kind = [c.build, ...c.queue].some(b => b?.kind === 'building' && b.id === 'sling') ? 'sling' as const : null
-      this.sitePick = kind && this.myTurn ? new Set(slingSites(this.state, c)) : new Set()
-      if (kind && this.sitePick.size) this.scene.showBorder([...this.sitePick], pickSite(this.state, c, kind) ?? -1)
+      // Výběr pole pro div má přednost: ukazují se jen pole, kde smí stát, a to, které by sídlo vybralo samo.
+      if (this.marvelPick && (this.marvelPick.city !== c.id || !this.myTurn)) this.marvelPick = null
+      const mp = this.marvelPick
+      this.sitePick = mp ? new Set(marvelTiles(this.state, c, mp.id)) : kind && this.myTurn ? new Set(slingSites(this.state, c)) : new Set()
+      if (mp) this.scene.showBorder([...this.sitePick], marvelSpot(this.state, c, mp.id) ?? -1)
+      else if (kind && this.sitePick.size) this.scene.showBorder([...this.sitePick], pickSite(this.state, c, kind) ?? -1)
       else this.scene.showBorder([...this.borderPick], borderTarget(this.state, c))
       return
     }
-    this.borderPick = new Set(); this.sitePick = new Set()
+    this.borderPick = new Set(); this.sitePick = new Set(); this.marvelPick = null
     if (this.plant) this.scene.showBorder(oakTiles(this.state, this.me), -1)
     if (!u || u.owner !== this.me) { this.selUnit = -1; this.scene.showSelection(null, [], []); return }
     const s = this.state
@@ -1017,6 +1026,8 @@ export class App implements MapHost {
 
   private intent(x: number, y: number): CursorKind {
     const s = this.state
+    // Výběr pole pro sazenici: praporek hned po kliknutí na projekt (i než se myš pohne), křížek nad polem, kam sázet nejde.
+    if (this.plant && !this.busy && !this.hud.modalOpen) return x < 0 || !inMap(s, x, y) || !oakPlantBlock(s, this.me, idx(s, x, y)) ? 'found' : 'no'
     if (x < 0 || !inMap(s, x, y) || this.busy || s.over || this.hud.modalOpen) return ''
     const i = idx(s, x, y)
     const own = unitsAt(s, x, y).some(o => o.owner === this.me) || cityAt(s, x, y)?.owner === this.me
@@ -1075,6 +1086,7 @@ export class App implements MapHost {
     this.hud.showGameOver()
   }
 
+  private squeaks = 0
   onTileClick(x: number, y: number, right: boolean, shift = false): void {
     if (this.busy || !this.inGame || this.hud.modalOpen || this.state.over || (!this.myTurn && !this.net)) return
     const s = this.state
@@ -1093,6 +1105,17 @@ export class App implements MapHost {
     }
     const u = this.myTurn ? this.unit : undefined
     const from = this.city
+    // Morské prasátko na kliknutí něco řekne (slovensky); klik, kterým se na ně útočí, zůstává útokem.
+    if (!right && this.player.visible[i] && !(u && (this.targets.has(i) || this.charge.has(i))) && unitsAt(s, x, y).some(o => o.type === 'guinea')) this.hud.toast(`${UNITS.guinea.name}: „${verminVoice('click', this.squeaks++)}“`)
+    if (this.marvelPick) {
+      // Výběr pole pro div: klik na zvýrazněné pole stavbu zadá, cokoli jiného výběr zruší.
+      const mp = this.marvelPick
+      this.marvelPick = null
+      if (from && from.id === mp.city && this.myTurn && !right && this.sitePick.has(i)) { this.chooseBuild(from, { kind: 'building', id: mp.id, tile: i }, mp.front); return }
+      this.hud.toast('Výběr pole pro div zrušen.')
+      this.refresh()
+      return
+    }
     if (!u && from && this.myTurn && !right && this.sitePick.has(i)) {
       void this.run(() => { const r = this.cmd({ t: 'site', city: from.id, tile: i }); if (!r.ok && r.text) this.hud.toast(r.text); else sfx('click') })
       return
@@ -1478,6 +1501,15 @@ export class App implements MapHost {
 
   /** Přidá položku do výroby města: na konec fronty, s `front` hned na řadu. */
   chooseBuild(c: City, it: BuildItem, front = false): void {
+    // Div hvozdu: napřed se vybere pole, na kterém bude stát.
+    if (it.kind === 'building' && isMarvel(it.id) && it.tile === undefined) {
+      if (!marvelTiles(this.state, c, it.id).length) { sfx('error'); this.hud.toast('Sídlo nemá pro tento div vhodné pole.'); return }
+      this.marvelPick = { city: c.id, id: it.id, front }
+      sfx('click')
+      this.hud.toast('Vyberte na mapě zvýrazněné pole, kde má div stát. Kliknutí jinam výběr zruší.')
+      this.refresh()
+      return
+    }
     const r = this.cmd({ t: 'build', city: c.id, item: it, front })
     if (!r.ok) { sfx('error'); if (r.text) this.hud.toast(r.text); return }
     sfx('build')
@@ -1655,6 +1687,8 @@ export class App implements MapHost {
     if (k === 'l') { this.hud.toggleOverview(); return }
     if (k === 'i') { this.toggleHints(); return }
     if (k === 'v') { this.toggleYields(); return }
+    if (k === 'q') { this.scene.setTilted(!this.scene.tilted); this.hud.render(); return }
+    if (e.key === ',' || e.key === '.') { this.scene.setTurn(e.key === ',' ? -1 : 1); return }
     if (k === 'o') { this.cycleLens(); return }
     if (k === 'm') { this.hud.showMission(); return }
     if (k === 'k') { this.hud.showPedia(); return }

@@ -1,4 +1,4 @@
-import type { TraditionId, ScenarioId, BuildingId, Difficulty, ImprovementId, NationId, PersonaId, PromoId, ResourceId, TechId, TerrainId, UnitId, ProjectId } from './data.ts'
+import type { MarvelId, TraditionId, ScenarioId, BuildingId, Difficulty, ImprovementId, NationId, PersonaId, PromoId, ResourceId, TechId, TerrainId, UnitId, ProjectId } from './data.ts'
 
 /** Práce hrabáčů: vylepšení pole, cesta, vymýcení lesa, nebo oprava po vyplenění. */
 export type JobId = ImprovementId | 'road' | 'clear' | 'repair'
@@ -68,7 +68,7 @@ export interface CityState {
   alone?: number
 }
 
-export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: BuildingId } | { kind: 'project'; id: ProjectId }
+export type BuildItem = { kind: 'unit'; id: UnitId } | { kind: 'building'; id: BuildingId; /** Div hvozdu: pole, na kterém se staví (index). */ tile?: number } | { kind: 'project'; id: ProjectId }
 
 export type CityFocus = 'food' | 'prod' | 'gold'
 
@@ -260,7 +260,7 @@ export interface Deal { seller: number; buyer: number; res: ResourceId; gpt: num
 export interface Route { owner: number; from: number; to: number; path: number[]; since: number; down?: number }
 
 /** Zpráva pro hráče `pid`. */
-export interface Note { pid: number; turn: number; text: string; kind: 'info' | 'good' | 'bad' | 'war'; x?: number; y?: number; /** Zpráva čeká na hráčovo rozhodnutí (ve výpisu má výstražný trojúhelník). */ act?: boolean }
+export interface Note { pid: number; turn: number; text: string; kind: 'info' | 'good' | 'bad' | 'war'; x?: number; y?: number; /** Zpráva čeká na hráčovo rozhodnutí (ve výpisu má výstražný trojúhelník). */ act?: boolean; /** Obrázek místo tečky (soubor z ui/ bez přípony, např. ikona divu). */ img?: string }
 
 export interface Mission {
   ruinsBy: number
@@ -283,6 +283,8 @@ export interface Mission {
 /** Starý dub rodu `owner`: roste na poli `tile` u sídla `city`. `stage` 0–3 (3 = dospělý), `grow` = kolik tahů už roste v tomto stupni. */
 export interface Oak { owner: number; tile: number; stage: number; /** Věda vložená do projektu; stupeň roste po třetinách ceny. */ sci: number; /** Projekt stojí, protože rod nemá žaludy na poplatek. */ stalled?: boolean; /** Rody, které o stromu vědí (majitel vždy). Chybí-li seznam, vědí o něm všichni: dospělý dub a starší uložené hry. */ known?: number[] }
 /** Velký žaludový prak rodu `owner` na poli `tile` u sídla `city`; od tahu `ready` smí znovu střílet. */
+/** Hotový div hvozdu na poli `tile`. Patří tomu, komu patří pole; `ruin` = vypleněný, neplatí, dokud ho hrabáči neopraví. `by` = kdo ho postavil a kdy. */
+export interface Marvel { id: MarvelId; tile: number; by: number; turn: number; ruin?: boolean }
 export interface Sling { owner: number; city: number; tile: number; ready: number }
 
 /** Konec hry. `title` a `text` platí pro vítěze (nebo pro poražené, když nevyhrál člověk); `other` čtou lidští hráči, kteří nevyhráli. */
@@ -335,6 +337,8 @@ export interface GameState {
   /** Staré duby rodů (Projekt Starý dub) a žaludové praky. Ve starších uložených hrách chybí. */
   oaks?: Oak[]
   slings?: Sling[]
+  /** Divy hvozdu, které už na světě stojí. */
+  marvels?: Marvel[]
   /** Sídelní města zničená obřím žaludem: čí sídlo to bylo (`seat`) a kdo ho rozstřílel (`by`) – střelci se počítá jako dobyté. */
   razed?: { seat: number; by: number }[]
   /** Kdo vstoupil do kterého věku první (id hráče, index = věk). */

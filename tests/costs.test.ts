@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BUILDINGS, BUILDING_IDS, TECHS, UNITS, UNIT_IDS, buildingDesc, shownBuildings, type BuildingId } from '../src/game/data.ts'
+import { isMarvel, BUILDINGS, BUILDING_IDS, TECHS, UNITS, UNIT_IDS, buildingDesc, shownBuildings, type BuildingId } from '../src/game/data.ts'
 import { createGame } from '../src/game/state.ts'
 import { buyItemCost, canBuildBuilding, foundCity, itemCost, unitsOf } from '../src/game/rules.ts'
 
 /** Stupeň výzkumu, který stavbu nebo jednotku odemyká (0 = od začátku). */
 const tierOf = (tech?: string): number => (tech ? TECHS[tech as keyof typeof TECHS].tier : 0)
-const builds = BUILDING_IDS.filter(b => b !== 'wonder' && b !== 'oak' && b !== 'sling')
+const builds = BUILDING_IDS.filter(b => b !== 'wonder' && b !== 'oak' && b !== 'sling' && !isMarvel(b))
 /** Levné přestavby nižší stavby (vysoká síň nad síní svitků…): stojí zhruba polovinu, do srovnání plných cen nepatří. */
 const CHEAP_UP: BuildingId[] = ['university', 'bank', 'amphitheater', 'pantry', 'armory']
 const full = builds.filter(b => !CHEAP_UP.includes(b))

@@ -114,6 +114,7 @@ const hdPair = (name, hdName, opts, g) => {
   sprite(hdName, { ...opts, w: opts.w * 2, h: opts.h * 2 }, hdGrid(g, opts.w, opts.h))
 }
 
+include("hory.px.js")
 include("terrain.px.js")
 include("blend.px.js")
 include("features.px.js")
@@ -125,6 +126,7 @@ include("roles.px.js")
 include("units.px.js")
 include("ui.px.js")
 include("oak.px.js")
+include("marvels.px.js")
 include("diplo.px.js")
 include("emblems.px.js")
 include("hd2.px.js")
@@ -132,6 +134,7 @@ include("beasts.px.js")
 include("heads.px.js")
 include("title.px.js")
 include("logo.px.js")
+include("intro.px.js")
 include("demo.px.js")
 
 sheet("atlas", ["t_*", "blend_*", "soft_*", "d_*", "f_*", "fh_*", "tr_*", "trh_*", "ih_*", "i_*", "city_*", "kcity_*", "wkcity_*", "h2_kcity_*", "r_*", "hex_*", "border_*", "road_*", "river_*", "riverh_*", "mark_worked*", "ic_tip", "tool_*", "fog", "path_dot", "mk_*", "role_*", "an_*", "anh_*", "rh_*", "u_*", "fx_*", "h2_*"], { pad: 2 })

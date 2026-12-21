@@ -1,7 +1,7 @@
 // Svobodné kmeny: samostatná města, která vzniknou z krysích brlohů. Nerozpínají se a sama neútočí;
 // hráčům zadávají úkoly a za dobrý vztah je odměňují. Město státu patří „barbarskému“ hráči (nový hráč
 // by rozbil pole vztahů a uložené hry), ale všechna pravidla se řídí záznamem `city.state`.
-import { BUILDINGS, NATIONS, PERSONAS, TECHS, TERRAIN, TRADE, UNITS, type BuildingId, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { BUILDINGS, isMarvel, NATIONS, PERSONAS, TECHS, TERRAIN, TRADE, UNITS, type BuildingId, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { pick } from './rng.ts'
 import { log } from './log.ts'
@@ -389,7 +389,7 @@ function newQuest(s: GameState, c: StateCity, p: Player): StateQuest | null {
   const techs = availableTechs(p).filter(t => !TECHS[t].repeat && t !== p.research)
   if (techs.length) opts.push({ k: 'tech', id: pick(s, techs) })
   const mine = citiesOf(s, p.id)
-  const builds = (Object.keys(BUILDINGS) as BuildingId[]).filter(b => b !== 'wonder' && mine.some(o => canBuildBuilding(s, o, b) && !(o.build?.kind === 'building' && o.build.id === b)))
+  const builds = (Object.keys(BUILDINGS) as BuildingId[]).filter(b => b !== 'wonder' && !isMarvel(b) && mine.some(o => canBuildBuilding(s, o, b) && !(o.build?.kind === 'building' && o.build.id === b)))
   if (builds.length) opts.push({ k: 'building', id: pick(s, builds) })
   const other = opts.filter(o => o.k !== st.last[p.id])
   const q = pick(s, other.length ? other : opts)

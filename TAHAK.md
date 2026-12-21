@@ -118,11 +118,11 @@ Strom výzkumu má devět sloupců a každý předpoklad je ze sloupce těsně 
 ## Havěť
 
 - **Krysáci** vyrážejí z brlohů, plení pole a napadají jednotky i sídla; vypálený brloh dá 35 žaludů.
-- **Krysí piráti:** nájezdníky doveze k sídlu u moře labuť (viz níže). Sama neútočí, neplení loviště ani nepřepadá stezky – po výsadku žere jídlo ze břehu.
+- **Morská prasátka:** k sídlu u moře je doveze labuť (viz níže); vystoupí jedno, od 55. tahu dvě a od 85. tři (síla 9, pohyb 2). Mluví slovensky a po kliknutí něco řeknou. Labuť Sama neútočí, neplení loviště ani nepřepadá stezky – po výsadku žere jídlo ze břehu.
 - **Veverky** nebojují a nic neplení, jen kradou žaludy. Veverka (síla 3, pohyb 3, terén ji nezdrží) vyleze z lesa u sídla rodu, který má aspoň 30 žaludů; rod dostane zprávu a má jeden tah na to, aby ji chytil. Pak doběhne k sídlu a každý tah u něj ukradne desetinu pokladnice (5–25 žaludů); po dvou krádežích uteče mimo území a zmizí i s lupem.
 - Kdo veverku chytí, dostane všechno, co nese – i to, co nakradla jinde. Stačí jakákoli bojová jednotka u sídla.
 - Na podzim chodí dvakrát častěji, v zimě vůbec. Střední obtížnost: jedna zhruba po 11 tazích, na mapě nejvýš 1 + polovina počtu rodů.
-- **Labutě** jsou havěť z vody: nájezd z moře na nich přiveze krysáky nebo veverku. Labuť se pak usadí u břehu vašeho území (ne hned vedle sídla) a každý tah sežere sídlu 2 jídla za každé sousední pole břehu – ze zásoby i z přírůstku toho tahu. Pod nulu sídlo nevyjí, takže nehladoví, ale neroste. Obyvatelé z těch polí utečou jinam.
+- **Labutě** jsou havěť z vody: nájezd z moře na nich přiveze morská prasátka nebo veverku. Labuť se pak usadí u břehu vašeho území (ne hned vedle sídla) a každý tah sežere sídlu 2 jídla za každé sousední pole břehu – ze zásoby i z přírůstku toho tahu. Pod nulu sídlo nevyjí, takže nehladoví, ale neroste. Obyvatelé z těch polí utečou jinam.
 - Labuť sama neodpluje, musíte ji zabít (síla 4, brání se). Zblízka na ni dosáhne i pěšák ze sousedního pole břehu, jinak střelec nebo plavidlo. Palisády na ni nestřílejí. Odměna není. Jen v zimě, když pobřeží zamrzne, odpluje sama.
 - **Sovy loví hlodavce:** proti krysákům i veverkám mají +50 % síly v útoku i obraně.
 - Nastavení **Havěť** při zakládání hry (žádná, málo, běžně, hodně) platí pro krysáky i veverky: určuje počet brlohů a to, jak často veverky chodí (málo o polovinu řidčeji, hodně o třetinu častěji).
@@ -136,7 +136,7 @@ Rok má 20 tahů: **jaro 5, léto 5, podzim 5, zima 5** (první jaro trvá 9 t
 | Jaro | Řeky jsou rozvodněné: brod stojí o bod pohybu víc (tedy 2 navíc). |
 | Léto | Nic neomezuje – čas tažení. Slunečnicová pole +6 jídlo. |
 | Podzim | Sklizeň: každý záhon +1 jídlo. Slunečnicová pole +2 výroba a +1 žalud. |
-| Zima | Záhon −1 jídlo. Řeky zamrzly: přechod bez zdržení a útok přes řeku není slabší. Pobřežní voda je led: pozemní jednotky po něm chodí a bojují jako na souši (bez Vorařství; dobývací stroje ne), plavidla v něm stojí. Oceán nezamrzá a z ledu ani ze břehu se na něj nikdo nenalodí; kdo po něm pluje, smí vystoupit. Kdo stojí na ledu při tání, je na voru. **Mimo vlastní území se nikdo neléčí.** |
+| Zima | Záhon −1 jídlo. Sníh: úrodná země mimo les a záhony (2 a víc jídla) −1 jídlo, všem rodům. Řeky zamrzly: přechod bez zdržení a útok přes řeku není slabší. Pobřežní voda je led: pozemní jednotky po něm chodí a bojují jako na souši (bez Vorařství; dobývací stroje ne), plavidla v něm stojí. Oceán nezamrzá a z ledu ani ze břehu se na něj nikdo nenalodí; kdo po něm pluje, smí vystoupit. Kdo stojí na ledu při tání, je na voru. **Mimo vlastní území se nikdo neléčí.** |
 
 Co z toho plyne pro hru:
 
@@ -187,6 +187,35 @@ Jednotky a stavby rodů (nestárnou, s každým věkem sílí):
 - Cvičiště (Válečný šik): nové jednotky jsou veteráni, +15 % síly. Zbrojná nora (Krunýře): nové jednotky začínají s 10 zkušenostmi, tedy s prvním povýšením.
 - Hospoda u stezky: o jednu obchodní stezku víc. Řemeslné doupě: +2 výroba a +1 za každé 4 obyvatele.
 - Věda: síň svitků +3, dutina mudrců +3 a +15 %, vysoká síň +5, hvězdná větev +3 (+3 na pahorkatině nebo u hor).
+
+## Divy hvozdu
+
+Šestnáct staveb, každá smí na světě stát jen jednou. Odemyká je výzkum, staví je sídlo, ale stojí na vlastním poli jeho území (po zadání stavby se vybere zvýrazněné pole; příkaz `build` bez `tile` vybere pole sám). Pole s divem ani staveništěm se neobdělává; div nahradí vylepšení i les. Koupit nejde.
+
+- **Závod:** kdo dostaví první, má div; ostatním se stavba zruší a vložená výroba se vrátí v žaludech.
+- **Majitel:** komu patří pole. S dobytím sídla nebo posunem hranic div přejde.
+- **Plenění:** staveniště jde rozbořit (polovina vložené výroby propadne), hotový div vyplenit – neplatí, dokud ho hrabáči za 5 tahů neopraví. Vyplení ho i obří žalud.
+- **Skóre:** 15 bodů za každý držený div (i vypleněný); s polem přejdou k novému majiteli.
+- **Počítač:** Stavitel a Učenec stavějí až dva divy najednou, Rozpínavý, Vypočítavý a Obránce jeden, Výbojný žádný.
+
+| Div | Technologie | Výroba | Místo | Účinek |
+|---|---|---|---|---|
+| Mraveniště tisíce chodeb | Okus | 130 | les | Hrabáči rodu dokončí každou práci o tah dřív a sídlo divu má +1 výrobu za každé 3 obyvatele. |
+| Strašák | Trakař | 130 | pole hned vedle vlastního záhonu | Havěť se rodu vyhýbá: veverky ani labutě k jeho sídlům nechodí. Sídlo divu má +1 jídlo z každého obdělávaného záhonu. |
+| Medová klenba | Proutí a hlína | 170 | louka bez lesa | Záhony rodu v zimě o jídlo nepřicházejí a sídlo divu má +2 jídlo. |
+| Světluščí maják | Hvězdná plavba | 170 | souš hned u vody | Plavidla rodu mají +1 pohyb a sídlo divu +3 žaludy. |
+| Bludný kořen | Kůly | 170 | les | Vojsko rodu, se kterým válčíte, platí na vašem území za každý krok o bod pohybu víc. |
+| Kamenný kruh úplňku | Pověsti | 210 | pahorkatina, která nesousedí s žádným sídlem | Při dostavění dostane rod kulturu na další tradici. Sídlo divu má +4 kulturu. |
+| Ledová sluj | Válečný šik | 210 | pahorkatina hned u hor | Jednotky rodu se v zimě léčí odpočinkem i mimo vlastní území. |
+| Velká bobří hráz | Tesařství | 210 | pole u řeky | Sídlo divu má +1 jídlo z každého obdělávaného pole u řeky. |
+| Mohyla předků | Křemen | 210 | pláně bez lesa | Nové bojové jednotky rodu začínají s 10 zkušenostmi navíc. |
+| Rezavý stroj | Počty | 210 | pole hned vedle vlastního lomu | Pozůstatek lidí. Sídlo divu staví dobývací stroje dvojnásobnou výrobou. |
+| Soví hnízdo | Rozjímání | 260 | souš hned u hor | Sídlo divu má +4 vědu a všechna sídla rodu vidí o 2 pole dál. |
+| Žaludová pokladnice | Výměnný obchod | 260 | pole hned vedle vlastního sídla | Pokladna rodu nese úrok: 3 % žaludů za tah, nejvýš 15. Křečkům se úrok sčítá s jejich vlastním. |
+| Paměť kořenů | Učení mláďat | 310 | les, který sousedí aspoň se třemi dalšími lesy | Technologie, kterou už znají aspoň dva jiné rody, stojí o čtvrtinu méně vědy. |
+| Velká krtčí štola | Zemní práce | 310 | pahorkatina | Pozemní jednotky rodu projdou chodbou z vlastního sídla do jiného vlastního sídla do 6 polí za jediný tah. Jezevcům chodby dosáhnou o 3 pole dál. |
+| Zvonice v rozvalinách | Tvrzený krunýř | 310 | pahorkatina | Pozůstatek lidí. Zvon varuje před útokem: všechna sídla rodu mají +15 % obranu. |
+| Jantarová síň | Řemeslné tlupy | 360 | pole se stezkou | Pozůstatek lidí. Rod smí mít o jednu obchodní stezku víc a každá jeho stezka vynáší +1 žalud. |
 
 ## Věky a odměny
 

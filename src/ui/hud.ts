@@ -1,4 +1,6 @@
 // Rozhraní v HTML nad plátnem: lišta, panely, okna, menu, tutoriál.
+import { isMarvel, MARVEL } from '../game/data.ts'
+import { marvelAt, marvelsOf, siteAt } from '../game/marvel.ts'
 import {
   BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, PILLAGE_GOLD, NATIONS, PLAYABLE, RESOURCES, TECHS, TECH_IDS, TERRAIN, UNITS, UNIT_IDS, BRANCHES, BRANCH_IDS, branchOf,
   GAME_LENGTHS, EUREKA, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, buildingDesc, buildingIcon, type BuildingId, type Difficulty, type ImprovementId, type NationId, type TechId, type UnitId, PROJECTS } from '../game/data.ts'
@@ -9,7 +11,7 @@ import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePric
 
 import { acornWord, unitFor, SUNFLOWER, ERAS, GOLDEN_TURNS, PERSONAS, PROMOS, ROAD, SCENARIOS, SCENARIO_IDS, TRADITIONS, TRADITION_IDS, XP_LEVELS, traditionCost, type ScenarioId, type TraditionId } from '../game/data.ts'
 import { GAIN_KEYS, PER_BONUS, buildingNow, techBuildings, techIcons, techNow } from './techGain.ts'
-import { logoHtml } from './intro.ts'
+import { logoHtml, playIntro } from './intro.ts'
 import { currentViewer, kinUnitName, kinWay, setViewer, worldHtml, worldText } from '../game/world.ts'
 import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } from '../game/mapgen.ts'
 
@@ -203,6 +205,9 @@ export class Hud {
   private lensBar = h('div', { id: 'lensbar' })
   private cityPanel = h('div', { id: 'city', class: 'panel hidden' })
   private tip = h('div', { id: 'tip', class: 'panel hidden' })
+  /** Výuka: šipka u prvku, o kterém lekce mluví, a ten prvek. */
+  private arrow = h('div', { id: 'lesson-arrow', class: 'hidden' })
+  private arrowAt: Element | null = null
   private waiting = h('div', { id: 'waiting', class: 'hidden' }, 'Soupeři táhnou…')
   private modal = h('div', { id: 'modal', class: 'hidden' })
   readonly menu = h('div', { id: 'menu' })
@@ -260,7 +265,7 @@ export class Hud {
     this.app = app
     this.endWrap.append(this.todo, this.endBtn)
     this.corner.append(this.lensBar, this.mini, this.endWrap)
-    this.root.append(this.labels, this.top, this.notes, this.unitPanel, this.tileInfo, this.corner, this.cityPanel, this.tip, this.overview, this.chat, this.waiting, this.modal, this.menu, this.tipBox)
+    this.root.append(this.labels, this.top, this.notes, this.unitPanel, this.tileInfo, this.corner, this.cityPanel, this.tip, this.arrow, this.overview, this.chat, this.waiting, this.modal, this.menu, this.tipBox)
     this.root.addEventListener('mouseover', e => this.showTip((e.target as HTMLElement).closest<HTMLElement>('[data-tip]')))
     this.root.addEventListener('mouseleave', () => this.showTip(null))
     this.root.addEventListener('pointerdown', () => this.showTip(null), { capture: true })
@@ -358,10 +363,12 @@ export class Hud {
       const bn = per && this.app.inGame ? buildingNow(this.s, this.my, b) : {}
       const bnVals = GAIN_KEYS.filter(k => bn[k]).map(k => num(bn[k]!, k)).join('')
       const perNote = per ? `<small class="tt-desc">${esc(buildingDesc(b, nat))}${this.app.inGame ? `<br>${bnVals ? `Ve vašich sídlech by teď dala ${bnVals}` : 'Ve vašich sídlech by teď nedala nic: žádné takové pole se neobdělává.'}` : ''}</small>` : ''
-      const vals = [fx ? `<span class="tv">${fx}</span>` : '', `<span class="tv dim">${itemCost({ kind: 'building', id: b }, me)}${ic('prod', 's')}</span>`]
+      // Div hvozdu: značka divu místo výnosů; co dělá, říká věta pod jménem.
+      const marvel = isMarvel(b)
+      const vals = [marvel ? `<span class="tv">${ic('marvel', 's')}div</span>` : fx ? `<span class="tv">${fx}</span>` : '', `<span class="tv dim">${itemCost({ kind: 'building', id: b }, me)}${ic('prod', 's')}</span>`]
       if (BUILDINGS[b].maint) vals.push(`<span class="tv dim">−${BUILDINGS[b].maint}${ic('gold', 's')}</span>`)
       // Bez čísel (kasárna, loděnice, div) krátký popis pod jménem.
-      rows.push(row(`${UI}${buildingIcon(b, nat)}.png`, buildingName(b, nat), vals.join(''), ' bld') + (per ? perNote : fx ? '' : `<small class="tt-desc">${esc(buildingDesc(b, nat))}</small>`))
+      rows.push(row(`${UI}${buildingIcon(b, nat)}.png`, buildingName(b, nat), vals.join(''), ' bld') + (per ? perNote : fx && !marvel ? '' : `<small class="tt-desc">${esc(buildingDesc(b, nat))}</small>`))
     }
     for (const pr of Object.values(PROJECTS)) if (pr.tech === id) rows.push(row(`${UI}ic_${pr.icon === 'gold' ? goldIcon() : pr.icon}.png`, pr.name, `<span class="tv">${ic('prod', 's')}→${ic(pr.icon, 's')}</span>`))
     for (const i of Object.keys(IMPROVEMENTS) as ImprovementId[]) {
@@ -412,6 +419,8 @@ export class Hud {
       case 'economy': sfx('click'); this.showEconomy(); break
       case 'econ-city': { const c = this.s.cities.find(o => o.id === Number(arg)); if (c && !app.busy) { this.closeModal(); sfx('select'); app.openCity(c, true) } break }
       case 'lens': this.lensOpen = false; app.cycleLens(arg as Lens); break
+      case 'turn': sfx('click'); app.scene.setTurn(arg === 'l' ? -1 : 1); break
+      case 'tilt': sfx('click'); app.scene.setTilted(!app.scene.tilted); this.renderLens(); break
       case 'lensmenu': sfx('click'); this.lensOpen = !this.lensOpen; this.renderLens(); break
       case 'todo': {
         const [k, id] = arg.split(':')
@@ -474,6 +483,7 @@ export class Hud {
       case 'zoom': app.scene.zoomBy(Number(arg)); if (this.modalKind === 'gmenu') this.showGameMenu(); break
       case 'menu': sfx('click'); this.showGameMenu(); break
       case 'about': sfx('click'); this.showAbout(); break
+      case 'intro': playIntro(this.menu, true); break
       case 'quit': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
@@ -693,6 +703,7 @@ export class Hud {
         <div class="minor">
           <button class="btn" data-a="settings">Nastavení</button>
           <button class="btn" data-a="about">O${NB}hře</button>
+          <button class="btn" data-a="intro"${tip('Úvod|Přehraje úvodní filmeček o kraji, ze kterého odešli lidé.')}>Úvod</button>
         </div>
       </div>
       <div class="credit">Šest scénářů · osm rodů · až osm hráčů<small>${buildHtml()}</small></div>`)
@@ -917,7 +928,7 @@ export class Hud {
 
   private setGameUi(on: boolean): void {
     for (const e of [this.top, this.corner]) e.classList.toggle('hidden', !on)
-    if (!on) for (const e of [this.unitPanel, this.tileInfo, this.cityPanel, this.tip, this.overview, this.waiting]) e.classList.add('hidden')
+    if (!on) for (const e of [this.unitPanel, this.tileInfo, this.cityPanel, this.tip, this.arrow, this.overview, this.waiting]) e.classList.add('hidden')
     this.notes.classList.toggle('hidden', !on)
     this.labels.classList.toggle('hidden', !on)
     this.menu.classList.toggle('hidden', on)
@@ -948,9 +959,10 @@ export class Hud {
     this.renderCity()
     this.renderEnd()
     this.renderNet()
-    this.renderTip()
     this.renderOverview()
     this.renderLabels()
+    // Až po štítcích měst: šipka výuky na ně ukazuje.
+    this.renderTip()
     this.drawMini()
     this.hover(this.hoverXY[0], this.hoverXY[1])
   }
@@ -988,7 +1000,7 @@ export class Hud {
       ${this.seasonChip()}
       ${this.templeChip()}
       ${this.oakChip()}
-      <div class="stat" data-tip="Skóre" data-tiphtml="${this.scoreRows().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}<p class=&quot;tip-note&quot;>${esc(typo('Technologie 6 bodů, město 12, obyvatel 4, budova 3, pole území 0,5, dobyté město 20 navíc, síla vojska (3 body za každých 10), splněné vedlejší úkoly 20–25.'))}</p>">${ic('star')}${score(s, this.my)}</div>
+      <div class="stat" data-tip="Skóre" data-tiphtml="${this.scoreRows().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}<p class=&quot;tip-note&quot;>${esc(typo(`Technologie 6 bodů, město 12, obyvatel 4, budova 3, div hvozdu ${MARVEL.score}, pole území 0,5, dobyté město 20 navíc, síla vojska (3 body za každých 10), splněné vedlejší úkoly 20–25.`))}</p>">${ic('star')}${score(s, this.my)}</div>
       ${this.netChip()}
       ${this.app.net ? `<button class="tbtn ${this.chatOn ? 'on' : ''}${this.chatUnread ? ' unread' : ''}" data-a="chat"${tip('Chat (Y)|Zprávy mezi hráči této hry.')}>${ic('chat', 's')}${this.chatUnread ? `<b>${this.chatUnread}</b>` : ''}</button><button class="tbtn" data-a="ring"${tip('Zazvonit na ostatní|Ostatním hráčům zazní zvonek a ukáže se, kdo zvoní – hodí se, když se na někoho čeká.')}>${ic('bell', 's')}</button>` : ''}
       <div class="spacer"></div>
@@ -1091,7 +1103,7 @@ export class Hud {
       const [h, rest] = o.n.act ? [o.n.text, ''] : head(o.n.text)
       const hint = `${o.n.act ? `Čeká na vaše rozhodnutí.${o.n.x !== undefined ? ' ' : ''}` : ''}${o.n.x !== undefined ? `Kliknutím ukážete místo na${NB}mapě.` : ''}`
       const ico = icon(o.n)
-      return `<div class="note t${o.tier} ${o.n.kind}${o.n.act ? ' act' : ''}" data-a="note" data-v="${o.i}"${tip(`${h}|${[rest, hint].filter(Boolean).join('\n') || 'Kliknutím zprávu zavřete.'}`)}>${ico ? ic(ico, 's') : '<i class="dot"></i>'}<span class="tx">${esc(h)}${rest ? '<i class="rest">…</i>' : ''}</span></div>`
+      return `<div class="note t${o.tier} ${o.n.kind}${o.n.act ? ' act' : ''}" data-a="note" data-v="${o.i}"${tip(`${h}|${[rest, hint].filter(Boolean).join('\n') || 'Kliknutím zprávu zavřete.'}`)}>${o.n.img ? `<img class="nimg" src="${UI}${o.n.img}.png" alt="">` : ico ? ic(ico, 's') : '<i class="dot"></i>'}<span class="tx">${esc(h)}${rest ? '<i class="rest">…</i>' : ''}</span></div>`
     }).join('') + more)
   }
 
@@ -1195,6 +1207,8 @@ export class Hud {
     const str = d.str ? `<span data-tip="Síla zblízka${size > 1 ? ` (${formationName(size, isNaval(u)).toLowerCase()}: ${size} jednotky, +${Math.round((fm - 1) * 100)} %)` : ''}">${ic('str', 's')}${one(unitStats(this.s.players[u.owner], u.type).str)}${u.vet ? '★' : ''}</span>` : ''
     const rng = d.ranged ? `<span data-tip="Střelecká síla, dostřel ${d.range}">${ic('rng', 's')}${one(unitStats(this.s.players[u.owner], u.type).ranged)}</span>` : ''
     this.unitPanel.classList.remove('hidden')
+    // Druh jednotky bez rodové obměny: šipka výuky podle něj pozná průzkumníka a hrabáče.
+    this.unitPanel.dataset.type = UNITS[u.type].replaces ?? u.type
     this.unitPanel.innerHTML = worldHtml(`
       <div class="head"><img class="portrait" src="${emb ? unitIconUrl('boat', this.me.nation) : this.unitIcon(u.type, u.owner)}" alt=""${tip(`${d.name}|${d.desc}${u.vet ? '\nVeterán (+15 % síla).' : ''}`)}>
         <button class="btn small danger drop" data-a="unit" data-v="disband" data-tip="Rozpustit jednotku">✕</button>
@@ -1276,7 +1290,7 @@ export class Hud {
           <span class="n"><span class="l1">${pr.name}${queued ? ' <em class="inq">ve frontě</em>' : ''}</span><span class="l2">${iconize(esc(pr.desc))}</span></span><span class="c">${esc(this.projectGain(it, y.prod).replace(' za tah', ''))}<br>za tah</span></button><span class="buyit none"></span></div>`
       }
       const def = it.kind === 'unit' ? UNITS[it.id] : BUILDINGS[it.id]
-      const nm = it.kind === 'building' ? buildingName(it.id, this.me.nation) + (nationBuilding(this.me.nation, it.id) ? '<i class="nb">★</i>' : '') : def.name
+      const nm = it.kind === 'building' ? buildingName(it.id, this.me.nation) + (nationBuilding(this.me.nation, it.id) ? '<i class="nb">★</i>' : '') + (isMarvel(it.id) ? ` ${ic('marvel', 's')}` : '') : def.name
       const ds = it.kind === 'building' ? buildingDesc(it.id, this.me.nation) : def.desc
       const isRec = sameItem(rec, it)
       const isWarRec = sameItem(recWar, it)
@@ -1440,8 +1454,8 @@ export class Hud {
     const cur = LENSES.find(l => l[0] === sc.lens)
     const item = (a: string, v: string, on: boolean, icon: string, name: string, t: string) => `<button class="${on ? 'on' : ''}" data-a="${a}" data-v="${v}"${tip(`${name}|${t}`)}>${icon.startsWith('<') ? icon : ic(icon, 's')}<span>${esc(name)}</span></button>`
     // Jedno tlačítko s okem: rozevírá seznam s výnosy i všemi pohledy; svítí, když je něco zapnuté.
-    const html = `<button class="tbtn${cur || sc.yields ? ' on' : ''}" data-a="lensmenu"${tip('Pohledy na mapu|Výnosy polí (V) a podbarvení mapy (O): práce pro hrabáče, nebezpečí, území rodů, obchodní stezky, místa pro sídlo.')}><img class="ic s" src="${UI}dp_view.png" alt=""></button>`
-      + (this.lensOpen ? `<div class="lensmenu">${item('yields', 'yields', sc.yields, 'food', 'Výnosy polí', 'Ikony jídla, výroby a žaludů na každém poli. Dají se zapnout spolu s kterýmkoli pohledem.')}${LENSES.map(([v, icon, name, t]) => item('lens', v, sc.lens === v, icon, name, t)).join('')}</div>` : '')
+    const html = `<button class="tbtn${cur || sc.yields || sc.tilted ? ' on' : ''}" data-a="lensmenu"${tip('Pohledy na mapu|Výnosy polí (V) a podbarvení mapy (O): práce pro hrabáče, nebezpečí, území rodů, obchodní stezky, místa pro sídlo.')}><img class="ic s" src="${UI}dp_view.png" alt=""></button>${sc.tilted ? `<span class="compass"${tip('Střelka|Ukazuje na sever desky. Deska se otáčí klávesami , a .')}>S</span>` : ''}`
+      + (this.lensOpen ? `<div class="lensmenu">${item('yields', 'yields', sc.yields, 'food', 'Výnosy polí', 'Ikony jídla, výroby a žaludů na každém poli. Dají se zapnout spolu s kterýmkoli pohledem.')}${item('tilt', 'tilt', sc.tilted, `<img class="ic s" src="${UI}dp_view.png" alt="">`, 'Leporelo (Q)', 'Deska se nakloní a figurky se na ní postaví jako vystřihovánky na špejli. Zkušební pohled.')}${sc.tilted ? item('turn', 'l', false, `<img class="ic s" src="${UI}dp_view.png" alt="">`, 'Otočit vlevo (,)', 'Otočí desku o šestinu kruhu doleva.') + item('turn', 'r', false, `<img class="ic s" src="${UI}dp_view.png" alt="">`, 'Otočit vpravo (.)', 'Otočí desku o šestinu kruhu doprava.') : ''}${LENSES.map(([v, icon, name, t]) => item('lens', v, sc.lens === v, icon, name, t)).join('')}</div>` : '')
     if (this.lensBar.dataset.html !== html) { this.lensBar.innerHTML = html; this.lensBar.dataset.html = html }
   }
 
@@ -1503,8 +1517,8 @@ export class Hud {
         'Vaše města nastřádala dost kultury na první tradici. Tradice je trvalá výhoda pro celý rod – víc výroby, jídla, vědy, silnější vojsko a další. Klikněte na ukazatel kultury nahoře (klávesa C) a jednu si vyberte. Každá další stojí víc kultury.'],
       ['promo', units.some(u => pendingPromos(u) > 0), 'Povýšení',
         'Jedna z vašich jednotek nasbírala v boji zkušenosti. Vyberte ji a v jejím panelu zvolte povýšení – třeba silnější útok, obranu nebo pohyb navíc. Povýšení také vyléčí 25 životů a stojí jednotku 1 bod pohybu.'],
-      ['pirates', s.units.some(u => u.owner === barbId(s) && UNITS[u.type].naval && me.visible[idx(s, u.x, u.y)]), 'Krysí piráti',
-        'U pobřeží se objevili krysí piráti. Jejich vor napadá plavidla a vory a blokuje vodní pole města, nájezdníci se vylodí a potáhnou na město. Střelci na ně dostřelí ze břehu, vor je potopí na vodě.'],
+      ['pirates', s.units.some(u => u.owner === barbId(s) && UNITS[u.type].naval && me.visible[idx(s, u.x, u.y)]), 'Labuť u břehu',
+        'U pobřeží se objevila labuť. Vystoupí z ní morská prasátka a potáhnou na město, nebo veverka zlodějka. Labuť pak žere jídlo ze břehu, dokud ji nezabijete: střelci na ni dostřelí ze břehu a zblízka na ni dosáhne i pěšák.'],
       ['barb', s.units.some(u => u.owner === barbId(s) && me.visible[idx(s, u.x, u.y)]), 'Krysáci',
         'Na obzoru jsou krysáci! Zaútočíte kliknutím na nepřítele v červeném rámečku. Jednotka, která se tah nehýbe, se léčí. Krysí brloh vypálíte tím, že na něj vstoupíte – přinese žaludy.'],
       ['expand', cities.length === 1 && cities[0].pop >= 3 && s.turn > 10, 'Rozšiřujte území',
@@ -1649,16 +1663,31 @@ export class Hud {
   private renderLesson(): boolean {
     for (const el of this.root.querySelectorAll('.lesson-point')) el.classList.remove('lesson-point')
     this.tip.classList.remove('lesson')
+    this.arrowAt = null
     const got = lessonsDone(this.s, this.my).filter(l => this.app.cmd({ t: 'tip', id: `lesson:${l.id}` }).ok)
     if (got.length) { sfx('quest'); this.toast(`Splněno: ${got.map(l => l.title).join(', ')}.`) }
     const now = lessonNow(this.s, this.my)
-    if (!now) return false
+    if (!now) { this.placeArrow(); return false }
     const { n, lesson } = now, last = n === LESSONS.length - 1
     this.tip.className = 'panel lesson'
     this.tip.innerHTML = worldHtml(`<div class="row"><img src="${UI}em_${this.me.nation}.png" alt=""><div><small>Výuka · krok ${n + 1} z${NB}${LESSONS.length}</small><h4>${esc(lesson.title)}</h4><p>${esc(lesson.text)}</p><p class="why">${esc(lesson.why)}</p>
-      <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn small" data-a="tip-ok" data-v="lesson:${lesson.id}"${last ? '' : tip('Přeskočit krok|Krok se odškrtne i bez splnění a výuka pokračuje dalším.')}>${last ? 'Dokončit výuku' : 'Přeskočit'}</button></div></div></div>`)
-    if (lesson.point) this.root.querySelector(lesson.point)?.classList.add('lesson-point')
+      <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn small" data-a="tip-ok" data-v="lesson:${lesson.id}"${last || lesson.info ? '' : tip('Přeskočit krok|Krok se odškrtne i bez splnění a výuka pokračuje dalším.')}>${last ? 'Dokončit výuku' : lesson.info ? 'Rozumím, dál' : 'Přeskočit'}</button></div></div></div>`)
+    // První selektor, který je na obrazovce: třeba číslo v panelu města, a dokud je panel zavřený, město na mapě.
+    for (const sel of lesson.point?.split(' || ') ?? []) { this.arrowAt = this.root.querySelector(sel); if (this.arrowAt) break }
+    this.arrowAt?.classList.add('lesson-point')
+    this.placeArrow()
     return true
+  }
+
+  /** Postaví šipku výuky k prvku, o kterém lekce mluví: pod prvek v horní půlce obrazovky, jinak nad něj. */
+  private placeArrow(): void {
+    const el = this.arrowAt, r = el?.isConnected ? el.getBoundingClientRect() : null
+    this.arrow.classList.toggle('hidden', !r || !r.width || !this.modal.classList.contains('hidden'))
+    if (!r) return
+    const up = r.top < window.innerHeight / 2, o = this.root.getBoundingClientRect()
+    this.arrow.classList.toggle('up', up)
+    this.arrow.style.left = `${r.left + r.width / 2 - o.left}px`
+    this.arrow.style.top = `${(up ? r.bottom + 8 : r.top - 8) - o.top}px`
   }
 
   private renderTip(): void {
@@ -1679,7 +1708,7 @@ export class Hud {
 
   // ------------------------------------------------------------ popisky na mapě
 
-  cameraMoved(): void { this.positionLabels(); this.drawMini() }
+  cameraMoved(): void { this.positionLabels(); this.drawMini(); this.placeArrow() }
 
   /** Vybraná jednotka dostala ránu: číslo i pruh zdraví v jejím panelu se upraví hned. */
   unitHit(hp: number): void {
@@ -1829,13 +1858,13 @@ export class Hud {
       const c = s.cities.find(o => o.id === id)
       if (!c) continue
       const [wx, wy] = hexCenter(c.x, c.y)
-      const [x, y] = sc.worldToScreen(wx, wy + 13)
+      const [x, y] = sc.worldToScreen(wx, wy, 13)
       el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`
       el.style.fontSize = sc.zoom <= 1 ? '12px' : sc.zoom === 2 ? '14px' : '16px'
     }
     for (const [i, el] of this.campLabels) {
       const [wx, wy] = hexCenter(i % s.W, (i / s.W) | 0)
-      const [x, y] = sc.worldToScreen(wx, wy - 15)
+      const [x, y] = sc.worldToScreen(wx, wy, -15)
       el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`
       el.style.fontSize = sc.zoom <= 1 ? '11px' : sc.zoom === 2 ? '13px' : '15px'
     }
@@ -1883,6 +1912,13 @@ export class Hud {
       const c = cityAt(s, x, y)
       if (isState(c)) html += `<br>${ic(STATE_KINDS[c.state.kind].icon, 's')}${esc(`Svobodný kmen (${STATE_KINDS[c.state.kind].name}) – ${this.stateStanding(c)}`)}`
       if (c) html += `<br>${ic('shield', 's')}Město ${esc(c.name)} – obrana ${Math.round(cityStrength(s, c))}${garrisonNote(s, c)}, obránci ${c.hp}${NB}/${NB}${cityMaxHp(c)}${wallMax(c) ? `, palisády ${cityWalls(c)}${NB}/${NB}${wallMax(c)}` : ''}${besieged(s, c) ? ' · v obležení' : ''}`
+      {
+        // Div hvozdu nebo jeho staveniště: čí je a co dělá.
+        const m = marvelAt(s, i), site = m ? undefined : siteAt(s, i)
+        const whose = (pid: number) => pid < 0 ? 'nikomu nepatří' : pid === this.my ? 'váš' : pid === barbId(s) ? 'drží ho svobodný kmen' : `patří rodu ${NATIONS[s.players[pid].nation].name}`
+        if (m) html += `<br>${ic('marvel', 's')}${esc(`Div hvozdu: ${BUILDINGS[m.id].name} (${whose(t.owner)}${m.ruin ? ', vypleněný – neplatí, dokud ho hrabáči neopraví' : ''}). ${BUILDINGS[m.id].desc.replace(/\s*Místo:.*$/, '')}`)}`
+        else if (site) html += `<br>${ic('marvel', 's')}${esc(`Staveniště divu: ${BUILDINGS[site.id].name} (staví ${site.city.name}${site.current ? '' : ', čeká ve frontě'}). Nepřítel ho může rozbořit.`)}`
+      }
       for (const u of unitsAt(s, x, y)) {
         // Lišku v záloze neprozradí ani popis pole.
         if (!this.app.scene.unitVisible(u)) continue
@@ -1975,9 +2011,11 @@ export class Hud {
     const cw = this.miniCell, ch = cw
     g.fillStyle = '#0b1020'; g.fillRect(0, 0, this.mini.width, this.mini.height)
     this.paintMap(g, cw)
-    const v = this.app.scene.viewRect
+    // záběr je v leporelu lichoběžník a otáčí se s deskou, proto čtyři rohy místo obdélníku
     g.strokeStyle = '#fff'; g.lineWidth = 1
-    g.strokeRect(4 + v.x / 32 * cw + 0.5, 3 + v.y / 24 * ch + 0.5, v.width / 32 * cw, v.height / 24 * ch)
+    g.beginPath()
+    for (const [x, y] of this.app.scene.viewQuad()) g.lineTo(4 + x / 32 * cw + 0.5, 3 + y / 24 * ch + 0.5)
+    g.closePath(); g.stroke()
   }
 
   /** Podklad mapky do daného plátna: krajina, území, sídla a (když `units`) viditelné jednotky. Kreslí ho minimapa i okno Obchod. */
@@ -2157,8 +2195,8 @@ export class Hud {
       this.open('brief', `Výuka: ${esc(SCENARIOS.tutorial.name)}`, `
         <div style="display:flex;gap:16px"><img src="${portraitUrl(this.me.nation)}" style="width:144px;height:144px;border:3px solid ${n.css};flex:none" alt="">
         <div><p>${esc(`Vedete rod zvířat, který si hledá nový domov. ${n.name} začínají s hrstkou stěhovavých a jedním strážcem; z toho postavíte města, pole a vojsko.`)}</p>
-        <p>${esc(`Výuka má ${LESSONS.length} kroků. Vpravo nahoře vždy uvidíte, co udělat a proč, a tlačítko, na které máte kliknout, bude blikat. Krok se odškrtne sám, jakmile ho splníte.`)}</p>
-        <p style="color:var(--muted)">${esc('Nic tu nejde pokazit: soused za horami na vás nezaútočí a čas vás nehoní.')}</p></div></div>`,
+        <p>${esc(`Výuka má ${LESSONS.length} kroků. Vpravo nahoře vždy uvidíte, co udělat a proč, a šipka ukáže, kam se dívat nebo kliknout. Krok se odškrtne sám, jakmile ho splníte; výklad odkliknete tlačítkem.`)}</p>
+        <p style="color:var(--muted)">${esc('Soused za horami na vás nezaútočí, čas vás nehoní a vaše města tu vyrábějí třikrát rychleji než v běžné hře.')}</p></div></div>`,
       `<button class="btn big" data-a="close">Začít</button>`, '760px')
       return
     }
@@ -2291,9 +2329,9 @@ export class Hud {
       .map(p => {
         const k = known(p.id), n = NATIONS[p.nation]
         const name = k ? n.name : 'Neznámý rod'
-        return `<tr${p.id === this.my ? ' class="me"' : ''}><td style="color:${k ? n.css : 'var(--muted)'}">${esc(name)}${p.alive ? '' : ' †'}</td><td>${k ? score(s, p.id) : '?'}</td><td>${k ? citiesOf(s, p.id).length : '?'}</td><td>${k ? p.techs.length : '?'}</td></tr>`
+        return `<tr${p.id === this.my ? ' class="me"' : ''}><td style="color:${k ? n.css : 'var(--muted)'}">${esc(name)}${p.alive ? '' : ' †'}</td><td>${k ? score(s, p.id) : '?'}</td><td>${k ? citiesOf(s, p.id).length : '?'}</td><td>${k ? p.techs.length : '?'}</td><td>${k ? marvelsOf(s, p.id).length : '?'}</td></tr>`
       }).join('')
-    return `<table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`
+    return `<table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th><th>Divy</th></tr>${rows}</table>`
   }
 
   showMission(): void {
@@ -2650,7 +2688,7 @@ export class Hud {
     const title = mine ? o.title : 'Porážka'
     const text = mine ? o.text : o.other ?? o.text
     const multi = s.players.filter(p => p.human).length > 1
-    const rows = s.players.filter(p => p.id !== barbId(s)).map(p => `<tr><td style="color:${NATIONS[p.nation].css}">${NATIONS[p.nation].name}${p.alive ? '' : ' †'}</td><td>${score(s, p.id)}</td><td>${citiesOf(s, p.id).length}</td><td>${p.techs.length}</td></tr>`).join('')
+    const rows = s.players.filter(p => p.id !== barbId(s)).map(p => `<tr><td style="color:${NATIONS[p.nation].css}">${NATIONS[p.nation].name}${p.alive ? '' : ' †'}</td><td>${score(s, p.id)}</td><td>${citiesOf(s, p.id).length}</td><td>${p.techs.length}</td><td>${marvelsOf(s, p.id).length}</td></tr>`).join('')
     // Poslední slovo má rod: poraženému hráči vítěz, vítězi nejsilnější soupeř, který zůstal naživu.
     const rival = s.players.filter(p => p.id !== barbId(s) && p.id !== this.my && p.alive).sort((a, b) => score(s, b.id) - score(s, a.id) || a.id - b.id)[0]
     const speaker = won ? rival : o.winner >= 0 && o.winner !== this.my && o.winner !== barbId(s) ? s.players[o.winner] : undefined
@@ -2659,7 +2697,7 @@ export class Hud {
     const victor = o.winner >= 0 && o.winner !== barbId(s) ? s.players[o.winner].nation : null
     this.open('over', esc(multi && won ? `${NATIONS[this.me.nation].name}: ${title}` : title), `${overFilm(won ? this.me.nation : victor, won ? null : this.me.nation, seasonOf(s))}<div style="display:flex;gap:16px"><img src="${won ? portraitUrl(this.me.nation) : `${UI}em_barb.png`}" style="width:144px;height:144px;flex:none;border:3px solid ${won ? 'var(--gold)' : 'var(--bad)'}" alt=""><div><p style="font-size:19px">${esc(text)}</p>
       <p style="color:var(--muted)">${esc(`Hra skončila v tahu ${Math.min(s.turn, s.maxTurns)}. Obtížnost: ${DIFFICULTY[s.difficulty].name.toLowerCase()}.`)}</p></div></div>${last}
-      <table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th></tr>${rows}</table>`,
+      <table class="scores"><tr><th>Rod</th><th>Skóre</th><th>Města</th><th>Technologie</th><th>Divy</th></tr>${rows}</table>`,
     `<button class="btn big" data-a="over-menu">Hlavní menu</button>`, '760px')
   }
 }

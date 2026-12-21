@@ -7,7 +7,10 @@ const kLogs = (c, x, y, w, h) => { for (let i = 0; i < w; i += 2) { c.vline(x + 
 const kDome = (c, cx, yb, rx, ry, a, b) => { c.clip((x, y) => y <= yb, () => { c.ellipse(cx, yb, rx, ry, a); c.clip((x) => x > cx + 1, () => c.ellipse(cx, yb, rx, ry, b)) }) }
 
 // Zimní podoba sídel (`wkcity_…`, třetí parametr `win`): led místo vody, sníh na střechách, kupách a skalách, holé stromy.
-const kIce = (c, x, y, w, h) => { c.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, "W"); c.hline(x + 3, y + 1, w - 7, "w"); c.line(x + 5, y + h - 3, x + 10, y + h - 2, "u"); c.line(x + w - 10, y + 3, x + w - 6, y + 4, "u"); c.px(x + w - 5, y + h - 3, "w"); c.px(x + 3, y + 3, "I") }
+// Zamrzlá tůň: sklovitý modrošedý led jako na pobřeží (src/view/ground.ts), tmavší lem a pár prasklin. Kreslí se POD sídlo
+// bez obrysu (viz KICE dole), aby na sněhu neležela jako nalepený kotouč.
+const kIce = (c, x, y, w, h) => { c.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, "#6485b0"); c.ellipse(x + w / 2, y + h / 2, w / 2 - 1, h / 2 - 1, "#9dbbda"); c.hline(x + 5, y + 2, w - 12, "#b4cde6"); c.line(x + 5, y + h - 3, x + 10, y + h - 2, "#6485b0"); c.line(x + w - 10, y + 3, x + w - 6, y + 4, "#6485b0"); c.hline(x + w - 9, y + h - 3, 4, "#eef4fc"); c.hline(x + 3, y + 4, 3, "#eef4fc") }
+const KICE = { aur: [0, 36, 30, 9], thal: [0, 34, 30, 11] }
 const kSnowCap = (c, cx, yb, rx, ry, f = 0.5) => { c.clip((x, y) => y <= yb - ry * f, () => { c.ellipse(cx, yb, rx, ry, "w"); c.clip((x) => x > cx + 1, () => c.ellipse(cx, yb, rx, ry, "W")) }) }
 // sníh na sedlové či stanové střeše: silnější na návětrné (levé) straně, tenký stín vpravo
 const kSnowRoof = (c, xl, yl, xt, yt, xr, yr) => { xl = Math.round(xl); yl = Math.round(yl); xt = Math.round(xt); yt = Math.round(yt); xr = Math.round(xr); yr = Math.round(yr); c.line(xl, yl, xt, yt, "w"); c.line(xl + 1, yl, xt, yt + 1, "w"); c.line(xt + 1, yt + 1, xr, yr, "W") }
@@ -24,16 +27,17 @@ const kBare = (c, x, yt, r) => {
 const KCITY = {
   // Bobři – hradiště: kupy klád a větví na vodě, palisáda, u největšího věž.
   aur: (n, wave, win) => (c) => {
-    ;(win ? kIce : kWater)(c, 0, 36, 30, 9)
+    if (!win) kWater(c, 0, 36, 30, 9)
     const lodge = (cx, yb, r) => { kDome(c, cx, yb, r, r - 1, "l", "b"); for (let k = -r + 2; k < r - 1; k += 2) c.line(cx + k, yb - 1, cx + Math.round(k * 0.4), yb - r + 2, "B"); c.rect(cx - 1, yb - 3, 3, 3, "E"); c.px(cx - r + 2, yb - 2, "L") }
     if (n >= 2) lodge(8, 37, 6)
     if (n >= 3) { lodge(23, 36, 6); c.rect(12, 14, 7, 20, "l"); c.rect(17, 14, 2, 20, "b"); for (const y of [17, 21, 25, 29]) c.hline(12, y, 7, "B"); c.poly([10, 14, 15, 8, 21, 14], "N"); c.poly([15, 8, 21, 14, 16, 14], "M"); c.px(15, 19, "E"); c.px(15, 24, "E") }
     lodge(n >= 3 ? 15 : n === 2 ? 20 : 14, 40, n === 1 ? 8 : 7)
     if (n >= 2) { kLogs(c, 1, 38, 8, 5); kLogs(c, 22, 39, 7, 4) }
     if (win) {
-      if (n >= 2) kSnowCap(c, 8, 37, 6, 5)
-      if (n >= 3) { kSnowCap(c, 23, 36, 6, 5); kSnowRoof(c, 10, 14, 15, 8, 21, 14) }
-      kSnowCap(c, n >= 3 ? 15 : n === 2 ? 20 : 14, 40, n === 1 ? 8 : 7, n === 1 ? 7 : 6)
+      // čepice jen na temeni: pod ní musí zůstat vidět tmavé klády, jinak je hradiště bílé na bílém
+      if (n >= 2) kSnowCap(c, 8, 37, 6, 5, 0.7)
+      if (n >= 3) { kSnowCap(c, 23, 36, 6, 5, 0.7); kSnowRoof(c, 10, 14, 15, 8, 21, 14) }
+      kSnowCap(c, n >= 3 ? 15 : n === 2 ? 20 : 14, 40, n === 1 ? 8 : 7, n === 1 ? 7 : 6, 0.7)
       if (n >= 2) { c.hline(1, 37, 8, "w"); c.hline(22, 38, 7, "w") }
     }
     banner(c, n >= 3 ? 15 : 14, n >= 3 ? 1 : n === 2 ? 22 : 24, n >= 3 ? 7 : 10, wave)
@@ -42,8 +46,8 @@ const KCITY = {
   khar: (n, wave, win) => (c) => {
     const hill = (cx, yb, rx, ry) => {
       if (!win) { kDome(c, cx, yb, rx, ry, "g", "G"); c.hline(cx - rx + 2, yb, rx * 2 - 3, "H"); c.px(cx - 3, yb - ry + 2, "h"); c.px(cx - 5, yb - ry + 4, "m"); return }
-      // zasněžený pahorek: z bílé peřiny koukají jen dvířka, pár trsů trávy a komín
-      kDome(c, cx, yb, rx, ry, "w", "W"); c.hline(cx - rx + 2, yb, rx * 2 - 3, "u"); c.px(cx + rx - 4, yb - 2, "u"); c.px(cx - rx + 3, yb - 1, "G"); c.px(cx + 4, yb - ry + 3, "u")
+      // zimní pahorek: tmavý zmrzlý drn a na temeni sněhová čepice – bílá kupa by na sněhu zmizela
+      kDome(c, cx, yb, rx, ry, "b", "B"); c.hline(cx - rx + 2, yb, rx * 2 - 3, "E"); kSnowCap(c, cx, yb, rx, ry, 0.66); c.px(cx - rx + 3, yb - 2, "l"); c.px(cx + rx - 4, yb - 3, "E")
     }
     const door = (x, y) => { c.circ(x, y, 2, "u"); c.rect(x - 1, y - 1, 3, 3, "E"); c.px(x - 2, y - 2, "W"); c.px(x + 1, y, "y") }
     hill(15, 42, n === 1 ? 10 : 14, n === 1 ? 9 : n === 2 ? 12 : 15)
@@ -55,7 +59,7 @@ const KCITY = {
   },
   // Vydry – kotviště: chýše s rákosovou střechou na kůlech nad vodou, lávky a loďka.
   thal: (n, wave, win) => (c) => {
-    ;(win ? kIce : kWater)(c, 0, 34, 30, 11)
+    if (!win) kWater(c, 0, 34, 30, 11)
     const hut = (x, yb, w) => { c.rect(x, yb, w, 2, "L"); c.hline(x, yb + 1, w, "l"); for (const px of [x + 1, x + w - 2]) c.vline(px, yb + 2, 4, "b"); c.rect(x + 1, yb - 4, w - 2, 4, "z"); c.rect(x + w - 3, yb - 4, 2, 4, "s"); c.px(x + (w >> 1), yb - 2, "E"); c.px(x + (w >> 1), yb - 1, "E"); c.poly([x - 1, yb - 4, x + w / 2, yb - 9, x + w, yb - 4], "N"); c.poly([x + w / 2, yb - 9, x + w, yb - 4, x + w / 2 + 1, yb - 4], "M") }
     if (n >= 2) hut(1, 34, 9)
     if (n >= 3) { hut(20, 33, 9); c.rect(12, 18, 6, 14, "z"); c.rect(16, 18, 2, 14, "s"); c.poly([10, 18, 15, 11, 20, 18], "N"); c.poly([15, 11, 20, 18, 16, 18], "M"); c.px(14, 22, "E"); c.px(14, 27, "E"); for (const px of [12, 17]) c.vline(px, 32, 6, "b") }
@@ -75,10 +79,15 @@ const KCITY = {
   sylv: (n, wave, win) => (c) => {
     const tree = (x, yb, h, r) => {
       c.rect(x - 1, yb - h, 3, h, "b"); c.vline(x - 1, yb - h, h, "l"); c.px(x - 2, yb - 1, "b"); c.px(x + 2, yb - 1, "B")
-      if (win) { kBare(c, x, yb - h, r); c.px(x - 1, yb - h, "w"); return }
+      if (win) {
+        // zimní strom nesmí zmizet mezi holým lesem: silný kmen, tmavá spleť větví s hnízdem a rozsvícené okénko
+        c.rect(x - 2, yb - h + 2, 5, h - 2, "b"); c.vline(x - 2, yb - h + 2, h - 2, "l"); c.vline(x + 2, yb - h + 2, h - 2, "B")
+        c.ellipse(x, yb - h - 1, r - 1, 3, "B"); c.ellipse(x + 1, yb - h, r - 2, 2, "E"); kBare(c, x, yb - h - 2, r - 1); c.hline(x - r + 3, yb - h - 4, r, "w"); c.hline(x, yb - h - 4, r - 3, "W")
+        c.px(x, yb - Math.round(h / 2), "y"); c.px(x, yb - Math.round(h / 2) - 1, "x"); return
+      }
       c.ellipse(x, yb - h - r + 2, r + 1, r, "G"); c.ellipse(x - 1, yb - h - r + 1, r - 1, r - 2, "g"); c.px(x - 2, yb - h - r, "m")
     }
-    const den = (cx, yb, rx) => { kDome(c, cx, yb, rx, rx - 2, "b", "B"); if (win) kSnowCap(c, cx, yb, rx, rx - 2, 0.55); else { c.hline(cx - rx + 2, yb - rx + 3, 3, "g"); c.px(cx + 2, yb - rx + 3, "G") } c.rect(cx - 1, yb - 3, 3, 3, "E") }
+    const den = (cx, yb, rx) => { kDome(c, cx, yb, rx, rx - 2, "b", "B"); if (win) kSnowCap(c, cx, yb, rx, rx - 2, 0.75); else { c.hline(cx - rx + 2, yb - rx + 3, 3, "g"); c.px(cx + 2, yb - rx + 3, "G") } c.rect(cx - 1, yb - 3, 3, 3, "E") }
     const tent = (x, yb) => { c.poly([x, yb, x + 3, yb - 6, x + 7, yb], "N"); c.poly([x + 3, yb - 6, x + 7, yb, x + 4, yb], "M"); c.px(x + 3, yb - 1, "E"); c.px(x + 3, yb - 2, "E"); if (win) { c.line(x + 1, yb - 2, x + 3, yb - 6, "w"); c.px(x + 4, yb - 5, "W") } }
     tree(15, 36, n === 1 ? 10 : n === 2 ? 13 : 17, n === 1 ? 6 : 7)
     if (n >= 2) { tree(5, 38, 8, 5); tent(20, 41) }
@@ -106,7 +115,8 @@ const KCITY = {
   },
   // Křečci – skladiště: kulatá sila se slaměnou čepicí, pytle a snopy; u největšího velká sýpka s vlaječkou.
   zahi: (n, wave, win) => (c) => {
-    const silo = (x, yb, w, h) => { c.rect(x, yb - h, w, h, "z"); c.rect(x + w - 2, yb - h, 2, h, "s"); c.hline(x, yb - 1, w, "S"); c.hline(x, yb - h + 2, w, "N"); c.px(x + w - 1, yb - h + 2, "M"); c.px(x + (w >> 1), yb - 2, "E"); c.px(x + (w >> 1), yb - 3, "E"); c.poly([x - 1, yb - h, x + w / 2, yb - h - 5, x + w, yb - h], "y"); c.poly([x + w / 2, yb - h - 5, x + w, yb - h, x + w / 2 + 1, yb - h], "Y"); c.px(x + (w >> 1), yb - h - 6, "x") }
+    // v zimě mají sila tmavší okr: krémová by na sněhu plání zmizela
+    const silo = (x, yb, w, h) => { c.rect(x, yb - h, w, h, win ? "S" : "z"); c.rect(x + w - 2, yb - h, 2, h, win ? "Z" : "s"); c.hline(x, yb - 1, w, win ? "b" : "S"); c.hline(x, yb - h + 2, w, "N"); c.px(x + w - 1, yb - h + 2, "M"); c.px(x + (w >> 1), yb - 2, "E"); c.px(x + (w >> 1), yb - 3, "E"); c.poly([x - 1, yb - h, x + w / 2, yb - h - 5, x + w, yb - h], "y"); c.poly([x + w / 2, yb - h - 5, x + w, yb - h, x + w / 2 + 1, yb - h], "Y"); c.px(x + (w >> 1), yb - h - 6, "x") }
     const sack = (x, y) => { c.rect(x, y, 3, 3, "L"); c.px(x + 1, y - 1, "l"); c.px(x + 2, y + 2, "l") }
     if (n >= 2) silo(2, 36, 7, 9)
     if (n >= 3) { silo(21, 35, 7, 10); silo(10, 30, 10, 15) }
@@ -125,7 +135,8 @@ const KCITY = {
   },
   // Medvědi – zimoviště: skalní masiv s jeskyní, srub z klád, stojící kameny; u největšího více jeskyní a strážní balvan.
   morv: (n, wave, win) => (c) => {
-    const rock = (x, yb, w, h) => { c.poly([x, yb, x + 2, yb - h + 3, x + w / 2, yb - h, x + w - 3, yb - h + 2, x + w, yb], "u"); c.poly([x + w / 2, yb - h, x + w - 3, yb - h + 2, x + w, yb, x + w / 2 + 2, yb], "t"); c.line(x + 3, yb - h + 4, x + w / 2 - 1, yb - h + 1, "W"); c.px(x + 4, yb - 3, "T") }
+    const [ra, rb, rc] = win ? ["t", "T", "u"] : ["u", "t", "W"]      // v zimě skála o stupeň tmavší, ať pod sněhem nesplyne se zemí
+    const rock = (x, yb, w, h) => { c.poly([x, yb, x + 2, yb - h + 3, x + w / 2, yb - h, x + w - 3, yb - h + 2, x + w, yb], ra); c.poly([x + w / 2, yb - h, x + w - 3, yb - h + 2, x + w, yb, x + w / 2 + 2, yb], rb); c.line(x + 3, yb - h + 4, x + w / 2 - 1, yb - h + 1, rc); c.px(x + 4, yb - 3, "T") }
     const cave = (cx, yb, r) => { kDome(c, cx, yb, r, r + 1, "E", "E"); c.px(cx - r, yb - r, "W"); c.px(cx + r, yb - 1, "T") }
     rock(n === 1 ? 5 : 2, 42, n === 1 ? 20 : 26, n === 1 ? 16 : n === 2 ? 22 : 28)
     cave(n === 1 ? 15 : 15, 42, n === 1 ? 4 : 5)
@@ -151,7 +162,8 @@ const KCITY = {
     c.rect(14, 39, 3, 4, "E"); c.px(15, 38, "E")
     const nest = (x, y, w) => { c.hline(x, y, w, "l"); c.hline(x + 1, y + 1, w - 2, "b"); c.px(x, y - 1, "L"); c.px(x + w - 1, y - 1, "L"); c.px(x + (w >> 1), y - 1, "w") }
     nest(5, 43 - h + 9, 7); if (n >= 2) nest(19, 43 - h + 14, 7); if (n >= 3) nest(4, 43 - h + 20, 8)
-    if (win) { kBare(c, 15, 43 - h + 1, n === 1 ? 6 : 7); c.hline(13, 43 - h, 5, "w"); c.hline(6, 43 - h + 8, 5, "w"); if (n >= 2) c.hline(20, 43 - h + 13, 5, "w"); if (n >= 3) c.hline(5, 43 - h + 19, 6, "w") }
+    if (win) { c.rect(11, 43 - h + 3, 9, h - 3, "b"); c.vline(11, 43 - h + 3, h - 3, "l"); c.rect(18, 43 - h + 3, 2, h - 3, "B"); for (let y = 43 - h + 4; y < 40; y += 6) { c.circ(15, y, 1, "E"); c.px(15, y, "y"); c.px(15, y - 1, "x") } c.rect(14, 39, 3, 4, "E")
+      c.ellipse(15, 43 - h, n === 1 ? 7 : 9, 4, "B"); c.ellipse(16, 43 - h + 1, n === 1 ? 5 : 7, 3, "E"); kBare(c, 15, 43 - h - 1, n === 1 ? 6 : 7); c.hline(n === 1 ? 10 : 8, 43 - h - 4, n === 1 ? 8 : 11, "w"); c.hline(15, 43 - h - 3, n === 1 ? 5 : 7, "W"); c.hline(6, 43 - h + 8, 5, "w"); if (n >= 2) c.hline(20, 43 - h + 13, 5, "w"); if (n >= 3) c.hline(5, 43 - h + 19, 6, "w") }
     else { c.ellipse(15, 43 - h, n === 1 ? 8 : 10, n === 1 ? 5 : 6, "G"); c.ellipse(14, 43 - h - 1, n === 1 ? 6 : 8, n === 1 ? 3 : 4, "g"); c.px(11, 43 - h - 2, "m") }
     if (n >= 3) { c.rect(13, 43 - h - 8, 5, 7, "z"); c.rect(16, 43 - h - 8, 2, 7, "s"); c.poly([11, 43 - h - 8, 15, 43 - h - 13, 20, 43 - h - 8], "N"); c.poly([15, 43 - h - 13, 20, 43 - h - 8, 16, 43 - h - 8], "M"); c.px(15, 43 - h - 5, "y"); if (win) kSnowRoof(c, 11, 43 - h - 8, 15, 43 - h - 13, 20, 43 - h - 8) }
     for (const [x, y] of n === 1 ? [[9, 36]] : [[8, 34], [22, 37]]) { c.vline(x, y - 3, 3, "T"); c.px(x, y, "y"); c.px(x, y + 1, "a") }
@@ -289,5 +301,5 @@ for (const [kin, art] of Object.entries(KCITY)) for (let i = 1; i <= 3; i++) for
   const pre = win ? "wkcity" : "kcity"
   const o = `_o_${pre}_${kin}_${i}${wave ? "_f" : ""}`
   sprite(o, { w: 30, h: 46, outline: "k" }, art(i, wave, win))
-  sprite(`${pre}_${kin}_${i}${wave ? "_f" : ""}`, { w: 32, h: 48 }, ellipse(16, 43, 13 + (i > 1 ? 1 : 0), 3, SHADOW), stamp(o, 0, 0))
+  sprite(`${pre}_${kin}_${i}${wave ? "_f" : ""}`, { w: 32, h: 48 }, ellipse(16, 43, 13 + (i > 1 ? 1 : 0), 3, SHADOW), ...(win && KICE[kin] ? [(c) => kIce(c, KICE[kin][0] + 1, KICE[kin][1] + 1, KICE[kin][2], KICE[kin][3])] : []), stamp(o, 0, 0))
 }

@@ -74,6 +74,18 @@ test('pole: na podzim sklizeň, v zimě méně jídla; křečci a bobří hráze
   assert.equal(dry.winter, dry.summer - SEASON.winterFarm, 'bobří pole bez řeky mrzne jako každé jiné')
 })
 
+test('sníh: v zimě dá úrodná země mimo les a záhony o jídlo méně, i křečkům; les ne', () => {
+  const { s } = beasts('zahi')
+  const [i] = pair(s, false)
+  const t = s.tiles[i]
+  t.t = 'grass'; t.owner = 0; t.river = 0; t.imp = null; t.res = null
+  const at = (turn: number) => { s.turn = turn; return tileYield(s, i, 0).food }
+  t.forest = false
+  assert.equal(at(TURN.winter), at(TURN.summer) - SEASON.winterSnow)
+  t.forest = true
+  assert.equal(at(TURN.winter), at(TURN.summer))
+})
+
 test('řeky: na jaře rozvodněné, v zimě zamrzlé – přejdou se bez zdržení a útok přes ně není těžší', () => {
   const { s } = beasts('tark')
   const [a, b] = pair(s, true)

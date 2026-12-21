@@ -81,45 +81,13 @@ for (let i = 1; i <= 2; i++) {
     (c) => { const r = c.rng(95 + i); for (let k = 0; k < 4; k++) { const x = 3 + Math.floor(r() * 26), y = 4 + Math.floor(r() * 24); if (c.is(x, y, "e")) { c.px(x, y, "l"); c.px(x + 1, y, "b") } } }))
 }
 
-// Pahorky nad souvislým povrchem: dvě tři kopule se světlem zleva shora, tmavým úpatím a stínem vpravo dole, aby
-// pahorkatina byla vidět i pod jednotkami a lesem. `S` = měřítko (1 obyčejná, 2 jemná grafika 64×64, kreslená zvlášť).
-const HILL_MOUNDS = [
-  [[9, 12, 8, 6.5], [23, 14, 8.5, 6.5], [17, 25, 6, 4]],
-  [[11, 11, 9, 7], [24, 19, 6.5, 5], [6, 21, 5.5, 4]],
-]
-const HILL_RAMP = ["K", "e", "A", "q"]
-// `ramp`: tráva, nebo sníh pro zimní podobu (`_s`).
-const HILL_SNOW = ["t", "u", "W", "w"]
-const hillArt = (variant, S, ramp = HILL_RAMP) => (c) => {
-  const ms = HILL_MOUNDS[variant]
-  // stín na zemi
-  for (const [cx, cy, rx, ry] of ms) for (let y = 0; y < 32 * S; y++) for (let x = 0; x < 32 * S; x++) {
-    const nx = (x / S - cx - 1.6) / (rx * 1.05), ny = (y / S - cy - 0.6) / (ry * 0.75)
-    if (nx * nx + ny * ny <= 1 && y / S > cy - ry * 0.1) c.px(x, y, "#1a142640")
-  }
-  for (const [cx, cy, rx, ry] of ms) {
-    const foot = cy + ry * 0.62
-    for (let y = 0; y < 32 * S; y++) for (let x = 0; x < 32 * S; x++) {
-      const fx = x / S + 0.5 / S, fy = y / S + 0.5 / S
-      const nx = (fx - cx) / rx, ny = (fy - cy) / ry
-      const r2 = nx * nx + ny * ny
-      if (r2 > 1 || fy > foot) continue
-      const z = Math.sqrt(1 - r2)
-      let b = -0.5 * nx - 0.62 * ny + 0.6 * z
-      // drobné zrnění trávy
-      const n = Math.sin(x * 12.9898 + y * 78.233 + variant * 7) * 43758.5453; b += ((n - Math.floor(n)) - 0.5) * 0.18
-      // obrys: tmavý po pravé straně a u úpatí, nahoře vlevo jen světlá hrana
-      const rim = r2 > 0.8 && nx > -0.1, base = fy > foot - 1.2
-      const k = rim || base ? 0 : b > 0.9 ? 3 : b > 0.5 ? 2 : b > 0.12 ? 1 : 0
-      c.px(x, y, ramp[k])
-    }
-  }
-}
-for (let i = 1; i <= 2; i++) {
-  sprite("f_hills_" + i, { w: 32, h: 32 }, clip(inHex, hillArt(i - 1, 1)))
-  sprite("fh_hills_" + i, { w: 64, h: 64 }, clip((x, y) => inHex(x >> 1, y >> 1), hillArt(i - 1, 2)))
-  sprite("f_hills_" + i + "_s", { w: 32, h: 32 }, clip(inHex, hillArt(i - 1, 1, HILL_SNOW)))
-  sprite("fh_hills_" + i + "_s", { w: 64, h: 64 }, clip((x, y) => inHex(x >> 1, y >> 1), hillArt(i - 1, 2, HILL_SNOW)))
+// Pahorky nad souvislým povrchem: táhlé oblé hřbety z výškového modelu (art/hory.px.js), aby pahorkatina byla vidět
+// i pod jednotkami a lesem. Jemná podoba je tentýž model vzorkovaný dvakrát hustěji, `_s` je zasněžená (zima).
+for (let i = 1; i <= HILLS2.length; i++) {
+  sprite("f_hills_" + i, { w: 32, h: 32 }, hillArt(i - 1, 1))
+  sprite("fh_hills_" + i, { w: 64, h: 64 }, hillArt(i - 1, 2))
+  sprite("f_hills_" + i + "_s", { w: 32, h: 32 }, hillArt(i - 1, 1, HILL_WHITE))
+  sprite("fh_hills_" + i + "_s", { w: 64, h: 64 }, hillArt(i - 1, 2, HILL_WHITE))
 }
 
 // water: base + drifting glints
@@ -149,47 +117,23 @@ const mtnBase = (seed) => [
   clip(inHexT, rect(0, 16, 32, 32, "g"), patches("n", 4, seed, 16), patches("K", 3, seed + 1, 16),
     scatter("_tuft_g*", 0, 16, 32, 32, 6, { seed })),
 ]
-// a peak: apex (ax, ay), base from xl to xr at yb; lit left face, shaded right face, snow cap
-const peak = (c, ax, ay, xl, xr, yb, snow) => {
-  const ridge = ax + 3                                     // foot of the ridge line
-  const H = yb - ay
-  const edge = (x1, y) => Math.round(ax + (x1 - ax) * (y - ay) / H)
-  const rid = (y) => edge(ridge, y) + ((y >> 2) % 2)       // slightly zig-zag ridge
-  for (let y = ay; y <= yb; y++) {
-    const lx = edge(xl, y), rx = edge(xr, y), m = rid(y)
-    c.px(lx - 1, y, "U"); c.px(rx + 1, y, "U")
-    for (let x = lx; x <= rx; x++) {
-      let k = x < m ? "u" : "t"
-      if (x >= m && x > rx - 1 - (y - ay) / 6) k = "T"       // far right in deeper shade
-      if (x < m && x <= lx + (y - ay) / 10) k = "W"          // rim light on the left
-      if (y - ay < snow - ((x + ax) % 3 === 0 ? 3 : (x + ax) % 3 === 1 ? 1 : 0) - (x >= m ? 1 : 0)) k = x < m ? "w" : "W"
-      c.px(x, y, k)
-    }
-  }
-  // rock strata
-  const r = c.rng(ax * 7 + ay)
-  for (let k = 0; k < 6; k++) {
-    const y = ay + snow + 2 + Math.floor(r() * Math.max(1, H - snow - 5)), lx = edge(xl, y), rx = edge(xr, y), m = rid(y)
-    if (k % 2) { const x = m + 1 + Math.floor(r() * Math.max(1, rx - m - 4)); c.line(x, y, x + 2, y + 2, "U") }
-    else { const x = lx + 2 + Math.floor(r() * Math.max(1, m - lx - 5)); c.line(x, y, x + 2, y - 2, "t") }
-  }
-}
-sprite("_mtn_1", { w: 30, h: 44, outline: "k" }, (c) => {
-  peak(c, 21, 15, 14, 29, 40, 6)
-  peak(c, 11, 3, 0, 24, 42, 12)
-  c.rect(3, 41, 3, 2, "t"); c.px(3, 41, "u"); c.rect(23, 41, 4, 2, "T"); c.px(23, 41, "t")
-})
-sprite("_mtn_2", { w: 30, h: 44, outline: "k" }, (c) => {
-  peak(c, 6, 16, 0, 13, 39, 6)
-  peak(c, 19, 2, 6, 29, 41, 12)
-  peak(c, 9, 26, 3, 17, 43, 4)
-})
-sprite("t_mountain_1", { w: 32, h: 48 }, ...mtnBase(11), clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_1", 0, 1)))
-sprite("t_mountain_2", { w: 32, h: 48 }, ...mtnBase(14), clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_2", 0, 1)))
+// Skalní masivy se kreslí z výškového modelu (art/hory.px.js). `t_mountain_*` je stará podoba s travnatým podstavcem (jen náhledy).
+sprite("t_mountain_1", { w: 32, h: 48 }, ...mtnBase(11), ...mountainArt(0, 1))
+sprite("t_mountain_2", { w: 32, h: 48 }, ...mtnBase(14), ...mountainArt(1, 1))
 
 // hluboké moře: daleko od břehu je voda tmavší a klidnější
 water("t_deep", "O", "7", "o", "i", 5)
 
 // Hory bez vlastního podstavce: stojí na souvislém povrchu, který hra maluje přes celou mapu (src/view/ground.ts).
-sprite("f_mountain_1", { w: 32, h: 48 }, clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_1", 0, 1)))
-sprite("f_mountain_2", { w: 32, h: 48 }, clip((x, y) => y < 40 || inHexT(x, y), stamp("_mtn_2", 0, 1)))
+// Tvrdý tmavý obrys jako u stromů a sídel. Jemná podoba (`fh_`) je tentýž model vzorkovaný dvakrát hustěji.
+for (let i = 1; i <= MOUNTAINS.length; i++) {
+  sprite("f_mountain_" + i, { w: 32, h: 48 }, ...mountainArt(i - 1, 1))
+  sprite("fh_mountain_" + i, { w: 64, h: 96 }, ...mountainArt(i - 1, 2))
+  sprite("f_mountain_" + i + "_s", { w: 32, h: 48 }, ...mountainArt(i - 1, 1, true))
+  sprite("fh_mountain_" + i + "_s", { w: 64, h: 96 }, ...mountainArt(i - 1, 2, true))
+}
+// Spojky mezi sousedními poli hor (viz hory.px.js): jméno `f_mountain_1<směr><podoba>`, aby je období bralo jako hory.
+for (let dir = 0; dir < 3; dir++) for (let v = 0; v < 2; v++) for (const [sn, win] of [["", false], ["_s", true]]) {
+  sprite(`f_mountain_1${dir}${v}${sn}`, { w: 32, h: 48 }, mtnLinkArt(dir, v, 1, win))
+  sprite(`fh_mountain_1${dir}${v}${sn}`, { w: 64, h: 96 }, mtnLinkArt(dir, v, 2, win))
+}

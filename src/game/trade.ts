@@ -8,6 +8,7 @@ import {
   type PathMap,
 } from './rules.ts'
 import { ALLY, STATE_KINDS, stateHostile } from './states.ts'
+import { hasMarvel } from './marvel.ts'
 import { barbId, type City, type GameState, type Route, type StateKind, type Unit } from './types.ts'
 
 /** Cesty, které rod vlastní. */
@@ -17,7 +18,7 @@ export function routesOf(s: GameState, pid: number): Route[] { return s.routes.f
 export function routeSlots(s: GameState, pid: number): number {
   const p = s.players[pid]
   if (!p || !hasTech(p, TRADE.tech)) return 0
-  return TRADE.slots + citiesOf(s, pid).filter(c => c.buildings.includes(TRADE.slotBuilding)).length
+  return TRADE.slots + citiesOf(s, pid).filter(c => c.buildings.includes(TRADE.slotBuilding)).length + (hasMarvel(s, pid, 'amber') ? 1 : 0)
 }
 
 /** Volná místa pro další cestu; kupci na cestě (a `extra` rozestavění) si místo drží. */
@@ -123,6 +124,7 @@ export function routeValue(s: GameState, pid: number, from: City, to: City, path
   const kind = to.state?.kind
   if (kind === 'gold') parts.push([`${STATE_KINDS.gold.name} kmen`, TRADE.tribe])
   if (kin(s.players[pid], 'zahi')) parts.push([NATIONS.zahi.trait, TRADE.hamster])
+  if (hasMarvel(s, pid, 'amber')) parts.push([BUILDINGS.amber.name, 1])
   return { gold: parts.reduce((a, x) => a + x[1], 0), partner: foreign && !to.state ? TRADE.partner : 0, parts, ...(kind && kind !== 'gold' ? { goods: [kind, TRADE.tribe] as [Exclude<StateKind, 'gold'>, number] } : {}) }
 }
 
