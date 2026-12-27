@@ -16,7 +16,8 @@ import {
 function world() {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
-  for (const u of [...s.units]) killUnit(s, u)
+  // Cizí stěhovaví zůstávají: rod bez sídel i stěhovavých je vyhlazen a hra by hned skončila.
+  for (const u of [...s.units]) if (u.owner === 0 || u.type !== 'settler') killUnit(s, u)
   for (const t of s.tiles) if (t.special === 'camp') t.special = null
   for (const [x, y] of tilesWithin(s, c.x, c.y, 8)) { const t = s.tiles[idx(s, x, y)]; t.t = 'grass'; t.forest = false; t.res = null; t.river = 0; t.special = null; if (t.city !== c.id) { t.owner = -1; t.city = -1 } }
   for (const o of [...s.cities]) if (o !== c) s.cities.splice(s.cities.indexOf(o), 1)

@@ -31,9 +31,9 @@ mkdirSync(join(dst, 'ui'), { recursive: true })
   console.log(`atlas: ${src.w} × ${src.h} → ${W} × ${H} (${order.length} snímků)`)
 }
 for (const f of ['title_b_bg.png', 'title_b_fg.png']) if (existsSync(join(out, 'scenes', f))) cpSync(join(out, 'scenes', f), join(dst, f))
-// Úvodní filmeček (art/intro.px.js) jsou samé scény.
+// Z kreseb úvodního filmečku (art/intro.px.js) hra bere jen žalud na kartě; film sám je video z art/intro-film.
 mkdirSync(join(dst, 'intro'), { recursive: true })
-for (const f of readdirSync(join(out, 'scenes'))) if (f.startsWith('intro_')) cpSync(join(out, 'scenes', f), join(dst, 'intro', f))
+for (const f of readdirSync(join(out, 'scenes'))) if (f === 'intro_acorn.png') cpSync(join(out, 'scenes', f), join(dst, 'intro', f))
 // Jemná podoba úvodní obrazovky vzniká převodem scény (art/hd2.px.js) jako obyčejný obrázek.
 for (const t of ['title_b_fg']) if (existsSync(join(out, 'sprites', `h2_${t}.png`))) cpSync(join(out, 'sprites', `h2_${t}.png`), join(dst, `${t}2.png`))
 let n = 0

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
 import { exec, type Command } from '../src/game/commands.ts'
-import { atWar, availableTechs, checkVictory, citiesOf, CONQUEST_TURNS, drainEvents, foundCity, score, seatCount, unitsOf } from '../src/game/rules.ts'
+import { atWar, availableTechs, checkVictory, citiesOf, CONQUEST_TURNS, drainEvents, foundCity, makeUnit, score, seatCount, unitsOf } from '../src/game/rules.ts'
 import { barbId, type GameOver, type GameState } from '../src/game/types.ts'
 
 const settler = (s: GameState, pid: number) => unitsOf(s, pid).find(u => u.type === 'settler')!
@@ -170,6 +170,8 @@ test('dobytí: většinu cizích sídel je třeba držet pět tahů', () => {
   const s = createGame('aur', 'normal')
   for (const pid of [0, 1, 2]) foundCity(s, settler(s, pid))
   const seat = (pid: number) => s.cities.find(c => c.seat === pid)!
+  // Poražení mají ještě stěhovavé v poli: bez nich by byli vyhlazeni a hra by skončila hned, bez odpočtu.
+  for (const pid of [1, 2]) makeUnit(s, pid, 'settler', seat(pid).x, seat(pid).y)
   // Jedno sídlo ze dvou většina není.
   seat(1).owner = 0
   checkVictory(s)

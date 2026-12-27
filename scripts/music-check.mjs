@@ -1,6 +1,6 @@
 // Změří hlasitost skladeb: každou vykreslí mimo reálný čas (OfflineAudioContext) a vypíše průměr, nejhlasitější
 // dvouvteřinové okno a špičku. Slouží k vyrovnání psaných skladeb (roční období, žalozpěv) se skládanými.
-// Použití: node scripts/music-check.mjs [složka pro WAV]
+// Použití: node scripts/music-check.mjs [složka pro WAV] [část jména skladby]
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -45,7 +45,9 @@ async function measure(name, seconds) {
 
 await page.goto(url + 'music-check.html')
 const scores = await page.evaluate(async () => (await import('/src/audio.ts')).scoreList())
-const list = [...['Řeka', 'Trhy a stezky', 'Kamenná města', 'Pochod'].map(name => ({ name, seconds: 30 })), ...scores]
+// Třetí parametr omezí měření na skladby, jejichž jméno ho obsahuje.
+const only = process.argv[3]
+const list = [...['Řeka', 'Trhy a stezky', 'Kamenná města', 'Pochod'].map(name => ({ name, seconds: 30 })), ...scores].filter(q => !only || q.name.includes(only))
 for (const q of list) {
   const r = await measure(q.name, Math.ceil(q.seconds) + 2)
   console.log(`${q.name.padEnd(18)} ${String(Math.round(q.seconds)).padStart(3)} s  průměr ${r.rms.toFixed(4)}  nejhlasitější okno ${r.loud.toFixed(4)}  špička ${r.peak.toFixed(3)}`)

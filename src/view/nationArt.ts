@@ -6,6 +6,7 @@
 import Phaser from 'phaser'
 import { NATIONS, type NationId } from '../game/data.ts'
 import { kinFur } from '../game/world.ts'
+import { ART } from './artMode.ts'
 
 /** Zástupné barvy z palety grafiky (art/art.px.js, klíče N a M). */
 const LIGHT = [255, 0, 255] as const
@@ -28,7 +29,7 @@ let loading: Promise<void> | null = null
 const urls = new Map<string, string>()
 
 /** Načte atlas a připraví přebarvování. Volá se jednou při startu, dřív než vznikne rozhraní i mapa. */
-export function loadNationArt(base = `${import.meta.env.BASE_URL}assets/`): Promise<void> {
+export function loadNationArt(base = `${import.meta.env.BASE_URL}${ART}`): Promise<void> {
   loading ??= (async () => {
     const [json, bytes] = await Promise.all([
       fetch(`${base}atlas.json`).then(r => r.json()) as Promise<{ frames: Record<string, { frame: Rect }> }>,

@@ -19,7 +19,7 @@ import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from
 import { hexCenter, hexDist } from '../game/hex.ts'
 
 import { headcount, militaryAt, swanAppetite, iceBound, warFallout, DAMAGE_SPREAD, attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, isWinter, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, jobPending, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
-import { actors, canAct, hasSave, humanSeats, readSaveFile, START_TECHS } from '../game/state.ts'
+import { actors, canAct, clearSave, hasSave, humanSeats, readSaveFile, START_TECHS } from '../game/state.ts'
 import { cityTradeTargets, routeFree, routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome, yieldText } from '../game/trade.ts'
 
 import { CHAT_MAX, cleanCode } from '../net/session.ts'
@@ -44,6 +44,7 @@ import { isWild, knownOaks, oakAt, oakCity, oakCost, oakGrown, oakKnown, oakLeft
 import { OAK, TRADE, shownBuildings, upgradeBases, techCol, TECH_COLS } from '../game/data.ts'
 import * as help from './help.ts'
 import * as settings from './settings.ts'
+import { ART, setGemini } from '../view/artMode.ts'
 import { buildLabel, buildUrl } from '../build.ts'
 
 /** Složka s obrázky rozhraní včetně základní adresy webu. */
@@ -51,7 +52,7 @@ import { buildLabel, buildUrl } from '../build.ts'
 export let UI = `${import.meta.env.BASE_URL}assets/ui/`
 /** Přepne obrázky rozhraní (ikony, portréty, erby) i ikony jednotek a měst na jemné, nebo zpět. */
 export function setUiFine(on: boolean): void {
-  UI = `${import.meta.env.BASE_URL}assets/${on ? 'ui2' : 'ui'}/`
+  UI = `${import.meta.env.BASE_URL}${on ? `${ART}ui2` : 'assets/ui'}/`
   setFineIcons(on)
 }
 export const NB = ' '
@@ -487,6 +488,7 @@ export class Hud {
       case 'quit': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
+      case 'kresba': sfx('click'); setGemini(arg === '1'); break
       case 'gfx': {
         const fine = arg === '1'
         if (fine === app.scene.fine) break
@@ -553,7 +555,10 @@ export class Hud {
       case 'n-pick': sfx('select'); app.net?.pick(arg as NationId); break
       case 'n-name': sfx('click'); app.rename(this.menu.querySelector<HTMLInputElement>('#roomname')?.value ?? ''); break
       case 'n-prepared': { const n = app.net; if (n?.role === 'client') { sfx('select'); n.prepare(arg === '1') } break }
-      case 'n-start': sfx('found'); app.netStart(); break
+      case 'n-start':
+        if (hasSave() && !app.netResumes) this.confirm('Spustit hru po síti?', 'Rozehraná mise se tím přepíše. Chcete-li si ji nechat, uložte ji nejdřív ve hře v Menu do souboru.', 'Spustit hru', () => { sfx('found'); app.netStart() })
+        else { sfx('found'); app.netStart() }
+        break
       case 'n-bot': { const n = app.net; if (n?.role === 'host') { sfx('click'); n.addBot() } break }
       case 'n-bot-x': { const n = app.net; if (n?.role === 'host') { sfx('click'); n.removeBot(Number(arg)) } break }
       case 'n-bot-n': { const n = app.net; if (n?.role === 'host') { sfx('select'); n.cycleBot(Number(arg)) } break }
@@ -585,7 +590,14 @@ export class Hud {
         else go()
         break
       }
-      case 'm-continue': sfx('click'); if (!app.continueGame()) this.showTitle(); break
+      case 'm-continue':
+        sfx('click')
+        if (!app.continueGame()) {
+          // Uložení, které nejde přečíst, by nechalo tlačítko, které nic nedělá.
+          clearSave(); this.showTitle()
+          this.showNotice('Uloženou misi se nepodařilo načíst', 'Uložení je poškozené nebo pochází z jiné verze hry, a tak bylo odstraněno.')
+        }
+        break
       case 'm-help': sfx('click'); this.showGuide(0); break
       case 'm-back': sfx('click'); if (this.picks.length) { this.pickNation = this.picks.pop()!; this.showSetup() } else if (this.setupStep === 1) { this.setupStep = 0; this.showSetup() } else if (this.netMode) this.showNet(); else this.showTitle(); break
       case 'm-nation': if (!this.picks.includes(arg as NationId)) { this.pickNation = arg as NationId; sfx('select'); this.showSetup() } break
@@ -594,14 +606,19 @@ export class Hud {
         // Hráči si vybírají rod jeden po druhém; po posledním hra začne.
         this.picks.push(this.pickNation)
         if (this.picks.length < this.pickHumans) { sfx('select'); this.pickNation = PLAYABLE.find(n => !this.picks.includes(n))!; this.showSetup(); break }
-        sfx('found')
-        const nations = this.picks
-        this.picks = []
-        const random = this.pickScenario === 'random'
-        app.newGame(nations, this.pickDiff, this.pickScenario, {
-          nations: this.pickNations, maxTurns: this.pickTurns,
-          map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) },
-        }, random && this.pickSeed ? Number(this.pickSeed) : undefined)
+        const nations = this.picks.slice()
+        const go = () => {
+          sfx('found')
+          this.picks = []
+          const random = this.pickScenario === 'random'
+          app.newGame(nations, this.pickDiff, this.pickScenario, {
+            nations: this.pickNations, maxTurns: this.pickTurns,
+            map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) },
+          }, random && this.pickSeed ? Number(this.pickSeed) : undefined)
+        }
+        // Při odmítnutí zůstane výběr tak, jak byl před kliknutím.
+        if (hasSave()) { this.picks.pop(); this.confirm('Začít novou hru?', 'Rozehraná mise se tím přepíše. Chcete-li si ji nechat, uložte ji nejdřív ve hře v Menu do souboru.', 'Začít novou hru', go) }
+        else go()
         break
       }
       case 'm-scen': {
@@ -845,7 +862,7 @@ export class Hud {
       const sz = mapSize(sid, { players, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) })
       return `<button class="scen panel ${sid === this.pickScenario ? 'sel' : ''}" data-a="m-scen" data-v="${sid}">
         <canvas width="120" height="78" data-scen="${sid}"></canvas><div><h3>${esc(SCENARIOS[sid].name)}</h3><div class="lore">${esc(SCENARIOS[sid].desc)}</div>
-        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'rody' : 'rodů'} · ${sz.W} × ${sz.H} polí` : SCENARIOS[sid].nations ? `Jen pro ${SCENARIOS[sid].nations} rody · ${sz.W} × ${sz.H} polí · doporučeno ${SCENARIOS[sid].turns} tahů` : `Mapa pro ${lo}–${hi} rodů · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
+        <div class="fit">${esc(random ? `Mapa vznikne přesně pro ${players} ${players < 5 ? 'rody' : 'rodů'} · ${sz.W} × ${sz.H} polí` : SCENARIOS[sid].nations ? `Jen pro ${SCENARIOS[sid].nations} rody · ${sz.W} × ${sz.H} polí · doporučeno ${SCENARIOS[sid].turns} tahů` : `Mapa pro ${lo}–${hi} ${hi < 5 ? 'rody' : 'rodů'} · ${sz.W} × ${sz.H} polí`)}</div></div></button>`
     }).join('')
     const scroll = this.menu.scrollTop, scensScroll = this.menu.querySelector('.scens.many')?.scrollTop ?? 0
     const sd = SCENARIOS[this.pickScenario]
@@ -938,6 +955,7 @@ export class Hud {
     this.setGameUi(true)
     for (const el of this.cityLabels.values()) el.remove()
     this.cityLabels.clear()
+    this.fateAsked.clear() // čísla měst začínají v každé hře znovu
     this.read = new WeakSet()
     // Minimapa se přizpůsobí velikosti mapy.
     this.mini.width = 8 + Math.ceil((this.s.W + 0.5) * this.miniCell); this.mini.height = 6 + this.s.H * this.miniCell
@@ -2206,7 +2224,7 @@ export class Hud {
       <div><p>${esc(`Lidé z kraje odešli a Starý dub osiřel. ${n.leader}, ${n.title.toLowerCase()}, ${SCENARIOS[this.s.scenario].intro}`)}</p>
       <p>${esc(`Vaši soupeři: ${rivals.map(r => `${NATIONS[r.nation].name} (${r.human ? `${NATIONS[r.nation].leader}, vede jiný hráč` : describeAI(r)})`).join(', ').replace(/, ([^,]*)$/, ' a $1')}. V divočině mezi vámi táboří krysáci.`)}</p></div></div>
       ${this.goalsHtml()}
-      <p>${esc(`Každý rod si z domoviny přináší jednu znalost. Váš rod už ovládá: ${this.me.techs.map(t => TECHS[t].name).join(', ')} – proto je ve stromu technologií od začátku hotová.`)}</p>
+      ${this.me.techs.length ? `<p>${esc(`Každý rod si z domoviny přináší jednu znalost. Váš rod už ovládá: ${this.me.techs.map(t => TECHS[t].name).join(', ')} – proto je ve stromu technologií od začátku hotová.`)}</p>` : ''}
       <p style="color:var(--muted)">${esc(`Na vše máte ${this.s.maxTurns} tahů. Cíle mise si kdykoli zobrazíte tlačítkem Mise (klávesa M). Rádce vás provede prvními tahy.`)}</p>`,
     `<button class="btn big" data-a="close">Rovnou hrát</button><button class="btn big" data-a="guide" data-v="0">Jak se to hraje</button>`, '860px')
   }
@@ -2243,7 +2261,7 @@ export class Hud {
     }).join(', ')
     return `
       <h4>Cesty k vítězství (stačí jedna)</h4>
-      ${goal(false, `Dobytí: držte své sídelní město a většinu cizích (${sn.held} z ${sn.total}, potřeba ${sn.need}) po ${CONQUEST_TURNS} tahů – ${seats}.${cq ? (cq.by === this.my ? ` Odpočet běží: ještě ${left} ${turnsWord(left)}.` : ` Pozor: ${this.me.met.includes(cq.by) ? NATIONS[s.players[cq.by].nation].name : 'neznámý rod'} většinu drží, zbývá ${left} ${turnsWord(left)}!`) : ''}`, 'war')}
+      ${goal(false, `Dobytí: držte své sídelní město a většinu cizích${sn.total ? ` (${sn.held} z ${sn.total}, potřeba ${sn.need})` : ''} po ${CONQUEST_TURNS} tahů – ${seats}.${cq ? (cq.by === this.my ? ` Odpočet běží: ještě ${left} ${turnsWord(left)}.` : ` Pozor: ${this.me.met.includes(cq.by) ? NATIONS[s.players[cq.by].nation].name : 'neznámý rod'} většinu drží, zbývá ${left} ${turnsWord(left)}!`) : ''}`, 'war')}
       ${SCENARIOS[s.scenario].throne
         ? goal(false, `Dubová tvrz: dobuďte ji uprostřed údolí a udržte ho ${WONDER_TURNS} tahů. Stojí v něm Velký sněm starého hvozdu; vlastní tu postavit nejde.${this.templeText()}`, 'flag')
         : goal(false, `Projekt Starý dub: objevte Kalendář hvozdu, zasaďte strom a ubraňte ho, než dospěje. Praky pak dostřelí kamkoli a sídelní město zničené obřím žaludem se počítá jako dobyté.${hasTech(this.me, 'calendar') ? ' Kalendář hvozdu už znáte.' : ''}`, 'sci')}
@@ -2484,6 +2502,11 @@ export class Hud {
     const all = p.traditions.length >= TRADITION_IDS.length
     this.open('trad', `${ic('culture')}Tradice`, `<p>${esc(all ? 'Váš rod přijal všechny tradice.' : ready ? `Máte ${p.culture} kultury – vyberte si novou tradici (stojí ${cost}). Platí pro celý rod a napořád. Ve větvi se postupuje odshora; všechny tradice se za hru stihnout nedají.` : `Další tradice stojí ${cost} kultury, máte ${p.culture}.${cult > 0 ? ` Při ${cult} kultury za tah to bude za ${Math.ceil(left / cult)} tahů.` : ' Vaše města zatím žádnou kulturu nedávají.'} Kulturu zvyšují totemy a svatyně.`)}</p>
       <div class="trads">${cards}</div>`, undefined, '1180px')
+  }
+
+  /** Věcné oznámení (na rozdíl od `showPopup` bez hvězdy a „Výborně“). */
+  showNotice(title: string, text: string): void {
+    this.open('popup', esc(title), `<p style="font-size:21px;line-height:1.3">${esc(text)}</p>`, `<button class="btn big" data-a="close">Rozumím</button>`, '620px')
   }
 
   showPopup(title: string, text: string): void {

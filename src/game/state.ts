@@ -473,8 +473,9 @@ export function seatIn(s: GameState, pid: number): void {
   updateVisibility(s, pid)
 }
 
-export function saveGame(s: GameState): void {
-  try { localStorage.setItem(SAVE_KEY, serialize(s)) } catch { /* plné úložiště: hra běží dál bez uložení */ }
+/** Uloží hru do prohlížeče; `false`, když to nejde (plné nebo zakázané úložiště) – hra běží dál bez uložení. */
+export function saveGame(s: GameState): boolean {
+  try { localStorage.setItem(SAVE_KEY, serialize(s)); return true } catch { return false }
 }
 
 export function loadGame(): GameState | null {

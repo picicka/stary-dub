@@ -109,6 +109,8 @@ export function exec(s: GameState, pid: number, c: Command): Result {
 }
 
 function run(s: GameState, pid: number, c: Command): Result {
+  // Příkaz chodí i ze sítě: pole mimo mapu by hledání cesty zacyklilo.
+  if ('x' in c && !(Number.isInteger(c.x) && Number.isInteger(c.y) && inMap(s, c.x, c.y))) return no()
   if (s.over) return no('Hra skončila.')
   const me = s.players[pid]
   if (c.t === 'back') return me && comeBack(s, pid) ? OK : no()

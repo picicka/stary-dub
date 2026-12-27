@@ -9,3 +9,7 @@ shots
 .dev.vars
 .wrangler
 mereni.db*
+art/intro-film/engine
+art/intro-film/rows
+art/intro-film/clips
+art/intro-film/.t0

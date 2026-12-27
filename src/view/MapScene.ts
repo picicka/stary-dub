@@ -1,6 +1,7 @@
 // Vykreslení mapy v Phaseru: terén, města, jednotky, mlha války, zvýraznění a animace událostí.
 import { marvelSites } from '../game/marvel.ts'
 import Phaser from 'phaser'
+import { ART } from './artMode.ts'
 import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
@@ -731,7 +732,15 @@ export class MapScene extends Phaser.Scene {
   constructor() { super('map') }
 
   preload(): void {
-    this.load.atlas(A, 'assets/atlas.png', 'assets/atlas.json')
+    this.load.atlas(A, `${ART}atlas.png`, `${ART}atlas.json`)
+    // Bez atlasu by mapa zůstala černá a bez vysvětlení.
+    this.load.on('loaderror', (f: Phaser.Loader.File) => {
+      if (f.key !== A || document.getElementById('loadfail')) return
+      const el = Object.assign(document.createElement('div'), { id: 'loadfail', innerHTML: `<h2>Hru se nepodařilo načíst</h2><p>Nenačetly se obrázky mapy. Zkontrolujte připojení a načtěte stránku znovu.</p><button class="btn">Načíst znovu</button>` })
+      el.setAttribute('role', 'alert')
+      el.querySelector('button')!.onclick = () => location.reload()
+      document.body.append(el)
+    })
     this.load.image('lep_table', 'assets/leporelo/lep_table.png')
     for (const h of ['', 'h']) for (const v of [1, 2, 3, 4, 5, 6]) for (const sn of ['', '_s']) this.load.image(`lep_hill${h}_${v}${sn}`, `assets/leporelo/lep_hill${h}_${v}${sn}.png`)
     // Ikony pro vrstvu výnosů polí (stejné jako v rozhraní).
@@ -955,7 +964,11 @@ export class MapScene extends Phaser.Scene {
   // ------------------------------------------------------------ stavba mapy
 
   /** Zahodí vše a připraví scénu na novou hru. */
+  /** Pořadí hry na scéně: `reset()` ho zvedne a rozehraná animace minulé hry podle něj skončí. */
+  private gen = 0
+
   reset(): void {
+    this.gen++
     // Svět se mohl změnit (lidé ↔ zvířata): doplní se přebarvené snímky, které ještě chybějí.
     addNationFrames(this.textures, A)
     if (!this.ready) return
@@ -2185,8 +2198,11 @@ export class MapScene extends Phaser.Scene {
     this.playing = true
     const spAll = fast ? 0.55 : 1
     const sp = spAll
+    const gen = this.gen
     try {
       for (let n = 0; n < events.length; n++) {
+        // Mezitím začala jiná hra: zbytek událostí patří té minulé.
+        if (gen !== this.gen) break
         const ev = events[n]
         if (ev.e === 'sound') { sfx(ev.id); continue }
         if (ev.e === 'season') continue

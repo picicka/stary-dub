@@ -3561,8 +3561,8 @@ export function checkVictory(s: GameState): void {
     s.over.how = 'wonder'
     return
   }
-  // Lidský hráč bez měst i stěhovavých vypadává; hra končí, když nezbývá žádný.
-  for (const h of majors) if (h.human) checkElimination(s, h.id)
+  // Rod bez měst i stěhovavých vypadává (i počítačový: jinak by vyhlazení nikdy nepřišlo); hra končí, když nezbývá žádný člověk.
+  for (const h of majors) checkElimination(s, h.id)
   const alive = humans(s)
   // (Hra bez lidí – simulace počítač proti počítači – tímhle nekončí.)
   if (!alive.length && majors.some(p => p.human)) {

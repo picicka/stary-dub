@@ -1,0 +1,21 @@
+# Decisions
+
+- **Deliverable:** film — the intro of Starý dub, 32.9 s, two shots joined with ffmpeg into `public/assets/intro/intro.mp4` (1280×720, 30 fps); captions and sound stay in `src/ui/intro.ts`.
+- **Budget:** none named: the skill's 90 min.
+- **Frame:** 320×180 (the game's intro and title are drawn at this size), shown ×4. Shot 1 (`main.js`, 0–19.9 s): a strip 800×180, the camera follows the acorn on the keys of the old film (0 → 480 px). Shot 2 (`close.js`, 13 s): locked.
+- **Opening view:** the abandoned house, the well, the moon; the acorn rolls in from the left at 1.5 s.
+- **Input:** the existing film (`src/ui/intro.ts`, `art/intro.px.js`, `shots/intro_f_*.png`) is the authority for story, timing, hour and places; its drawings are not reused. The user asked for "a bit of life". Subject: the wind rolls one acorn through a land people left, it drops into a crack in the road and sprouts at dawn.
+- **Hero:** the acorn, 15 px (shot 1, warmer and lighter than the road), 20 % of the frame with its sprout in shot 2.
+- **Planes:** sky (dusk bands, moon) · ridge (far hills) · hills (wood edge, belfry, pylons and wires) · field (furrowed, overgrown) · play (road, house, well, scarecrow, sign, machine) · tall weeds in front. Darkest dark: the weeds in front; lightest light: the moon / the sun.
+- **Edges:** open; weeds in tufts with gaps below.
+- **Shapes, forms, materials:** `brief.json`, `brief-close.json` (one row per mass).
+- **Light:** shot 1: afterglow from the right, low (azimuth 25, elevation 30, warm pink), cool violet fill and haze. Shot 2: low morning sun, warm key, pale blue haze.
+- **Motion:** one wind for everything. Shot 1: sky – leaves blown across; hills – wires sway; field – stalks and the field's rows warp; play – the acorn rolls and hops, grass, the scarecrow's rags, the sign, a crow on the scarecrow, a fox by the sign; front – weeds. Shot 2: grass, pollen, a crow far off, the sprout, a moth.
+- **Calls:** grass, stalks, weeds → `createThreads` `standing()`; wires → `createThreads` `strung()`; leaves, pollen → `createMarks` `falling()`; crow, moth → `createBody` `winged()`; fox → `createBody` `onFour()`; rags, sign, field → `createWarp`; acorn → `createPart`; sprout → by hand: createGrowth (a climber or a crown on a trunk; a single shoot with two oak leaves is this subject's own outline, drawn px by px, only adding px).
+- **Event:** shot 1: a gust, at the scarecrow, second 8.4: the acorn hops, the crow takes off, grass, rags and wires answer; later the fox gets up (11.4 s) and trots off ahead of the acorn. Shot 2: the acorn splits (1.8 s), the shoot climbs (2.5–6.1 s), the moth lands on its leaf (9 s).
+- **Palette:** dusk violet and rose with a moss green field (the old film's hour); dawn blue and sand with fresh green; the acorn's caramel is the one warm accent in both.
+- **Outline:** none.
+- **Sound:** not in the film: wind, the drop and the music come from `src/audio.ts` as before.
+- **Anchor:** none
+- **Regions to check:** field (furrows), road, house, hills; close: road, nut, meadow.
+- **Out of scope:** new captions, new sound, the title screen.

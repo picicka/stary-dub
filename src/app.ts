@@ -79,6 +79,7 @@ export class App implements MapHost {
   hints = (() => { try { return localStorage.getItem('stary-dub-hints') !== '0' } catch { return true } })()
   /** Další klik na mapu určí cíl cesty, kterou mají hrabáči postavit. */
   roadMode = false
+  private saveWarned = false
   /** Pole, kde mohou vybraní hrabáči stavět vylepšení (index → práce). */
   jobs = new Map<number, string>()
   /** Pole, které rádce hrabáčům doporučuje nejvíc (žárovka), a proč. */
@@ -212,6 +213,9 @@ export class App implements MapHost {
     store.del(NET_KEY)
     // Pokaždé jiné startovní místo.
     this.begin(createGame(nations[0], difficulty, scenario, seed, Math.floor(Math.random() * 8), nations.slice(1), opts))
+    // Uložit hned: jinak by Pokračovat po odchodu před prvním rozkazem otevřelo předchozí misi.
+    // (Přímo, bez varování: to by hned přepsalo okno s úvodem mise a přijde s prvním rozkazem.)
+    saveGame(this.state)
     if (this.hotseat) this.handover(() => this.hud.showBriefing())
     else this.hud.showBriefing()
   }
@@ -222,7 +226,7 @@ export class App implements MapHost {
     this.watching = false
     this.leaveNet()
     const saved = store.get<{ code: string; seats: SavedSeat[]; seat?: number }>(NET_KEY)
-    if (saved && saved.seats.length === s.players.filter(p => p.human || p.away).length) { void this.resumeHost(s, saved.code, saved.seats, saved.seat ?? 0); return true }
+    if (saved?.seats?.length === s.players.filter(p => p.human || p.away).length) { void this.resumeHost(s, saved.code, saved.seats, saved.seat ?? 0); return true }
     this.begin(s)
     if (this.hotseat) this.handover()
     return true
@@ -252,7 +256,11 @@ export class App implements MapHost {
   /** Uloží hru (v síťové hře ji ukládá jen hostitel). */
   private save(): void {
     if (this.watching) return
-    if (!this.net || this.net.role === 'host') saveGame(this.state)
+    // Hráč se spoléhá na průběžné ukládání: když nejde, dozví se to (jednou, a až když není otevřené jiné okno).
+    if ((!this.net || this.net.role === 'host') && !saveGame(this.state) && !this.saveWarned && this.inGame && !this.hud.modalOpen) {
+      this.saveWarned = true
+      this.hud.showNotice('Hru se nedaří ukládat', `Prohlížeč nedovolil hru uložit (plné nebo zakázané úložiště). Po zavření stránky byste o ni přišli: uložte ji v Menu do souboru.`)
+    }
     if (this.logOn) store.set(LOG_BUF_KEY, logEntries().slice(-LOG_KEEP))
   }
 
@@ -470,6 +478,8 @@ export class App implements MapHost {
 
   /** Hra načtená ze souboru, nad kterou je otevřená místnost (čeká se na rozebrání pozic). */
   private netSaved: GameState | null = null
+  /** Místnost pokračuje v uložené hře (spuštění tedy nic cizího nepřepíše). */
+  get netResumes(): boolean { return !!this.netSaved }
 
   /** Stáhne rozehranou hru jako soubor. Jde načíst v hlavním menu, u jednoho počítače i po síti. */
   saveToFile(): void {
@@ -756,6 +766,7 @@ export class App implements MapHost {
   private takeSeat(): void {
     this.me = this.state.cur
     this.selUnit = -1; this.selCity = -1
+    this.aim = -1; this.plant = false; this.roadMode = false; this.marvelPick = null
     const go = () => {
       this.scene.reset()
       this.focusHome()
@@ -813,6 +824,7 @@ export class App implements MapHost {
     this.me = this.net ? Math.max(0, this.net.seat) : s.players[s.cur]?.human ? s.cur : 0
     this.inGame = true
     this.selUnit = -1; this.selCity = -1
+    this.aim = -1; this.plant = false; this.roadMode = false; this.marvelPick = null
     drainEvents()
     const go = () => {
       this.scene.reset()
@@ -1060,6 +1072,7 @@ export class App implements MapHost {
   async run(fn: () => void, fast = false): Promise<void> {
     if (this.busy || this.watching || this.state.over || !this.myTurn) return
     this.busy = true
+    const s = this.state
     try {
       fn()
       this.scene.ensureUnitViews()
@@ -1068,8 +1081,11 @@ export class App implements MapHost {
     } finally {
       this.busy = false
     }
+    // Hráč mezitím odešel do menu nebo začal jinou hru: dohraný tah se ještě uloží, ale do nové hry ani nad menu nic nepatří.
+    if (this.state !== s) return
     if (this.selUnit >= 0 && !this.unit) this.selUnit = -1
     this.save()
+    if (!this.inGame) return
     this.refresh()
     if (this.state.over) this.gameOver()
     // Po předání tahu si hráč svá okna přečte, až zase usedne k počítači.
@@ -1382,9 +1398,10 @@ export class App implements MapHost {
     sfx('turn')
     this.hud.setWaiting(true)
     this.hud.markNotesRead()
+    const s = this.state
     void this.run(() => { this.cmd({ t: 'endTurn' }) }, true).then(() => {
       this.hud.setWaiting(false)
-      if (this.state.over) return
+      if (this.state.over || !this.inGame || this.state !== s) return
       // Na řadě je další hráč: po síti jen čekáme, u téhož počítače se předává místo.
       if (!this.myTurn) { if (this.net) this.refresh(); else this.handover(); return }
       const u = this.unit
@@ -1678,7 +1695,7 @@ export class App implements MapHost {
     if (!this.inGame) { if (e.key === 'Escape' && this.hud.modalOpen) this.hud.closeModal(); return }
     if (this.hud.modalOpen) { if (e.key === 'Escape') this.hud.closeModal(); return }
     const k = e.key.toLowerCase()
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mainAction(e.shiftKey); return }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) this.mainAction(e.shiftKey); return }
     // Esc ruší výběr; když není co rušit, otevře menu.
     if (e.key === 'Escape') { if (this.aim >= 0) { this.stopAim(); return } if (this.plant) { this.stopPlant(); return } if (this.roadMode) this.roadMode = false; else if (this.selUnit < 0 && this.selCity < 0) { this.hud.showGameMenu(); return } else { this.selUnit = -1; this.selCity = -1 } this.refresh(); return }
     if (k === 'n' || e.key === 'Tab') { e.preventDefault(); const a = this.idleUnits(); if (a.length) { const cur = a.findIndex(u => u.id === this.selUnit); const to = e.shiftKey ? (cur < 0 ? a.length - 1 : cur + a.length - 1) : cur + 1; this.select(a[to % a.length], 'always') } return }

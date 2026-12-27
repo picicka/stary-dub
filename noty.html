@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <title>Starý dub – notový editor</title>
+  <style>
+    html, body { height: 100%; }
+    body { margin: 0; background: #10131c; color: #d8dce8; font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
+    header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 14px; background: #181c28; flex: none; }
+    select, button, input { font: inherit; }
+    button { background: #2a3145; color: #d8dce8; border: 1px solid #3a4258; border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+    button:hover { background: #343c55; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button.on { background: #f2c14e; color: #10131c; border-color: #f2c14e; }
+    button.on[data-a="mute"] { background: #3a2530; color: #e06c6c; border-color: #e06c6c; }
+    select { background: #10131c; color: #d8dce8; border: 1px solid #3a4258; border-radius: 4px; padding: 2px 4px; max-width: 100%; }
+    .grp input[type=number] { width: 4em; background: #10131c; color: #d8dce8; border: 1px solid #3a4258; border-radius: 4px; padding: 2px 4px; }
+    .grp #num { width: 3em; }
+    #scope { color: #f2c14e; }
+    #pos { font-variant-numeric: tabular-nums; min-width: 11em; }
+    /* Pevná šířka, ať se horní lišta při označování taktů nepřelévá a notové pole neposkakuje. */
+    #scope { display: inline-block; min-width: 19em; }
+    #info { margin-left: auto; font-variant-numeric: tabular-nums; color: #8891a8; }
+    #scroll { flex: 1; min-height: 0; overflow: auto; }
+    #space { display: flex; align-items: flex-start; position: relative; }
+    #heads { position: sticky; left: 0; z-index: 2; flex: none; width: 210px; box-sizing: border-box; padding-top: 46px; background: #181c28; border-right: 1px solid #3a4258; }
+    .head { box-sizing: border-box; padding: 5px 8px; border-top: 1px solid #3a4258; display: flex; flex-direction: column; gap: 4px; }
+    .head .row { display: flex; align-items: center; gap: 5px; }
+    .head { cursor: grab; }
+    .head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .head button { padding: 0 6px; font-weight: 700; }
+    .head input[type=range] { flex: 1; min-width: 0; }
+    .knobs { position: relative; align-items: stretch; }
+    .knobs { gap: 3px !important; }
+    .knob > button { display: flex; align-items: center; gap: 2px; padding: 1px 3px; font-size: 12px; font-weight: 400; color: #8891a8; font-variant-numeric: tabular-nums; }
+    .knob.off > button { color: #181c28; background: #f2c14e; border-color: #f2c14e; font-weight: 700; }
+    .pop { display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 5; align-items: center; gap: 5px; padding: 6px; background: #232a3c; border: 1px solid #3a4258; border-radius: 4px; box-shadow: 0 4px 10px #0008; }
+    .knob:hover .pop, .knob:focus-within .pop { display: flex; }
+    .ic { flex: none; }
+    .head button[data-a="del"] { color: #e06c6c; }
+    .add { padding: 8px; display: flex; gap: 6px; }
+    #roll { position: sticky; left: 210px; top: 0; flex: none; display: block; }
+    footer { flex: none; background: #181c28; padding: 6px 14px 10px; border-top: 1px solid #3a4258; }
+    .help { margin: 0 0 6px; color: #8891a8; font-size: 12px; }
+    #diff { display: block; box-sizing: border-box; width: 100%; height: 120px; background: #0c0e15; color: #d8dce8; border: 1px solid #3a4258; font: 12px/1.4 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <select id="track" aria-label="Skladba"></select>
+    <button id="play">▶ Přehrát</button>
+    <span id="pos"></span>
+    <button id="loop" title="Hraje dokola od prvního do posledního označeného taktu (klávesa L)">Smyčka</button>
+    <button id="block" title="Označené tóny se stanou blokem, který jde roztáhnout a opakuje se (klávesa B)">Do bloku</button>
+    <button id="unblock" title="Blok zmizí, tóny i opakování zůstanou jako obyčejné">Rozpustit blok</button>
+    <button id="undo">↶ Zpět</button>
+    <button id="reset">Původní noty</button>
+    <span class="grp" title="Platí pro označené takty, jinak pro takt pod ukazatelem">Tempo <input id="bpm" type="number" min="20" max="300" step="1" aria-label="Tempo v úderech za minutu"> · Takt <input id="num" type="number" min="1" max="16" step="1" aria-label="Počet dob v taktu">/<select id="den" aria-label="Délka doby"><option>2</option><option>4</option><option>8</option><option>16</option></select> <span id="scope"></span></span>
+    <label>Mřížka <select id="grid" aria-label="Mřížka přichytávání"><option value="2">osminy</option><option value="1" selected>šestnáctiny</option><option value="0.5">dvaatřicetiny</option><option value="4/3">osminové trioly</option><option value="2/3">šestnáctinové trioly</option></select></label>
+    <label>Šířka <input id="zoom" type="range" min="15" max="220" value="60" aria-label="Šířka vteřiny"></label>
+    <span class="grp" title="Celková síla efektů, společná pro všechny skladby; kolik do nich posílá který kanál, se nastavuje u kanálu">Dozvuk celkem <input id="rev" type="range" min="0" max="100" step="5" aria-label="Celková síla dozvuku"> Chorus celkem <input id="cho" type="range" min="0" max="100" step="5" aria-label="Síla chorusu"> <label><input id="comp" type="checkbox"> Kompresor</label></span>
+    <span class="grp" title="Platí pro označené takty (od prvního do posledního), jinak pro takt pod ukazatelem"><button id="baradd" title="Vloží za ně prázdný takt se stejným tempem a taktem">+ Takt</button> <button id="bardup" title="Vloží za ně jejich kopii i s tóny">Zdvojit takty</button> <button id="bardel" title="Smaže je i s tóny (jde vrátit krokem zpět)">Smazat takty</button></span>
+    <button id="mout" title="Uloží skladbu se všemi úpravami jako soubor MIDI (pro GarageBand, MuseScore a podobné)">Vývoz MIDI</button>
+    <button id="min" title="Načte soubor MIDI místo not této skladby (jde vrátit krokem zpět)">Dovoz MIDI</button><button id="wav" title="Vykreslí skladbu se všemi úpravami a efekty do zvukového souboru (chvíli to trvá)">Vývoz WAV</button><input id="mfile" type="file" accept=".mid,.midi,audio/midi" hidden aria-label="Soubor MIDI k dovozu">
+    <span id="info"></span>
+  </header>
+  <div id="scroll"><div id="space"><div id="heads"></div><canvas id="roll"></canvas></div></div>
+  <footer>
+    <p class="help"><b>Pozice:</b> klik nebo tah ve spodní půlce horní lišty, tah za červenou čáru, ← → po taktech, Home, End, mezerník hraje · <b>Takty:</b> klik na číslo taktu označí, tah nebo Shift + klik rozsah, Cmd/Ctrl + klik přidá jednotlivý, Esc zruší; tempo a takt nahoře mění označené takty; L = smyčka přes ně</p>
+    <p class="help"><b>Tóny:</b> tah = posun, pravý okraj = délka, Alt + tah = kopie, dvojklik = nový tón, tah v prázdnu = výběr, Shift + klik přidá, ↑ ↓ půltón (Shift oktáva), Alt + ← → krok mřížky, Alt + ↑ ↓ do sousedního kanálu, Delete · <b>Linka hlasitosti</b> (dole v pruhu kanálu, čárkovaně 100 %): klik přidá bod, tah ho posune, dvojklik smaže; mezi body hlasitost plynule přechází · <b>Bloky:</b> označ tóny a B; tah za bílý úchyt vpravo na liště bloku ho roztáhne a tóny se opakují, Alt + tah mění délku jednoho kola; úprava předlohy se propíše do opakování · <b>Kanály:</b> tah za hlavičku nahoru a dolů mění pořadí, klik na hlavičku označí všechny tóny kanálu; ikonky hlasitosti, dozvuku a chorusu ukážou posuvník po najetí a svítí žlutě, když nemají běžnou hodnotu (↺ ji vrátí)</p>
+    <p class="help"><button id="copy">Kopírovat pokyny</button> Úpravy zůstávají v tomto prohlížeči; do hry je podle těchto pokynů přepíše Claude. Vypnutí a sólo jsou jen pro poslech; smazaný kanál jde do pokynů. Dovoz MIDI pozná kanály podle jmen stop; tón, který se v souboru posunul, je v pokynech jako smazaný a přidaný.</p>
+    <textarea id="diff" readonly aria-label="Pokyny pro Clauda"></textarea>
+  </footer>
+  <script type="module" src="/src/noty.ts"></script>
+</body>
+</html>

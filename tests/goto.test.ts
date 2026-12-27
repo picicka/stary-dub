@@ -10,14 +10,15 @@ import type { GameState } from '../src/game/types.ts'
 function field() {
   const s = createGame('aur', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
-  for (const u of [...s.units]) killUnit(s, u)
+  // Cizí stěhovaví zůstávají: rod bez sídel i stěhovavých je vyhlazen a hra by hned skončila.
+  for (const u of [...s.units]) if (u.owner === 0 || u.type !== 'settler') killUnit(s, u)
   for (const t of s.tiles) if (t.special) t.special = null
   for (const [x, y] of tilesWithin(s, c.x, c.y, 8)) { const t = s.tiles[idx(s, x, y)]; t.t = 'grass'; t.forest = false; t.res = null; t.river = 0 }
   drainEvents()
   return { s, c }
 }
 /** Konec tahu; cizí jednotky, které se mezitím objevily, zmizí, ať test měří jen to, co má. */
-const turn = (s: GameState, keep: number[] = []) => { exec(s, 0, { t: 'endTurn' }); for (const u of [...s.units]) if (u.owner !== 0 && !keep.includes(u.id)) killUnit(s, u); drainEvents() }
+const turn = (s: GameState, keep: number[] = []) => { exec(s, 0, { t: 'endTurn' }); for (const u of [...s.units]) if (u.owner !== 0 && u.type !== 'settler' && !keep.includes(u.id)) killUnit(s, u); drainEvents() }
 
 test('cesta na více tahů: jednotka dojde na vzdálené pole a rozkaz po cestě neztratí', () => {
   const { s, c } = field()
@@ -127,4 +128,24 @@ test('hledání cesty: pole dosažitelná letos mají stejnou cenu jako dřív a
   assert.equal(pm1.dist[idx(s, c.x + 3, c.y)], 1, 'se zbylým bodem vstoupí do lesa za ten jeden bod')
   assert.equal(pm1.turns[idx(s, c.x + 3, c.y)], 0)
   assert.equal(pm1.turns[idx(s, c.x + 4, c.y)], 1, 'o pole dál až příští tah')
+})
+
+test('příkaz s polem mimo mapu nebo s nečíselnou souřadnicí se odmítne (chodí i ze sítě)', () => {
+  const { s, c } = field()
+  const u = makeUnit(s, 0, 'warrior', c.x + 1, c.y)
+  for (const [x, y] of [[9999, 0], [-1, 0], [0.5, 0], ['a', 0]] as [number, number][]) {
+    assert.equal(exec(s, 0, { t: 'move', unit: u.id, x, y }).ok, false)
+    assert.equal(exec(s, 0, { t: 'waypoint', unit: u.id, x, y }).ok, false)
+  }
+  assert.deepEqual([u.x, u.y, u.goto], [c.x + 1, c.y, null])
+})
+
+test('počítačový rod bez sídel i stěhovavých je vyhlazen, i když o stěhovavé přišel v poli', () => {
+  const s = createGame('aur', 'normal')
+  foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)
+  const foe = s.players.find(p => p.id !== 0 && !p.human && unitsOf(s, p.id).some(u => u.type === 'settler'))!
+  for (const c of s.cities.filter(c => c.owner === foe.id)) s.cities.splice(s.cities.indexOf(c), 1)
+  for (const u of unitsOf(s, foe.id).filter(u => u.type === 'settler')) killUnit(s, u)
+  exec(s, 0, { t: 'endTurn' })
+  assert.equal(foe.alive, false)
 })

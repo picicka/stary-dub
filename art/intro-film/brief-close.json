@@ -1,0 +1,357 @@
+{
+ "size": [
+  320,
+  180
+ ],
+ "scene": [
+  1,
+  1
+ ],
+ "seed": 977,
+ "planes": [
+  "meadow",
+  "ridge"
+ ],
+ "backdrop": true,
+ "shapes": [
+  {
+   "id": "sky",
+   "plane": "sky",
+   "box": [
+    0,
+    0,
+    1,
+    0.36
+   ],
+   "tone": "#6f86b8",
+   "form": "flat"
+  },
+  {
+   "id": "band",
+   "plane": "sky",
+   "box": [
+    0,
+    0.36,
+    1,
+    0.07
+   ],
+   "tone": "#b0a0a8",
+   "form": "flat"
+  },
+  {
+   "id": "glow",
+   "plane": "sky",
+   "box": [
+    0,
+    0.43,
+    1,
+    0.3
+   ],
+   "tone": "#f0c08a",
+   "form": "flat"
+  },
+  {
+   "id": "sun",
+   "plane": "sky",
+   "box": [
+    0.36,
+    0.3,
+    0.14,
+    0.25
+   ],
+   "kind": "ellipse",
+   "tone": "#fff0c0",
+   "role": "light",
+   "emis": 125
+  },
+  {
+   "id": "ridge",
+   "plane": "ridge",
+   "outline": [
+    [
+     0,
+     0.5
+    ],
+    [
+     0.12,
+     0.46
+    ],
+    [
+     0.25,
+     0.5
+    ],
+    [
+     0.4,
+     0.47
+    ],
+    [
+     0.52,
+     0.5
+    ],
+    [
+     0.66,
+     0.44
+    ],
+    [
+     0.8,
+     0.48
+    ],
+    [
+     0.92,
+     0.45
+    ],
+    [
+     1,
+     0.47
+    ],
+    [
+     1,
+     0.62
+    ],
+    [
+     0,
+     0.62
+    ]
+   ],
+   "tone": "#8090ac",
+   "form": "relief",
+   "edge": {
+    "kind": "wobble",
+    "amp": 0.02,
+    "cell": 0.1
+   }
+  },
+  {
+   "id": "meadow",
+   "plane": "meadow",
+   "box": [
+    0,
+    0.51,
+    1,
+    0.14
+   ],
+   "tone": "#4f8a4c",
+   "form": "relief",
+   "pattern": {
+    "kind": "clumps",
+    "cell": 0.05
+   },
+   "edge": {
+    "kind": "scallop",
+    "amp": 0.025,
+    "cell": 0.07
+   },
+   "moves": {
+    "op": "warp",
+    "amp": 0.012
+   }
+  },
+  {
+   "id": "road",
+   "plane": "play",
+   "box": [
+    0,
+    0.61,
+    1,
+    0.39
+   ],
+   "tone": "#5c5a74",
+   "form": {
+    "kind": "plane",
+    "pitch": 55,
+    "horizon": 0.3
+   },
+   "pattern": {
+    "kind": "grain",
+    "cell": 0.04
+   }
+  },
+  {
+   "id": "crack",
+   "plane": "play",
+   "outline": [
+    [
+     0.3,
+     0.75
+    ],
+    [
+     0.4,
+     0.71
+    ],
+    [
+     0.5,
+     0.725
+    ],
+    [
+     0.62,
+     0.7
+    ],
+    [
+     0.71,
+     0.755
+    ],
+    [
+     0.6,
+     0.83
+    ],
+    [
+     0.48,
+     0.85
+    ],
+    [
+     0.36,
+     0.82
+    ]
+   ],
+   "tone": "#241812",
+   "form": "flat",
+   "role": "opening"
+  },
+  {
+   "id": "crackL",
+   "plane": "play",
+   "outline": [
+    [
+     0,
+     0.8
+    ],
+    [
+     0.12,
+     0.785
+    ],
+    [
+     0.3,
+     0.75
+    ],
+    [
+     0.3,
+     0.77
+    ],
+    [
+     0.12,
+     0.805
+    ],
+    [
+     0,
+     0.82
+    ]
+   ],
+   "tone": "#1c1428",
+   "form": "flat",
+   "role": "opening"
+  },
+  {
+   "id": "crackR",
+   "plane": "play",
+   "outline": [
+    [
+     0.7,
+     0.755
+    ],
+    [
+     0.85,
+     0.79
+    ],
+    [
+     1,
+     0.775
+    ],
+    [
+     1,
+     0.795
+    ],
+    [
+     0.85,
+     0.81
+    ],
+    [
+     0.7,
+     0.775
+    ]
+   ],
+   "tone": "#1c1428",
+   "form": "flat",
+   "role": "opening"
+  },
+  {
+   "id": "tire",
+   "plane": "play",
+   "box": [
+    0.84,
+    0.16,
+    0.36,
+    0.64
+   ],
+   "kind": "ellipse",
+   "tone": "#20202c",
+   "form": {
+    "kind": "round",
+    "of": "dome"
+   }
+  },
+  {
+   "id": "hub",
+   "plane": "play",
+   "box": [
+    0.93,
+    0.3,
+    0.18,
+    0.34
+   ],
+   "kind": "ellipse",
+   "tone": "#7a4634",
+   "form": {
+    "kind": "round",
+    "of": "dome"
+   },
+   "pattern": {
+    "kind": "grain",
+    "cell": 0.03
+   }
+  }
+ ],
+ "light": {
+  "key": {
+   "azimuth": 110,
+   "elevation": 35,
+   "behind": false,
+   "color": "#ffe6b8",
+   "intensity": 1.1
+  },
+  "fill": {
+   "near": 0.46,
+   "far": 0.56
+  },
+  "haze": {
+   "color": "#c8ccdc",
+   "from": 0.15,
+   "to": 0.5
+  },
+  "lamps": [],
+  "mirrors": []
+ },
+ "motion": [],
+ "event": false,
+ "regions": [
+  {
+   "name": "road",
+   "box": [
+    0.0,
+    0.62,
+    0.3,
+    0.12
+   ],
+   "shape": "road"
+  },
+  {
+   "name": "meadow",
+   "box": [
+    0.0,
+    0.52,
+    0.8,
+    0.1
+   ],
+   "shape": "meadow"
+  }
+ ]
+}
