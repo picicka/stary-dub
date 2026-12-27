@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, deserialize, serialize } from '../src/game/state.ts'
 import { exec, type Command } from '../src/game/commands.ts'
+import { TRADITIONS } from '../src/game/data.ts'
 import { atWar, availableTechs, checkVictory, citiesOf, CONQUEST_TURNS, drainEvents, foundCity, makeUnit, score, seatCount, unitsOf } from '../src/game/rules.ts'
 import { barbId, type GameOver, type GameState } from '../src/game/types.ts'
 
@@ -155,6 +156,8 @@ test('uložená hra jednoho hráče ze starší verze se načte', () => {
   for (const n of raw.notes) delete n.pid
   raw.offers = [{ from: 1 }]
   delete raw.cur; delete raw.popups; raw.popup = null
+  // Tradice, kterou novější verze zrušila, se vypustí; platná zůstane.
+  raw.players[0].traditions = ['zrusena', Object.keys(TRADITIONS)[0]]
   const t = deserialize(JSON.stringify(raw))!
   assert.ok(t)
   assert.equal(t.cur, 0)
@@ -163,6 +166,7 @@ test('uložená hra jednoho hráče ze starší verze se načte', () => {
   assert.ok(t.notes.every(n => n.pid === 0))
   assert.equal(t.offers[0].to, 0)
   assert.deepEqual(t.popups, [])
+  assert.deepEqual(t.players[0].traditions, [Object.keys(TRADITIONS)[0]])
   assert.ok(exec(t, 0, { t: 'endTurn' }).ok)
 })
 

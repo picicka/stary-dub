@@ -34,9 +34,11 @@ class Seat implements NetGame {
   net!: HostSession | ClientSession
   lobby: Lobby | null = null
   closed = ''
+  /** Smí si hráč po zavření nechat žeton místa (hra už běžela)? */
+  keep: boolean | undefined
   chat: string[] = []
   rings: number[] = []
-  ev = { lobby: (l: Lobby) => { this.lobby = l }, status: (t: string) => { this.log.push(t) }, closed: (w: string) => { this.closed = w }, chat: (from: number, text: string) => { this.chat.push(`${from}:${text}`) }, ring: (from: number) => { this.rings.push(from) }, rejoined: (seat: number) => { const c: Command = { t: 'back' }; if (this.s?.players[seat]?.away && exec(this.s, seat, c).ok) (this.net as HostSession).local(seat, c) } }
+  ev = { lobby: (l: Lobby) => { this.lobby = l }, status: (t: string) => { this.log.push(t) }, closed: (w: string, keep?: boolean) => { this.closed = w; this.keep = keep }, chat: (from: number, text: string) => { this.chat.push(`${from}:${text}`) }, ring: (from: number) => { this.rings.push(from) }, rejoined: (seat: number) => { const c: Command = { t: 'back' }; if (this.s?.players[seat]?.away && exec(this.s, seat, c).ok) (this.net as HostSession).local(seat, c) } }
   replays = 0
   async apply(pid: number, cmd: Command, hashed: boolean, at?: () => void) { await tick(this.lag); exec(this.s!, pid, cmd); at?.(); const h = hashed ? this.hash() : ''; await tick(1); return h }
   /** Zdržení před provedením cizího příkazu (jako když hostiteli dobíhá animace). */
@@ -598,4 +600,38 @@ test('uložená hra po síti: hostitel přesadí hráče na jinou pozici, i sám
   r.host.seat = r.hs.seat
   await tick(20)
   assert.equal(d.g.hash(), r.host.hash())
+})
+
+test('hostitel nevěří zprávám hosta: rod mimo seznam, druhé ohlášení, cizí předání počítači a pole mimo mapu', async () => {
+  const r = room(4)
+  const a = await r.joinIn('Anna')
+  const raw = r.links[0]
+  const before = r.hs.lobby().members[1].nation
+  raw.send({ t: 'pick', nation: 'barb' } as unknown as Msg)
+  raw.send({ t: 'hello', name: 'Zloděj', token: 'jiný', v: '1' })
+  await tick(20)
+  assert.equal(r.hs.lobby().members[1].nation, before, 'rod mimo seznam se nevybere')
+  assert.equal(r.hs.lobby().members.length, 2, 'druhé ohlášení z téhož spojení nepřidá místo')
+  await r.start()
+  const u = r.host.s!.units.find(x => x.owner === 1)!
+  const at = [u.x, u.y]
+  raw.send({ t: 'cmd', n: 0, cmd: { t: 'away' } })
+  raw.send({ t: 'cmd', n: 0, cmd: { t: 'move', unit: u.id, x: 9999, y: 0 } })
+  await tick(40)
+  assert.equal(r.host.s!.players[1].human, true, 'host se sám počítači nepředá')
+  assert.deepEqual([u.x, u.y], at, 'jednotka se nepohnula a hostitel běží dál')
+  assert.equal(a.g.closed, '')
+})
+
+test('žeton místa: po přerušení běžící hry si ho hráč nechá, po odmítnutí před hrou ne', async () => {
+  const r = room(2)
+  const a = await r.joinIn('Anna')
+  const b = r.join('Bob')
+  await b.cs.open()
+  await until(() => b.g.closed !== '', 'odmítnutí plné hry')
+  assert.equal(b.g.keep, false)
+  await r.start()
+  r.hs.close()
+  await until(() => a.g.closed !== '', 'hostitel hru přerušil')
+  assert.equal(a.g.keep, true)
 })

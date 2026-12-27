@@ -1404,7 +1404,7 @@ export class Hud {
     if (!net) return
     const s = this.s
     let text = ''
-    if (!net.ready) text = 'Spojení s hostitelem je přerušeno, obnovuji…'
+    if (!net.ready) text = 'Spojení s hostitelem je přerušeno, obnovuji… Hru si můžete uložit v Menu do souboru.'
     else if (!s.over && !this.app.myTurn) {
       const names = actors(s).map(id => { const p = s.players[id], who = this.app.seatName(id); return `${NATIONS[p.nation].name}${who ? ` (${who})` : ''}${net.online(id) ? '' : ' – bez spojení'}` })
       text = `${canAct(s, this.my) ? '' : s.simul && (s.done ?? []).includes(this.my) ? 'Tah jste ukončili. ' : ''}${names.length > 1 ? 'Na tahu jsou' : 'Na tahu'}: ${names.join(', ')}`

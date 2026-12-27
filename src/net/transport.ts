@@ -117,7 +117,15 @@ export function peerTransport(note: NetNote = () => {}): Transport {
   const load = async () => (await import('peerjs')).Peer
   // Adresa s ?net=relay zakáže přímé cesty: zkouška, že funguje prostředník (TURN).
   const relay = new URLSearchParams(location.search).get('net') === 'relay'
-  const config = async (): Promise<RTCConfiguration> => ({ iceServers: await iceServers(note), ...(relay ? { iceTransportPolicy: 'relay' as const } : {}) })
+  const config = async (list?: RTCIceServer[]): Promise<RTCConfiguration> => ({ iceServers: list ?? await iceServers(note), ...(relay ? { iceTransportPolicy: 'relay' as const } : {}) })
+  // Návrat po výpadku zkouší spojení každých pár vteřin: přístup k TURN (platí 24 h) se hodinu nežádá znovu, jinak narazí na limit Workeru.
+  let ice: { at: number; list: RTCIceServer[] } | null = null
+  const joinIce = async (): Promise<RTCIceServer[]> => {
+    if (ice && Date.now() - ice.at < 3_600_000) return ice.list
+    const list = await iceServers(note)
+    if (list !== STUN_ONLY) ice = { at: Date.now(), list }
+    return list
+  }
   return {
     async host(code) {
       const [Peer, cfg] = await Promise.all([load(), config()])
@@ -148,7 +156,7 @@ export function peerTransport(note: NetNote = () => {}): Transport {
       })
     },
     async join(code) {
-      const [Peer, cfg] = await Promise.all([load(), config()])
+      const [Peer, cfg] = await Promise.all([load(), joinIce().then(config)])
       return new Promise<Link>((resolve, reject) => {
         const peer: PeerT = new Peer({ config: cfg })
         let done = false

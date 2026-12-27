@@ -369,9 +369,10 @@ export class App implements MapHost {
       lobby: l => this.onLobby(l),
       note: text => this.netNote(text),
       status: text => { this.netNote(`hlášení: ${text}`); if (this.inGame) { this.hud.toast(text); this.hud.render() } },
-      closed: why => {
+      closed: (why, keep) => {
         this.net = null
-        seatStore.del()
+        // Do běžící hry se hráč smí vrátit: žeton místa zůstává (smaže ho až konec hry).
+        if (!keep) seatStore.del()
         // Po konci hry si hráč v klidu dočte závěrečnou obrazovku.
         if (this.inGame && this.state.over) return
         this.inGame = false
@@ -616,6 +617,8 @@ export class App implements MapHost {
       this.hud.toast(`Místnost ${code} je znovu otevřená. Spoluhráči se vrátí stejným kódem.`)
     } catch (e) {
       this.hud.showNet('', e instanceof NetError && e.taken ? 'Místnost je ještě obsazená předchozím spojením. Zkuste to za chvíli znovu.' : e instanceof NetError ? e.message : 'Místnost se nepodařilo otevřít.')
+      // Bez sítě by uložená hra zůstala nedostupná: dá se dohrát u tohoto počítače.
+      if (!(e instanceof NetError && e.taken)) this.hud.confirm('Hrát bez sítě?', 'Místnost se nepodařilo otevřít. Hru můžete dohrát u tohoto počítače: hráči se budou střídat a spoluhráči se do ní po síti už nevrátí.', 'Hrát u jednoho počítače', () => this.playLoaded(s))
     }
   }
 
@@ -1226,7 +1229,7 @@ export class App implements MapHost {
     this.hud.closeModal()
     this.refresh()
     this.onHover(...this.scene.lastHover)
-    this.hud.toast('Vyberte cíl obřího žaludu. Zásah dopadne na pole a šest polí kolem. Esc nebo pravé tlačítko míření zruší.')
+    this.hud.toast('Vyberte cíl obřího žaludu. Zásah dopadne na pole a šest polí kolem. Esc, pravé tlačítko nebo dlouhý stisk prstem míření zruší.')
   }
 
   stopAim(): void { this.aim = -1; this.scene.showAim([]); this.refresh() }
@@ -1240,7 +1243,7 @@ export class App implements MapHost {
     this.plant = true
     this.hud.closeModal()
     this.refresh()
-    this.hud.toast('Vyberte pole pro sazenici: kterékoli zvýrazněné pole vašeho území. Nejlépe hluboko ve vlastním kraji, kam cizí čenichové nedohlédnou. Esc nebo pravé tlačítko výběr zruší.')
+    this.hud.toast('Vyberte pole pro sazenici: kterékoli zvýrazněné pole vašeho území. Nejlépe hluboko ve vlastním kraji, kam cizí čenichové nedohlédnou. Esc, pravé tlačítko nebo dlouhý stisk prstem výběr zruší.')
   }
 
   stopPlant(): void { this.plant = false; this.scene.showBorder([], -1); this.refresh() }
@@ -1484,7 +1487,7 @@ export class App implements MapHost {
       return
     }
     if (a.startsWith('trade:')) { this.orderTrade(u, Number(a.slice(6))); return }
-    if (a === 'roadto') { this.roadMode = !this.roadMode; sfx('click'); if (this.roadMode) this.hud.toast('Klikněte na pole, kam má stezka vést (pravé tlačítko ruší).'); this.refresh(); return }
+    if (a === 'roadto') { this.roadMode = !this.roadMode; sfx('click'); if (this.roadMode) this.hud.toast('Klikněte na pole, kam má stezka vést (pravé tlačítko nebo dlouhý stisk prstem ruší).'); this.refresh(); return }
     if (a.startsWith('promo:')) {
       if (this.cmd({ t: 'promo', unit, id: a.slice(6) as PromoId }).ok) { sfx('quest'); this.commit() }
       return

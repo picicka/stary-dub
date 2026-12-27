@@ -4,7 +4,7 @@ import { aiTurn, autoUnits, barbTurn } from './ai.ts'
 import { generateScenario, handSeed, tierOf, type MapOptions, placeHuts } from './mapgen.ts'
 import { rand, type RngHolder } from './rng.ts'
 import { attitudeBase, eraOf, seasonNote, beginTurn, checkVictory, endPlayerTurn, foundCity, throneGuards, idx, makeUnit, neighbors, note, noteAll, unitsAt, updateVisibility } from './rules.ts'
-import { TERRAIN, OAK } from './data.ts'
+import { TERRAIN, OAK, TECHS, TRADITIONS } from './data.ts'
 import { oakBuilt, oakCity, oakCost, oakFeed, oakOf, slingsOf } from './oak.ts'
 import { citiesOf, cityById, cityYields, drainEvents as drainRuleEvents, grantTech, score as scoreOf, techPath, adoptTradition, atWar, evictUnits, makePeace, traditionAdvice, traditionReady } from './rules.ts'
 import { tickStates } from './states.ts'
@@ -412,7 +412,8 @@ export function deserialize(json: string): GameState | null {
     for (const u of s.units) { u.way ??= []; u.auto ??= false; u.todo ??= null; u.roadTo ??= null; u.xp ??= 0; u.promos ??= []; u.sea ??= false }
     // Pole vztahů mají jedno místo na každého hráče; starší hry je měly jako jedno číslo vůči hráči 0.
     const each = (v: unknown): number[] => { const a = Array.isArray(v) ? v.slice() : [Number(v) || 0]; while (a.length < s.players.length) a.push(0); return a }
-    for (const p of s.players) { p.attitude = each(p.attitude); p.pactUntil = each(p.pactUntil); p.openUntil = each(p.openUntil ?? 0); p.embassy = each(p.embassy ?? 0); p.viewed = each(p.viewed ?? 0); p.peaceUntil = each(p.peaceUntil); p.techQueue ??= []; p.culture ??= 0; p.traditions ??= []; p.era ??= eraOf(p); p.goldenUntil ??= 0 }
+    // Tradice a technologie, které novější verze zrušila, se z uložené hry vypustí (jinak by se hledaly v tabulkách marně).
+    for (const p of s.players) { p.attitude = each(p.attitude); p.pactUntil = each(p.pactUntil); p.openUntil = each(p.openUntil ?? 0); p.embassy = each(p.embassy ?? 0); p.viewed = each(p.viewed ?? 0); p.peaceUntil = each(p.peaceUntil); p.techQueue ??= []; p.culture ??= 0; p.traditions = (p.traditions ?? []).filter(t => t in TRADITIONS); p.techs = p.techs.filter(t => t in TECHS); p.techQueue = p.techQueue.filter(t => t in TECHS); p.era ??= eraOf(p); p.goldenUntil ??= 0 }
     s.eraFirst ??= [0]; s.popups ??= []; s.cur ??= 0
     for (const n of s.notes) n.pid ??= 0
     for (const o of s.offers) o.to ??= 0

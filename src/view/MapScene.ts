@@ -89,6 +89,10 @@ export class MapScene extends Phaser.Scene {
   private dragging = false
   private dragStart = { x: 0, y: 0, sx: 0, sy: 0 }
   private zoomAcc = 0
+  private pinch = 0
+  private hold = 0
+  /** Pole, na které hráč klepl prstem poprvé; druhé klepnutí tamtéž rozkaz provede. */
+  private armed: [number, number] = [-1, -1]
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
   playing = false
   /** Obrázky, které se hýbou samy: lesy a brlohy (snímek „_w“), stíny mraků, čas a krok oživení mapy. */
@@ -786,15 +790,36 @@ export class MapScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu()
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as Record<string, Phaser.Input.Keyboard.Key>
 
+    // Dotyk: druhý prst pro zoom dvěma prsty (Phaser má v základu jen myš a jeden dotyk).
+    this.input.addPointer(1)
+    const p1 = this.input.pointer1, p2 = this.input.pointer2
+    const tileOf = (p: Phaser.Input.Pointer): [number, number] => pixelToHex(...this.worldOf(p))
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      clearTimeout(this.hold)
+      if (p1.isDown && p2.isDown) { this.dragging = true; this.pinch = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y); return }
       this.dragging = false
       this.dragStart = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY }
+      // Dlouhý stisk prstem nahrazuje pravé tlačítko myši.
+      if (p.wasTouch) this.hold = window.setTimeout(() => {
+        if (this.dragging || !p.isDown || !this.host?.state) return
+        this.dragging = true
+        this.armed = [-1, -1]
+        const [x, y] = tileOf(p)
+        if (inMap(this.host.state, x, y)) this.host.onTileClick(x, y, true, false)
+      }, 450)
     })
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p1.isDown && p2.isDown) {
+        // Zoom má celé stupně: krok přijde, když se rozteč prstů změní zhruba o 40 %.
+        const d = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y), k = d / (this.pinch || d)
+        if (k > 1.4 || k < 0.7) { this.pinch = d; this.zoomBy(k > 1 ? 1 : -1, p1) }
+        return
+      }
       if (p.isDown && !p.rightButtonDown()) {
         const dx = p.x - this.dragStart.x, dy = p.y - this.dragStart.y
-        if (!this.dragging && Math.hypot(dx, dy) > 6 * this.dpr) this.dragging = true
-        if (this.dragging) {
+        if (!this.dragging && Math.hypot(dx, dy) > 6 * this.dpr) { this.dragging = true; clearTimeout(this.hold) }
+        // Po dlouhém stisku je `dragging` jen zámek proti kliknutí – mapou hýbe až skutečný tah prstem.
+        if (this.dragging && Math.hypot(dx, dy) > 6 * this.dpr) {
           { const [wx, wy] = this.panBy(dx, dy); cam.setScroll(this.dragStart.sx - wx / cam.zoom, this.dragStart.sy - wy / cam.zoom) }
           this.clampCamera()
           this.host.onCameraMove()
@@ -803,10 +828,23 @@ export class MapScene extends Phaser.Scene {
       this.updateHover(p)
     })
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      clearTimeout(this.hold)
+      // Po zoomu dvěma prsty zbylý prst mapu posouvá dál od místa, kde právě je, a po zvednutí nekliká.
+      const rest = p1.isDown ? p1 : p2.isDown ? p2 : null
+      if (rest) { this.dragStart = { x: rest.x, y: rest.y, sx: cam.scrollX, sy: cam.scrollY }; return }
       if (this.dragging) { this.dragging = false; return }
       if (!this.host?.state) return
-      const [x, y] = pixelToHex(...this.worldOf(p))
-      if (inMap(this.host.state, x, y)) this.host.onTileClick(x, y, p.button === 2, !!(p.event as MouseEvent | undefined)?.shiftKey)
+      const [x, y] = tileOf(p)
+      if (!inMap(this.host.state, x, y)) return
+      if (p.wasTouch) {
+        // Prst nemá kurzor: první klepnutí ukáže, co se stane (cesta, odhad boje), druhé na stejné pole to provede.
+        // Výběr vlastní jednotky či sídla nic nestojí, ten jde hned.
+        const again = this.armed[0] === x && this.armed[1] === y
+        this.updateHover(p)
+        this.armed = [-1, -1]
+        if (!again && this.cursorKind && this.cursorKind !== 'select' && this.cursorKind !== 'swap') { this.armed = [x, y]; return }
+      }
+      this.host.onTileClick(x, y, p.button === 2, !!(p.event as MouseEvent | undefined)?.shiftKey)
     })
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       this.zoomAcc += dy
@@ -964,6 +1002,12 @@ export class MapScene extends Phaser.Scene {
   // ------------------------------------------------------------ stavba mapy
 
   /** Zahodí vše a připraví scénu na novou hru. */
+  /** Zruší obrázek jednotky i s tím, co na něm běží donekonečna (Phaser tweeny zničených objektů sám neuklízí). */
+  private dropView(v: UnitView): void {
+    this.tweens.killTweensOf([v.promo, v.foe, ...(v.zzz ?? [])].filter(o => !!o))
+    v.nap?.remove(); v.work?.stop(); v.c.destroy()
+  }
+
   /** Pořadí hry na scéně: `reset()` ho zvedne a rozehraná animace minulé hry podle něj skončí. */
   private gen = 0
 
@@ -977,7 +1021,7 @@ export class MapScene extends Phaser.Scene {
     for (const f of this.fog) f?.destroy()
     for (const f of this.dim) f?.destroy()
     for (const b of this.borders) b.destroy()
-    for (const u of this.units.values()) { u.work?.stop(); u.c.destroy() }
+    for (const u of this.units.values()) this.dropView(u)
     this.clearMarks()
     const n = this.host.state.W * this.host.state.H
     this.tileStatic = new Array(n).fill(null)
@@ -1869,7 +1913,7 @@ export class MapScene extends Phaser.Scene {
     const promo = mine && !civ && pendingPromos(u) > 0
     if (promo && !v.promo) {
       v.promo = this.pic(0, -13, A, 'mk_promo'); v.c.add(v.promo)
-      this.tweens.add({ targets: v.promo, y: -15, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
+      if (!this.calm) this.tweens.add({ targets: v.promo, y: -15, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
     }
     v.promo?.setVisible(promo)
     const up = mine && !civ && !!upgradeTarget(s, u)
@@ -1883,7 +1927,7 @@ export class MapScene extends Phaser.Scene {
     if (foe && !v.foe) {
       v.foe = this.add.ellipse(0, 9, 20, 8).setStrokeStyle(1.5, 0xff3b30, 1).setFillStyle(0xff3b30, 0.28)
       v.c.addAt(v.foe, 0)
-      this.tweens.add({ targets: v.foe, alpha: 0.45, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
+      if (!this.calm) this.tweens.add({ targets: v.foe, alpha: 0.45, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
     }
     v.foe?.setVisible(foe)
     // Odznak role vlevo nahoře; pod ním dostřel (tečky) a u rychlých, kteří to nemají v odznaku, šipky.
@@ -1945,7 +1989,7 @@ export class MapScene extends Phaser.Scene {
       if (v.key !== frame) { v.spr.setFrame(frame).setScale(this.unitScale(frame)); v.key = frame }
       this.placeUnit(u, v)
     }
-    for (const [id, v] of this.units) if (!alive.has(id)) { v.work?.stop(); v.c.destroy(); this.units.delete(id) }
+    for (const [id, v] of this.units) if (!alive.has(id)) { this.dropView(v); this.units.delete(id) }
   }
 
   // ------------------------------------------------------------ zvýraznění
@@ -2141,7 +2185,7 @@ export class MapScene extends Phaser.Scene {
     const has = this.textures.get('ghost').has(frame)
     const img = this.add.image(x, y, has ? 'ghost' : A, frame).setScale(scale).setAlpha(alpha).setDepth(D_FOG - 11)
     this.marks.push(img)
-    if (blink) this.markTweens.push(this.tweens.add({ targets: img, alpha: 0.3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }))
+    if (blink && !this.calm) this.markTweens.push(this.tweens.add({ targets: img, alpha: 0.3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }))
   }
 
   /**
@@ -2371,7 +2415,7 @@ export class MapScene extends Phaser.Scene {
               await this.tween({ targets: v.c, alpha: 0, duration: 320, ease: 'Quad.easeIn' })
             }
           }
-          v.c.destroy()
+          this.dropView(v)
         } else if (ev.e === 'settle') {
           // Krysák z brlohu odchází za palisády nového svobodného kmene: dojde k městu a zmizí v něm (nepadá).
           const v = this.units.get(ev.unit)
@@ -2383,8 +2427,8 @@ export class MapScene extends Phaser.Scene {
             v.rank?.setVisible(false); v.promo?.setVisible(false); v.up?.setVisible(false); v.fort?.setVisible(false)
             const [cx, cy] = hexCenter(ev.to[0], ev.to[1])
             // Všichni z brlohu jdou naráz, na doběhnutí se nečeká.
-            this.tweens.add({ targets: v.c, x: cx, y: cy, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => v.c.destroy() })
-          } else v.c.destroy()
+            this.tweens.add({ targets: v.c, x: cx, y: cy, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => this.dropView(v) })
+          } else this.dropView(v)
         } else if (ev.e === 'route') {
           // Nová obchodní stezka: vidí ji majitel, majitel cíle a kdo na cíl dohlédne.
           const s = this.host.state

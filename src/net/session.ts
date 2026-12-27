@@ -72,8 +72,8 @@ export interface NetEvents {
   lobby(l: Lobby): void
   /** Krátká zpráva pro hráče (někdo se připojil, spojení vypadlo…). */
   status(text: string): void
-  /** Hra po síti skončila a nejde v ní pokračovat. */
-  closed(why: string): void
+  /** Spojení s hrou skončilo. `keep` = hra už běžela, hráč v ní má místo a může se vrátit (hostitel ji jen přerušil, místo převzalo jiné okno). */
+  closed(why: string, keep?: boolean): void
   /** Zpráva od jiného hráče. */
   chat(from: number, text: string): void
   /** Jiný hráč zvoní. */
@@ -140,6 +140,7 @@ export class HostSession {
   setInfo(info: string, max: number): void { this.info = info; this.max = max; this.announce() }
 
   pick(nation: NationId, seat = this.seat): void {
+    if (!PLAYABLE.includes(nation)) return
     if (this.slots && !this.slots.some(s => s.nation === nation && !s.dead)) return
     if (this.started || this.bots.includes(nation) || this.peers.some((p, i) => i !== seat && p.nation === nation)) return
     this.peers[seat].nation = nation
@@ -193,6 +194,8 @@ export class HostSession {
   private recv(link: Link, m: Msg): void {
     const seat = this.peers.findIndex(p => p.link === link)
     if (m.t === 'hello') {
+      // Jedno spojení = jedno místo: druhé ohlášení by obsadilo další.
+      if (seat >= 0) return
       this.ev.note?.(`hostitel: ohlásil se ${m.name || 'hráč'}, verze ${m.v} (moje ${this.version})`)
       if (m.v !== this.version) { this.deny(link, 'Hostitel má jinou verzi hry. Obnovte oba stránku a zkuste to znovu.'); return }
       let i = this.peers.findIndex((p, k) => k !== this.seat && p.token === m.token)
@@ -228,7 +231,8 @@ export class HostSession {
     else if (m.t === 'chat') { const text = m.text.slice(0, CHAT_MAX).trim(); if (text) { this.ev.chat(seat, text); this.tell({ t: 'chat', from: seat, text }, seat) } }
     else if (m.t === 'ring') { this.ev.ring(seat); this.tell({ t: 'ring', from: seat }, seat) }
     else if (m.t === 'cmd') {
-      if (!this.started || !p.ready) return
+      // Předání rodu počítači a návrat řídí jen hostitel.
+      if (!this.started || !p.ready || m.cmd?.t === 'away' || m.cmd?.t === 'back') return
       this.queued += 1
       this.chain = this.chain.then(async () => {
         const turn = m.cmd.t === 'endTurn'
@@ -495,7 +499,7 @@ export class ClientSession {
   private finish(why: string): void {
     this.ev.note?.(`hráč: konec síťové hry – ${why}`)
     this.stop()
-    this.ev.closed(why)
+    this.ev.closed(why, this.started)
   }
 
   private stop(): void {

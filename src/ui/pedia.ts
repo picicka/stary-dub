@@ -288,6 +288,7 @@ function guideTab(nation: NationId): string {
       <li>${esc('Levé tlačítko: výběr jednotky či města. S vybranou jednotkou kliknutí na pole = pohyb (i na více tahů, jednotka pak chodí sama), na červený rámeček = útok, na oranžový = dojít k nepříteli a hned zaútočit.')}</li>
       <li>${esc('Shift + klik: přidá jednotce na cestě další průjezdní bod (fronta rozkazů, nejvýš 6). Pravé tlačítko: pošle jednotku i na pole s vlastní jednotkou či městem.')}</li>
       <li>${esc('Prohození: pravé tlačítko (nebo Shift + klik) na sousední vlastní jednotku stejného druhu si s ní vymění místo, mají-li obě ještě pohyb. Kurzor nad ní ukáže dvě šipky.')}</li>
+      <li>${esc('Na tabletu: klepnutí vybírá; rozkaz vybrané jednotce první klepnutí jen ukáže (cesta, odhad boje) a druhé na stejné pole provede. Dlouhý stisk nahrazuje pravé tlačítko, dva prsty přibližují mapu.')}</li>
       <li>${esc('Najetím myši na kteroukoli ikonu, tlačítko, stavbu nebo technologii zobrazíte nápovědu.')}</li>
       <li>${esc('Tažení myší nebo WASD / šipky: posun mapy. Kolečko nebo + a −: přiblížení.')}</li>
       <li>${esc('Stěhovaví: blikající světlé značky ukazují doporučená místa pro město, kliknutím tam stěhovavé pošlete a po příchodu město sami založí. Po najetí myší na pole uvidíte, jak je pro město dobré.')}</li>
@@ -425,6 +426,11 @@ const KEYS: [string, [string, string][]][] = [
     ['Shift + klik ve městě', 'Začne položku stavět hned, místo zařazení na konec fronty.'],
     ['Shift + klik na technologii', 'Zařadí technologii do fronty výzkumu.'],
     ['Tažení, kolečko', 'Posun a přiblížení mapy.'],
+  ]],
+  ['Dotyk', [
+    ['Klepnutí', 'Výběr jednotky či města. Rozkaz vybrané jednotce: první klepnutí ukáže cestu nebo odhad boje, druhé na stejné pole ho provede.'],
+    ['Dlouhý stisk', 'Totéž co pravé tlačítko myši: ruší míření a pošle jednotku i na pole s vlastní jednotkou či městem.'],
+    ['Tažení prstem, dva prsty', 'Posun a přiblížení mapy.'],
   ]],
 ]
 

@@ -1128,3 +1128,32 @@ table.econ small { color: var(--muted); font-size: 16px; }
 #lesson-arrow.up { animation-name: lessonarrowup; }
 @keyframes lessonarrowup { from { margin-top: 0; } to { margin-top: 12px; } }
 @media (prefers-reduced-motion: reduce) { #lesson-arrow { animation: none; } }
+
+/* Omezený pohyb: upozornění zůstávají vidět, jen nepulzují. */
+@media (prefers-reduced-motion: reduce) {
+  #topbar .research.need, .on > .eq i, .on > .mark .eq i, .stat.need, .rec-ic, #topbar .tbtn.unread, .citylabel.capped, #topbar .stat.season.soon { animation: none; }
+  #unitpanel .actions .btn.ico.rec, .build.rec, .tech.rec, .trad.rec, .btn.upok { animation: none; outline: 2px solid var(--gold); }
+}
+
+/* Dotyk: prohlížeč nesmí stránku zvětšovat ani posouvat místo mapy; tlačítka lišty a křížky mají větší plochu pro prst. */
+html { touch-action: pan-x pan-y; }
+#game canvas, #minimap { touch-action: none; }
+@media (pointer: coarse) {
+  #topbar .tbtn { padding: 8px 11px; }
+  #city .x, .modalbox .x, .ovres .x { padding: 6px 12px; }
+  .btn.small { border-width: 12px; border-image-width: 12px; }
+}
+/* Úzké okno a tablet na šířku (1024 px): lišta se zhustí a jméno rodu zůstane jen jako erb; co se přesto nevejde, jde odsunout prstem.
+   Popis pole se zvedne nad tlačítko konce tahu, které by ho jinak zakrylo. */
+#topbar { overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 1280px) {
+  #tileinfo { bottom: 108px; max-width: 420px; }
+}
+@media (max-width: 1180px) {
+  #topbar { gap: 6px; padding: 4px 6px; }
+  #topbar .nation { font-size: 0; }
+}
+/* Menu (uložení, odchod) zůstává na dosah, i když se zbytek lišty odsouvá. */
+#topbar .tbtn[data-a="menu"] { position: sticky; right: 0; z-index: 1; }
+/* Na dotykové obrazovce „najetí“ po klepnutí trvá: seznam čekajících by zůstal viset nad mapou. */
+@media (hover: none) { #endwrap.has:hover #todo .list { display: none; } }
