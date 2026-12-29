@@ -1,10 +1,8 @@
-// Pokusná kresba z Gemini: druhá sada obrázků v public/assets/gemini (vyrábí ji scripts/gemini-atlas.mjs) se stejnými
-// jmény a rozměry snímků jako naše, takže se jen čte z jiné složky. Nahrazeny jsou jen jemné snímky, proto se kresba
-// projeví jen v jemné grafice. Přepnutí načte stránku znovu: atlas se čte při startu.
+// Malovaná kresba (postavy z kostí, sídla, divy, ikony, řeky): druhá sada obrázků v public/assets/gemini (vyrábí ji scripts/gemini-atlas.mjs)
+// se stejnými jmény a rozměry snímků jako původní, takže se jen čte z jiné složky. Nahrazeny jsou jen jemné snímky, proto se
+// projeví jen v jemné grafice. Je výchozí; přepnutí v Nastavení načte stránku znovu, atlas se čte při startu.
 const KEY = 'stary-dub-gemini'
-/** Jen ve vývoji (`npm run dev`): složka assets/gemini není v repozitáři, na webu by přepnutí nechalo hru bez atlasu. */
-export const GEMINI_DEV: boolean = !!import.meta.env?.DEV
-const MODE = GEMINI_DEV ? (() => { try { return localStorage.getItem(KEY) ?? '0' } catch { return '0' } })() : '0'
+const MODE = (() => { try { return localStorage.getItem(KEY) ?? '1' } catch { return '1' } })()
 export const GEMINI = MODE === '1' || MODE === '4'
 /** Křečci z kostí ve čtyřnásobné jemnosti místo dvojnásobné (vlastní sada v assets/gemini4, `KOSTI=4 node scripts/gemini-atlas.mjs`). */
 export const GEMINI_4X = MODE === '4'
