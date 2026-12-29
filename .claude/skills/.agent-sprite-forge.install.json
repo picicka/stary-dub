@@ -1,0 +1,1214 @@
+{
+  "schema": "agent-sprite-forge.install.v1",
+  "tool": "install_skills/1.0",
+  "installedAt": "2026-12-28T10:00:26Z",
+  "source": {
+    "commit": "6b4e565a14712af701d94acd13cdbbeb1633d14a",
+    "dirty": false
+  },
+  "skills": [
+    "codeart2d",
+    "generate2dmap",
+    "generate2dmedia",
+    "generate2dsprite",
+    "video2dsprite"
+  ],
+  "files": [
+    {
+      "path": "codeart2d/SKILL.md",
+      "sha256": "4b4fb0866866a6686dcae8fcd0158979c01bb02c1a7d25b08ebb06ffdc37b48b",
+      "bytes": 9952
+    },
+    {
+      "path": "codeart2d/agents/openai.yaml",
+      "sha256": "283e4dc2c74cafd0dc63312aa469ecbb8362326efb7ed349e52ddcc8373233e9",
+      "bytes": 364
+    },
+    {
+      "path": "codeart2d/examples/dirt-path.material.json",
+      "sha256": "13d33c8579e682c7274676985bd974fb043ce2ae690188b9ae93117d35a94bdb",
+      "bytes": 2020
+    },
+    {
+      "path": "codeart2d/examples/hero.anim.json",
+      "sha256": "708ec5ade4799d55af51b434bc52d34db28da17d6e3fc92088badca42962addc",
+      "bytes": 2216
+    },
+    {
+      "path": "codeart2d/examples/hero.rig.svg",
+      "sha256": "b5206c309440fdb33b43e5a8f7203475805963327ef804d115e1f142eb59507d",
+      "bytes": 3295
+    },
+    {
+      "path": "codeart2d/examples/meadow-layout.json",
+      "sha256": "b260c0657c75ac069d66731b5825138d3a56a0797146de4e76fa2fa7c13fb42d",
+      "bytes": 13244
+    },
+    {
+      "path": "codeart2d/examples/palette.json",
+      "sha256": "931ead2153c316494f02d175bf26759ac5511eabc4398ff21205e2db8d4e2b84",
+      "bytes": 447
+    },
+    {
+      "path": "codeart2d/examples/parallax-gen.json",
+      "sha256": "799b390d1b0c1e9313fb04abdd7efe4b9b97c2daefd4b9fb4aa345c36dbb7ff7",
+      "bytes": 1434
+    },
+    {
+      "path": "codeart2d/examples/plate-effects.json",
+      "sha256": "708b477ebe20504c90045b73642d8c8ec8f1fbee6f40b1fea9dea3b367e915c9",
+      "bytes": 1130
+    },
+    {
+      "path": "codeart2d/examples/potion-icons.svg",
+      "sha256": "6cbad033d3afbe5929db8c9e5e3b5334097f700af22e18c1148b213fa8e0df8a",
+      "bytes": 3326
+    },
+    {
+      "path": "codeart2d/examples/slash.fx.json",
+      "sha256": "21363aba6f865585bab72aa5755089f0137ea9b0e8465969cf8b341b39b4742c",
+      "bytes": 2089
+    },
+    {
+      "path": "codeart2d/examples/slime.pixelspec.json",
+      "sha256": "22c90338622025d2cfa34ca17ac5a3727c1d5735311c5f4e89df2ca4bb7f1e1a",
+      "bytes": 3357
+    },
+    {
+      "path": "codeart2d/examples/walker16x24.pixelspec.json",
+      "sha256": "23125aed507580fcbea9f2ae20aa8fa5da9870207df5287abf869c1ddc0191d0",
+      "bytes": 5224
+    },
+    {
+      "path": "codeart2d/examples/water-grass.material.json",
+      "sha256": "6f870cfab7eb1e132ea0431598724ed0950acdcb9b940ee9c487b37bd1609165",
+      "bytes": 1427
+    },
+    {
+      "path": "codeart2d/references/fx-language.md",
+      "sha256": "a30a12b033abddcfd75c3fda7a56690486b8b1ca1376febcf9e4bbb5cec752ed",
+      "bytes": 9741
+    },
+    {
+      "path": "codeart2d/references/fx-runtime-contract.md",
+      "sha256": "83fd981593a6a0aa1b1e01af68c701b0dc447709b55c2c1b6a3e82e7b10f2959",
+      "bytes": 7508
+    },
+    {
+      "path": "codeart2d/references/layouts-and-parallax.md",
+      "sha256": "e24ba5c55fcdc5d4c8e21c43ff408e9a9435c4c401bc36cfec907490376c5e93",
+      "bytes": 20925
+    },
+    {
+      "path": "codeart2d/references/pixelspec.md",
+      "sha256": "7ae787889cdc3d6941807fdf497a3da1974c7081dcd44402d6b4d17cdcd986ed",
+      "bytes": 11064
+    },
+    {
+      "path": "codeart2d/references/rasterizers.md",
+      "sha256": "81a7e9fd48c28302ccad63020e45cdb0ec94ca5155ee2e8176a6e5e2ec7d3f2d",
+      "bytes": 4992
+    },
+    {
+      "path": "codeart2d/references/rig-animation.md",
+      "sha256": "510edaeaac66441c654815a5a97b058e044cf5f13b45165d75764408be75112d",
+      "bytes": 18544
+    },
+    {
+      "path": "codeart2d/references/runtime/fx-template.mjs",
+      "sha256": "a374079b43cf40dd8a16353bbd862e0166219f04f414f6e5f133d6c5543a2b09",
+      "bytes": 13262
+    },
+    {
+      "path": "codeart2d/references/schemas/codeart.schema.json",
+      "sha256": "18a317df6df7a3263ea0f12f6c29fe9e2c7cdf7029f90a8cb7e3778e27bcb989",
+      "bytes": 53525
+    },
+    {
+      "path": "codeart2d/references/schemas/common.schema.json",
+      "sha256": "8670fd7e6a745d4d0d05cbb24a8e0b5e39fc9c84b657acdf33af95a991e37645",
+      "bytes": 13239
+    },
+    {
+      "path": "codeart2d/references/schemas/map.schema.json",
+      "sha256": "cc908ce3e767f6d688f34a038bb95ba44d91b4278093179834d8138ee63c1afc",
+      "bytes": 144707
+    },
+    {
+      "path": "codeart2d/references/schemas/sprite.schema.json",
+      "sha256": "4d42ac4afaaad62190c1d012541871e9630606249d42bf108eee74a613e780eb",
+      "bytes": 83571
+    },
+    {
+      "path": "codeart2d/references/style-envelope.md",
+      "sha256": "2f7f9f0d54c7daf24fcb683924a37ff4b764e4ccccd45046daf1e48eab5db477",
+      "bytes": 5195
+    },
+    {
+      "path": "codeart2d/references/svg-profile.md",
+      "sha256": "7a17d2ac1f80d8ccb1cee5a149d00191618526bdd6e8d34118aab35a58a10906",
+      "bytes": 8592
+    },
+    {
+      "path": "codeart2d/references/tiles-and-maps.md",
+      "sha256": "c13da1426040d6020aa51c2336ae7aaaed2914c39eaffba17fc9a25f70b884ce",
+      "bytes": 15766
+    },
+    {
+      "path": "codeart2d/scripts/ambient_bake.py",
+      "sha256": "dadd0a5a1b8fa1c900899efe4c0c731531fe9f06121120a9603e7bc4173b0ef5",
+      "bytes": 33281
+    },
+    {
+      "path": "codeart2d/scripts/autotile_build.py",
+      "sha256": "d3859e244282e027d435633ccea553f98e2b104c4af53ce71b607841d74d594d",
+      "bytes": 105210
+    },
+    {
+      "path": "codeart2d/scripts/codeart_core.py",
+      "sha256": "4831ca892976d0a30f401bf953cac53636e13efebafdf1881c90e157d9dfffa3",
+      "bytes": 121672
+    },
+    {
+      "path": "codeart2d/scripts/forge_core.py",
+      "sha256": "2f88e62f8887d5ccca633e69ca35eddf36a7279d451a12d81f89480b947e9ddb",
+      "bytes": 89671
+    },
+    {
+      "path": "codeart2d/scripts/forge_nav.py",
+      "sha256": "e2b108f184b18c0990f3a12a3aeeb608be296e1b5d3dc4cc394197e3484272cd",
+      "bytes": 97789
+    },
+    {
+      "path": "codeart2d/scripts/forge_schema.py",
+      "sha256": "fc3a6efd4f94161a00d0d71d8e823c5ecb9f14fcf7b14598210937d8666b50c6",
+      "bytes": 26699
+    },
+    {
+      "path": "codeart2d/scripts/fx_build.py",
+      "sha256": "69efc61f27c024b90bb6480fd3e7fabcf4e581610db0b77687ba15e39753fee1",
+      "bytes": 50521
+    },
+    {
+      "path": "codeart2d/scripts/fx_verify.mjs",
+      "sha256": "fe303e711a90f756ad126b19995b7844fe9df0b333f80bd5a8e6fff3dffdcb18",
+      "bytes": 30415
+    },
+    {
+      "path": "codeart2d/scripts/layout_build.py",
+      "sha256": "a7177193561e7345f9ab3cfc7302146b4dea01ba8b4c309506b002c647507bcd",
+      "bytes": 109147
+    },
+    {
+      "path": "codeart2d/scripts/parallax_build.py",
+      "sha256": "41db85be83efc96f42366e66d26eea84078a733bbe85a950b372496bcf82ace1",
+      "bytes": 47888
+    },
+    {
+      "path": "codeart2d/scripts/pixel_qa.py",
+      "sha256": "c86d7522df716e97c85d2c776f943b085990c6bf60461be71cbe67de3dd814cc",
+      "bytes": 22174
+    },
+    {
+      "path": "codeart2d/scripts/render_pixelspec.py",
+      "sha256": "897a4ddb421b81754fb44864865df1fa72cd1029cb871feb6d8878214d92ba8e",
+      "bytes": 44041
+    },
+    {
+      "path": "codeart2d/scripts/rig_animate.py",
+      "sha256": "54c5f103c22798046cda08f10f375b637f664ca1891264c4d3c588fad043b4b3",
+      "bytes": 120948
+    },
+    {
+      "path": "codeart2d/scripts/svg_render.py",
+      "sha256": "174f9df06a5387eb47c04f8b7a74b5ec3228f5786e2826cb6b93e10b05a06d30",
+      "bytes": 26922
+    },
+    {
+      "path": "generate2dmap/SKILL.md",
+      "sha256": "c7f9433652c8a7dcfaaf32fa0a023975cbef2884da51648cdfc23732c5fe3455",
+      "bytes": 16831
+    },
+    {
+      "path": "generate2dmap/agents/openai.yaml",
+      "sha256": "711a6812e508eee0e68319eae94908ca19bced43167e0f2337e0fdfae30b29b2",
+      "bytes": 526
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/boards.js",
+      "sha256": "55a79fb605cf5657b097ec3cd145ae352e97bc30e95ec20af888f38607d291a6",
+      "bytes": 22196
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/example-fight.js",
+      "sha256": "8c7c3f85d724c9f5eeeddd92481be5a480f1e91a3652fba2d0edb21b742149d2",
+      "bytes": 8003
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/example-words.json",
+      "sha256": "9a6a1532dbdd7f5a43aca5067a6d3c3951cc678c2768d31af6dd3512eea41b94",
+      "bytes": 1248
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/index.html",
+      "sha256": "5d1a00be9284f3c04a2760345d3b1197a339852bc18d8e6ba5d6db549fc935e6",
+      "bytes": 1004
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/load.js",
+      "sha256": "b420b63fc47ac1b2082f43a3f1c0948ec8934f1e35b90c44a15687ec5cc5198b",
+      "bytes": 1551
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/main.js",
+      "sha256": "089ecf9cdf53724559ef33343b8f58706d9efd25d1dae736ed273610d6ed8371",
+      "bytes": 5143
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/picture.js",
+      "sha256": "bb6c1be759303786c543ddcc3c2fbaf0ec4ffdff6fab2a2e3244aa8313b0da2f",
+      "bytes": 43227
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/pilot.js",
+      "sha256": "15c7f04879e65c6fa3925b0dd44fe9006e77087744f5e184544ef700f3e28c21",
+      "bytes": 7104
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/record.js",
+      "sha256": "a573ce0e54784bdd2e5098363238cc9530af85d465241953ccaee939e562a287",
+      "bytes": 4027
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/rules.js",
+      "sha256": "c5c8e16941e56f111dba1eb3d63fff31edd7786b9aa178ed9bbbbad38865ea13",
+      "bytes": 38770
+    },
+    {
+      "path": "generate2dmap/assets/hd2d-page/sound.js",
+      "sha256": "962c8e629d2cfc3aa7dda59c7d0e248f8e31358207de7cb5f714bb55dc65c864",
+      "bytes": 5709
+    },
+    {
+      "path": "generate2dmap/assets/side-page/draw.js",
+      "sha256": "4f9c335e28b82a2994e30762a1ce7fb015702db5928edb223901e7ded0369074",
+      "bytes": 43730
+    },
+    {
+      "path": "generate2dmap/assets/side-page/example-walk.js",
+      "sha256": "7f741d66814fc040a293a4b29a513e63db24f1416034df0541a818af0d1bb102",
+      "bytes": 7022
+    },
+    {
+      "path": "generate2dmap/assets/side-page/index.html",
+      "sha256": "590ee7c3ee1b9e926f2de552f303d5f0398da35d2ced220a70c3ae5ce2d08a48",
+      "bytes": 2350
+    },
+    {
+      "path": "generate2dmap/assets/side-page/main.js",
+      "sha256": "8fdbc15880d01ac18f719bab2fa89b70835f04b4175839a9e241895ca98a3c2c",
+      "bytes": 6387
+    },
+    {
+      "path": "generate2dmap/assets/side-page/pilot.js",
+      "sha256": "6855d0fca35bc8f4c42147bcc4c7ae0c290f1c2463d766c0b093c2bda19ac4ca",
+      "bytes": 5433
+    },
+    {
+      "path": "generate2dmap/assets/side-page/world.js",
+      "sha256": "2a8d450d56fb7a062c7cdc43447f3dc8f42f93cdf4d2a711455191eb746cbc9c",
+      "bytes": 8282
+    },
+    {
+      "path": "generate2dmap/assets/top-page/draw.js",
+      "sha256": "15dca2eef368b02d2d1e811396370bc61da6933589d18657e189c7af346c9fc7",
+      "bytes": 16927
+    },
+    {
+      "path": "generate2dmap/assets/top-page/example-walk.js",
+      "sha256": "00396ebfad386f406533d809ad9456ae2cf1b40e63fd4de61ffcbc8537cb8190",
+      "bytes": 2327
+    },
+    {
+      "path": "generate2dmap/assets/top-page/index.html",
+      "sha256": "7bb98dc9a57f2b8bae2e61932d3df4a5cb56682e75d0ce74095abaf315b07343",
+      "bytes": 2972
+    },
+    {
+      "path": "generate2dmap/assets/top-page/main.js",
+      "sha256": "199586995970ce642d01ea91058a4d8159602924b0bf849b49aa1bbfa329821d",
+      "bytes": 8368
+    },
+    {
+      "path": "generate2dmap/assets/top-page/pilot.js",
+      "sha256": "55e32efeb93db33a1c8e25ce8e18f97023aa9339a208f3a87b2e08b4af338b3b",
+      "bytes": 8326
+    },
+    {
+      "path": "generate2dmap/assets/top-page/shaders.js",
+      "sha256": "82e2cac5daddc5dcb142083dc86964821d4bb5f7b9b14d96dda95f48267de191",
+      "bytes": 23099
+    },
+    {
+      "path": "generate2dmap/assets/top-page/world.js",
+      "sha256": "8c79166b14dd12fa05ce436d3c1f4ade4b77f16f2ea1848b2183bc7ea312e7c3",
+      "bytes": 17398
+    },
+    {
+      "path": "generate2dmap/references/background-scenes.md",
+      "sha256": "3c4de521c993e64f698395013a8a57aef0cd88c7daaca44ef729a8dc68efc2be",
+      "bytes": 14493
+    },
+    {
+      "path": "generate2dmap/references/engine-maps.md",
+      "sha256": "edebf2b134a514009e38c36c271d569a03d55012ddc96d2f8c25ecefd523ec2f",
+      "bytes": 14727
+    },
+    {
+      "path": "generate2dmap/references/hd2d-battle.md",
+      "sha256": "6e0d36e2b2e2cd2e409b4def526d2d735d1fdaeca4ef96f5a5cdd0a9a8c8581f",
+      "bytes": 8122
+    },
+    {
+      "path": "generate2dmap/references/hd2d-game.md",
+      "sha256": "d744cd80a0cb4a990fc63544f40a6606ba131a59862a981537dc0dfffcf7f2ef",
+      "bytes": 16519
+    },
+    {
+      "path": "generate2dmap/references/hd2d-plates.md",
+      "sha256": "0c43cb5ebb19d3c2ba5301ccea8823994e91ab76513914b9959b27f463b85c86",
+      "bytes": 12155
+    },
+    {
+      "path": "generate2dmap/references/hd2d-presentation.md",
+      "sha256": "0ac7d5738881578f548ec7879f1ef087655ece1222bcd0abe945d075adcd776d",
+      "bytes": 10052
+    },
+    {
+      "path": "generate2dmap/references/hd2d-stage.md",
+      "sha256": "1fe3c825942e96be56ea1429c7fb965cb8db5943ca7cce4562f8790a45d956f5",
+      "bytes": 18043
+    },
+    {
+      "path": "generate2dmap/references/layered-map-contract.md",
+      "sha256": "3e15d3b0a6d224f32829c34a3f00591c8f151c86f03c9d50bf644cb7da8cc440",
+      "bytes": 21830
+    },
+    {
+      "path": "generate2dmap/references/map-presets.md",
+      "sha256": "378df25f7089e2f94111600921226c864a25c88e6423f90c6bb673bb6e791e19",
+      "bytes": 8062
+    },
+    {
+      "path": "generate2dmap/references/map-strategies.md",
+      "sha256": "da15404cbcae452cdfd5050f70be4c7468ed9463e096d8652259d1ea571c6e55",
+      "bytes": 15880
+    },
+    {
+      "path": "generate2dmap/references/own-look.md",
+      "sha256": "2be5677b4e42eb5c9c1f86d955cbba1a4ce04b46ce110beb49659e6d61c20190",
+      "bytes": 13899
+    },
+    {
+      "path": "generate2dmap/references/parallax-backgrounds.md",
+      "sha256": "aa113116cad2214a7afb280ea4c2a196911b5629f7593faffdd0f0845435b4c8",
+      "bytes": 14471
+    },
+    {
+      "path": "generate2dmap/references/prop-pack-contract.md",
+      "sha256": "9e185b2efe51f713fc1b0d1b85c1088593a26f113979aa9a3e6b300318696cdb",
+      "bytes": 19379
+    },
+    {
+      "path": "generate2dmap/references/runtime/map-runtime.mjs",
+      "sha256": "c1fc3d9bf15cfa53fdfeb050ce4252f7ace4c923066ca4e135dea576e7445273",
+      "bytes": 83076
+    },
+    {
+      "path": "generate2dmap/references/scene-preview.md",
+      "sha256": "a33c8ebceeb139135bbe6810c69c7c58e3fd5a5a50234a81e83d5cd13f0763bc",
+      "bytes": 14940
+    },
+    {
+      "path": "generate2dmap/references/schemas/common.schema.json",
+      "sha256": "8670fd7e6a745d4d0d05cbb24a8e0b5e39fc9c84b657acdf33af95a991e37645",
+      "bytes": 13239
+    },
+    {
+      "path": "generate2dmap/references/schemas/host.schema.json",
+      "sha256": "a7f8809c5cfae507e5e6d24327d7695f2075393e222ec6f95f7cc38eb3caa413",
+      "bytes": 19273
+    },
+    {
+      "path": "generate2dmap/references/schemas/map.schema.json",
+      "sha256": "cc908ce3e767f6d688f34a038bb95ba44d91b4278093179834d8138ee63c1afc",
+      "bytes": 144707
+    },
+    {
+      "path": "generate2dmap/references/side-scroll-scenes.md",
+      "sha256": "507177a6faa6902f7c618caef49bb48a8d87dd0d185ffbf10c1db7c7e08cfab4",
+      "bytes": 14795
+    },
+    {
+      "path": "generate2dmap/references/side-view.md",
+      "sha256": "8f0b32deb543a467c89a49ae65ad2d5f27a6a8d6cb1ce743b3398ccbc70a98d5",
+      "bytes": 20795
+    },
+    {
+      "path": "generate2dmap/references/top-down.md",
+      "sha256": "68c8b97a106f3f8510245ee3de8ad2ef6deb1298fb1053e5c14ae30afec22ae2",
+      "bytes": 20228
+    },
+    {
+      "path": "generate2dmap/scripts/build_motion_mask.py",
+      "sha256": "240d6831609b7ee434414d201515b316bf9938405179573c0bd18a99161757ca",
+      "bytes": 47448
+    },
+    {
+      "path": "generate2dmap/scripts/build_scene_preview.py",
+      "sha256": "3879a61bb0650626b0c3d926e1fb54dd712ace921d8b3c1041988fc5c71b1181",
+      "bytes": 95733
+    },
+    {
+      "path": "generate2dmap/scripts/compose_layered_preview.py",
+      "sha256": "3b45ea8d9670ccbd0fd78568ccb27a11437360be9c6dd77d1e2e2d55b9f5fab3",
+      "bytes": 94387
+    },
+    {
+      "path": "generate2dmap/scripts/conform_background.py",
+      "sha256": "e49d3863365560fbfeb81c2bdc19d98f3e74a5d0fff2b4fdb9583035b858ea73",
+      "bytes": 26043
+    },
+    {
+      "path": "generate2dmap/scripts/edit_locality_check.py",
+      "sha256": "54b967313455d4cf1f932725b43ce4b0d127f61678af7347dd616fe9af0c8f49",
+      "bytes": 27757
+    },
+    {
+      "path": "generate2dmap/scripts/export_godot.py",
+      "sha256": "3e686fd044aea806ec65e83db4916d28e56f805d29cf9d003cf11447cc82153c",
+      "bytes": 87642
+    },
+    {
+      "path": "generate2dmap/scripts/export_ldtk.py",
+      "sha256": "04b6827ca45b37aa7cc9632eee61a492df80e880de7b1926bb0d2cf6f06ee931",
+      "bytes": 52620
+    },
+    {
+      "path": "generate2dmap/scripts/export_tiled.py",
+      "sha256": "d0d3b7f90a1923d149f7b46c45d1cd301155fc1318284c870102be42cb423774",
+      "bytes": 46560
+    },
+    {
+      "path": "generate2dmap/scripts/extract_platform_strip.py",
+      "sha256": "58028f1fe34cc8ae44354a3bce45fa066372e3e5259516127a31f22ec1871980",
+      "bytes": 30295
+    },
+    {
+      "path": "generate2dmap/scripts/extract_prop_pack.py",
+      "sha256": "21e0b1667eeeab7ff1e5cb263607432fa4cf0069e5a185f6784114b881e29610",
+      "bytes": 65004
+    },
+    {
+      "path": "generate2dmap/scripts/extract_scene_lights.py",
+      "sha256": "8693cfd7d397581b67943b2b3870216e9e8e72e20ffea6ce4352258155f93e55",
+      "bytes": 44323
+    },
+    {
+      "path": "generate2dmap/scripts/extract_terrain_tiles.py",
+      "sha256": "76f6efd8efa91bbdaec26bc5da42612a203408afffd8f6f4ac52448712a3b797",
+      "bytes": 55575
+    },
+    {
+      "path": "generate2dmap/scripts/forge_av.py",
+      "sha256": "cc1121fc07ed065fdd1c8223fc179fbafe91f1c5ba7e77d790eab54f0f9436b0",
+      "bytes": 47697
+    },
+    {
+      "path": "generate2dmap/scripts/forge_core.py",
+      "sha256": "2f88e62f8887d5ccca633e69ca35eddf36a7279d451a12d81f89480b947e9ddb",
+      "bytes": 89671
+    },
+    {
+      "path": "generate2dmap/scripts/forge_hibit.py",
+      "sha256": "786d8a3cb99bcb829870d0f7438f72b0df7cf0ce2db6723e6df4057e4f5d2848",
+      "bytes": 19286
+    },
+    {
+      "path": "generate2dmap/scripts/forge_index.py",
+      "sha256": "e5234b2fec73f7e16054f8be427176bfd5672d32f468fcd168b67d7fc69539af",
+      "bytes": 25401
+    },
+    {
+      "path": "generate2dmap/scripts/forge_matte.py",
+      "sha256": "61c5a821582a866054360493cb4703cc26b71c266bff2eab0efadb43e6852a17",
+      "bytes": 83536
+    },
+    {
+      "path": "generate2dmap/scripts/forge_nav.py",
+      "sha256": "e2b108f184b18c0990f3a12a3aeeb608be296e1b5d3dc4cc394197e3484272cd",
+      "bytes": 97789
+    },
+    {
+      "path": "generate2dmap/scripts/forge_pixelgrid.py",
+      "sha256": "48ddef1c5a0f41a6e7362d89fd90dda2e39f695ad5a23fcce3ce1d44fdecf3f3",
+      "bytes": 84281
+    },
+    {
+      "path": "generate2dmap/scripts/forge_schema.py",
+      "sha256": "fc3a6efd4f94161a00d0d71d8e823c5ecb9f14fcf7b14598210937d8666b50c6",
+      "bytes": 26699
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_bake.py",
+      "sha256": "b0f0b0e460afd702003a305bede99d2bae90cbaef7a01455019a705acb949535",
+      "bytes": 34763
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_boards.py",
+      "sha256": "190198e9b2e8441e1231b75511bfa9617616964d5a10ba0c47bf926db0b91480",
+      "bytes": 35723
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_kit.py",
+      "sha256": "cde3ad1c5b9ecf738045fe841f709110e724ab8871befa5f626bd57f37990cdc",
+      "bytes": 56636
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_page.py",
+      "sha256": "58661544c00cc307a2ccc4cf14a688ae63c4f4f87ee5ebfcb45c82d816f14a42",
+      "bytes": 68741
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_pictures.py",
+      "sha256": "48e0a0ee5f18d8d059e1fca3ac1ca32513f53442cb6253a7c3eab14e35205868",
+      "bytes": 45475
+    },
+    {
+      "path": "generate2dmap/scripts/hd2d_stage.py",
+      "sha256": "9a506bdbcd541cfb25a1ce96f60f8b4c011ebf37ed2c7e7cf5e4d4c182bd35d7",
+      "bytes": 31951
+    },
+    {
+      "path": "generate2dmap/scripts/hibit_plate.py",
+      "sha256": "318bdea5ed76e7cfc0fcd93462c6d829f931c62243dff728f0a620719988a816",
+      "bytes": 13777
+    },
+    {
+      "path": "generate2dmap/scripts/map_bundle.py",
+      "sha256": "b193ada50bc6191dffbda98c0872b3e700436b9b3e7006990b3037204382f9f6",
+      "bytes": 84587
+    },
+    {
+      "path": "generate2dmap/scripts/map_nav.py",
+      "sha256": "a5441b58d04579e4aaaa65d7edb0b0c4dc1656c26bc13feb361a253e4f8d305b",
+      "bytes": 32688
+    },
+    {
+      "path": "generate2dmap/scripts/scene_layout_guide.py",
+      "sha256": "2c3887382813ed2254731d7956cb1beb24a36f32802cb0694d3225cc18bf6f40",
+      "bytes": 22600
+    },
+    {
+      "path": "generate2dmap/scripts/scene_motion.py",
+      "sha256": "ea940b2332a0b3cc25260e8f09aea75c11377264cb53d6042dacb4f278c7d4f1",
+      "bytes": 55858
+    },
+    {
+      "path": "generate2dmap/scripts/scene_words.py",
+      "sha256": "13d9e873661ce8e848fe4b2f1791fca44db6fb5fe0fef402e4bea0455d5d0001",
+      "bytes": 33473
+    },
+    {
+      "path": "generate2dmap/scripts/side_view.py",
+      "sha256": "c4a0ff012e7313e2227f2e2acee414ff1569ae64fe3b1b1a31253282760c979f",
+      "bytes": 77009
+    },
+    {
+      "path": "generate2dmap/scripts/side_view_bake.py",
+      "sha256": "f8cc35cd3c915a7a4d8abd3107fb614a8363bd62ad66ff93a573f0e08c1e8ea9",
+      "bytes": 18961
+    },
+    {
+      "path": "generate2dmap/scripts/snap_prop_sheet.py",
+      "sha256": "2a2dc629f660ba7b3431bc35b196a18aa067db71db7fd3c5b38b348520835c5e",
+      "bytes": 23930
+    },
+    {
+      "path": "generate2dmap/scripts/top_down.py",
+      "sha256": "0afc28401774fa36f82e6eb687eaaead97cc9388c3400d0abaf595042895f153",
+      "bytes": 136454
+    },
+    {
+      "path": "generate2dmap/scripts/validate_chunks.py",
+      "sha256": "44a0960576bdfdcd7ebfe3e8708aa38617d60fd78eb070f40f696b385b41a045",
+      "bytes": 50004
+    },
+    {
+      "path": "generate2dmap/scripts/validate_layout.py",
+      "sha256": "d80c984b729c5712b13ca99e9b52f9ef334d9bd13deb459ec5035f0c12cd52d9",
+      "bytes": 48254
+    },
+    {
+      "path": "generate2dmap/scripts/validate_parallax.py",
+      "sha256": "40e853bbd4dae1841c2901ea468edfc8a44b8247b46bfcb35122a4a8e1c5e272",
+      "bytes": 30280
+    },
+    {
+      "path": "generate2dmap/scripts/validate_stage.py",
+      "sha256": "caa1dad78e28a8f43f2cc2274402e3abf16b3bbbf09ffdc0e56f80c69352c4f6",
+      "bytes": 63824
+    },
+    {
+      "path": "generate2dmedia/SKILL.md",
+      "sha256": "afd26f5f96528469df7a2a9f3a8c35a94973525c671e4219a36333f22ec94b21",
+      "bytes": 9500
+    },
+    {
+      "path": "generate2dmedia/agents/openai.yaml",
+      "sha256": "fbe52fb263c8461508c82b5306c06f810896a0fb09829e80fa1c94f32cc52ab0",
+      "bytes": 388
+    },
+    {
+      "path": "generate2dmedia/references/agent-profiles/README.md",
+      "sha256": "c004c908df0974dfe031ff7cd75dd81f11bd5bd12c1f8d7bc37608e2dc659e5f",
+      "bytes": 1359
+    },
+    {
+      "path": "generate2dmedia/references/agent-profiles/video-agent.md",
+      "sha256": "ab9cb82947c41562cf6314f1768495035aa6b3241ad0a426426f56e9ba956a06",
+      "bytes": 981
+    },
+    {
+      "path": "generate2dmedia/references/api-usage.md",
+      "sha256": "2ab368a9b3b56b64940f2a30d604301807752cf1dc8ea1ebf752d4bdc1883902",
+      "bytes": 19287
+    },
+    {
+      "path": "generate2dmedia/references/capabilities.json",
+      "sha256": "a64824a47499fe33ed4bfca8b06db312b3839f119a7a415a7972ef9b3cbbb338",
+      "bytes": 36103
+    },
+    {
+      "path": "generate2dmedia/references/cli-routes.md",
+      "sha256": "3dd8ed695382c8873dbea40d74b02784ab2a4521a72e84f36362ffe205032b7e",
+      "bytes": 21138
+    },
+    {
+      "path": "generate2dmedia/references/prices.json",
+      "sha256": "4258ff2defd99ae0a9e06dcdad9c520ad90eb3d9f041c67b70b4f252ce2c4c37",
+      "bytes": 35347
+    },
+    {
+      "path": "generate2dmedia/references/provider-survey.md",
+      "sha256": "43814e72a2ac3fbcbc52284555d95f6f04f2e7bf883555e6ea17f1f7f99b5e1c",
+      "bytes": 18115
+    },
+    {
+      "path": "generate2dmedia/references/route-media.md",
+      "sha256": "2128be5aff3a00a0ffd59f06d738075bf6eee9e3c5ce16f38b44760be71004e8",
+      "bytes": 14125
+    },
+    {
+      "path": "generate2dmedia/references/schemas/common.schema.json",
+      "sha256": "8670fd7e6a745d4d0d05cbb24a8e0b5e39fc9c84b657acdf33af95a991e37645",
+      "bytes": 13239
+    },
+    {
+      "path": "generate2dmedia/references/schemas/host.schema.json",
+      "sha256": "a7f8809c5cfae507e5e6d24327d7695f2075393e222ec6f95f7cc38eb3caa413",
+      "bytes": 19273
+    },
+    {
+      "path": "generate2dmedia/references/schemas/media.schema.json",
+      "sha256": "c29b351e7fde671068771974c434ded3f793907755f526e5e64d8cd48f46affb",
+      "bytes": 24408
+    },
+    {
+      "path": "generate2dmedia/scripts/cli_media.py",
+      "sha256": "122c102e1f1db5961888a02552df4b23076cb9a02a81554e67b6f7f93dd975c4",
+      "bytes": 143941
+    },
+    {
+      "path": "generate2dmedia/scripts/forge_doctor.py",
+      "sha256": "50e4f0407eda1659112b50670c2a1e34728e0e263e6bd602eaca7b23b3eda3f9",
+      "bytes": 79305
+    },
+    {
+      "path": "generate2dmedia/scripts/forge_index.py",
+      "sha256": "e5234b2fec73f7e16054f8be427176bfd5672d32f468fcd168b67d7fc69539af",
+      "bytes": 25401
+    },
+    {
+      "path": "generate2dmedia/scripts/generate_media.py",
+      "sha256": "86cbbf53ce6e76c1681fe47b536d149f175badb9549c0bbd45d00549ed551486",
+      "bytes": 73845
+    },
+    {
+      "path": "generate2dmedia/scripts/media_config.py",
+      "sha256": "8e0d0144df33a98b77c78db5135e56a73d6f2a485faeaa50838a71bcdce90b15",
+      "bytes": 10821
+    },
+    {
+      "path": "generate2dmedia/scripts/media_ledger.py",
+      "sha256": "4afb44150d19ac08e765d6be17a2365ac8751e1d287bcbd98f9f0bf700c79a20",
+      "bytes": 30562
+    },
+    {
+      "path": "generate2dmedia/scripts/media_mp4.py",
+      "sha256": "db913daf99e759be85f33babfdd20706edcc5d9efa17c7ce2551c74107abe163",
+      "bytes": 9597
+    },
+    {
+      "path": "generate2dmedia/scripts/media_providers.py",
+      "sha256": "ae8af2bf665479314c09cbe9f7ad60e6b0f727e13b05a579ccc109c81936bbac",
+      "bytes": 68671
+    },
+    {
+      "path": "generate2dmedia/scripts/route_media.py",
+      "sha256": "6a3c193bc4c21862243985ff90d08aea7b2ac3ff228fc390b2ea34ef6799bfbd",
+      "bytes": 43864
+    },
+    {
+      "path": "generate2dsprite/SKILL.md",
+      "sha256": "8b3d192654b3f13b33aafa60a2a3839e438aaa1a2985141ee54ee29baf4457e8",
+      "bytes": 22243
+    },
+    {
+      "path": "generate2dsprite/agents/openai.yaml",
+      "sha256": "55244bf1ebc9edc9eafd60d82aa68c322670806694a6981201c5d1a260039cf6",
+      "bytes": 542
+    },
+    {
+      "path": "generate2dsprite/assets/solid-page.html",
+      "sha256": "dc694859113d7f28ef7405dc9d13f409822401354a890bb64c124c61e6f17cef",
+      "bytes": 11867
+    },
+    {
+      "path": "generate2dsprite/assets/ways-page.html",
+      "sha256": "35f17e1ac60ed7a7be99498e71713b2856f1baeb695707dd168e561ef9aff99b",
+      "bytes": 10823
+    },
+    {
+      "path": "generate2dsprite/references/action-recipes.md",
+      "sha256": "c7ba36f9f6c9f8c15b4da9f040385d6834bbe4930d7064405c093c3e81383ec5",
+      "bytes": 14654
+    },
+    {
+      "path": "generate2dsprite/references/animation-planning.md",
+      "sha256": "8f0e7e423522d264934c84716d5b62bb99dbdc24fb3669f3a2ae3f96c6ccc4cb",
+      "bytes": 9469
+    },
+    {
+      "path": "generate2dsprite/references/battle-figures.md",
+      "sha256": "507aeec90938eeedcce98cf48baa751f8619483bb2baae4b84eaed61cdb1afec",
+      "bytes": 10385
+    },
+    {
+      "path": "generate2dsprite/references/character-animation.md",
+      "sha256": "708e91a3fb0cca7b147cae0f46228e250b79e401bc831bb8ccc2058ae6180eb1",
+      "bytes": 4354
+    },
+    {
+      "path": "generate2dsprite/references/eight-directions.md",
+      "sha256": "5c428057881d55b22696a41857051866462e509e1ec4efb5fad59390f08dd9ae",
+      "bytes": 8402
+    },
+    {
+      "path": "generate2dsprite/references/engine-export.md",
+      "sha256": "0d2db0cfaae4cfbf02c253a4633ecb8aeb5885db1bbdf96942250f5d7edd76c6",
+      "bytes": 13981
+    },
+    {
+      "path": "generate2dsprite/references/frames-and-clips.md",
+      "sha256": "e80b1811976fb8a0f895c519f6276d88fb738c55eed03728fb2d6176420893b6",
+      "bytes": 16631
+    },
+    {
+      "path": "generate2dsprite/references/hibit.md",
+      "sha256": "c7d0af39f3628681782d201a0b0fb5f08f3719121257e8003ffeafe521e07933",
+      "bytes": 8567
+    },
+    {
+      "path": "generate2dsprite/references/master-still.md",
+      "sha256": "bd737f8c9395fd0c855bf1dfb919b16be8d1906b32af6aba4395b08a862994b5",
+      "bytes": 16410
+    },
+    {
+      "path": "generate2dsprite/references/modes.md",
+      "sha256": "87a90897f60ec947679b1e7e3b7ea305c4959df10119d1a32c510cc75e3aad5e",
+      "bytes": 6232
+    },
+    {
+      "path": "generate2dsprite/references/painted-motion.md",
+      "sha256": "5227f84ce356dd72b4aaac4e43bf3662493beab2877d2fa655be458a5746b52a",
+      "bytes": 20583
+    },
+    {
+      "path": "generate2dsprite/references/palette-and-pixels.md",
+      "sha256": "5f7728625ba66689c3faca7bc742709c0513be33134f9e5a8556d917714146ff",
+      "bytes": 12262
+    },
+    {
+      "path": "generate2dsprite/references/pixel-looks.md",
+      "sha256": "5d10e4394fcbcf99794d78a4a1d31d0aaa55a4b15e68e866e5ace10ed98a838a",
+      "bytes": 41744
+    },
+    {
+      "path": "generate2dsprite/references/processing.md",
+      "sha256": "c77a337897929de2cfdd0ba55bc170a2fa3941af2d2076cc5075c82fddd39515",
+      "bytes": 15269
+    },
+    {
+      "path": "generate2dsprite/references/prompt-rules.md",
+      "sha256": "a726fb154cc2376e539c9011723b35625412bd02b1e59c3f66494ab1a8b94e43",
+      "bytes": 10073
+    },
+    {
+      "path": "generate2dsprite/references/runtime-integration.md",
+      "sha256": "02699ce63804a4c073f859456d7619b1dc373b2043ea0392eec29d4d48cce8f5",
+      "bytes": 10863
+    },
+    {
+      "path": "generate2dsprite/references/schemas/common.schema.json",
+      "sha256": "8670fd7e6a745d4d0d05cbb24a8e0b5e39fc9c84b657acdf33af95a991e37645",
+      "bytes": 13239
+    },
+    {
+      "path": "generate2dsprite/references/schemas/host.schema.json",
+      "sha256": "a7f8809c5cfae507e5e6d24327d7695f2075393e222ec6f95f7cc38eb3caa413",
+      "bytes": 19273
+    },
+    {
+      "path": "generate2dsprite/references/schemas/sprite.schema.json",
+      "sha256": "4d42ac4afaaad62190c1d012541871e9630606249d42bf108eee74a613e780eb",
+      "bytes": 83571
+    },
+    {
+      "path": "generate2dsprite/references/turning-things.md",
+      "sha256": "fcd92b3f6c5de8e56ef9ea3eb2fe2aa7171aff0cfd66f9ea3e7db7bcd1e2c23e",
+      "bytes": 7820
+    },
+    {
+      "path": "generate2dsprite/references/video-handoff.md",
+      "sha256": "01d8be6c31be5952f4526b6f52940d5446c0b8499f21a6b887501fd80b446133",
+      "bytes": 7954
+    },
+    {
+      "path": "generate2dsprite/scripts/assemble_frames.py",
+      "sha256": "816bff71a5b870940a191f80291300faeba765fd9eb30be46ebcd1f2544b69a4",
+      "bytes": 53179
+    },
+    {
+      "path": "generate2dsprite/scripts/breakable_parts.py",
+      "sha256": "a0176754a7a4346dc63c832170f1dea1bdba308db884ac1a6518b53d3933566c",
+      "bytes": 23879
+    },
+    {
+      "path": "generate2dsprite/scripts/build_animation_clips.py",
+      "sha256": "5655629f9c42ff8b1ed3be54fceae638a9e5ee3f8c7e04e92b19043284d62c66",
+      "bytes": 75686
+    },
+    {
+      "path": "generate2dsprite/scripts/eight_ways.py",
+      "sha256": "415ae9b3a66e60dcd86291f518b4e0df619676c7ef64575b62cd51e7fdef6932",
+      "bytes": 82084
+    },
+    {
+      "path": "generate2dsprite/scripts/export_engine.py",
+      "sha256": "a62530f3f538f2c45721ea501f36ca7ce55afee263b67b8b715d01747392e436",
+      "bytes": 66621
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_av.py",
+      "sha256": "cc1121fc07ed065fdd1c8223fc179fbafe91f1c5ba7e77d790eab54f0f9436b0",
+      "bytes": 47697
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_core.py",
+      "sha256": "2f88e62f8887d5ccca633e69ca35eddf36a7279d451a12d81f89480b947e9ddb",
+      "bytes": 89671
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_hibit.py",
+      "sha256": "786d8a3cb99bcb829870d0f7438f72b0df7cf0ce2db6723e6df4057e4f5d2848",
+      "bytes": 19286
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_index.py",
+      "sha256": "e5234b2fec73f7e16054f8be427176bfd5672d32f468fcd168b67d7fc69539af",
+      "bytes": 25401
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_matte.py",
+      "sha256": "61c5a821582a866054360493cb4703cc26b71c266bff2eab0efadb43e6852a17",
+      "bytes": 83536
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_palette.py",
+      "sha256": "fd62e77ccc2d41c2ad50152d51048f5c9f18a3f94f8064247f5c721821607ebe",
+      "bytes": 71916
+    },
+    {
+      "path": "generate2dsprite/scripts/forge_pixelgrid.py",
+      "sha256": "48ddef1c5a0f41a6e7362d89fd90dda2e39f695ad5a23fcce3ce1d44fdecf3f3",
+      "bytes": 84281
+    },
+    {
+      "path": "generate2dsprite/scripts/fx_pixelfx.py",
+      "sha256": "bdc23c815b1bc6857a1ab7f6a2a90c30eaa5f14d4578a21457511b66bbfdaf41",
+      "bytes": 28682
+    },
+    {
+      "path": "generate2dsprite/scripts/generate2dsprite.py",
+      "sha256": "7c17a8fb211ef11281afededf65268dcbe1b5c25dce9439e350b00a65663527a",
+      "bytes": 140852
+    },
+    {
+      "path": "generate2dsprite/scripts/hibit_fx.py",
+      "sha256": "8aaa1e7e4f6b5aea482eaa7de2af05b54cd6806cae5bc33b117797bc271016a9",
+      "bytes": 16151
+    },
+    {
+      "path": "generate2dsprite/scripts/key_poses.py",
+      "sha256": "6b53185c8451884a58864143dcd9d35b4129175edb99e3c9b95b1e63f74d6ea8",
+      "bytes": 50771
+    },
+    {
+      "path": "generate2dsprite/scripts/make_anchor_layout.py",
+      "sha256": "67ffc353686189ee99be2816bdb8bec72b4e82e7c4ae45a1f418f6a069e6c85c",
+      "bytes": 7471
+    },
+    {
+      "path": "generate2dsprite/scripts/make_layout_guide.py",
+      "sha256": "0ade5e947aedd895a8f7ba12b65a5d8a1b505c92873b47b0f29074983711928e",
+      "bytes": 6245
+    },
+    {
+      "path": "generate2dsprite/scripts/master_still.py",
+      "sha256": "88c65f2ab4cf15d979c96036c75b1c3dcfbf2bbeacf57ac848e97aae74a37d6d",
+      "bytes": 90190
+    },
+    {
+      "path": "generate2dsprite/scripts/painted_motion.py",
+      "sha256": "536e6ebf0399f3d9b358b285b9c469eb4575a4c7f0a8a3bd287a28637b9708a3",
+      "bytes": 160362
+    },
+    {
+      "path": "generate2dsprite/scripts/palette_tool.py",
+      "sha256": "1d4515be9a59fc7dbce9fcf60b25fc045ee463f06f87340108f25047f11f7a71",
+      "bytes": 41616
+    },
+    {
+      "path": "generate2dsprite/scripts/pixel_edit.py",
+      "sha256": "32d92b34e4ea0e5f20ad242d64c77dee986fd974cd30788353b4e5178e70ef3f",
+      "bytes": 16148
+    },
+    {
+      "path": "generate2dsprite/scripts/pixel_look.py",
+      "sha256": "2e3fbc9d9fff53e81916f597838f84c7b228a5b276a9150609804413cd8d6a86",
+      "bytes": 86054
+    },
+    {
+      "path": "generate2dsprite/scripts/pixel_reduce.py",
+      "sha256": "dcfa614389671ca4b1168d4ffe9ea7dbbf94e37bfbd73e54afad46cc15b342cf",
+      "bytes": 15597
+    },
+    {
+      "path": "generate2dsprite/scripts/plan_guide.py",
+      "sha256": "d8c44aeef62fa222d69bacb73ee1aa8b913f226eb5f6e07881c16c2aec061f91",
+      "bytes": 33380
+    },
+    {
+      "path": "generate2dsprite/scripts/scale_frames.py",
+      "sha256": "95d80701642bb991cce8a1bec3b8e68e0fe9b75178f438ff8bccaa83e774c4af",
+      "bytes": 38691
+    },
+    {
+      "path": "generate2dsprite/scripts/sheet_qc.py",
+      "sha256": "dfcb544580694a57792a29279d45b85ae6d59eb7cbd0b7db828062c475d20049",
+      "bytes": 71995
+    },
+    {
+      "path": "generate2dsprite/scripts/solid_forms.py",
+      "sha256": "9128ad0fdadf4eddff10bb767d3ce58b4b491dc610f17f11ab113c1f9a75ea97",
+      "bytes": 73804
+    },
+    {
+      "path": "video2dsprite/SKILL.md",
+      "sha256": "185b167977f498f190ee3a6bb79ceebb43cecc0a3e16ee1723edb08c0d209e73",
+      "bytes": 20056
+    },
+    {
+      "path": "video2dsprite/agents/openai.yaml",
+      "sha256": "dece9eba589275a3b9d1204182e0f91389da28fd3047347cdfd65edae24a9fe2",
+      "bytes": 495
+    },
+    {
+      "path": "video2dsprite/references/animation-review.md",
+      "sha256": "30fb3b9f210ade94415cd3bb09ea2bde29d11dc99dc9be12246401ee3f5b3b40",
+      "bytes": 11205
+    },
+    {
+      "path": "video2dsprite/references/finishing.md",
+      "sha256": "2b1aa386c65fd1564cdf3ed7d8ae846829adebacc908a70a3eed0ce665cdea75",
+      "bytes": 19748
+    },
+    {
+      "path": "video2dsprite/references/matte.md",
+      "sha256": "d3ff00667a13742d037b939caa02a1d465a89b444a232cc461ecf93988bd3ef7",
+      "bytes": 11509
+    },
+    {
+      "path": "video2dsprite/references/motion-prompts.md",
+      "sha256": "3dec961f94ae15c27cd9a0b081028ecf47146ff86b5446a440740856e2a85c38",
+      "bytes": 17233
+    },
+    {
+      "path": "video2dsprite/references/packed-alpha-runtime.js",
+      "sha256": "502e66001776ea59c7ba811a3bcc6159522ed0e258e9ef4eb8680822b163d229",
+      "bytes": 2910
+    },
+    {
+      "path": "video2dsprite/references/pipeline.md",
+      "sha256": "2d04bf5eea46c60b7fe9ba5c59f24aac8567d3417cc8f0a869a5a0fab7463073",
+      "bytes": 17276
+    },
+    {
+      "path": "video2dsprite/references/prompt-rules.md",
+      "sha256": "21d991f60b4e30bca1f62b05e9ae7f74b0eb8c7f71edb407710732798005c549",
+      "bytes": 9859
+    },
+    {
+      "path": "video2dsprite/references/runtime/forge-runtime.mjs",
+      "sha256": "38f296216c20b67638c458c44c57b9abe975a2c49314170021a822762bf7cd59",
+      "bytes": 38811
+    },
+    {
+      "path": "video2dsprite/references/runtime/packed-alpha-webgl.mjs",
+      "sha256": "3f59dfa25ab7167f26baf67044bea545e21795e9d1a15eed90285ff3f988994f",
+      "bytes": 21938
+    },
+    {
+      "path": "video2dsprite/references/schemas/common.schema.json",
+      "sha256": "8670fd7e6a745d4d0d05cbb24a8e0b5e39fc9c84b657acdf33af95a991e37645",
+      "bytes": 13239
+    },
+    {
+      "path": "video2dsprite/references/schemas/host.schema.json",
+      "sha256": "a7f8809c5cfae507e5e6d24327d7695f2075393e222ec6f95f7cc38eb3caa413",
+      "bytes": 19273
+    },
+    {
+      "path": "video2dsprite/references/schemas/video.schema.json",
+      "sha256": "0a23032146be0095137fefa4721d69ce6c9b1965913d1b3366940b9be08f04b6",
+      "bytes": 74295
+    },
+    {
+      "path": "video2dsprite/references/sprite-set.md",
+      "sha256": "99b6bed91fe33fbac78d6e3ca676505de718cbe3efc6cd22fb5842fdaba4255f",
+      "bytes": 23183
+    },
+    {
+      "path": "video2dsprite/scripts/animation_review.py",
+      "sha256": "2f07845a77416694bee3a21b55289069dc56682f2baddba8baf71aaa67bc833c",
+      "bytes": 31880
+    },
+    {
+      "path": "video2dsprite/scripts/colour_lock.py",
+      "sha256": "3e79fc1f168b03292e9a8220cfeb98d4c7e5d3e05e0d0940be2c76b8e4a8f828",
+      "bytes": 26012
+    },
+    {
+      "path": "video2dsprite/scripts/engine_export.py",
+      "sha256": "00b9d0a506dccce657db655d70d166597209082d09d4be7bdaa41b91253971c1",
+      "bytes": 122740
+    },
+    {
+      "path": "video2dsprite/scripts/finish_frames.py",
+      "sha256": "5fb4ed30c209d7d53e8f357b30c57c6681a533f00ca6e545c71e975b47fe31a8",
+      "bytes": 139827
+    },
+    {
+      "path": "video2dsprite/scripts/forge_av.py",
+      "sha256": "cc1121fc07ed065fdd1c8223fc179fbafe91f1c5ba7e77d790eab54f0f9436b0",
+      "bytes": 47697
+    },
+    {
+      "path": "video2dsprite/scripts/forge_core.py",
+      "sha256": "2f88e62f8887d5ccca633e69ca35eddf36a7279d451a12d81f89480b947e9ddb",
+      "bytes": 89671
+    },
+    {
+      "path": "video2dsprite/scripts/forge_hibit.py",
+      "sha256": "786d8a3cb99bcb829870d0f7438f72b0df7cf0ce2db6723e6df4057e4f5d2848",
+      "bytes": 19286
+    },
+    {
+      "path": "video2dsprite/scripts/forge_index.py",
+      "sha256": "e5234b2fec73f7e16054f8be427176bfd5672d32f468fcd168b67d7fc69539af",
+      "bytes": 25401
+    },
+    {
+      "path": "video2dsprite/scripts/forge_matte.py",
+      "sha256": "61c5a821582a866054360493cb4703cc26b71c266bff2eab0efadb43e6852a17",
+      "bytes": 83536
+    },
+    {
+      "path": "video2dsprite/scripts/forge_palette.py",
+      "sha256": "fd62e77ccc2d41c2ad50152d51048f5c9f18a3f94f8064247f5c721821607ebe",
+      "bytes": 71916
+    },
+    {
+      "path": "video2dsprite/scripts/forge_pixelgrid.py",
+      "sha256": "48ddef1c5a0f41a6e7362d89fd90dda2e39f695ad5a23fcce3ce1d44fdecf3f3",
+      "bytes": 84281
+    },
+    {
+      "path": "video2dsprite/scripts/forge_schema.py",
+      "sha256": "fc3a6efd4f94161a00d0d71d8e823c5ecb9f14fcf7b14598210937d8666b50c6",
+      "bytes": 26699
+    },
+    {
+      "path": "video2dsprite/scripts/gait_loop.py",
+      "sha256": "20bd437c911890f74e7cb90e39cafd0397069dd5842d57aaa48a2e28aefbdfe6",
+      "bytes": 106471
+    },
+    {
+      "path": "video2dsprite/scripts/pixel_motion.py",
+      "sha256": "577d6db57f1e44d218f4e63ead0616df0b8eb475fbc48da355aa60bd6bdc6400",
+      "bytes": 135390
+    },
+    {
+      "path": "video2dsprite/scripts/prepare_i2v_input.py",
+      "sha256": "ecafd2878ecd9810d1dbce824a7e815c7b4df8054bbb527b1ba884a2b6d22a99",
+      "bytes": 54524
+    },
+    {
+      "path": "video2dsprite/scripts/register_clip.py",
+      "sha256": "83baf727f0327b10b054c283071ca9fd65cd8255b0b13dc07296be748a38b14f",
+      "bytes": 105459
+    },
+    {
+      "path": "video2dsprite/scripts/retime.py",
+      "sha256": "e9cd81c3acfa44a960a847e04aee0bb36370997b3e9608d319bb6305ebd29e65",
+      "bytes": 46960
+    },
+    {
+      "path": "video2dsprite/scripts/sprite_set.py",
+      "sha256": "4b256c10b5154242531ef6082645d23aaf1e0ee087f98975b29a52cfdaa096a1",
+      "bytes": 199345
+    },
+    {
+      "path": "video2dsprite/scripts/validate_animation.py",
+      "sha256": "c633e8eeda6b91b4a13729c05c196a8fc6ac065da42a3cb9487714cfc2e50208",
+      "bytes": 40779
+    },
+    {
+      "path": "video2dsprite/scripts/video2dsprite.py",
+      "sha256": "7c1af745b671b9b394cc598fea3c4ef42a1d43970f3f9314fef7f69c3a635682",
+      "bytes": 99137
+    }
+  ],
+  "backup": null
+}

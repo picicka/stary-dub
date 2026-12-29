@@ -1,6 +1,7 @@
 // Pohyb jednotek na mapě: práce hrabáčů s nářadím, krok při chůzi, prach a brázda za jednotkou, střely.
 import type { MapScene, UnitView } from './MapScene.ts'
 import { A, D_FOG } from './mapData.ts'
+import { bonesOf, loopFrame, rest, show } from './boneClips.ts'
 
 /**
  * Animace práce hrabáčů podle toho, co stavějí: krumpáč (lom), motyka (záhon), kladivo (ohrada),
@@ -11,8 +12,17 @@ export function animateWork(sc: MapScene, v: UnitView, job: string | null): void
   v.work?.stop(); v.tool?.destroy()
   v.work = undefined; v.tool = undefined; v.job = job ?? undefined
   v.spr.setY(0)
+  const bones = bonesOf(sc, v)
+  if (bones) rest(sc, v)
   if (!job) return
   const kind = job === 'mine' ? 'pick' : job === 'farm' ? 'hoe' : job === 'pasture' || job === 'village' || job === 'repair' || job === 'fishery' ? 'hammer' : job === 'lumber' || job === 'clear' ? 'saw' : 'shovel'
+  // Klip z kostí drží nářadí v tlapkách sám: žádný přidaný obrázek nářadí, jen smyčka snímků.
+  const clip = bones && (bones.set.clips[`prace_${kind}`] ?? bones.set.clips.prace)
+  if (bones && clip) {
+    const total = clip.ms.reduce((a, b) => a + b, 0)
+    v.work = sc.tweens.addCounter({ from: 0, to: total, duration: total, repeat: -1, onUpdate: tw => { if (v.spr.active) show(v, bones, clip.f[loopFrame(clip, tw.getValue() ?? 0)]) } })
+    return
+  }
   const tool = sc.pic(0, 0, A, `tool_${kind}`)
   v.c.addAt(tool, 2)
   v.tool = tool
@@ -138,6 +148,15 @@ export function trail(sc: MapScene, x: number, y: number, water: boolean, back: 
 export type Gait = 'walk' | 'ride' | 'sail' | 'fly' | 'swim' | 'bound' | 'trot' | 'scurry' | 'lumber' | 'waddle'
 export function stride(sc: MapScene, v: UnitView, dur: number, gait: Gait): void {
   if (sc.calm) return
+  // Chůze z kostí: osm kreslených snímků ve vlastním tempu, fáze kroku se přenáší z pole na pole.
+  const bones = bonesOf(sc, v), walk = bones?.set.clips.chuze
+  if (bones && walk) {
+    const t0 = v.walkT ?? 0
+    v.clip = (v.clip ?? 0) + 1
+    show(v, bones, walk.f[loopFrame(walk, t0)])
+    sc.tweens.addCounter({ from: 0, to: dur, duration: dur, onUpdate: tw => { if (v.spr.active) show(v, bones, walk.f[loopFrame(walk, t0 + (tw.getValue() ?? 0))]) }, onComplete: () => { v.walkT = t0 + dur; rest(sc, v) } })
+    return
+  }
   const extra = v.extra ?? []
   // Snímky kroku (zvednutá levá a pravá noha, u sov křídla nahoře a dole) mají jen některé jednotky; ostatní se jen pohupují.
   const base = v.key, cut = base.lastIndexOf('_')

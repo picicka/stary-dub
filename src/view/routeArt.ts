@@ -7,6 +7,7 @@ import { NATIONS } from '../game/data.ts'
 import { cityById } from '../game/rules.ts'
 import { routeYield } from '../game/trade.ts'
 import { A } from './mapData.ts'
+import { bonesOf, loopFrame, show } from './boneClips.ts'
 import { unitBase } from './nationArt.ts'
 
 interface Walker { spr: Phaser.GameObjects.Image; pts: [number, number][]; tiles: number[]; off: number; frame: string }
@@ -111,9 +112,11 @@ export function moveWalkers(sc: MapScene, dt: number): void {
     const step = Math.floor(v.t / STEP_MS) % 4
     const cut = w.frame.lastIndexOf('_')
     const walk = step % 2 ? `${w.frame.slice(0, cut)}_w${step === 1 ? 1 : 2}${w.frame.slice(cut)}` : w.frame
-    w.spr.setPosition(Math.round(x), Math.round(y + 4 - (step % 2 && !tex.has(walk) ? 1 : 0)))
-      .setFrame(tex.has(walk) ? walk : w.frame).setFlipX(dir < 0).setDepth(((tile / s.W) | 0) * 10 + 5.5)
-      .setVisible(!!me.visible[tile] && !inCity)
+    // Krosnář s klipy z kostí jde kreslenou chůzí; starý snímek kroku by k němu neseděl kresbou ani výřezem.
+    const bones = bonesOf(sc, { key: w.frame }), clip = bones?.set.clips.chuze
+    if (bones && clip) { show({ spr: w.spr }, bones, clip.f[loopFrame(clip, v.t)]); w.spr.setPosition(Math.round(x), Math.round(y - 9)) }
+    else w.spr.setPosition(Math.round(x), Math.round(y + 4 - (step % 2 && !tex.has(walk) ? 1 : 0))).setFrame(tex.has(walk) ? walk : w.frame)
+    w.spr.setFlipX(dir < 0).setDepth(((tile / s.W) | 0) * 10 + 5.5).setVisible(!!me.visible[tile] && !inCity)
   }
 }
 

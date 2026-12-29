@@ -93,5 +93,5 @@ for (let i = 0; i < 6; i++) sprite("h2_soft_" + i, { w: 64, h: 64 }, (c) => {
 // Úvodní obrazovka v jemné podobě: stejný převod nad celou scénou (pixelová kresba bez oblohy a moře, ty jsou hladké).
 hd2("title_b_fg", null, 320, 180)
 
-// Zvířecí sídla v jemné grafice: převod z kreseb v kin.px.js.
-for (const pre of ["kcity", "wkcity"]) for (const kin of Object.keys(KCITY)) for (let i = 1; i <= 3; i++) for (const f of ["", "_f"]) hd2(`${pre}_${kin}_${i}${f}`, null, 32, 48)
+// Zvířecí sídla v jemné grafice: převod z kreseb v kin.px.js; rody s vlastní jemnou kresbou (kinhd.px.js) se v létě přeskočí.
+for (const pre of ["kcity", "wkcity"]) for (const kin of Object.keys(KCITY)) for (let i = 1; i <= 3; i++) for (const f of ["", "_f"]) if (pre !== "kcity" || !KCITY_HD[kin]) hd2(`${pre}_${kin}_${i}${f}`, null, 32, 48)

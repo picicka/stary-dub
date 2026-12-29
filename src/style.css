@@ -1157,3 +1157,6 @@ html { touch-action: pan-x pan-y; }
 #topbar .tbtn[data-a="menu"] { position: sticky; right: 0; z-index: 1; }
 /* Na dotykové obrazovce „najetí“ po klepnutí trvá: seznam čekajících by zůstal viset nad mapou. */
 @media (hover: none) { #endwrap.has:hover #todo .list { display: none; } }
+
+/* Pokusná malovaná kresba: ikony staveb, diplomacie a obrázky z mapy jsou 4× jemnější než místo, kam se kreslí; ostré zmenšení by je rozdrobilo. */
+body.painted img[src*="ui2/b_"], body.painted img[src*="ui2/dp_"], body.painted img[src*="ui2/f_"], body.painted img[src*="ui2/i_"], body.painted img[src*="ui2/r_"], body.painted img[src*="ui2/d_"] { image-rendering: auto !important; }

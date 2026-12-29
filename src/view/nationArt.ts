@@ -15,16 +15,20 @@ const DARK = [160, 0, 160] as const
 const FUR = [0, 255, 255] as const
 const FUR_DARK = [0, 160, 160] as const
 /** Snímky, které se přebarvují. */
-const RECOLORED = /^(u|kcity|h2_kcity|wkcity|h2_wkcity|role|h2_role)_/
+const RECOLORED = /^(u|kcity|h2_kcity|wkcity|h2_wkcity|role|h2_role|h4_role|h4_kcity|h4_wkcity)_/
 const PAD = 2
-// Šířka listu národních snímků: při 1024 px vycházel list zvířecího světa přes 4096 px na výšku (limit slabších karet), při 2048 px má zhruba 2300.
 const SHEET_W = 2048
+// Šířka listu národních snímků: při 1024 px vycházel list zvířecího světa přes 4096 px na výšku (limit slabších karet), při 2048 px má zhruba 2300.
 const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
 interface Rect { x: number; y: number; w: number; h: number }
 interface Atlas { w: number; h: number; rgba: Uint8Array | Uint8ClampedArray; frames: Map<string, Rect> }
 
+/** Stránka klipů jednoho rodu (scripts/gemini-atlas.mjs, `kosti-<rod>.png`): pixely už v barvách rodu. */
+interface Page { w: number; h: number; canvas: HTMLCanvasElement; frames: Record<string, Rect>; kosti: Record<string, unknown> }
+
 let atlas: Atlas | null = null
+const pages = new Map<string, Page>()
 let loading: Promise<void> | null = null
 const urls = new Map<string, string>()
 
@@ -32,14 +36,29 @@ const urls = new Map<string, string>()
 export function loadNationArt(base = `${import.meta.env.BASE_URL}${ART}`): Promise<void> {
   loading ??= (async () => {
     const [json, bytes] = await Promise.all([
-      fetch(`${base}atlas.json`).then(r => r.json()) as Promise<{ frames: Record<string, { frame: Rect }> }>,
+      fetch(`${base}atlas.json`).then(r => r.json()) as Promise<{ frames: Record<string, { frame: Rect }>; kostiPages?: string[] }>,
       fetch(`${base}atlas.png`).then(r => r.arrayBuffer()),
     ])
-    let img: { w: number; h: number; rgba: Uint8Array | Uint8ClampedArray }
-    try { img = await decodePng(new Uint8Array(bytes)) } catch (e) {
-      console.warn('nationArt: vlastní čtení PNG selhalo, zkouším canvas', e)
-      img = await decodeViaCanvas(bytes)
+    const read = async (bytes: ArrayBuffer): Promise<{ w: number; h: number; rgba: Uint8Array | Uint8ClampedArray }> => {
+      try { return await decodePng(new Uint8Array(bytes)) } catch (e) {
+        console.warn('nationArt: vlastní čtení PNG selhalo, zkouším canvas', e)
+        return decodeViaCanvas(bytes)
+      }
     }
+    const img = await read(bytes)
+    await Promise.all((json.kostiPages ?? []).filter(kin => kin in NATIONS).map(async kin => {
+      const [meta, png] = await Promise.all([
+        fetch(`${base}kosti-${kin}.json`).then(r => r.json()) as Promise<Pick<Page, 'frames' | 'kosti'>>,
+        fetch(`${base}kosti-${kin}.png`).then(r => r.arrayBuffer()),
+      ])
+      const im = await read(png)
+      recolour(im.rgba, kin as NationId) // stránka patří jednomu rodu, přebarví se celá a jednou
+      // Rovnou na plátno, ze kterého si ji vezme textura; pole pixelů (40 MB na rod) se tím uvolní.
+      const canvas = document.createElement('canvas')
+      canvas.width = im.w; canvas.height = im.h
+      canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(im.rgba.buffer as ArrayBuffer, im.rgba.byteOffset, im.rgba.length), im.w, im.h), 0, 0)
+      pages.set(kin, { w: im.w, h: im.h, canvas, ...meta })
+    }))
     const frames = new Map<string, Rect>()
     for (const [name, f] of Object.entries(json.frames)) if (RECOLORED.test(name)) frames.set(name, f.frame)
     atlas = { ...img, frames }
@@ -56,13 +75,20 @@ const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
 export function nationPixels(frame: string, nation: NationId): { w: number; h: number; data: Uint8ClampedArray } | null {
   const f = atlas?.frames.get(frame), def = NATIONS[nation]
   if (!atlas || !f || !def) return null
-  const light = rgb(def.color), dark = rgb(def.colorDark)
-  const fur = kinFur(nation), furL = fur ? rgb(fur[0]) : light, furD = fur ? rgb(fur[1]) : dark
   const out = new Uint8ClampedArray(f.w * f.h * 4), src = atlas.rgba
   for (let y = 0; y < f.h; y++) {
     const s = ((f.y + y) * atlas.w + f.x) * 4
     out.set(src.subarray(s, s + f.w * 4), y * f.w * 4)
   }
+  recolour(out, nation)
+  return { w: f.w, h: f.h, data: out }
+}
+
+/** Nahradí zástupné barvy v pixelech (RGBA) barvami rodu. */
+function recolour(out: Uint8Array | Uint8ClampedArray, nation: NationId): void {
+  const def = NATIONS[nation]
+  const light = rgb(def.color), dark = rgb(def.colorDark)
+  const fur = kinFur(nation), furL = fur ? rgb(fur[0]) : light, furD = fur ? rgb(fur[1]) : dark
   for (let i = 0; i < out.length; i += 4) {
     if (out[i + 3] !== 255) continue
     const r = out[i], g = out[i + 1], b = out[i + 2]
@@ -70,7 +96,6 @@ export function nationPixels(frame: string, nation: NationId): { w: number; h: n
       : r === 0 ? (g === FUR[1] && b === FUR[2] ? furL : g === FUR_DARK[1] && b === FUR_DARK[2] ? furD : null) : null
     if (to) { out[i] = to[0]; out[i + 1] = to[1]; out[i + 2] = to[2] }
   }
-  return { w: f.w, h: f.h, data: out }
 }
 
 /** Adresa (data URL) snímku v barvách rodu; vyrobí se jednou a pamatuje se. */
@@ -107,7 +132,7 @@ const KIN_UNIT = /^u_b(aur|khar|thal|sylv|tark|zahi|morv|lume|barb|free)/
 /** Obrázek sídla velikosti 1–3 v barvách rodu. */
 export const cityIconUrl = (size: number, nation: NationId): string => {
   const k = cityBase(size, nation)
-  return nationIconUrl(fineIcons && atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k, nation)
+  return nationIconUrl(!fineIcons ? k : atlas?.frames.has(`h4_${k}`) ? `h4_${k}` : atlas?.frames.has(`h2_${k}`) ? `h2_${k}` : k, nation)
 }
 /** Základní snímek sídla: každý rod (i krysáci a svobodné kmeny) staví po svém (`kcity_<rod>_<n>`). */
 export const cityBase = (size: number, nation: string): string => `kcity_${nation}_${size}`
@@ -118,12 +143,21 @@ export function addNationFrames(textures: Phaser.Textures.TextureManager, key: s
   const tex = textures.get(key)
   const nations = Object.keys(NATIONS) as NationId[]
   const todo: { name: string; frame: string; nation: NationId; r: Rect }[] = []
+  // Klipy z kostí: stránka každého rodu je další zdroj textury, snímky `<snímek>_<rod>` a popis klipů do `customData.kosti`.
+  for (const [kin, p] of pages) {
+    const names = Object.keys(p.frames)
+    if (!names.length || tex.has(`${names[0]}_${kin}`)) continue
+    const si = tex.source.push(new Phaser.Textures.TextureSource(tex, p.canvas)) - 1
+    for (const n of names) { const r = p.frames[n]; tex.add(`${n}_${kin}`, si, r.x, r.y, r.w, r.h) }
+    const data = tex.customData as { kosti?: Record<string, unknown> }
+    Object.assign(data.kosti ??= {}, p.kosti)
+  }
   let x = PAD, y = PAD, rowH = 0
   for (const nation of nations) for (const [frame, f] of atlas.frames) {
     const name = `${frame}_${nation}`
     if (tex.has(name)) continue
     // Sídlo druhu se kreslí jen v barvách toho druhu; pro ostatní rody by textura zbytečně narostla přes limit karty.
-    const kc = /^(?:h2_)?w?kcity_([a-z]+)_/.exec(frame)
+    const kc = /^(?:h[24]_)?w?kcity_([a-z]+)_/.exec(frame)
     if (kc && kc[1] !== nation) continue
     // Jednotky rodu jen v jeho barvách; obecné zvíře (`u_b<typ>`) jen pro ty, kdo vlastní podobu nemají (krysáci, svobodné kmeny).
     const ku = KIN_UNIT.exec(frame)

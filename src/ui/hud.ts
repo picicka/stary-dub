@@ -44,7 +44,7 @@ import { isWild, knownOaks, oakAt, oakCity, oakCost, oakGrown, oakKnown, oakLeft
 import { OAK, TRADE, shownBuildings, upgradeBases, techCol, TECH_COLS } from '../game/data.ts'
 import * as help from './help.ts'
 import * as settings from './settings.ts'
-import { ART, setGemini } from '../view/artMode.ts'
+import { ART, GEMINI, setGemini } from '../view/artMode.ts'
 import { buildLabel, buildUrl } from '../build.ts'
 
 /** Složka s obrázky rozhraní včetně základní adresy webu. */
@@ -54,6 +54,7 @@ export let UI = `${import.meta.env.BASE_URL}assets/ui/`
 export function setUiFine(on: boolean): void {
   UI = `${import.meta.env.BASE_URL}${on ? `${ART}ui2` : 'assets/ui'}/`
   setFineIcons(on)
+  document.body.classList.toggle('painted', on && GEMINI) // malované ikony se zmenšují hladce (style.css)
 }
 export const NB = ' '
 /** Česká typografie: pevná mezera za jednopísmennými předložkami a spojkami a mezi číslem a jednotkou. */
@@ -488,7 +489,7 @@ export class Hud {
       case 'quit': this.confirm('Odejít do hlavního menu?', !app.net ? 'Hra je průběžně ukládána, můžete v ní později pokračovat.' : app.net.role === 'host' ? 'Hru po síti tím přerušíte všem. Zůstane uložená: až zvolíte Pokračovat, místnost se otevře znovu a spoluhráči se vrátí stejným kódem.' : 'Ze hry odejdete. Dokud ji hostitel má otevřenou, můžete se z hlavního menu vrátit na své místo.', 'Odejít', () => app.quitToMenu()); break
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
-      case 'kresba': sfx('click'); setGemini(arg === '1'); break
+      case 'kresba': sfx('click'); setGemini(arg === '1' || arg === '4' ? arg : '0'); break
       case 'gfx': {
         const fine = arg === '1'
         if (fine === app.scene.fine) break
@@ -1726,7 +1727,7 @@ export class Hud {
 
   // ------------------------------------------------------------ popisky na mapě
 
-  cameraMoved(): void { this.positionLabels(); this.drawMini(); this.placeArrow() }
+  cameraMoved(): void { this.positionLabels(false); this.drawMini(false); this.placeArrow() }
 
   /** Vybraná jednotka dostala ránu: číslo i pruh zdraví v jejím panelu se upraví hned. */
   unitHit(hp: number): void {
@@ -1869,15 +1870,20 @@ export class Hud {
     this.positionLabels()
   }
 
-  private positionLabels(): void {
+  /** `scan` = znovu zjistit, kde u sídel stojí jednotky; při posunu záběru se to nemění a stačí jen přepočítat polohu. */
+  private positionLabels(scan = true): void {
     const s = this.s
     const sc = this.app.scene
     for (const [id, el] of this.cityLabels) {
       const c = s.cities.find(o => o.id === id)
       if (!c) continue
       const [wx, wy] = hexCenter(c.x, c.y)
-      const [x, y] = sc.worldToScreen(wx, wy, 13)
+      const near = (dy: number): boolean => s.units.some(u => u.y === c.y + dy && sc.showsUnit(u.id) && Math.abs(hexCenter(u.x, u.y)[0] - wx) < 20)
+      if (scan) el.dataset.below = near(1) ? '1' : ''
+      // Jmenovka sedí u paty sídla na jeho vlastním poli, takže pole pod ním nezakrývá; nad jednotkou o řádek níž jen zprůsvitní.
+      const [x, y] = sc.worldToScreen(wx, wy, 6)
       el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`
+      el.style.opacity = el.dataset.below ? '0.7' : ''
       el.style.fontSize = sc.zoom <= 1 ? '12px' : sc.zoom === 2 ? '14px' : '16px'
     }
     for (const [i, el] of this.campLabels) {
@@ -2022,13 +2028,21 @@ export class Hud {
   /** Velikost jednoho pole na minimapě v bodech plátna. */
   private get miniCell(): number { return this.app.inGame ? Math.max(3, Math.min(5, Math.floor(204 / this.s.W))) : 5 }
 
-  private drawMini(): void {
+  private miniBase?: HTMLCanvasElement
+  /** `fresh` = překreslit i podklad mapky; při posunu záběru se jen obtáhne nový výřez přes uložený podklad. */
+  private drawMini(fresh = true): void {
     if (!this.app.inGame) return
-    const s = this.s
     const g = this.mini.getContext('2d')!
     const cw = this.miniCell, ch = cw
-    g.fillStyle = '#0b1020'; g.fillRect(0, 0, this.mini.width, this.mini.height)
-    this.paintMap(g, cw)
+    let base = this.miniBase
+    if (fresh || !base || base.width !== this.mini.width || base.height !== this.mini.height) {
+      base = this.miniBase ??= document.createElement('canvas')
+      base.width = this.mini.width; base.height = this.mini.height
+      const bg = base.getContext('2d')!
+      bg.fillStyle = '#0b1020'; bg.fillRect(0, 0, base.width, base.height)
+      this.paintMap(bg, cw)
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(base, 0, 0)
     // záběr je v leporelu lichoběžník a otáčí se s deskou, proto čtyři rohy místo obdélníku
     g.strokeStyle = '#fff'; g.lineWidth = 1
     g.beginPath()

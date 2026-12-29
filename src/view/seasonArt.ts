@@ -11,7 +11,7 @@ import { NATIONS } from '../game/data.ts'
 
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter'
 
-const SIZE = 2048, PAD = 1
+const SIZE = 4096, PAD = 1 // 4096: jemné snímky `h4_…` jsou 4× větší; co se nevejde, zůstane v letní podobě
 interface Sheet { tex: Phaser.Textures.CanvasTexture; x: number; y: number; row: number; dirty: boolean; miss: Set<string> }
 const sheets = new Map<string, Sheet>()
 
@@ -38,7 +38,7 @@ const GLOW = 150
 /** Jak se má snímek v daném období změnit; null = zůstává letní. */
 function recipe(frame: string, season: SeasonId): string | null {
   if (season === 'summer') return null
-  const n = frame.replace(/^h2_/, '')
+  const n = frame.replace(/^h[24]_/, '')
   // Ručně kreslené zimní podoby (holé listnáče, zimní sídla, pole, ohrady, suroviny, hory) se už nepřebarvují.
   if (/^(trh?_r2?b|wkcity_)|_winter(_\d)?$|^fh?_mountain_\d+_s$/.test(n)) return null
   if (/^trh?_r/.test(n)) return season === 'winter' ? 'rime' : season === 'autumn' ? (/_r2/.test(n) ? 'red' : 'amber') : (/_r2/.test(n) ? 'bloomW' : 'bloomP')
@@ -72,8 +72,8 @@ function recipe(frame: string, season: SeasonId): string | null {
   return null
 }
 
-/** Přebarví pixely jednoho snímku (RGBA) podle receptu. `hd` = snímek ve dvojnásobném rozlišení. */
-function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: boolean, keep: number[]): void {
+/** Přebarví pixely jednoho snímku (RGBA) podle receptu. `q` = kolikrát je snímek jemnější než hrubá kresba. */
+function paint(d: Uint8ClampedArray, w: number, h: number, how: string, q: number, keep: number[]): void {
   const at = (x: number, y: number): number => (y * w + x) * 4
   const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && d[at(x, y) + 3] === 255
   const lum = (i: number): number => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11
@@ -81,7 +81,6 @@ function paint(d: Uint8ClampedArray, w: number, h: number, how: string, hd: bool
   const green = (i: number): boolean => d[i + 1] > d[i] + 10 && d[i + 1] > d[i + 2] + 10
   const set = (i: number, c: RGB): void => { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2] }
   const mix = (i: number, c: RGB, t: number): void => { d[i] += (c[0] - d[i]) * t; d[i + 1] += (c[1] - d[i + 1]) * t; d[i + 2] += (c[2] - d[i + 2]) * t }
-  const q = hd ? 2 : 1
   // Kde na obrázek „nasněží“: pixel, nad kterým je (přes nejvýš obrys) už jen vzduch.
   const depth = new Uint8Array(w * h)
   const capM = how === 'capM' || how === 'capMw'
@@ -220,7 +219,7 @@ function add(sc: Phaser.Scene, s: Sheet, atlas: string, frame: string, how: stri
   ctx.clearRect(s.x, s.y, w, h)
   ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, s.x, s.y, w, h)
   const img = ctx.getImageData(s.x, s.y, w, h)
-  paint(img.data, w, h, how, /^(h2_|trh_|riverh_|fh_|ih_|rh_)/.test(frame), nationColors(frame))
+  paint(img.data, w, h, how, frame.startsWith('h4_') ? 2 * ((src.customData as { h4?: number }).h4 ?? 2) : /^(h2_|trh_|riverh_|fh_|ih_|rh_)/.test(frame) ? 2 : 1, nationColors(frame))
   ctx.putImageData(img, s.x, s.y)
   s.tex.add(frame, 0, s.x, s.y, w, h)
   s.x += w + PAD; s.row = Math.max(s.row, h); s.dirty = true
@@ -239,7 +238,7 @@ export function seasonKey(sc: Phaser.Scene, atlas: string, season: SeasonId | nu
   if (s.tex.has(frame)) return s.tex.key
   if (s.miss.has(frame)) return atlas
   if (!add(sc, s, atlas, frame, how)) { s.miss.add(frame); return atlas }
-  for (const twin of [`${frame}_w`, frame.replace(/^((?:h2_)?w?k?city_(?:[a-z]+_)?\dh?)_/, '$1_f_')]) if (twin !== frame && !s.tex.has(twin)) add(sc, s, atlas, twin, how)
+  for (const twin of [`${frame}_w`, frame.replace(/^((?:h[24]_)?w?k?city_(?:[a-z]+_)?\dh?)_/, '$1_f_')]) if (twin !== frame && !s.tex.has(twin)) add(sc, s, atlas, twin, how)
   return s.tex.key
 }
 

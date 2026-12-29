@@ -80,7 +80,7 @@ function tint(col: number, r: number, g: number, b: number, t: number): number {
 /** Roční období zvířecího světa, podle kterého se krajina přebarví (null = běžná podoba). */
 export type GroundSeason = 'spring' | 'summer' | 'autumn' | 'winter' | null
 
-export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: GroundSeason = null): { ground: ImageData; shore: ImageData[]; sea: ImageData; light: ImageData; depth: ImageData } {
+export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: GroundSeason = null, Q = 1): { ground: ImageData; shore: ImageData[]; sea: ImageData; light: ImageData; depth: ImageData } {
   // Rozměry ve světových pixelech (w1, h1) a v bodech povrchu (cw, ch).
   const w1 = s.W * TILE_W + 16, h1 = s.H * ROW_H + 8
   const cw = w1 * S, ch = h1 * S
@@ -304,7 +304,10 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   }
 
   // 3. Příboj: pěna se ve čtyřech snímcích přelévá k písku a zpět, za ní řídké vlnky a průsvitná mělčina.
-  //    Kreslí se v hustotě 1 (stejné pixely jako animovaná voda pod ním), z jemné mapy si bere každý S-tý bod.
+  //    Kreslí se v hustotě Q: 1 (stejné pixely jako hrubá animovaná voda pod ním), v malované grafice S. Souřadnice šumu
+  //    a vzdálenosti zůstávají ve světových bodech (X, Y), takže příboj i led vypadají stejně, jen mají jemnější hrany.
+  const wq = w1 * Q, hq = h1 * Q, TQ = S / Q
+  const fineQ = (px: number, py: number): number => Math.min(ch - 1, Math.floor(py * TQ + TQ / 2)) * cw + Math.min(cw - 1, Math.floor(px * TQ + TQ / 2))
   const fine = (px: number, py: number): number => (py * S + (S >> 1)) * cw + px * S + (S >> 1)
   const shore: ImageData[] = []
   /** Směs dvou barev (ABGR), `t` = podíl druhé. */
@@ -314,10 +317,10 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
   const ICE = [c('#eef4fc'), c('#b4cde6'), c('#9dbbda'), c('#89a9cd'), c('#6485b0')]
   const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, y]) => [x, y] as [number, number])
   for (let f = 0; f < 4; f++) {
-    const fi = new ImageData(w1, h1), fo = new Uint32Array(fi.data.buffer)
+    const fi = new ImageData(wq, hq), fo = new Uint32Array(fi.data.buffer)
     const off = [0, 0.7, 1.4, 0.7][f]
-    for (let py = 0; py < h1; py++) for (let px = 0; px < w1; px++) {
-      const src = fine(px, py), at = py * w1 + px
+    for (let qy = 0; qy < hq; qy++) for (let qx = 0; qx < wq; qx++) {
+      const src = fineQ(qx, qy), at = qy * wq + qx, px = qx / Q, py = qy / Q
       if (kindMap[src] !== WATER) continue
       const d = toLand[src] / S
       if (season === 'winter') {
@@ -327,9 +330,9 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
         let toSea = 99, toIce = 99
         for (const r of [2, 4, 6]) {
           for (const [ox, oy] of RING) {
-            const x = Math.round(px + ox * r), y = Math.round(py + oy * r)
-            if (x < 0 || y < 0 || x >= w1 || y >= h1) continue
-            const o = hexAt[fine(x, y)]
+            const x = Math.round((px + ox * r) * Q), y = Math.round((py + oy * r) * Q)
+            if (x < 0 || y < 0 || x >= wq || y >= hq) continue
+            const o = hexAt[fineQ(x, y)]
             if (o < 0 || tileKind[o] !== WATER) continue
             if (s.tiles[o].t === 'coast') toIce = Math.min(toIce, r); else toSea = Math.min(toSea, r)
           }
@@ -360,7 +363,7 @@ export function paintGround(s: GameState, deep: Uint8Array, S = 1, season: Groun
       else if (ks > 0.17) fo[at] = mix(FOAM, z, ks >= 0.5 ? 0.66 : 0.33)
       else if (kf >= 0.83) fo[at] = FOAM
       else if (kf > 0.17) fo[at] = ((FOAM & 0x00ffffff) | ((kf >= 0.5 ? 0xb0 : 0x58) << 24)) >>> 0
-      else if (d < 3.6 + off + wv && (px + (py >> 1) * 3 + f) % 5 < 2 && hash01(px >> 1, py, 71) < 0.6) fo[at] = RIPPLE
+      else if (d < 3.6 + off + wv && (Math.floor(px) + (Math.floor(py) >> 1) * 3 + f) % 5 < 2 && hash01(Math.floor(px) >> 1, Math.floor(py), 71) < 0.6) fo[at] = RIPPLE
       else if (d < 5 + wv * 1.6) fo[at] = SHALLOW
     }
     shore.push(fi)

@@ -3,7 +3,7 @@ import type { Hud } from './hud.ts'
 import { isMusicOn, isMuted, musicVolume, nowPlaying, playback, sfxVolume, trackList } from '../audio.ts'
 import { NB, esc, ic, tip } from './hud.ts'
 import { NATIONS } from '../game/data.ts'
-import { GEMINI, GEMINI_DEV } from '../view/artMode.ts'
+import { GEMINI, GEMINI_4X, GEMINI_DEV } from '../view/artMode.ts'
 
 /** Přepínač, který ukazuje stav (Zapnuto / Vypnuto), ne akci: polohou jezdce, barvou i slovem. */
 function sw(action: string, on: boolean, tipText = ''): string {
@@ -24,7 +24,8 @@ function displayGroup(h: Hud, inGame: boolean): string {
       <button class="${sc.fine ? 'on' : ''}" aria-pressed="${sc.fine}" data-a="gfx" data-v="1"${tip('Více pixelů|Jemná grafika: vše ve dvojnásobném rozlišení, měkké světlo a stíny, plynulá hloubka moře. Na displeji s dvojnásobnou hustotou se kreslí v jeho plném rozlišení.')}>Jemná</button></div>`)}
     ${!GEMINI_DEV ? '' : row('Kresba', GEMINI ? 'Pokus: postavy, sídla, divy a portréty z Gemini. Jen v jemné grafice.' : 'Vlastní kresba hry.', `<div class="seg">
       <button class="${GEMINI ? '' : 'on'}" aria-pressed="${!GEMINI}" data-a="kresba" data-v="0"${tip('Naše kresba|Vlastní pixel art hry.')}>Naše</button>
-      <button class="${GEMINI ? 'on' : ''}" aria-pressed="${GEMINI}" data-a="kresba" data-v="1"${tip('Kresba z Gemini|Pokusná sada: postavy osmi rolí každého rodu, největší sídla, divy a portréty vůdců nakreslené v Gemini. Ostatní zůstává naše. Projeví se jen v jemné grafice; přepnutí načte hru znovu, rozehraná hra zůstane uložená.')}>Gemini</button>
+      <button class="${GEMINI && !GEMINI_4X ? 'on' : ''}" aria-pressed="${GEMINI && !GEMINI_4X}" data-a="kresba" data-v="1"${tip('Kresba z Gemini|Pokusná sada: postavy osmi rolí každého rodu, největší sídla, divy a portréty vůdců nakreslené v Gemini. Ostatní zůstává naše. Projeví se jen v jemné grafice; přepnutí načte hru znovu, rozehraná hra zůstane uložená.')}>Pokus 2×</button>
+      <button class="${GEMINI_4X ? 'on' : ''}" aria-pressed="${GEMINI_4X}" data-a="kresba" data-v="4"${tip('Pokusná kresba, křečci 4×|Stejná pokusná sada, jen křečci jsou zmenšení méně: čtyřnásobná jemnost, skoro hladká malba. Velký atlas, jen k porovnání; přepnutí načte hru znovu.')}>Pokus 4×</button>
     </div>`)}
     ${row('Mřížka', 'Orámování polí na mapě.', sw('grid', sc.grid, 'Mřížka|Tenké orámování všech polí mapy. Pomáhá odhadnout vzdálenosti a to, které pole je které, když hranice terénu nesedí přesně na hexy.'))}
     ${row('Výnosy polí', 'Ikony jídla, výroby a žaludů na mapě.', sw('yields', sc.yields, 'Výnosy polí (V)|Na každém prozkoumaném poli tolik ikon jídla, výroby a žaludů, kolik pole dává vašemu rodu – včetně vylepšení, řeky, ročního období a výzkumu. Pole pod sídlem se nezobrazuje.'))}

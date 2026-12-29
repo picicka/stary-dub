@@ -19,7 +19,7 @@ const KIN_UNITS: Partial<Record<NationId, Partial<Record<UnitId, string>>>> = {
   // Lišky: psovité šelmy – čenich jim patří; lest a les.
   sylv: { settler: 'Poutníci', worker: 'Hrabáči', trader: 'Handlíř', scout: 'Čenich', warrior: 'Rafan', spearman: 'Ostnáč', hunter: 'Stopař', crossbow: 'Vrhač žaludů', horseman: 'Úskočník', swordsman: 'Drápník', manatarms: 'Pancéřník', knight: 'Rudochvost', catapult: 'Šiškomet', trebuchet: 'Žhavomet', ram: 'Podpalovač', galley: 'Kánoe', trireme: 'Válečná kánoe' },
   // Vlci: smečka, tesáky, pláň.
-  tark: { settler: 'Kočovníci', worker: 'Hrabáči', trader: 'Soumar', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Hřivnáč', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
+  tark: { settler: 'Kočovníci', worker: 'Hrabáči', trader: 'Soumar', scout: 'Čenich', warrior: 'Tesák', spearman: 'Ostnohřbet', archer: 'Vrhač kostí', crossbow: 'Kostěný střelec', raider: 'Štvanec', swordsman: 'Trhač', manatarms: 'Ocelozub', knight: 'Stepní vichr', catapult: 'Kostěný prak', trebuchet: 'Lebkomet', ram: 'Kládonoš', galley: 'Kožený člun', trireme: 'Dlouhý člun' },
   // Křečci: líce, zrní, spižírny.
   zahi: { settler: 'Spižírníci', worker: 'Zrnaři', trader: 'Hokynář', scout: 'Čmuchal', warrior: 'Lícník', spearman: 'Osinář', camel: 'Lícní střelec', crossbow: 'Ořechomet', horseman: 'Kolař', swordsman: 'Hryzal', manatarms: 'Slupkáč', knight: 'Zlatolíc', catapult: 'Ořechový prak', trebuchet: 'Kaštanomet', ram: 'Válec', galley: 'Skořápka', trireme: 'Tykev' },
   // Medvědi: tlapy, med, skály.

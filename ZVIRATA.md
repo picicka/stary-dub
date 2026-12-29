@@ -102,7 +102,7 @@ Každý druh říká jednotkám po svém (`KIN_UNITS` v `src/game/world.ts`). H
 | Jezevci | Hloubiči | Kutáči | Slídil | Drápáč | Trnáč | Vrhač hrud | Vrhač kamení | Dusal | Drápník | Krunýřník | Pruhatec |
 | Vydry | Přeplavci | Rákosníci | Proudař | Oblázkář | Mušlonoš | Vrhač mušlí | Harpunář | Kluzák | Ostrozub | Lasturník | Vírník |
 | Lišky | Poutníci | Hrabáči | Čenich | Rafan | Ostnáč | Stopař | Vrhač žaludů | Úskočník | Drápník | Pancéřník | Rudochvost |
-| Vlci | Kočovníci | Hrabáči | Čenich | Tesák | Ostnohřbet | Vrhač kostí | Kostěný střelec | Štvanec | Trhač | Hřivnáč | Stepní vichr |
+| Vlci | Kočovníci | Hrabáči | Čenich | Tesák | Ostnohřbet | Vrhač kostí | Kostěný střelec | Štvanec | Trhač | Ocelozub | Stepní vichr |
 | Křečci | Spižírníci | Zrnaři | Čmuchal | Lícník | Osinář | Lícní střelec | Ořechomet | Kolař | Hryzal | Slupkáč | Zlatolíc |
 | Medvědi | Brtníci | Kamenáři | Větřil | Tlapáč | Kůlonoš | Balvanář | Skalomet | Dupák | Drtič | Skalák | Hromotluk |
 | Sovy | Hnízdiči | Větvičkáři | Bystrozrak | Strážce svitků | Zobáč | Brkostřel | Noční střelec | Střemhlav | Spár | Výr | Noční lovec |
