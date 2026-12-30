@@ -1,28 +1,69 @@
-# Starý dub
+<p align="center">
+  <img src="public/og.png" alt="Starý dub – hexová tahová strategie v prohlížeči" width="100%">
+</p>
 
-Hexová tahová 4× strategie v pixel artu, která běží v prohlížeči. Lidé z kraje odešli a osm zvířecích rodů se pře o Starý dub uprostřed hvozdu. Originální hra s vlastními pravidly, rody i grafikou.
+<h1 align="center">Starý dub</h1>
 
-Hra vznikla 6. 12. 2026 odbočením ze Starého trůnu (repozitář `stary-trun`), který měl lidský i zvířecí svět. Tady zůstal jen zvířecí; pravidla mají stejné jádro, ale vlastní pravidla rodů a roční období platí vždy. Vnitřní id (`aur`, `warrior`, `aqueduct`…) zůstala ze Starého trůnu; jména a texty jsou zvířecí přímo v kódu a převodní tabulka id je v `TAHAK.md`.
+<p align="center">
+  <b>Lidé z kraje odešli. Osm zvířecích rodů se pře o hvozd – a o strom, jehož žaludy dostřelí kamkoli.</b>
+</p>
 
-## Co ve hře je
+<p align="center">
+  <a href="https://picicka.github.io/stary-dub/"><b>▶ Hrát v prohlížeči</b></a>
+</p>
 
-- Šest scénářů: ručně navržené Údolí Starého trůnu, Souostroví Sedmi větrů a Velká řeka (každý ve třech velikostech podle počtu národů), Souboj v průsmyku pro dva, Trůnní město (místo ruin stojí opevněné město staré říše; kdo ho dobude a udrží, vyhrává) a náhodná Neznámá země s volbou krajiny, velikosti a kódu mapy.
-- Osm rodů (bobři, jezevci, vydry, lišky, vlci, křečci, medvědi, sovy), každý s vlastností, vlastním pravidlem, kterým hraje jinak, jednotkou a stavbou; ve hře 2–8 rodů, které vedou lidé nebo počítač, a krysí tlupy včetně krysích vorů.
-- Roční období: na jaře rozvodněné řeky, na podzim sklizeň, v zimě led na pobřeží a méně jídla; medvědi celou zimu spí.
-- Soupeři vedení počítačem mají šest povah (výbojný, stavitel, rozpínavý, učenec, vypočítavý, obránce); každý rod má svou.
-- Hra až pro 8 hráčů u jednoho počítače: táhne se po řadě, mezi tahy mapu zakryje opona; volná místa vede počítač.
-- Hra po síti bez herního serveru: jeden hráč otevře místnost, ostatní se připojí kódem nebo odkazem a prohlížeče se spojí napřímo (WebRTC). Hráč, kterému vypadne spojení, se vrátí na své místo; je-li zrovna na tahu, může hostitel jeho národ předat počítači, který ho vede až do návratu; hostitel může pokračovat i v uložené hře. Hráči, kteří se ve hře ještě nepotkali, táhnou zároveň; kdo se potká, od dalšího tahu se s tím druhým střídá (dá se vypnout). V místnosti si hráč může změnit jméno a potvrdit, že je připraven; spuštění zůstává na hostiteli. Hostitel může na volná místa přidat soupeře vedené počítačem a vybrat jim národ. Hráči si píšou v chatu a mohou na sebe zazvonit; kdo ukončil tah dřív než ostatní, může se k němu vrátit.
-- Města s frontou výroby a koupí za zlato přímo ze seznamu staveb; hranice rostou za kulturu pole po poli a obdělává se každé zabrané pole.
-- Dělníci s volbou vylepšení (farma, nebo trhová ves; pila, nebo vymýcení lesa), cesty a mosty, spojení měst, loviště na moři, plenění a opravy.
-- 36 technologií v sedmi stupních a opakovatelná Správa říše; šestnáct tradic ve čtyřech větvích.
-- Lodě a nalodění, povyšování jednotek, spojování stejných jednotek v šik a voj.
-- Diplomacie: válka a mír, obchod se surovinami, spojenectví.
-- Dvě cesty k vítězství: dobytí (většina cizích sídel držená 5 tahů), nebo nejvyšší skóre po posledním tahu.
-- Projekt Starý dub: na konci výzkumu rod zasadí obří dub, jehož žaludy odpalují nepohyblivé praky přes celou mapu. Zásah bere sídlům obyvatele, malá sídla ničí a kraj zarůstá houštím; strom jde pokácet.
-- Trojí havěť: krysáci z brlohů plení a útočí, veverky jen kradou žaludy u sídel – kdo veverku chytí, dostane její lup – a labutě, na kterých havěť připlouvá z moře, žerou jídlo ze břehu, dokud je někdo nezabije. Sovy loví hlodavce a jsou proti oběma o polovinu silnější.
-- Česky, s návodem, encyklopedií (jednotky, stavby, výzkum, rody, pole, pravidla, klávesy), bublinovou nápovědou, automatickým ukládáním, zvuky a hudbou.
+Starý dub je hexová tahová strategie, která běží celá v prohlížeči: bez instalace, bez účtu, bez serveru. Zakládáš sídla, obděláváš pole, zkoumáš, obchoduješ, válčíš – jen místo králů a legií vedeš bobry, lišky nebo sovy. Hra je česky, s vlastními pravidly, kresbou i hudbou.
 
-## Spuštění
+![Liščí kraj v létě: sídla, divy hvozdu a hlídky na stezce](docs/readme/mapa.jpg)
+
+## Proč si zahrát
+
+- **Osm rodů, osm způsobů hry.** Bobři stavějí hráze, jezevci se přesouvají chodbami pod zemí, vydry plavou bez voru, lišky v lese nejsou vidět, vlci sílí ve smečce, křečkům nesou úroky zásoby, medvědi jsou obři, kteří prospí zimu, a sovy létají. Každý rod má vlastnost, vlastní pravidlo, jednotku, stavbu i vlastní jména pro všechno, co staví.
+- **Rok, který se počítá.** Na jaře se rozvodní řeky, léto je čas tažení, na podzim se sklízí a v zimě zamrzá pobřeží a dochází jídlo. Každý rod prožívá rok po svém.
+- **Projekt Starý dub.** Na konci výzkumu zasadíš sazenici a krmíš ji vědou. Až dospěje, žaludové praky dostřelí přes celou mapu: zásah bere sídlům obyvatele, malá sídla ničí a kraj zarůstá houštím. Sazenice je tajemství – a kdo se o ní dozví, přijde ji pokácet.
+- **Šestnáct divů hvozdu.** Každý smí na světě stát jen jednou a stojí na vlastním poli mapy. Je to závod: kdo dostaví první, má div.
+- **Soupeři s povahou.** Výbojný, stavitel, rozpínavý, učenec, vypočítavý, obránce – každý rod vedený počítačem hraje podle své povahy, na čtyřech obtížnostech.
+- **Živý hvozd.** Krysí tlupy plení z brlohů a připlouvají na labutích, veverky kradou žaludy a svobodné kmeny drobných zvířat si můžeš naklonit, nebo podrobit.
+- **Hra pro víc lidí.** Až osm hráčů u jednoho počítače, nebo po síti: jeden otevře místnost, ostatní se připojí kódem či odkazem a prohlížeče se spojí napřímo. Kdo se ještě nepotkal, táhne zároveň s ostatními; komu vypadne spojení, vrátí se na své místo.
+
+## Jak to vypadá
+
+Mapu si můžeš naklonit a otáčet jako leporelo – s figurkami, které stojí, a stíny od lampy:
+
+![Pohled Leporelo: nakloněná mapa se stojícími figurkami](docs/readme/leporelo.jpg)
+
+| Sídlo a jeho výroba | Strom technologií |
+| --- | --- |
+| ![Okno sídla s frontou výroby a obdělávanými poli](docs/readme/sidlo.jpg) | ![Strom technologií s heurékami](docs/readme/vyzkum.jpg) |
+
+Malovaná kresba všech rodů s pohybem (chůze, útok, návrat i pád) je výchozí; v Nastavení jde přepnout na čtyřnásobnou jemnost nebo na původní pixel art.
+
+## Co všechno ve hře je
+
+- Šest scénářů: Údolí Starého dubu, Souostroví Sedmi větrů, Velká řeka, Souboj v průsmyku pro dva, Dubová tvrz a náhodná Neznámá země. K tomu výuka o 19 lekcích, která tě provede od prvního sídla po první boj.
+- Sídla s frontou výroby a koupí za žaludy, hranice rostoucí za kulturu, hrabáči, stezky, mosty a obchodní stezky mezi sídly.
+- Strom výzkumu s heurékami, šestnáct tradic ve čtyřech větvích, pět věků.
+- Boj se střelci, obléhacími stroji a palisádami, lodě, povyšování jednotek a jejich spojování v šik a voj.
+- Diplomacie: válka a mír, směna surovin, spojenectví.
+- Vítězství dobytím – třeba i rozstřílením žaludy Starého dubu –, nebo nejvyšším skóre po posledním tahu. Hra má čtyři délky od 100 do 300 tahů.
+- Encyklopedie přímo ve hře (klávesa K), bublinová nápověda, rádce, automatické ukládání do prohlížeče i ukládání do souboru.
+- Ovládání myší, klávesnicí i prstem na tabletu.
+
+![Encyklopedie: rody a jejich pravidla](docs/readme/rody.jpg)
+
+## Chci vědět víc
+
+| Soubor | Co v něm je |
+| --- | --- |
+| [TAHAK.md](TAHAK.md) | Jádro pravidel na pár stránkách: sídla, boj, roční období, pravidla rodů, cesty k vítězství a slovník vnitřních id. |
+| [ZVIRATA.md](ZVIRATA.md) | Návrh zvířecího světa: příběh, rody a proč hrají tak, jak hrají. |
+| [ROADMAP.md](ROADMAP.md) | Co se chystá, co zbývá doladit a co ještě nikdo nevyzkoušel. |
+| [NAPADY.md](NAPADY.md) | Deník vývoje: nápady, zamítnuté varianty a výsledky měření vyváženosti. |
+| [civ6-inspirace.md](civ6-inspirace.md) | Přehled mechanik Civilization VI a poučení z nich pro návrh vlastní hry. |
+
+Úplné znění pravidel je v encyklopedii ve hře.
+
+## Pro vývojáře
 
 Je potřeba Node.js 24 nebo novější.
 
@@ -31,45 +72,48 @@ npm install
 npm run dev
 ```
 
-Pak otevřete adresu, kterou Vite vypíše.
-
-## Další příkazy
+Hra pak běží na `http://localhost:5173`. Každý push do větve `main` po zelených testech nasadí hru na GitHub Pages.
 
 | Příkaz | Co dělá |
 | --- | --- |
 | `npm test` | testy pravidel hry |
 | `npm run build` | kontrola typů a produkční build do `dist/` |
-| `npm run art` | přegeneruje grafiku z `art/*.px.js` (vyžaduje nástroj pxl) |
+| `npm run galerie` | galerie grafiky a animací do `shots/galerie.html` |
+| `npm run art` | přegeneruje původní pixel art z `art/*.px.js` (vyžaduje nástroj pxl) |
 | `node scripts/sim.mjs aur normal builder islands` | odehraje celou partii počítač proti počítači |
-| `node scripts/balance.mjs 8` | hromadná simulace počítač proti počítači (zde 400 partií): jak si vedou rody, povahy soupeřů a startovní místa, čím hry končí |
+| `node scripts/balance.mjs 3 --label "popis"` | hromadná simulace počítač proti počítači; běh se uloží do `mereni.db` |
+| `node scripts/mereni.mjs srovnej A B` | porovná dva uložené běhy (další dotazy v hlavičce skriptu) |
 | `node scripts/map.mjs islands` | textový náhled mapy |
-| `node scripts/net.mjs http://localhost:5173 /tmp/net` | odehraje síťovou hru ve třech panelech prohlížeče (potřebuje běžící `npm run dev`; s dalším parametrem `peer` přes skutečné WebRTC) |
-| `node scripts/simul.mjs http://localhost:5173 /tmp/simul` | odehraje síťovou hru se souběžnými tahy ve třech panelech prohlížeče (potřebuje běžící `npm run dev`) |
+| `node scripts/readme-shots.mjs` | přefotí obrázky v tomto README (potřebuje běžící `npm run dev`) |
 
-## Stavba
+Další skripty ve `scripts/` zkoušejí hru v prohlížeči (síťová hra, souběžné tahy, hra u jednoho počítače, rozhraní); použití má každý v hlavičce.
+
+### Stavba
 
 - `src/game/` – pravidla hry bez závislosti na vykreslování; jdou spustit i v Node.
-- `src/net/` – hra po síti: `session.ts` je protokol (místnost, přeposílání příkazů, kontrola shody stavu, návrat po výpadku), `transport.ts` spojení přes PeerJS, `ice.ts` si od Workeru v `worker/turn.js` (Cloudflare, nastavení ve `wrangler.toml`) vyžádá dočasný přístup k TURN serveru pro sítě, které přímé spojení nepustí (adresa s `?net=relay` ho vynutí). Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; táhne-li víc hráčů zároveň a příkazy se sejdou, hráč si stav přepočítá v hostitelově pořadí. Při neshodě pošle hostitel svůj stav. Seznámení prohlížečů jde přes veřejný server PeerJS, hra sama už teče napřímo. Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče (na zkoušení).
-- `src/view/MapScene.ts` – mapa v Phaseru 4.
-- `src/ui/hud.ts` – rozhraní v HTML nad plátnem.
+- `src/net/` – hra po síti přes PeerJS (WebRTC). Všichni hráči provádějí stejné příkazy nad stejným stavem v pořadí, které určuje hostitel; při neshodě pošle hostitel svůj stav. Pro sítě, které přímé spojení nepustí, vydává dočasný přístup k TURN serveru Worker ve `worker/` (Cloudflare, `wrangler.toml`). Adresa s `?net=local` nahradí síť spojením mezi panely jednoho prohlížeče.
+- `src/view/` – mapa v Phaseru 4, animace jednotek z kostí, pohled Leporelo.
+- `src/ui/` – rozhraní v HTML nad plátnem.
 - `art/` – zdroje pixel artu, výstup je v `public/assets/`.
 
-Složka `.claude/skills/` obsahuje pomocné návody z kolekce [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pod licencí Apache-2.0 (viz `LICENSE` a `NOTICE` tamtéž).
+Vnitřní id (`aur`, `warrior`, `aqueduct`…) pocházejí ze Starého trůnu, ze kterého hra 6. 12. 2026 odbočila; převodní tabulka je v [TAHAK.md](TAHAK.md).
 
-## MCP server pro vývoj
+### MCP server: hru může hrát agent
 
-`scripts/mcp.mjs` zpřístupňuje pravidla hry přes protokol MCP, takže agent (například Claude Code) může hru přímo hrát a zkoušet bez jednorázových skriptů. Hráčům se tím nic nemění, do sestavené hry se nedostane.
+`scripts/mcp.mjs` zpřístupňuje pravidla hry přes protokol MCP, takže agent (například Claude Code) může hru přímo hrát a zkoušet. Claude Code si server načte ze souboru `.mcp.json` v kořeni projektu. Do sestavené hry se nedostane.
 
-Claude Code si server načte sám ze souboru `.mcp.json` v kořeni projektu (při prvním spuštění se zeptá na povolení). Nástroje:
+- `new_game`, `save`, `load` – založení partie a její uložení do souboru;
+- `state`, `city`, `unit`, `tile`, `map` – přehled partie, podrobnosti sídla, jednotky a pole, textová mapa;
+- `command` – libovolný příkaz hry (stejné příkazy jako rozhraní, viz `src/game/commands.ts`);
+- `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče;
+- `screenshot` – snímek partie tak, jak ji vykreslí hra.
 
-- `new_game`, `save`, `load` – založení partie (rod podle id národa, obtížnost, mapa, semínko, počet národů) a její uložení do souboru;
-- `state`, `city`, `unit`, `tile`, `map` – přehled partie (včetně toho, co čeká na rozhodnutí, čekajících povýšení, cen přezbrojení a koupě a polí bez vylepšení), podrobnosti města a jednotky včetně možností, pole s nabídkou prací a textová mapa;
-- `command` – libovolný příkaz hry za hráče 0 (stejné příkazy jako rozhraní, viz `src/game/commands.ts`); ve výsledku jsou události, nové zprávy a okna, která by hra hráči otevřela (události, první setkání);
-- `end_turn` – konec tahu, i mnohokrát za sebou a s počítačem místo hráče; dokud něco čeká na rozhodnutí, tah se neukončí (`force` to obejde);
-- `screenshot` – snímek partie tak, jak ji vykreslí hra; potřebuje běžící `npm run dev`.
-
-**Divák:** na adrese vývojového serveru s `?divak` (např. `http://localhost:5173/?divak`) hra ukazuje partii, kterou agent právě hraje, a přehrává jeho příkazy i tahy soupeřů s animací. Server ji po každém příkazu zapisuje do `.divak/partie.json` (mimo git); stačí tam i holá partie uložená nástrojem `save`, pohyby se pak odhadnou porovnáním s minulým stavem. Divák nic neovládá a svou uloženou hru v prohlížeči si nepřepíše.
+Na adrese vývojového serveru s `?divak` hra ukazuje partii, kterou agent právě hraje, a přehrává jeho příkazy i tahy soupeřů s animací.
 
 ### Diagnostika potíží od hráčů
 
-V menu hry je okno **Diagnostika**: hráč v něm zapne ladicí záznam a stáhne balíček (`stary-dub-diagnostika-tahN.json`) s uloženou partií, záznamem, označením sestavení a nastavením zobrazení. Balíček načte nástroj `load` stejně jako běžnou uloženou hru; záznam z něj uloží vedle do souboru `.log.txt`. Partie pak pokračuje od tahu, kdy ji hráč stáhl, takže se chyba dá zopakovat a prozkoumat.
+V menu hry je okno **Diagnostika**: hráč v něm stáhne balíček s uloženou partií, ladicím záznamem, označením sestavení a nastavením zobrazení. Balíček načte nástroj `load` stejně jako běžnou uloženou hru, takže se chyba dá zopakovat od tahu, kdy ji hráč stáhl.
+
+### Převzaté části
+
+Složka `.claude/skills/` obsahuje pomocné návody z kolekce [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pod licencí Apache-2.0 (viz `LICENSE` a `NOTICE` tamtéž).

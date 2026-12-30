@@ -508,14 +508,15 @@ test('Zkouška Starého dubu nezačne porážkou: když předehraná partie skon
     assert.ok(!s.over, 'hra běží')
     assert.ok(s.players[0].alive)
     assert.equal(oakOf(s, 0)?.stage, OAK.stages, 'hráč má dospělý strom')
-    assert.equal(slingsOf(s, 0).length, 2, 'a dva praky')
+    // Zkouška zaručuje dva; třetí si počítač mohl v předehrané partii postavit sám.
+    assert.ok(slingsOf(s, 0).length >= 2, 'a aspoň dva praky')
   }
   // Rod, který si strom v předehrané partii zasadil sám, dostane dospělý strom a praky stejně.
   for (const slot of [1, 2]) {
     const s = createGame('lume', 'normal', 'oak', undefined, slot)
     assert.ok(!s.over && s.players[0].alive)
     assert.equal(oakOf(s, 0)?.stage, OAK.stages)
-    assert.equal(slingsOf(s, 0).length, 2)
+    assert.ok(slingsOf(s, 0).length >= 2)
   }
 })
 

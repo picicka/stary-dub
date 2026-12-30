@@ -2,7 +2,7 @@
 import { marvelSites } from '../game/marvel.ts'
 import Phaser from 'phaser'
 import { ART, GEMINI } from './artMode.ts'
-import { NATIONS, TERRAIN, UNITS } from '../game/data.ts'
+import { NATIONS, TERRAIN, UNITS, type UnitId } from '../game/data.ts'
 
 import { ROW_H, TILE_W, hexCenter, hexDist, neighborXY, pixelToHex } from '../game/hex.ts'
 
@@ -13,7 +13,7 @@ import { barbId, type GameEvent, type GameState, type Unit } from '../game/types
 import { elegy, sfx } from '../audio.ts'
 
 import { addNationFrames, cityBase, unitBase } from './nationArt.ts'
-import { moveWalkers, playRoute, syncRoutes } from './routeArt.ts'
+import { moveWalkers, playRoute, routeWalkers, syncRoutes } from './routeArt.ts'
 import { siteScore } from '../game/ai.ts'
 import { routeYield, yieldText } from '../game/trade.ts'
 import { kinUnitName } from '../game/world.ts'
@@ -81,6 +81,54 @@ export class MapScene extends Phaser.Scene {
   private borders: Phaser.GameObjects.Image[] = []
   private borderSig = ''
   private units = new Map<number, UnitView>()
+  /** Kdo naposled zasáhl kterou jednotku (druh útočníka): podle něj se vybírá drsná smrt. */
+  private killers = new Map<number, UnitId>()
+  /** Ostatky padlých: leží na poli pár tahů a blednou. Jen pohled, neukládají se. */
+  private corpses: { im: Phaser.GameObjects.Image; turn: number }[] = []
+  /** Snímky drsné smrti jednotky (okamžik a ostatky), nebo null: chybí kresba, nebo je v Nastavení vypnutá. */
+  private gore(v: UnitView, id: number, x: number, y: number): { key: string; m: string; o: string } | null {
+    const k = boneClips.bonesOf(this, v), key = k ? `smrt_${k.nation}` : ''
+    if (!k || !this.textures.exists(key)) return null
+    const s = this.host.state, tex = this.textures.get(key), by = this.killers.get(id), d = by ? UNITS[by] : undefined
+    const mix = (a: string) => [...a].sort(() => Math.random() - 0.5).join('')
+    // Druhy: A rozpůlen, B sťat, C nabodnut, D šípy, E balvan, F díra od kůlu, G ušlapán, H ohlodán; na vodě I utopen, J štika, K rozpůlen, L šípy.
+    const first = isOpenWater(s, s.tiles[idx(s, x, y)]) ? (!d ? 'IJ' : d.ranged ? 'LI' : 'KJ')
+      : !d || !by ? 'H' : d.ranged ? (d.siege ? (by === 'ballista' ? 'F' : 'E') : 'D') : d.mounted || by === 'ram' ? 'G' : /spear|hoplite|pike/.test(by) ? 'C' : /sword|axe|warrior|manatarms|templar/.test(by) ? 'AB' : 'H'
+    const rest = isOpenWater(s, s.tiles[idx(s, x, y)]) ? 'IJKL' : 'ABCDEFGH'
+    for (const c of mix(first) + mix(rest)) { const m = `${k.set.src}_${c}_m`, o = `${k.set.src}_${c}_o`; if (tex.has(m) && tex.has(o)) return { key, m, o } }
+    return null
+  }
+  private portraits = new Map<string, { url: string; w: number; h: number }>()
+  /** Velká podobizna jednotky pro panel: první snímek klidu z jemné kresby na mapě (data URL), nebo '' když ji jednotka nemá. */
+  portrait(id: number): string { const v = this.units.get(id); return (v && this.body(v)?.url) || '' }
+  /** Kresba jednotky v klidu oříznutá na figurku: obrázek a její rozměry na mapě (podle nich se měří i ostatky). */
+  private body(v: UnitView): { url: string; w: number; h: number } | null {
+    const k = boneClips.bonesOf(this, v), c = k && k.set.clips.klid
+    if (!k || !c) return null
+    const key = v.spr.texture.key, frame = `u_b${k.set.src}h_k${c.f[0]}_${k.nation}`
+    let url = this.portraits.get(frame)
+    if (url === undefined) {
+      url = { url: '', w: 0, h: 0 }
+      const f = this.textures.exists(key) && this.textures.get(key).has(frame) ? this.textures.getFrame(key, frame) : null
+      const cv = document.createElement('canvas'), g = cv.getContext('2d')
+      if (f && g && f.cutWidth && f.cutHeight) {
+        cv.width = f.cutWidth; cv.height = f.cutHeight
+        g.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, 0, 0, f.cutWidth, f.cutHeight)
+        // Rám klipu má kolem figurky místo na rozmach: podobizna se ořízne na kresbu.
+        const d = g.getImageData(0, 0, cv.width, cv.height).data
+        let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1
+        for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+        if (x1 >= x0) {
+          const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1
+          out.getContext('2d')!.drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height)
+          const z = 0.5 / (k.set.d ?? 1)
+          url = { url: out.toDataURL(), w: out.width * z, h: out.height * z }
+        }
+      }
+      this.portraits.set(frame, url)
+    }
+    return url.w ? url : null
+  }
   /** Je jednotka na mapě nakreslená (hráč ji vidí)? */
   showsUnit(id: number): boolean { return this.units.get(id)?.c.visible ?? false }
   /** Jednotky, které při posledním zobrazení patřily hráči (jejich smrt se ohlásí výrazněji). */
@@ -457,6 +505,27 @@ export class MapScene extends Phaser.Scene {
     const w = this.host.state.W, rows = this.tileDyn.length / w
     const cam = this.cameras.main, hh = (cam.width * Math.abs(sn) + cam.height * Math.abs(cs)) / 2 / cam.zoom // kamera přesahuje obrazovku a může být otočená
     const y0 = Math.max(0, Math.floor((view.centerY - hh) / ROW_H) - 2), y1 = Math.min(rows, Math.ceil((view.centerY + hh) / ROW_H) + 2)
+    const up = (o: Phaser.GameObjects.Image, i: number, y: number, plain: boolean): void => {
+      this.stoodArt.push([o, o.x, o.y, o.scaleY, o.rotation, o.depth, o.alpha])
+      // pata: střed nejnižších neprůhledných bodů kresby – odtud se věc zvedá, otáčí i vrhá stín
+      const base = this.baseOf(o)
+      const bx = o.x + o.displayWidth * ((o.flipX ? 1 - base.x : base.x) - o.originX), by = o.y + o.displayHeight * (base.y - o.originY)
+      // na otočené desce věc drží vůči svému poli stejné místo na obrazovce (jinak by ujela na vzdálený okraj pole a popisky by neseděly)
+      const tcx = (i - y * w) * 32 + (y & 1) * 16 + 16, tcy = y * ROW_H + 16, [px, py2] = this.panBy(bx - tcx, by - tcy), fx = tcx + px, fy = tcy + py2
+      const sv = this.srcOf(fx, fy)[1], s = rise(sv)
+      this.cast(o, fx, fy, o.scaleX, o.scaleY, turn ? 19990 : y * 10 + 2.6)
+      // strom nebo hora těsně před figurkou zprůhlední, ať ji nezakryje
+      if (feet.length && /^trh?_|(^|_)fh?_mountain/.test(o.frame.name)) {
+        const ox = fx * cs - fy * sn, oy = fx * sn + fy * cs
+        for (let k = 0; k < feet.length; k += 2) if (Math.abs(ox - feet[k]) < 13 && oy - feet[k + 1] > 1 && oy - feet[k + 1] < 30) { o.setAlpha(o.alpha * (1 - 0.65 * t)); break }
+      }
+      const rx = o.x - bx, ry = (o.y - by) * s
+      o.setPosition(fx + rx * cs + ry * sn, fy - rx * sn + ry * cs)
+      o.scaleY *= s
+      o.rotation -= turn
+      if (turn) o.depth = front(sv, o.depth - y * 10)
+      this.edge(o, o.x, o.y, o.scaleX, o.scaleY, o.rotation, o.originX, o.originY, o.depth - 0.01, plain || /^trh?_|(^|_)fh?_mountain/.test(o.frame.name) ? 0 : t) // stromy, hory a kopce stojí v hustých shlucích, s okrajem by splývaly v šum
+    }
     for (let y = y0; y < y1; y++) {
       for (let i = y * w; i < (y + 1) * w; i++) for (const list of [this.tileStatic[i], this.tileDyn[i]]) for (const o of (list ?? []) as Phaser.GameObjects.Image[]) {
         if (o.depth >= D_FOG || !o.visible || !o.frame) continue
@@ -468,27 +537,11 @@ export class MapScene extends Phaser.Scene {
           o.setTexture(`lep_hill${hill[1]}_${hill[2]}${hill[3] ?? ''}`).setDepth(y * 10 + 3)
         }
         if (o.depth < y * 10 + 3 || /^anh?_(fish|ripple)/.test(o.frame.name)) continue // ryby a kruhy leží na hladině
-        this.stoodArt.push([o, o.x, o.y, o.scaleY, o.rotation, o.depth, o.alpha])
-        // pata: střed nejnižších neprůhledných bodů kresby – odtud se věc zvedá, otáčí i vrhá stín
-        const base = this.baseOf(o)
-        const bx = o.x + o.displayWidth * ((o.flipX ? 1 - base.x : base.x) - o.originX), by = o.y + o.displayHeight * (base.y - o.originY)
-        // na otočené desce věc drží vůči svému poli stejné místo na obrazovce (jinak by ujela na vzdálený okraj pole a popisky by neseděly)
-        const tcx = (i - y * w) * 32 + (y & 1) * 16 + 16, tcy = y * ROW_H + 16, [px, py2] = this.panBy(bx - tcx, by - tcy), fx = tcx + px, fy = tcy + py2
-        const sv = this.srcOf(fx, fy)[1], s = rise(sv)
-        this.cast(o, fx, fy, o.scaleX, o.scaleY, turn ? 19990 : y * 10 + 2.6)
-        // strom nebo hora těsně před figurkou zprůhlední, ať ji nezakryje
-        if (feet.length && /^trh?_|(^|_)fh?_mountain/.test(o.frame.name)) {
-          const ox = fx * cs - fy * sn, oy = fx * sn + fy * cs
-          for (let k = 0; k < feet.length; k += 2) if (Math.abs(ox - feet[k]) < 13 && oy - feet[k + 1] > 1 && oy - feet[k + 1] < 30) { o.setAlpha(o.alpha * (1 - 0.65 * t)); break }
-        }
-        const rx = o.x - bx, ry = (o.y - by) * s
-        o.setPosition(fx + rx * cs + ry * sn, fy - rx * sn + ry * cs)
-        o.scaleY *= s
-        o.rotation -= turn
-        if (turn) o.depth = front(sv, o.depth - y * 10)
-        this.edge(o, o.x, o.y, o.scaleX, o.scaleY, o.rotation, o.originX, o.originY, o.depth - 0.01, hill || /^trh?_|(^|_)fh?_mountain/.test(o.frame.name) ? 0 : t) // stromy, hory a kopce stojí v hustých shlucích, s okrajem by splývaly v šum
+        up(o, i, y, !!hill)
       }
     }
+    // Kupci na obchodních stezkách jsou figurky jako ostatní: zvednou se od paty na poli, po kterém právě jdou.
+    for (const o of routeWalkers(this)) if (o.visible && o.frame) { const [hx, hy] = pixelToHex(o.x, o.y + 6); if (hy >= 0 && hy < rows && hx >= 0 && hx < w) up(o, hy * w + hx, hy, false) }
   }
   /** V leporelu mlha neprozkoumaných polí nesmí přetékat přes hranu desky na stůl: krajní obláčky se oříznou podle desky. */
   private fogCropped = false
@@ -879,7 +932,14 @@ export class MapScene extends Phaser.Scene {
       this.zoomAcc = 0
       this.zoomBy(dir, p)
     })
-    this.scale.on('resize', () => { this.clampCamera(); this.host?.onCameraMove() })
+    // Střed záběru leží ve světě na scroll + půlka kamery, takže by se změnou okna ujel o půlku rozdílu (po zmenšení okna
+    // na půlku až mimo mapu); scroll se proto posune proti tomu a střed zůstane na místě.
+    this.scale.on('resize', (_g: unknown, base: Phaser.Structs.Size, _d: unknown, pw: number, ph: number) => {
+      const cam = this.cameras.main
+      this.fitCamera() // kameru s přesahem (leporelo) Phaser sám nezvětší a `clampCamera` by počítal se starou šířkou
+      cam.setScroll(cam.scrollX - (base.width - pw) / 2, cam.scrollY - (base.height - ph) / 2)
+      this.clampCamera(); this.host?.onCameraMove()
+    })
     this.ready = true
     this.events.emit('ready')
   }
@@ -888,7 +948,8 @@ export class MapScene extends Phaser.Scene {
 
   zoomBy(dir: number, p?: Phaser.Input.Pointer): void {
     const cam = this.cameras.main
-    const z = Phaser.Math.Clamp(this.z + dir, 1, 5)
+    // Na velkém monitoru jde přiblížit víc (pole má při největším přiblížení zabrat zhruba stejný díl okna jako na běžném).
+    const z = Phaser.Math.Clamp(this.z + dir, 1, Math.max(5, Math.ceil(window.innerWidth / 420)))
     if (z === this.z) return
     const [wx, wy] = p ? this.worldOf(p) : [cam.midPoint.x, cam.midPoint.y]
     const px = p ? p.x : this.scale.width / 2, py = p ? p.y : this.scale.height / 2
@@ -1052,6 +1113,8 @@ export class MapScene extends Phaser.Scene {
     for (const f of this.fog) f?.destroy()
     for (const f of this.dim) f?.destroy()
     for (const b of this.borders) b.destroy()
+    for (const c of this.corpses) c.im.destroy()
+    this.corpses = []; this.killers.clear()
     for (const u of this.units.values()) this.dropView(u)
     this.clearMarks()
     const n = this.host.state.W * this.host.state.H
@@ -1502,6 +1565,12 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Jemná podoba obrázku převedená z hotového (`h2_<jméno>`, viz art/hd2.px.js), pokud je jemná grafika zapnutá a existuje. */
+  /**
+   * Hloubka obrysů pole (hranice rodů, dosah, cíle, výběr): leží na zemi. Jsou nad krajinou řady nad sebou, která do pole
+   * přesahuje, ale pod všemi figurkami – i pod těmi o řadu výš, kterým by jinak horní hrana pole vedla přes nohy.
+   */
+  private gd(py: number): number { return Math.max(2.96, (py / ROW_H) * 10 - 6.05) }
+
   hd(frame: string): string {
     const t = this.textures.get(A)
     // pokusná kresba má překryvy (odznaky, značky, rámečky polí) i v jemnosti klipů z kostí (`h4_…`, scripts/gemini-atlas.mjs)
@@ -1560,6 +1629,8 @@ export class MapScene extends Phaser.Scene {
   syncAll(): void {
     if (!this.ready || !this.host?.state) return
     const s = this.host.state
+    // Ostatky padlých leží tři tahy a blednou.
+    this.corpses = this.corpses.filter(c => { const age = s.turn - c.turn; if (age < 0 || age >= 3) { c.im.destroy(); return false } c.im.setAlpha(1 - age * 0.3); return true })
     const me = s.players[this.host.me]
     this.wonderTile = this.findWonderTile()
     this.marvelTiles.clear()
@@ -1623,7 +1694,7 @@ export class MapScene extends Phaser.Scene {
         const [nx, ny] = neighborXY(x, y, dir)
         const o = inMap(s, nx, ny) ? s.tiles[idx(s, nx, ny)].owner : -1
         if (o === t.owner) continue
-        this.borders.push(this.pic(px, py, A, `border_${dir}`).setOrigin(0, 0).setTint(t.t === 'coast' || t.t === 'ocean' ? seaBorder(col) : col).setAlpha(0.9).setDepth(y * 10 + 2))
+        this.borders.push(this.pic(px, py, A, `border_${dir}`).setOrigin(0, 0).setTint(t.t === 'coast' || t.t === 'ocean' ? seaBorder(col) : col).setAlpha(0.7).setDepth(this.gd(py) - 0.01))
       }
     }
   }
@@ -2080,10 +2151,10 @@ export class MapScene extends Phaser.Scene {
     if (!r) return
     const put = (i: number, frame: string, tint: number, alpha: number) => {
       const [, y, px, py] = this.tilePos(i)
-      this.reachMarks.push(this.pic(px, py, A, frame).setOrigin(0, 0).setTint(tint).setAlpha(alpha).setDepth(y * 10 + 5))
+      this.reachMarks.push(this.pic(px, py, A, frame).setOrigin(0, 0).setTint(tint).setAlpha(alpha).setDepth(this.gd(py)))
     }
     for (const i of r.move) put(i, 'hex_move', own ? 0xbfe8ff : 0xff7a2a, own ? 0.6 : 0.9)
-    for (const i of r.fire) put(i, 'hex_worked', 0xff5a4a, 0.45)
+    for (const i of r.fire) put(i, 'hex_worked', 0xff5a4a, 0.35)
   }
 
   clearMarks(): void {
@@ -2106,14 +2177,14 @@ export class MapScene extends Phaser.Scene {
     this.selId = u?.id ?? -1
     this.clearMarks()
     if (!u) { this.selRing.setVisible(false); return }
-    this.selRing.setVisible(true).setPosition(u.x * TILE_W + (u.y & 1) * 16, u.y * ROW_H)
+    this.selRing.setVisible(true).setPosition(u.x * TILE_W + (u.y & 1) * 16, u.y * ROW_H).setDepth(this.gd(u.y * ROW_H) + 0.01)
     for (const i of reach) {
       const [, y, px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xbfe8ff).setAlpha(0.75).setDepth(y * 10 + 5))
+      this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xbfe8ff).setAlpha(0.75).setDepth(this.gd(py)))
     }
     for (const i of targets) {
       const [, y, px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setDepth(y * 10 + 9))
+      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setAlpha(0.6).setDepth(this.gd(py)))
     }
   }
 
@@ -2121,7 +2192,7 @@ export class MapScene extends Phaser.Scene {
   showTargets(targets: number[]): void {
     for (const i of targets) {
       const [, y, px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setDepth(y * 10 + 9))
+      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setAlpha(0.6).setDepth(this.gd(py)))
     }
   }
 
@@ -2129,13 +2200,13 @@ export class MapScene extends Phaser.Scene {
   showCharge(targets: number[]): void {
     for (const i of targets) {
       const [, y, px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setTint(0xffb35e).setAlpha(0.8).setDepth(y * 10 + 9))
+      this.marks.push(this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setTint(0xffb35e).setAlpha(0.5).setDepth(this.gd(py)))
     }
   }
 
   showCityRing(x: number, y: number): void {
     this.clearMarks()
-    this.selRing.setVisible(true).setPosition(x * TILE_W + (y & 1) * 16, y * ROW_H)
+    this.selRing.setVisible(true).setPosition(x * TILE_W + (y & 1) * 16, y * ROW_H).setDepth(this.gd(y * ROW_H) + 0.01)
   }
 
   showPath(path: [number, number][], reachNow: (i: number) => boolean): void {
@@ -2155,7 +2226,7 @@ export class MapScene extends Phaser.Scene {
     for (const m of this.aimMarks) m.destroy()
     this.aimMarks = tiles.map((i, k) => {
       const [, y, px, py] = this.tilePos(i)
-      return this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setDepth(y * 10 + 9).setAlpha(k ? 0.55 : 1).setTint(k ? 0xffb35e : 0xffffff)
+      return this.pic(px, py, A, 'hex_attack').setOrigin(0, 0).setDepth(this.gd(py)).setAlpha(k ? 0.4 : 0.6).setTint(k ? 0xffb35e : 0xffffff)
     })
   }
 
@@ -2207,12 +2278,12 @@ export class MapScene extends Phaser.Scene {
   showBorder(options: number[], next: number): void {
     for (const i of options) {
       const [, y, px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xb872ea).setAlpha(0.6).setDepth(y * 10 + 5))
-      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xb872ea).setAlpha(0.9).setDepth(D_FOG - 13))
+      this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xb872ea).setAlpha(0.6).setDepth(this.gd(py)))
+      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xb872ea).setAlpha(0.7).setDepth(this.gd(py) - 0.01))
     }
     if (next >= 0) {
       const [, , px, py] = this.tilePos(next)
-      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xd9a3ff).setDepth(D_FOG - 12))
+      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xd9a3ff).setDepth(this.gd(py)))
     }
   }
 
@@ -2225,7 +2296,7 @@ export class MapScene extends Phaser.Scene {
       const [, y, px, py] = this.tilePos(i)
       if (tiles.includes(i)) {
         // Obdělávané pole: výrazný zlatý rám a hlava obyvatele.
-        this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xffd23a).setDepth(D_FOG - 12))
+        this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(0xffd23a).setDepth(this.gd(py)))
         this.marks.push(this.pic(px, py, A, head).setOrigin(0, 0).setDepth(D_FOG - 11))
       } else {
         this.marks.push(this.pic(px, py, A, 'hex_mask').setOrigin(0, 0).setTint(0x0a1024).setAlpha(0.38).setDepth(y * 10 + 5))
@@ -2262,7 +2333,7 @@ export class MapScene extends Phaser.Scene {
     for (const { i, job } of jobs) {
       const [, y, px, py] = this.tilePos(i)
       const top = i === best
-      if (top) this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xe8ecf5).setAlpha(0.7).setDepth(y * 10 + 5))
+      if (top) this.marks.push(this.pic(px, py, A, 'hex_move').setOrigin(0, 0).setTint(0xe8ecf5).setAlpha(0.7).setDepth(this.gd(py)))
       const imp = this.host.state.tiles[i].imp
       this.ghost(job === 'repair' ? (imp ? `i_${imp}` : 'road_c') : `i_${job}`, px + 16, py + 13, top ? 0.5 : 0.36, top, top ? 0.95 : 0.5)
     }
@@ -2273,7 +2344,7 @@ export class MapScene extends Phaser.Scene {
     for (const { i, best } of sites) {
       if (best) this.tipIcon(i)
       const [, , px, py] = this.tilePos(i)
-      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(best ? 0xffffff : 0xcfd5e2).setAlpha(best ? 1 : 0.7).setDepth(D_FOG - 12))
+      this.marks.push(this.pic(px, py, A, 'hex_worked').setOrigin(0, 0).setTint(best ? 0xffffff : 0xcfd5e2).setAlpha(best ? 1 : 0.7).setDepth(this.gd(py)))
       this.ghost(`kcity_${nation}_1`, px + 16, py + 8, best ? 0.6 : 0.45)
     }
   }
@@ -2295,6 +2366,15 @@ export class MapScene extends Phaser.Scene {
     const sp = this.add.sprite(x, y, A, hd ? `h2_${frame}` : frame).setDepth(D_FOG - 5).setScale(hd ? scale * 0.5 : scale).setAlpha(scale < 1 ? 0.7 : 1)
     sp.play(hd ? `${key}h` : key)
     sp.once('animationcomplete', () => sp.destroy())
+  }
+
+  /** Cákance: `n` kapek vyletí obloukem z bodu a dopadnou kolem. */
+  private splat(x: number, y: number, colors: number[], n: number): void {
+    for (let i = 0; i < n; i++) {
+      const dx = (Math.random() - 0.5) * 26, up = 5 + Math.random() * 11, r = this.add.rectangle(x, y, 1 + (i % 2), 1 + (i % 3 === 0 ? 1 : 0), colors[i % colors.length]).setDepth(D_FOG - 5)
+      this.tweens.add({ targets: r, x: x + dx, duration: 420, ease: 'Linear' })
+      this.tweens.add({ targets: r, y: y - up, duration: 160, ease: 'Quad.easeOut', onComplete: () => this.tweens.add({ targets: r, y: y + FEET - 2 + Math.random() * 5, duration: 260, ease: 'Quad.easeIn', onComplete: () => this.tweens.add({ targets: r, alpha: 0, delay: 500, duration: 300, onComplete: () => r.destroy() }) }) })
+    }
   }
 
   floater?: (wx: number, wy: number, text: string, color: string) => void
@@ -2367,6 +2447,7 @@ export class MapScene extends Phaser.Scene {
             await this.tween({ targets: v.c, x: cx, y: cy - 2, duration: dur, ease: first && end ? 'Sine.easeInOut' : first ? 'Sine.easeIn' : end ? 'Sine.easeOut' : 'Linear' })
           }
         } else if (ev.e === 'attack') {
+          if (ev.target !== undefined) { const by = ev.kind ?? this.host.state.units.find(u => u.id === ev.unit)?.type; if (by) this.killers.set(ev.target, by) }
           // Viditelnost se počítá ze stavu po tahu: padla-li hráčova jednotka, pole už nevidí. Proto stačí i to,
           // že na cílovém poli ještě stojí zobrazená jednotka (hráčova vlastní nebo ta, kterou před tahem viděl).
           // Útok na hráče (jeho jednotku nebo sídlo) se ukáže vždy, i když pole po tahu už nevidí, a v plné délce:
@@ -2446,6 +2527,7 @@ export class MapScene extends Phaser.Scene {
           this.floater?.(tx, ty - 16, `−${ev.n} obyvatel`, '#ff6b5e')
           await this.wait(420 * sp)
         } else if (ev.e === 'cityShot') {
+          if (ev.target !== undefined) this.killers.set(ev.target, 'archer')
           if (!this.seen(ev.to[0], ev.to[1]) && !this.shownAt(ev.to[0], ev.to[1])) continue
           const [fx, fy] = hexCenter(ev.from[0], ev.from[1])
           const [tx, ty] = hexCenter(ev.to[0], ev.to[1])
@@ -2463,6 +2545,7 @@ export class MapScene extends Phaser.Scene {
           // Jednotka, kterou hráč před tahem viděl (vlastní vždy), padne viditelně – i když pole po její smrti zmizelo v mlze.
           if (v.c.visible) {
             const mine = this.mineView.has(ev.unit)
+            let g: ReturnType<MapScene['gore']> = null
             if (mine && !this.inView(ev.x, ev.y, 6)) { this.centerOn(ev.x, ev.y); await this.wait(260) }
             if (!ev.leave) sfx('die')
             v.bar.setVisible(false); v.barBg.setVisible(false)
@@ -2473,6 +2556,29 @@ export class MapScene extends Phaser.Scene {
               const dir = v.spr.flipX ? -1 : 1
               await this.tween({ targets: v.c, y: v.c.y - 4, duration: 90, ease: 'Quad.easeOut' })
               await this.tween({ targets: v.c, x: v.c.x + 14 * dir, y: v.c.y + 4, alpha: 0, duration: 340, ease: 'Quad.easeIn' })
+            } else if ((g = this.gore(v, ev.unit, ev.x, ev.y))) {
+              // Drsná smrt: malovaný okamžik smrti místo figurky, po chvíli ostatky, které na poli zůstanou ležet.
+              // Nic nepřeroste živou figurku: okamžik smí být o něco vyšší (výskok, krev), ostatky o něco širší (louže).
+              const b = this.body(v), fm = this.textures.getFrame(g.key, g.m), fo = this.textures.getFrame(g.key, g.o)
+              const sm = b ? Math.min(0.5, b.w * 1.3 / fm.width, b.h * 1.15 / fm.height) : 0.5, so = b ? Math.min(0.5, b.w * 1.15 / fo.width, b.h * 1.1 / fo.height) : 0.5
+              const c = v.c, at = this.add.image(0, FEET, g.key, g.m).setOrigin(0.5, 1).setScale(sm * 0.6).setFlipX(v.spr.flipX)
+              for (const o of c.list as unknown as Phaser.GameObjects.Components.Visible[]) o.setVisible?.(false)
+              c.add(at)
+              this.cameras.main.shake(mine ? 160 : 90, 0.004)
+              // Zásah: figurka vyskočí, splácne se a chvěje; od ní cáká krev (na vodě voda).
+              const wet = isOpenWater(this.host.state, this.host.state.tiles[idx(this.host.state, ev.x, ev.y)])
+              this.splat(c.x, c.y, wet ? [0x6fc3e8, 0xbfe6f7] : [0xc8141e, 0x8a0d14], 16)
+              await this.tween({ targets: at, scaleX: sm * 0.88, scaleY: sm * 1.2, duration: 90, ease: 'Quad.easeOut' })
+              await this.tween({ targets: at, scaleX: sm, scaleY: sm, duration: 160, ease: 'Back.easeOut' })
+              this.tweens.add({ targets: at, x: 0.7, duration: 45, yoyo: true, repeat: 20 })
+              if (mine) this.floater?.(c.x, c.y - 22, 'padl', '#ff6b5e')
+              await this.wait(mine ? 950 : 700)
+              this.tweens.killTweensOf(at)
+              // Ostatky žuchnou na zem a louže se pod nimi rozlije.
+              this.splat(c.x, c.y + 4, wet ? [0x6fc3e8, 0xbfe6f7] : [0xc8141e, 0x8a0d14], 8)
+              const im = this.add.image(c.x, c.y + FEET, g.key, g.o).setOrigin(0.5, 0.8).setScale(so * 0.6, so * 1.32).setFlipX(v.spr.flipX).setDepth(ev.y * 10 + 7.9)
+              this.tweens.add({ targets: im, scaleX: so, scaleY: so, duration: 260, ease: 'Bounce.easeOut' })
+              this.corpses.push({ im, turn: this.host.state.turn })
             } else {
               // Zásah zčervená, jednotka se skácí na bok, chvíli leží a rozplyne se v prachu. Smrt se nezrychluje ani v rychlém přehrávání tahu soupeřů.
               const dir = v.spr.flipX ? 1 : -1
@@ -2493,6 +2599,7 @@ export class MapScene extends Phaser.Scene {
               await this.tween({ targets: v.c, alpha: 0, duration: 320, ease: 'Quad.easeIn' })
             }
           }
+          this.killers.delete(ev.unit)
           this.dropView(v)
         } else if (ev.e === 'settle') {
           // Krysák z brlohu odchází za palisády nového svobodného kmene: dojde k městu a zmizí v něm (nepadá).

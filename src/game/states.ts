@@ -99,7 +99,7 @@ function foundState(s: GameState, i: number): StateCity {
   guard.sort((a, b) => UNITS[b].str - UNITS[a].str)
   guard.length = Math.min(guard.length, GUARD_MAX)
   const t = s.tiles[i]
-  t.special = null; t.forest = false; t.imp = null
+  t.special = null; t.forest = false; t.imp = null; delete t.make; delete t.made
   const names = NATIONS.free.cities, taken = new Set(s.cities.map(c => c.name))
   const born = s.mission.states ?? 0
   const name = names.find(n => !taken.has(n)) ?? `${names[born % names.length]} II`

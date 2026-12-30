@@ -15,6 +15,9 @@ export interface Tile {
   variant: number
   /** Zvláštní místo: trosky lidské vsi, krysí brloh, nebo poustevna (`hut`), která prvního příchozího obdaruje. */
   special: 'ruins' | 'camp' | 'hut' | null
+  /** Dílna krysího brlohu: rozpracovaná jednotka a kolik výroby už na ni padlo. */
+  make?: UnitId
+  made?: number
   road?: boolean
   /** Vylepšení je vypleněné: na poli zůstává, ale nefunguje, dokud ho hrabáči neopraví. */
   ruin?: boolean

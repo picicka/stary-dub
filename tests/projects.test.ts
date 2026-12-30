@@ -43,6 +43,7 @@ test('projekty: stavba projekt vystřídá a po jejím dokončení se k němu m�
   assert.equal(exec(s, 0, { t: 'build', city: c.id, item: MONUMENT }).ok, true)
   assert.deepEqual(c.build, MONUMENT, 'staví se totem')
   assert.deepEqual(c.queue, [WEALTH], 'projekt čeká na konci fronty')
+  c.pop = 4 // bojová jednotka bere sídlu obyvatele
   exec(s, 0, { t: 'build', city: c.id, item: { kind: 'unit', id: 'warrior' } })
   assert.deepEqual(c.queue.map(q => q.kind), ['unit', 'project'], 'další položka se řadí před projekt')
   c.prod = 999

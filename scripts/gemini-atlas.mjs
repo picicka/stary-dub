@@ -305,8 +305,10 @@ for (const name of ['hex_move', 'hex_attack', 'hex_worked', 'hex_cursor_0', 'hex
   for (let Y = 0; Y < S; Y++) for (let X = 0; X < S; X++) {
     const x = (X + 0.5) / K, y = (Y + 0.5) / K, d = inset(x, y)
     if (d < 0) continue
-    out[Y * S + X] = name === 'hex_worked' ? (Math.hypot(x - 32, y - 32) > 26.5 ? 0xffffffff : 0)
-      : d < 5 ? f.px[24 * 64 + (x < 32 ? Math.floor(d) : 63 - Math.floor(d))] : feat.px[Y * S + X]
+    // Obrysy jsou zúžené na 60 % (pruhy předlohy stlačené k hraně), rám obsazeného pole je tenká linka místo plných rohů.
+    const e = Math.floor(d / 0.6)
+    out[Y * S + X] = name === 'hex_worked' ? (d < 2.4 ? 0xffffffff : 0)
+      : d < 5 ? (e < 5 ? f.px[24 * 64 + (x < 32 ? e : 63 - e)] : 0) : feat.px[Y * S + X]
   }
   fine4.push({ name: `h4_${name}`, w: S, h: S, px: out })
 }

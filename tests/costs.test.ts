@@ -88,3 +88,30 @@ test('ceny staveb: koupě za žaludy a sleva Morvanů se počítají z nové cen
   c.ruined = ['university']
   assert.ok(itemCost({ kind: 'building', id: 'university' }, p, c) < BUILDINGS.university.cost / 2)
 })
+
+test('jednotka za obyvatele (TUNE.unitPop): bere obyvatele, sídlo s jedním ji nevyrobí, při 2 jen bojové', async () => {
+  const { TUNE } = await import('../src/game/data.ts')
+  const { buyItem, canBuildUnit } = await import('../src/game/rules.ts')
+  const s = createGame('tark', 'normal')
+  const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
+  s.players[0].gold = 9999
+  const keep = { unitPop: TUNE.unitPop, unitPopBack: TUNE.unitPopBack }
+  try {
+    TUNE.unitPop = 1; TUNE.unitPopBack = 0
+    c.pop = 1
+    assert.equal(canBuildUnit(s, c, 'warrior'), false)
+    c.pop = 3
+    assert.equal(buyItem(s, c, { kind: 'unit', id: 'warrior' }), true)
+    assert.equal(c.pop, 2)
+    TUNE.unitPop = 2
+    assert.equal(buyItem(s, c, { kind: 'unit', id: 'worker' }), true)
+    assert.equal(c.pop, 2)
+    // Vracení: rozpuštění ve vlastním sídle obyvatele vrátí, bez přepínače ne.
+    const { disbandUnit, makeUnit } = await import('../src/game/rules.ts')
+    disbandUnit(s, makeUnit(s, 0, 'warrior', c.x, c.y))
+    assert.equal(c.pop, 2)
+    TUNE.unitPopBack = 1
+    disbandUnit(s, makeUnit(s, 0, 'warrior', c.x, c.y))
+    assert.equal(c.pop, 3)
+  } finally { Object.assign(TUNE, keep) }
+})

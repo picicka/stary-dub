@@ -33,13 +33,15 @@ const fit = (): void => {
   if (!game.canvas) return
   const [w, h] = area()
   const style = game.canvas.style
+  // Phaser při měřítku 1 velikost ve stylu nepřepisuje, takže by po přepnutí z jemné grafiky zůstala stará.
+  // Styl se nastavuje dřív než `resize`: Phaser si při něm plátno změří a podle toho přepočítává polohu myši;
+  // se starým stylem by ukazatel mířil vedle pole až do další změny okna.
+  const styled = style.width !== w + 'px' || style.height !== h + 'px'
+  if (styled) { style.width = w + 'px'; style.height = h + 'px' }
   if (game.scale.zoom !== 1 / scene.dpr || game.scale.width !== w * scene.dpr || game.scale.height !== h * scene.dpr) {
     game.scale.setZoom(1 / scene.dpr)
     game.scale.resize(w * scene.dpr, h * scene.dpr)
-  }
-  // Phaser při měřítku 1 velikost ve stylu nepřepisuje, takže by po přepnutí z jemné grafiky zůstala stará.
-  if (style.width !== w + 'px') style.width = w + 'px'
-  if (style.height !== h + 'px') style.height = h + 'px'
+  } else if (styled) game.scale.refresh()
 }
 window.addEventListener('resize', fit)
 window.visualViewport?.addEventListener('resize', fit)

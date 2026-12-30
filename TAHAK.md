@@ -117,7 +117,7 @@ Strom výzkumu má devět sloupců a každý předpoklad je ze sloupce těsně 
 
 ## Havěť
 
-- **Krysáci** vyrážejí z brlohů, plení pole a napadají jednotky i sídla; vypálený brloh dá 35 žaludů.
+- **Krysáci** vyrážejí z brlohů, plení pole a napadají jednotky i sídla; vypálený brloh dá 35 žaludů. Brloh jednotky vyrábí (3 / 4 / 5 / 6 výroby za tah podle obtížnosti, při poplachu a bez bojovníků dvojnásob, +10 za každé vypleněné pole) a nová jednotka v tahu zrodu netáhne. Hrabáče krysáci zajmou a ti pak brlohu přidávají výrobu pole, na kterém do 2 polí od něj stojí; osvobodí je vojsko, které na jejich pole vstoupí.
 - **Morská prasátka:** k sídlu u moře je doveze labuť (viz níže); vystoupí jedno, od 55. tahu dvě a od 85. tři (síla 9, pohyb 2). Mluví slovensky a po kliknutí něco řeknou. Labuť Sama neútočí, neplení loviště ani nepřepadá stezky – po výsadku žere jídlo ze břehu.
 - **Veverky** nebojují a nic neplení, jen kradou žaludy. Veverka (síla 3, pohyb 3, terén ji nezdrží) vyleze z lesa u sídla rodu, který má aspoň 30 žaludů; rod dostane zprávu a má jeden tah na to, aby ji chytil. Pak doběhne k sídlu a každý tah u něj ukradne desetinu pokladnice (5–25 žaludů); po dvou krádežích uteče mimo území a zmizí i s lupem.
 - Kdo veverku chytí, dostane všechno, co nese – i to, co nakradla jinde. Stačí jakákoli bojová jednotka u sídla.

@@ -7,7 +7,10 @@ import type { GameState } from '../src/game/types.ts'
 
 const game = () => createGame('aur', 'normal', 'valley', 11, 0, ['khar', 'thal'], { nations: 4, simul: true })
 const end = (s: GameState, pid: number) => { const r = exec(s, pid, { t: 'endTurn' }); drainEvents(); return r }
-const meet = (s: GameState, a: number, b: number) => { s.players[a].met.push(b); s.players[b].met.push(a) }
+// Postaví jednotku hráče `a` na dohled sídla (nebo jednotky) hráče `b`; `part` ji zase odvede domů.
+const meet = (s: GameState, a: number, b: number) => { const u = unitsOf(s, a)[0], v = unitsOf(s, b)[0]; home.set(u.id, [u.x, u.y]); u.x = v.x; u.y = v.y }
+const home = new Map<number, [number, number]>()
+const part = (s: GameState, a: number) => { const u = unitsOf(s, a)[0]; [u.x, u.y] = home.get(u.id)! }
 
 test('souběžné tahy: kdo se nepotkal, táhne zároveň; kolo končí, až skončí všichni', () => {
   const s = game()
@@ -126,4 +129,15 @@ test('souběžné tahy: odešlého hráče převezme počítač a kolo na něj n
   assert.equal(s.turn, 3)
   assert.deepEqual(actors(s), [0, 1, 2], 'po návratu hraje zase sám')
   assert.ok(s.notes.some(n => n.pid === 1 && n.text.includes('zpět')))
+})
+
+test('souběžné tahy: kdo se ztratil z dohledu, táhne od dalšího kola zase zároveň', () => {
+  const s = game()
+  meet(s, 0, 1)
+  for (const pid of [0, 1, 2]) end(s, pid)
+  assert.deepEqual(actors(s), [0, 2])
+  part(s, 0)
+  for (const pid of [0, 1, 2]) end(s, pid)
+  assert.deepEqual(actors(s), [0, 1, 2])
+  assert.ok(s.notes.some(n => n.pid === 1 && n.text.includes('zase táhnete zároveň')))
 })

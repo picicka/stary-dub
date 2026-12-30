@@ -5,7 +5,7 @@ import {
   BUILDINGS, BUILDING_IDS, DIFFICULTY, IMPROVEMENTS, PILLAGE_GOLD, NATIONS, PLAYABLE, RESOURCES, TECHS, TECH_IDS, TERRAIN, UNITS, UNIT_IDS, BRANCHES, BRANCH_IDS, branchOf,
   GAME_LENGTHS, EUREKA, UNIQUE_SCALE, NATION_BUILDING, nationBuilding, buildingName, buildingDesc, buildingIcon, type BuildingId, type Difficulty, type ImprovementId, type NationId, type TechId, type UnitId, PROJECTS } from '../game/data.ts'
 
-import { buildWhy, describeAI, recommendBuild, siteScore, techAdvice } from '../game/ai.ts'
+import { buildWhy, describeAI, lairWork, recommendBuild, siteScore, techAdvice } from '../game/ai.ts'
 
 import { attitudeWord, buyBlock, buyPrice, DEAL_TURNS, GIFT, saleBlock, salePrice, TRADABLE } from '../game/diplo.ts'
 
@@ -18,7 +18,7 @@ import { generateScenario, handSeed, mapSize, TIERS, tierOf, type Landform } fro
 import { grade, matchup, roleOf, ROLES, TARGETS, type RoleId, type Target } from '../game/roles.ts'
 import { hexCenter, hexDist } from '../game/hex.ts'
 
-import { headcount, militaryAt, swanAppetite, iceBound, warFallout, DAMAGE_SPREAD, attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, isWinter, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, jobPending, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
+import { headcount, militaryAt, swanAppetite, iceBound, warFallout, DAMAGE_SPREAD, attitudeGain, cityDefense, GARRISON_SHARE, slotOf, EMBASSY_ATT, EMBASSY_COST, VIEW_RADIUS, embassyWord, hasEmbassy, OPEN_TURNS, openBorders, isIce, CONQUEST_TURNS, WONDER_TURNS, SIEGE_UNITS, besieged, wonderCity, wonderLeft, seatCount, atWar, availableBuilds, availableTechs, borderCost, borderOptions, borderTarget, popCap, openTraditions, branchDone, buyCost, buyItemBlock, buyItemCost, canBuy, canFoundCity, cityAt, isRuined, REPAIR_COST, attackBlock, PROMO_NO_MOVES, cityWalls, cityTotal, wallMax, WALL_MELEE, WALL_RANGED, cityMaxHp, citiesOf, cityStrength, cityYields, cultureSources, freeUnits, growthNeed, hasTech, idx, cityTargets, escortBlock, escortOf, wardOf, isCivilian, isEmbarked, isNaval, isWater, isWinter, itemCost, itemName, maxMoves, sameItem, playerIncome, previewAttack, resourceVisible, score, tileYield, unitBlockReason, takesPop, disbandGain, unitStrength, unitsAt, unitsOf, UNITS_PER_SOURCE, resourceReport, unitsNeeding, traditionAdvice, techPath, foundBlock, isCoastal, traditionReady, pendingPromos, promoCount, promoChoices, techCost, eurekaShare, unitStats, unitSize, formationName, FORMATION, mergeTargets, splitBlock, tileJobs, jobInfo, jobPending, recommendJob, pillageBlock, upgradeBlock, upgradeCost, upgradeTarget, seasonOf, seasonLeft, seasonKinText, yearOf, SEASON_NAMES, SEASON_TEXT } from '../game/rules.ts'
 import { actors, canAct, clearSave, hasSave, humanSeats, readSaveFile, START_TECHS } from '../game/state.ts'
 import { cityTradeTargets, routeFree, routePath, routeSlots, routeValue, routeYield, routesOf, tradeTargets, traderHome, yieldText } from '../game/trade.ts'
 
@@ -33,7 +33,7 @@ import { isMusicOn, isMuted, playTrack, stopTrack, setMusic, setMusicMood, setMu
 import type { App, Attention } from '../app.ts'
 import type { Lens } from '../view/MapScene.ts'
 
-import { cityIconUrl, roleIconUrl, fineIconsOn, setFineIcons, unitIconUrl } from '../view/nationArt.ts'
+import { cityIconUrl, roleIconUrl, fineIconsOn, setFineIcons, setGore, unitIconUrl } from '../view/nationArt.ts'
 import { pediaHtml, PEDIA_TABS, techArtUrl, type PediaTab } from './pedia.ts'
 
 import * as diplo from './diplo.ts'
@@ -249,7 +249,7 @@ export class Hud {
   /** Rod, jehož očima encyklopedie ukazuje jednotky: každý rod je má nakreslené i pojmenované po svém. */
   private pediaKin: NationId = 'aur'
   private pediaTab: PediaTab = 'units'
-  /** Síťová hra: hráči, kteří se ještě nepotkali, táhnou zároveň. */
+  /** Síťová hra: hráči, kteří na sebe nevidí, táhnou zároveň. */
   private pickSimul = true
   private pickLand: Landform = 'continent'
   private pickSize: -1 | 0 | 1 = 0
@@ -325,6 +325,7 @@ export class Hud {
     if (d.needs) l.push(`Vyžaduje surovinu: ${RESOURCES[d.needs].name}. Každý zdroj (ložisko s vylepšením na vašem území, koupě, nebo obchodní stezka do cizího sídla, na jehož území surovina leží) uživí ${UNITS_PER_SOURCE} takové jednotky.`)
     if (d.replaces) l.push(`Rodová jednotka. Nestárne: s každým dalším věkem má o ${Math.round(UNIQUE_SCALE * 100)} % víc síly i ceny.`)
     if (d.naval) l.push('Plavidlo: staví se jen v pobřežním městě a pluje jen po vodě.')
+    if (takesPop(id)) l.push('Sídlo po dokončení přijde o\u00a01\u00a0obyvatele; musí mít aspoň\u00a02.')
     if (!d.civilian) l.push('Vojsko nad volný limit stojí 1 žalud za tah.')
     return `${d.name}|${l.join('\n')}`
   }
@@ -490,6 +491,7 @@ export class Hud {
       case 'tip-ok': this.tipOpen = false; sfx('click'); this.app.tipRead(arg); break
       case 'tip-off': app.toggleHints(false); break
       case 'kresba': sfx('click'); setGemini(arg === '1' || arg === '4' ? arg : '0'); break
+      case 'drsne': sfx('click'); setGore(arg === '1'); break
       case 'gfx': {
         const fine = arg === '1'
         if (fine === app.scene.fine) break
@@ -546,7 +548,7 @@ export class Hud {
           difficulty: this.pickDiff, scenario: this.pickScenario, max: n,
           opts: { nations: n, maxTurns: this.pickTurns, simul: this.pickSimul, map: { barbarians: this.pickBarb, ...(random ? { landform: this.pickLand, size: this.pickSize } : {}) } },
           seed: random && this.pickSeed ? Number(this.pickSeed) : undefined,
-          info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'rody' : 'rodů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy do setkání' : 'tahy po řadě'}`,
+          info: `${SCENARIOS[this.pickScenario].name} · ${n} ${n < 5 ? 'rody' : 'rodů'} · obtížnost ${DIFFICULTY[this.pickDiff].name.toLowerCase()} · ${this.pickTurns} tahů · ${this.pickSimul ? 'souběžné tahy mimo dohled' : 'tahy po řadě'}`,
         })
         break
       }
@@ -893,8 +895,8 @@ export class Hud {
           ${opt('Délka hry:', seg('m-turns', this.pickTurns, GAME_LENGTHS.map(([n, name]) => [n, `${name}<small>${n}${NB}tahů</small>`] as [number, string])), 'turns')}
           ${opt('Havěť:', seg('m-barb', this.pickBarb, [[0, 'Žádná'], [1, 'Málo'], [2, 'Běžně'], [3, 'Hodně']]))}
           ${info(diffInfo)}
-          ${this.netMode ? `${opt('Tahy:', seg('m-simul', this.pickSimul ? '1' : '0', [['1', 'Souběžné do setkání'], ['0', 'Po řadě']]))}
-          ${info(this.pickSimul ? 'Hráči, kteří se ještě nepotkali, táhnou zároveň – nikdo nečeká. Kdo se potká, od dalšího tahu se s tím druhým střídá.' : 'Hráči táhnou jeden po druhém od začátku hry.')}` : ''}
+          ${this.netMode ? `${opt('Tahy:', seg('m-simul', this.pickSimul ? '1' : '0', [['1', 'Souběžné mimo dohled'], ['0', 'Po řadě']]))}
+          ${info(this.pickSimul ? 'Hráči, kteří na sebe nevidí, táhnou zároveň – nikdo nečeká. Kdo má jednotku nebo sídlo druhého na dohled, od dalšího tahu se s ním střídá; když se z dohledu ztratí, táhnou zase zároveň.' : 'Hráči táhnou jeden po druhém od začátku hry.')}` : ''}
           <div class="optbtns"><button class="btn big" data-a="m-back">Zpět</button>${this.netMode ? '<button class="btn big" data-a="n-open">Otevřít místnost</button>' : '<button class="btn big" data-a="m-next">Dál: výběr rodu</button>'}</div>
         </div>
       </div>` : `
@@ -1228,10 +1230,11 @@ export class Hud {
     this.unitPanel.classList.remove('hidden')
     // Druh jednotky bez rodové obměny: šipka výuky podle něj pozná průzkumníka a hrabáče.
     this.unitPanel.dataset.type = UNITS[u.type].replaces ?? u.type
+    this.unitPanel.style.setProperty('--c', NATIONS[this.s.players[u.owner].nation].css)
     this.unitPanel.innerHTML = worldHtml(`
-      <div class="head"><img class="portrait" src="${emb ? unitIconUrl('boat', this.me.nation) : this.unitIcon(u.type, u.owner)}" alt=""${tip(`${d.name}|${d.desc}${u.vet ? '\nVeterán (+15 % síla).' : ''}`)}>
-        <button class="btn small danger drop" data-a="unit" data-v="disband" data-tip="Rozpustit jednotku">✕</button>
-        <div style="flex:1;min-width:0"><h3>${title}${this.rankMark(u)}${roleTag(u.type, this.s.players[u.owner].nation)}${status ? ` <small style="color:var(--muted);font-size:18px">– ${status}</small>` : ''}</h3>
+      <div class="head"><img class="portrait" src="${emb ? unitIconUrl('boat', this.me.nation) : this.app.scene.portrait(u.id) || this.unitIcon(u.type, u.owner)}" alt=""${tip(`${d.name}|${d.desc}${u.vet ? '\nVeterán (+15 % síla).' : ''}`)}>
+        <button class="btn small danger drop" data-a="unit" data-v="disband"${tip(disbandGain(this.s, u) ? `Rozpustit jednotku|Sídlo získá zpět ${disbandGain(this.s, u) === 1 ? '1\u00a0obyvatele' : `${disbandGain(this.s, u)}\u00a0obyvatele`}.` : 'Rozpustit jednotku')}>✕</button>
+        <div style="flex:1;min-width:0"><h3>${title}${this.rankMark(u)}${roleTag(u.type, this.s.players[u.owner].nation)}</h3>${status ? `<div class="state">${status}</div>` : ''}
           <div class="stats"><span data-tip="Zdraví">${ic('hp', 's')}<span class="hpnum">${u.hp}</span></span>${str}${rng}<span data-tip="Pohyb">${ic('move', 's')}${mv(u.moves)}${NB}/${NB}${maxMoves(s, u)}</span>${civ ? '' : `<span${tip(`Zkušenosti: ${u.xp}|Jednotka je získává bojem. Povýšení při ${XP_LEVELS.join(', ')} bodech.${u.promos.length ? `\nMá: ${u.promos.map(x => `${PROMOS[x].name} (${PROMOS[x].desc})`).join(' ')}` : ''}`)}>${ic('xp', 's')}${u.xp}${XP_LEVELS[u.promos.length] ? `${NB}/${NB}${XP_LEVELS[u.promos.length]}` : ''}</span>`}</div>
           <div class="bar hp ${u.hp < 40 ? 'low' : ''}" style="margin-top:4px"><i style="width:${u.hp}%"></i></div>
         </div></div>
@@ -1320,7 +1323,7 @@ export class Hud {
       // Každá položka má dva řádky stejné výšky: jméno s rolí a pod ním čísla (bojové jednotky) nebo krátký účinek. Proti komu je silná a slabá, říká bublina.
       const extra = it.kind === 'unit' ? `<span class="ustats">${UNITS[it.id].str ? `<span${tip('Síla zblízka')}>${ic('str', 's')}${unitStats(this.me, it.id).str}</span>` : ''}${UNITS[it.id].ranged ? `<span${tip(`Střelecká síla, dostřel ${UNITS[it.id].range}`)}>${ic('rng', 's')}${unitStats(this.me, it.id).ranged}</span>` : ''}<span${tip('Pohyb')}>${ic('move', 's')}${UNITS[it.id].move}</span></span>` : ''
       return `<div class="buildrow"><button class="build ${isCur ? 'cur' : ''} ${isRec ? 'rec' : ''}" data-a="build" data-v="${it.kind}:${it.id}"${tip(tt + (isRec ? `\nTip rádce: ${buildWhy(s, c, it) || 'tohle se sídlu teď hodí nejvíc'}.` : '') + (isWarRec ? `\nTip pro válku: ${buildWhy(s, c, it, 'war') || (atWarNow ? 'jste ve válce – tohle posílí vojsko' : 'chystáte-li se válčit, začněte tímhle')}.` : '') + keys)}>${isRec ? recTipIcon() : ''}${isWarRec ? recWarIcon() : ''}<img src="${this.itemIcon(it, this.my)}" alt="">
-        <span class="n"><span class="l1">${isRuined(c, it) ? `<em class="fix">Opravit:</em> ` : ''}${nm}${it.kind === 'unit' ? roleTag(it.id, this.me.nation) : ''}${inQ ? ` <em class="inq">ve frontě${inQ > 1 ? ` ${inQ}×` : ''}</em>` : ''}</span><span class="l2">${it.kind === 'unit' && roleOf(it.id) ? extra : iconize(esc(ds))}</span></span><span class="c">${ic('prod', 's')}${itemCost(it, this.me, c)}<br>${turns(it)}${NB}${turnsWord(turns(it))}</span></button>${isCur ? '<span class="buyit none"></span>' : buyBtn(it) || '<span class="buyit none"></span>'}</div>`
+        <span class="n"><span class="l1">${isRuined(c, it) ? `<em class="fix">Opravit:</em> ` : ''}${nm}${it.kind === 'unit' ? roleTag(it.id, this.me.nation) : ''}${inQ ? ` <em class="inq">ve frontě${inQ > 1 ? ` ${inQ}×` : ''}</em>` : ''}</span><span class="l2">${it.kind === 'unit' && roleOf(it.id) ? extra : iconize(esc(ds))}</span></span><span class="c">${it.kind === 'unit' && takesPop(it.id) ? `<em class="popcost"${tip('Sídlo po dokončení přijde o\u00a01\u00a0obyvatele')}>−1${ic('pop', 's')}</em>` : ''}${ic('prod', 's')}${itemCost(it, this.me, c)}<br>${turns(it)}${NB}${turnsWord(turns(it))}</span></button>${isCur ? '<span class="buyit none"></span>' : buyBtn(it) || '<span class="buyit none"></span>'}</div>`
     }
     const opts = availableBuilds(s, c)
     // Projekty, které rod ještě nevyzkoumal, se nevypisují; bez jediného dostupného zmizí celý oddíl.
@@ -1879,10 +1882,12 @@ export class Hud {
       if (!c) continue
       const [wx, wy] = hexCenter(c.x, c.y)
       const near = (dy: number): boolean => s.units.some(u => u.y === c.y + dy && sc.showsUnit(u.id) && Math.abs(hexCenter(u.x, u.y)[0] - wx) < 20)
-      if (scan) el.dataset.below = near(1) ? '1' : ''
-      // Jmenovka sedí u paty sídla na jeho vlastním poli, takže pole pod ním nezakrývá; nad jednotkou o řádek níž jen zprůsvitní.
-      const [x, y] = sc.worldToScreen(wx, wy, 6)
+      // Jmenovka sedí nad sídlem, spodní hranou u jeho střechy: zakryje nanejvýš nohy figurek o řadu výš, nikdy tváře
+      // (pod sídlem by ležela přes hlavy figurek v řadě pod ním). Nad figurkou o řadu výš zprůsvitní.
+      if (scan) el.dataset.below = near(-1) ? '1' : ''
+      const [x, y] = sc.worldToScreen(wx, wy, -13)
       el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`
+      el.style.transform = 'translate(-50%, -100%)'
       el.style.opacity = el.dataset.below ? '0.7' : ''
       el.style.fontSize = sc.zoom <= 1 ? '12px' : sc.zoom === 2 ? '14px' : '16px'
     }
@@ -1914,7 +1919,10 @@ export class Hud {
     const parts: string[] = [TERRAIN[t.t].name + (t.forest ? ', les' : '')]
     if (t.special === 'ruins') parts.push('<b style="color:var(--gold)">Trosky lidské vsi</b>')
     if (t.special === 'hut') parts.push('<b style="color:var(--good)">Poustevna</b> (první, kdo vstoupí, dostane dar)')
-    if (t.special === 'camp') { const left = campOutlook(s, i); parts.push(`<b style="color:var(--bad)">Krysí brloh</b>${left === null ? '' : ` (za ${left}${NB}${turnsWord(left)} svobodný kmen)`}`) }
+    if (t.special === 'camp') { const left = campOutlook(s, i); parts.push(`<b style="color:var(--bad)">Krysí brloh</b>${left === null ? '' : ` (za ${left}${NB}${turnsWord(left)} svobodný kmen)`}`)
+      // Co brloh vyrábí, je vidět jen na dohled.
+      if (t.make && this.me.visible[i]) { const w = lairWork(s, i), n = Math.max(1, Math.ceil((UNITS[t.make].cost - (t.made ?? 0)) / w.rate)); parts.push(`vyrábí: ${UNITS[t.make].name}, ${w.room ? `hotovo za ${n}${NB}${turnsWord(n)}` : 'výroba stojí'}`) }
+    }
     if (t.res && resourceVisible(this.me, t.res)) parts.push(`<b>${RESOURCES[t.res].name}</b>`)
     const strat = t.res && resourceVisible(this.me, t.res) && RESOURCES[t.res].strategic ? t.res : null
     if (t.imp) parts.push(IMPROVEMENTS[t.imp].name)

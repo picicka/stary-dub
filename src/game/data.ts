@@ -211,6 +211,14 @@ export const TUNE = {
   kin: true,
   /** Diplomacie ve výzkumu: 1 = pachovou značku smí nabídnout jen rod, který zná Znamení; 2 = navíc otevřené hranice a spojenectví jen rod, který zná Zvykové právo (změřeno a zamítnuto, viz NAPADY.md); 0 = vypnuto. */
   diploTech: 1,
+  /** Jednotka stojí sídlo obyvatele (jako stěhovaví) a sídlo s jedním ji nevyrobí: 0 = jen stěhovaví, 1 = každá jednotka, 2 = jen bojové (hrabáči a krosnář ne). */
+  unitPop: 2,
+  /** K unitPop: 1 = jednotka rozpuštěná ve vlastním sídle mu obyvatele vrátí (do stropu obyvatel). */
+  unitPopBack: 1,
+  /** Násobek jídla na dalšího obyvatele (jen pro měření růstu, scripts/rust.mjs). */
+  growthCost: 1,
+  /** Jídlo, které má každé sídlo navíc ke středu a polím. */
+  cityFood: 1,
 }
 
 /** Cesta: v lese a pahorkatině se staví déle; řeku překlene až lávka, která umí rod s Tesařstvím. */
@@ -812,23 +820,25 @@ export type Difficulty = 'easy' | 'normal' | 'hard' | 'brutal'
  */
 /**
  * Chování krysáků na dané obtížnosti:
- * `every` = po kolika tazích brloh doplňuje posily, `reach` = na kolik polí štvanec vyrazí za kořistí,
+ * `work` = kolik výroby za tah brloh přidá na rozpracovanou jednotku, `reach` = na kolik polí štvanec vyrazí za kořistí,
  * `alarm` = okruh kolem brlohu, ve kterém cizí jednotka vyvolá poplach (0 = žádný poplach),
- * `pack` = do kolika jednotek (včetně stráže) se brloh při poplachu doplní, `rally` = po kolika tazích při poplachu přibývají,
+ * `pack` = do kolika jednotek (včetně stráže) brloh při poplachu vyrábí dvojnásobným tempem,
  * `bold` = o kolik ochotněji jdou do nevýhodného boje, `tough` = kolikrát silnější zdravou jednotku už nechají být,
  * `charge` = po doběhnutí ke kořisti udeří hned týmž tahem i do nevýhodné výměny.
  */
-export interface BarbDef { every: number; reach: number; alarm: number; pack: number; rally: number; bold: number; tough: number; charge: boolean }
+/** Dílna krysího brlohu: výroba za vyplenění pole, od kterého tahu brloh pracuje o 1 rychleji a uživí o jednotku víc, do kolika polí od brlohu pracují zajatí hrabáči a o kolik polí blíž se nájezdníkovi zdají cizí hrabáči (`lure`). */
+export const LAIR = { pillage: 10, late: 50, radius: 2, lure: 3 }
+export interface BarbDef { work: number; reach: number; alarm: number; pack: number; bold: number; tough: number; charge: boolean }
 export interface DifficultyDef { name: string; desc: string; aiMult: number; barb: BarbDef; aiAggro: number; aiExtra: number; brain: 0 | 1 | 2 }
 export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
   easy: { name: 'Lehká', desc: 'Soupeři jsou pomalejší, mírumilovnější a bojují neopatrně; krysáci jsou řidší a z brlohu vyrážejí neochotně.', aiMult: 0.85, aiAggro: 0.6, aiExtra: 0, brain: 0,
-    barb: { every: 12, reach: 4, alarm: 0, pack: 0, rally: 0, bold: 0, tough: 1.35, charge: false } },
+    barb: { work: 3, reach: 4, alarm: 0, pack: 0, bold: 0, tough: 1.35, charge: false } },
   normal: { name: 'Střední', desc: 'Vyrovnaná hra. Krysáci si všimnou každého, kdo jde kolem jejich brlohu.', aiMult: 1.0, aiAggro: 1.0, aiExtra: 0, brain: 1,
-    barb: { every: 9, reach: 6, alarm: 2, pack: 2, rally: 2, bold: 0, tough: 1.5, charge: true } },
+    barb: { work: 4, reach: 6, alarm: 2, pack: 2, bold: 0, tough: 1.5, charge: true } },
   hard: { name: 'Těžká', desc: 'Soupeři hrají chytřeji: míří na toho, kdo vede, a šetří jednotky. K tomu mají malou výhodu ve výrobě i vědě. Krysáci jsou útočnější a pouštějí se i do silnějších.', aiMult: 1.15, aiAggro: 1.4, aiExtra: 1, brain: 2,
-    barb: { every: 7, reach: 7, alarm: 3, pack: 2, rally: 2, bold: 6, tough: 1.75, charge: true } },
+    barb: { work: 5, reach: 7, alarm: 3, pack: 2, bold: 6, tough: 1.75, charge: true } },
   brutal: { name: 'Krutá', desc: 'Soupeři hrají stejně chytře jako na těžké a mají velkou výhodu ve výrobě i vědě. Krysáci vyrážejí z táborů ve smečkách.', aiMult: 1.3, aiAggro: 1.5, aiExtra: 1, brain: 2,
-    barb: { every: 6, reach: 8, alarm: 3, pack: 3, rally: 1, bold: 10, tough: 2, charge: true } },
+    barb: { work: 6, reach: 8, alarm: 3, pack: 3, bold: 10, tough: 2, charge: true } },
 }
 
 /** Jednotka, kterou rod skutečně staví místo běžné (unikátní náhrada). */

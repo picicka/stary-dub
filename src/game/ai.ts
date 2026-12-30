@@ -1,11 +1,11 @@
 // Umělá inteligence soupeřů a krysáků.
-import { TUNE, THRONE_REFILL, MARVEL, MARVEL_IDS, isMarvel, OAK, B_BUILDER, R_BUILDER, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
+import { TUNE, LAIR, THRONE_REFILL, MARVEL, MARVEL_IDS, isMarvel, OAK, B_BUILDER, R_BUILDER, SQUIRREL, SWAN, BUILDINGS, DIFFICULTY, IMPROVEMENTS, NATION_BUILDING, NATIONS, PERSONAS, RESOURCES, TECHS, TERRAIN, UNITS, unitFor, type BuildingId, type PersonaDef, type PersonaId, type TechId, type UnitId } from './data.ts'
 import { hexDist } from './hex.ts'
 import { rand, randInt } from './rng.ts'
 import { log } from './log.ts'
 import {
   assignWorkers, atWar, attack, availableTechs, isEngine, slotOf, buy, buyCost, canBuildBuilding, canBuildUnit, canFoundCity, cityAt, citiesOf, cityFull, cityTotal, cityWalls, wallFactor, cityStrength, cityYields, unitStrength, SIEGE_UNITS,
-  declareWar as declareWarRaw, cityById, kin, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
+  declareWar as declareWarRaw, cityById, kin, impWorks, ATT, allyBar, diploLock, isWinter, isOpenWater, seasonAt, seasonOf, foundCity, idx, headcount, mergeTargets, mergeUnits, unitSize, BORDER_MAX, CITY_GAP, popCap, pillage, pillageBlock, recommendJob, jobPending, isCivilian, isCoastal, isNaval, isWater, stopUnit, itemCost, killUnit, disbandUnit, makePeace, makeUnit, militaryAt, militaryPower, moveUnit, neighbors,
   note, pathMap, pathTo, playerIncome, previewAttack, score, startWork, tileYield, tilesWithin, unitsAt, unitsOf, updateVisibility, emit,
   adoptTradition, traditionAdvice, traditionReady, techPath, canWork, followAll, hasRoad, hasTech, isEmbarked, maxMoves, resourceCap, resourceVisible, unitsNeeding, upgradeBlock, upgradeCost, upgradeUnit,
   type PathMap, swapBlock, swapUnits, isIce, riverBetween, KIN_RULES, swanCities, canRunProject, throneGuards, strangersInSight, kinSiteBlock, openBorders, signOpenBorders, OPEN_AT, allied, hasEmbassy, openEmbassy, shiftAttitude, noteAll, EMBASSY_COST, EMBASSY_MIN, EMBASSY_SIGHT } from './rules.ts'
@@ -28,6 +28,18 @@ function declareWar(s: GameState, a: number, b: number): void {
 const ADVISOR: PersonaDef = { ...PERSONAS.builder, research: R_BUILDER, build: B_BUILDER, settleUntil: 85, armyBase: 1, armyPace: 40, alwaysArm: false }
 let advising = false
 const per = (p: Player): PersonaDef => (advising && p.personality === 'builder' ? ADVISOR : PERSONAS[p.personality as PersonaId] ?? PERSONAS.builder)
+
+/** Jednotka za obyvatele s vracením (TUNE.unitPopBack): v míru rod rozpustí jednu nadbytečnou jednotku za tah v sídle, kterému se obyvatel vejde. */
+function aiDisband(s: GameState, p: Player): void {
+  if (!TUNE.unitPop || !TUNE.unitPopBack || p.siege || p.war.some(w => w !== barbId(s))) return
+  const cities = citiesOf(s, p.id), k = per(p)
+  const land = unitsOf(s, p.id).filter(u => !isCivilian(u) && !isNaval(u) && u.type !== 'scout')
+  // Práh nad horní mezí, po kterou sídla v míru zbrojí (aiCityBuild), ať se nestaví a nerozpouští dokola.
+  if (headcount(land) <= (cities.length * 1.6 + k.armyBase + s.turn / k.armyPace + 6) * 1.3 + 2) return
+  const u = land.filter(u => { const c = cityAt(s, u.x, u.y); return !!c && c.owner === p.id && c.pop < popCap(s, c) && threatNear(s, p.id, c.x, c.y, 3) === 0 })
+    .sort((a, b) => unitStrength(s, a) - unitStrength(s, b) || a.id - b.id)[0]
+  if (u) { log(s, p.id, 'stav', () => `rozpuštěna jednotka ${UNITS[u.type].name}, obyvatel se vrací do sídla`); disbandUnit(s, u) }
+}
 
 export function aiTurn(s: GameState, pid: number): void {
   const p = s.players[pid]
@@ -53,6 +65,7 @@ export function aiTurn(s: GameState, pid: number): void {
   if (s.over) return
   aiMilitary(s, p)
   aiNavy(s, p)
+  aiDisband(s, p)
   // Komu po tažení zbyl pohyb na cizím vylepšeném poli, ten plení.
   for (const u of unitsOf(s, pid)) if (s.units.includes(u) && !pillageBlock(s, u)) pillage(s, u)
   aiSpend(s, p)
@@ -853,7 +866,7 @@ function aiCityBuild(s: GameState, p: Player, c: City): void {
     if (any) { setU('settler'); return }
   }
   const anyImpTech = p.techs.some(t => ['agriculture', 'mining', 'husbandry', 'forestry'].includes(t))
-  if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0)) { setU('worker'); return }
+  if (anyImpTech && workers < Math.min(cities.length, 3) + (cities.length >= 3 ? 1 : 0) && canBuildUnit(s, c, 'worker')) { setU('worker'); return }
   // Krosnář: v klidu, když zbývá místo pro obchodní cestu a je kam ji po souši vést.
   if (!war && threat === 0 && mil >= cities.length && c.buildings.length >= 2 && canBuildUnit(s, c, 'trader')
     && routeFree(s, p.id, cities.filter(o => o.id !== c.id && o.build?.kind === 'unit' && o.build.id === 'trader').length) >= 1
@@ -1705,34 +1718,70 @@ function tough(s: GameState, u: Unit, o: Unit): boolean {
   return !d.civilian && !a.ranged && o.hp > 50 && d.str >= a.str * DIFFICULTY[s.difficulty].barb.tough
 }
 
+/**
+ * Dílna brlohu `i`: kolik výroby za tah přidá na rozpracovanou jednotku (`rate`), zda má pro další místo (`room`)
+ * a zda je úplně bez bojovníků (`empty`). Při poplachu (cizí jednotka u brlohu, který nemá koho poslat) a v prázdném
+ * brlohu se pracuje dvojnásobným tempem; zajatí hrabáči přidávají výrobu pole, na kterém do `LAIR.radius` polí stojí.
+ */
+export function lairWork(s: GameState, i: number): { rate: number; room: boolean; empty: boolean } {
+  const diff = DIFFICULTY[s.difficulty].barb, barb = barbId(s), x = i % s.W, y = (i / s.W) | 0
+  const home = s.units.filter(u => u.owner === barb && u.home === i)
+  const mine = home.filter(u => !isCivilian(u))
+  const late = s.turn > LAIR.late ? 1 : 0, cap = 2 + late
+  const empty = !mine.length && !militaryAt(s, x, y)
+  // Počítají se jen ti, kdo mohou zasáhnout: zdraví a poblíž. Ani při poplachu brloh nepřeroste o víc než jednu jednotku nad strop.
+  const ready = mine.filter(u => u.hp >= 50 && hexDist(u.x, u.y, x, y) <= diff.alarm + 2).length
+  const alarm = diff.alarm > 0 && ready < diff.pack && s.units.some(o => o.owner !== barb && hexDist(o.x, o.y, x, y) <= diff.alarm)
+  const hands = home.filter(u => isCivilian(u) && hexDist(u.x, u.y, x, y) <= LAIR.radius).reduce((n, u) => n + tileYield(s, idx(s, u.x, u.y), barb).prod, 0)
+  return { rate: (diff.work + late) * (empty || alarm ? 2 : 1) + hands, room: empty || (s.turn > 6 && (mine.length < cap || (alarm && mine.length <= cap))), empty }
+}
+
+/** Pole, kde má zajatý hrabáč pracovat: nejvýnosnější na výrobu do `LAIR.radius` polí od brlohu, při shodě to bližší. */
+function captiveSpot(s: GameState, u: Unit): [number, number] | null {
+  const hx = u.home % s.W, hy = (u.home / s.W) | 0
+  let best: [number, number] | null = null, bv = -Infinity
+  for (const [x, y] of tilesWithin(s, hx, hy, LAIR.radius)) {
+    const i = idx(s, x, y), t = s.tiles[i]
+    if (!TERRAIN[t.t].passable || isWater(t) || cityAt(s, x, y)) continue
+    if (unitsAt(s, x, y).some(o => o !== u && (o.owner !== u.owner || isCivilian(o)))) continue
+    const v = tileYield(s, i, u.owner).prod * 10 - hexDist(x, y, hx, hy)
+    if (v > bv) { bv = v; best = [x, y] }
+  }
+  return best
+}
+
+/**
+ * Brlohy vyrábějí: každý přidá práci na rozpracovanou jednotku a hotovou postaví. Běží až po pohybu krysáků,
+ * takže nová jednotka v tahu, kdy vznikla, netáhne ani neútočí a hráči ji celý tah vidí.
+ */
+function lairsWork(s: GameState): void {
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i]
+    if (t.special !== 'camp') continue
+    const w = lairWork(s, i)
+    if (!w.room) continue
+    // Brloh bez bojovníků verbuje narychlo toho nejlevnějšího.
+    if (w.empty) t.make = 'warrior'
+    else if (!t.make) {
+      const pool: UnitId[] = s.turn < 28 ? ['warrior', 'warrior', 'archer'] : s.turn < 65 ? ['warrior', 'spearman', 'archer', 'spearman'] : ['spearman', 'swordsman', 'archer', 'horseman']
+      t.make = pool[randInt(s, pool.length)]
+    }
+    t.made = (t.made ?? 0) + w.rate
+    const cost = UNITS[t.make].cost, x = i % s.W, y = (i / s.W) | 0
+    if (t.made < cost) continue
+    let spot: [number, number] | null = militaryAt(s, x, y) ? null : [x, y]
+    if (!spot) for (const n of neighbors(s, x, y)) { if (TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1])) { spot = n; break } }
+    if (!spot) continue
+    const u = makeUnit(s, barbId(s), t.make, spot[0], spot[1])
+    u.home = i
+    t.made -= cost; delete t.make
+    emit({ e: 'spawn', unit: u.id, x: u.x, y: u.y })
+  }
+}
+
 export function barbTurn(s: GameState): void {
   const diff = DIFFICULTY[s.difficulty].barb
   updateVisibility(s, barbId(s))
-  // Posily z táborů.
-  for (let i = 0; i < s.tiles.length; i++) {
-    if (s.tiles[i].special !== 'camp') continue
-    const x = i % s.W, y = (i / s.W) | 0
-    const mine = s.units.filter(u => u.owner === barbId(s) && u.home === i)
-    const guard = militaryAt(s, x, y)
-    const cap = 2 + (s.turn > 50 ? 1 : 0)
-    const due = (s.turn + i) % diff.every === 0
-    // Poplach: cizí jednotka u brlohu. Tábor, který nemá koho poslat, svolá posily dřív než v běžném rytmu.
-    // Počítají se jen ti, kdo mohou zasáhnout: zdraví a poblíž. Zraněný nebo zatoulaný štvanec místo neblokuje,
-    // brloh ale ani při poplachu nepřeroste o víc než jednu jednotku nad běžný strop.
-    const ready = mine.filter(u => u.hp >= 50 && hexDist(u.x, u.y, x, y) <= diff.alarm + 2).length
-    const alarm = diff.alarm > 0 && ready < diff.pack && (s.turn + i) % diff.rally === 0
-      && s.units.some(o => o.owner !== barbId(s) && hexDist(o.x, o.y, x, y) <= diff.alarm)
-    if ((!guard && mine.length === 0 && s.turn % 3 === 0) || (s.turn > 6 && ((due && mine.length < cap) || (alarm && mine.length <= cap)))) {
-      let spot: [number, number] | null = guard ? null : [x, y]
-      if (!spot) for (const n of neighbors(s, x, y)) { if (TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1])) { spot = n; break } }
-      if (spot) {
-        const pool: UnitId[] = s.turn < 28 ? ['warrior', 'warrior', 'archer'] : s.turn < 65 ? ['warrior', 'spearman', 'archer', 'spearman'] : ['spearman', 'swordsman', 'archer', 'horseman']
-        const u = makeUnit(s, barbId(s), pool[randInt(s, pool.length)], spot[0], spot[1])
-        u.home = i
-        emit({ e: 'spawn', unit: u.id, x: u.x, y: u.y })
-      }
-    }
-  }
   const raidEvery = s.difficulty === 'easy' ? 22 : s.difficulty === 'normal' ? 15 : 11
   if (s.turn >= 30 && s.turn % raidEvery === 0) seaRaid(s)
   // Dubová tvrz: posádka se pravidelně doplňuje a přezbrojuje.
@@ -1742,6 +1791,8 @@ export function barbTurn(s: GameState): void {
   for (const u of unitsOf(s, barbId(s))) {
     if (!s.units.includes(u)) continue
     if (UNITS[u.type].thief) { squirrelTurn(s, u); continue }
+    // Zajatí hrabáči jdou na nejlepší pole u svého brlohu a tam pracují; po vypálení brlohu čekají na osvobození.
+    if (isCivilian(u)) { const sp = u.home >= 0 ? captiveSpot(s, u) : null; if (sp) approach(s, u, sp[0], sp[1], 0); continue }
     const water = isWater(s.tiles[idx(s, u.x, u.y)])
     if (u.sea && !water) u.sea = false
     if (water) {
@@ -1771,20 +1822,33 @@ export function barbTurn(s: GameState): void {
     if (isGuard) { u.fortified = true; continue }
     // Nájezdníci plení pole, na která vkročí – kořist na dosah poplachu má ale přednost před pleněním.
     const preyNear = diff.alarm > 0 && s.units.some(o => o.owner !== barbId(s) && hexDist(u.x, u.y, o.x, o.y) <= diff.alarm && !tough(s, u, o))
-    if (!preyNear && !pillageBlock(s, u) && rand(s) < 0.6) { pillage(s, u); continue }
+    if (!preyNear && !pillageBlock(s, u)) {
+      // Kořist z plenění krmí domovský brloh.
+      const lair = u.home >= 0 && s.tiles[u.home].special === 'camp' ? s.tiles[u.home] : null
+      if (pillage(s, u) && lair) lair.made = (lair.made ?? 0) + LAIR.pillage
+      continue
+    }
     // Tábor bez stráže: nejbližší se vrátí hlídat.
     if (u.home >= 0 && !militaryAt(s, hx, hy)) { moveUnit(s, u, hx, hy); continue }
     if (u.hp < 35) { if (u.home >= 0) approach(s, u, hx, hy, 1); continue }
     // Cíl: nejbližší cizí jednotka nebo město v dosahu.
     let tx = -1, ty = -1, td = Infinity
+    // Hrabáče krysák s brlohem zajímá a odvleče domů: lákají ho víc než jiná kořist.
+    const lair = u.home >= 0 && s.tiles[u.home].special === 'camp'
     if (s.turn > 6) {
       for (const o of s.units) {
         if (o.owner === barbId(s)) continue
         // Na jednotku, se kterou si neporadí, se nelepí: zdravý a o hodně silnější soupeř není cíl.
         if (tough(s, u, o)) continue
         // Vetřelec u vlastního brlohu má přednost před vzdálenější kořistí.
-        const d = hexDist(u.x, u.y, o.x, o.y) - (isCivilian(o) ? 1 : 0) - (u.home >= 0 && diff.alarm > 0 && hexDist(o.x, o.y, hx, hy) <= diff.alarm ? 2 : 0)
+        const d = hexDist(u.x, u.y, o.x, o.y) - (o.type === 'worker' && lair ? LAIR.lure : isCivilian(o) ? 1 : 0) - (u.home >= 0 && diff.alarm > 0 && hexDist(o.x, o.y, hx, hy) <= diff.alarm ? 2 : 0)
         if (d <= reach && d < td) { td = d; tx = o.x; ty = o.y }
+      }
+      // Pole k vyplenění: fungující vylepšení rodu, na kterém nestojí vojsko. Kořist krmí brloh, proto za ní jdou záměrně.
+      for (const [x, y] of tilesWithin(s, u.x, u.y, reach)) {
+        const t = s.tiles[idx(s, x, y)], d = hexDist(u.x, u.y, x, y)
+        if (d === 0 || d >= td || t.owner < 0 || t.owner === barbId(s) || !impWorks(t) || kin(s.players[t.owner], 'zahi') || militaryAt(s, x, y) || cityAt(s, x, y)) continue
+        td = d; tx = x; ty = y
       }
       if (s.turn > 22) for (const c of s.cities) {
         if (c.state) continue
@@ -1812,6 +1876,7 @@ export function barbTurn(s: GameState): void {
     const opts = neighbors(s, u.x, u.y).filter(n => TERRAIN[s.tiles[idx(s, n[0], n[1])].t].passable && !unitsAt(s, n[0], n[1]).length && !cityAt(s, n[0], n[1]) && hexDist(n[0], n[1], hx, hy) <= 3)
     if (opts.length && rand(s) < 0.6) { const n = opts[randInt(s, opts.length)]; moveUnit(s, u, n[0], n[1]) }
   }
+  lairsWork(s)
 }
 
 /** Po kolika tazích bez kořisti pirátské plavidlo odpluje a jak daleko od sídel zmizí z mapy. */

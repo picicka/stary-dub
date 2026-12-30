@@ -35,10 +35,12 @@ test('Starý dub v prohlížeči: kresby, míření, odpal s animací, okno sta�
     assert.ok((await frames(st.foe.tile)).some((f: string) => /f_oak_1$/.test(f)), 'soupeřův doubek je na mapě')
 
     // Lišta a okno projektu.
-    assert.match((await page.textContent('[data-a="oak"]')) ?? '', /2\s*\/\s*2/)
+    // Počítač si v předehrané partii mohl postavit praků víc než dva, které zkouška zaručuje.
+    assert.ok(st.slings.length >= 2)
+    assert.match((await page.textContent('[data-a="oak"]')) ?? '', new RegExp(`${st.slings.length}\\s*\\/\\s*${st.slings.length}`))
     await page.click('[data-a="oak"]')
     assert.match((await page.textContent('.modal, #modal, body')) ?? '', /Velké žaludové praky/)
-    assert.equal(await page.locator('[data-a="oak-aim"]:not([disabled])').count(), 2)
+    assert.equal(await page.locator('[data-a="oak-aim"]:not([disabled])').count(), st.slings.length)
 
     // Válka, míření na soupeřův strom, potvrzení a odpal.
     await page.evaluate(vs => (window as any).app.cmd({ t: 'war', vs }), st.foe.owner)

@@ -213,6 +213,7 @@ test('divy: účinky – výnosy, obrana, stezky, plavidla, kroky nepřítele, v
   {
     const { s, c } = game()
     build(s, c, 'mound')
+    c.pop = 4 // bojová jednotka bere sídlu obyvatele
     assert.ok(exec(s, 0, { t: 'build', city: c.id, item: { kind: 'unit', id: 'warrior' }, front: true }).ok)
     c.prod = itemCost({ kind: 'unit', id: 'warrior' }, s.players[0], c)
     const before = new Set(s.units)

@@ -258,12 +258,17 @@ export function comeBack(s: GameState, pid: number): boolean {
 
 // ---------------------------------------------------------------- souběžné tahy
 
-/** Skupiny hráčů, kteří se navzájem znají (i přes prostředníka): `groups[pid]` = nejnižší id ve skupině, u počítače -1. */
+/** Vidí hráč `a` právě teď jednotku nebo sídlo hráče `b`? */
+function sees(s: GameState, a: Player, b: Player): boolean {
+  return s.units.some(u => u.owner === b.id && a.visible[idx(s, u.x, u.y)]) || s.cities.some(c => c.owner === b.id && a.visible[idx(s, c.x, c.y)])
+}
+
+/** Skupiny hráčů, kteří na sebe právě vidí (i přes prostředníka): `groups[pid]` = nejnižší id ve skupině, u počítače -1. */
 export function turnGroups(s: GameState): number[] {
   const g = s.players.map(p => (p.human && p.alive ? p.id : -1))
   const find = (a: number): number => (g[a] === a ? a : (g[a] = find(g[a])))
   for (const a of s.players) for (const b of s.players) {
-    if (a.id >= b.id || g[a.id] < 0 || g[b.id] < 0 || !a.met.includes(b.id)) continue
+    if (a.id >= b.id || g[a.id] < 0 || g[b.id] < 0 || !(sees(s, a, b) || sees(s, b, a))) continue
     const ra = find(a.id), rb = find(b.id)
     if (ra !== rb) g[Math.max(ra, rb)] = Math.min(ra, rb)
   }
@@ -306,12 +311,15 @@ export function settle(s: GameState): void {
     if (s.turn === s.maxTurns - 10) noteAll(s, 'Zbývá posledních 10 tahů. Po nich rozhodne skóre.', 'info')
     s.done = []; s.begun = []
     const old = s.groups
+    for (const p of s.players) if (p.human) updateVisibility(s, p.id)
     s.groups = turnGroups(s)
-    // Kdo se nově potkal, dozví se, že se od teď v tazích střídá.
+    // Kdo se nově vidí (nebo se z dohledu ztratil), dozví se, jak se od teď táhne.
     for (const p of s.players) {
       if (s.groups[p.id] < 0) continue
-      const fresh = s.players.filter(q => q.id !== p.id && s.groups![q.id] === s.groups![p.id] && old[q.id] !== old[p.id])
-      if (fresh.length) note(s, p.id, `Znáte se s rodem ${fresh.map(q => NATIONS[q.nation].name).join(', ')}: od tohoto tahu táhnete po řadě, ne zároveň.`, 'info')
+      const names = (on: boolean) => s.players.filter(q => q.id !== p.id && s.groups![q.id] >= 0 && old[q.id] >= 0 && (s.groups![q.id] === s.groups![p.id]) === on && (old[q.id] === old[p.id]) !== on).map(q => NATIONS[q.nation].name).join(', ')
+      const fresh = names(true), gone = names(false)
+      if (fresh) note(s, p.id, `Jste na dohled s rodem ${fresh}: od tohoto tahu táhnete po řadě, ne zároveň.`, 'info')
+      if (gone) note(s, p.id, `Rod ${gone} se vám ztratil z dohledu: od tohoto tahu zase táhnete zároveň.`, 'info')
     }
   }
   for (const p of s.players) if (p.human) updateVisibility(s, p.id)

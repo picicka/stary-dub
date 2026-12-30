@@ -4,6 +4,7 @@ import { isMusicOn, isMuted, musicVolume, nowPlaying, playback, sfxVolume, track
 import { NB, esc, ic, tip } from './hud.ts'
 import { NATIONS } from '../game/data.ts'
 import { GEMINI, GEMINI_4X } from '../view/artMode.ts'
+import { GORE } from '../view/nationArt.ts'
 
 /** Přepínač, který ukazuje stav (Zapnuto / Vypnuto), ne akci: polohou jezdce, barvou i slovem. */
 function sw(action: string, on: boolean, tipText = ''): string {
@@ -26,6 +27,10 @@ function displayGroup(h: Hud, inGame: boolean): string {
       <button class="${GEMINI ? '' : 'on'}" aria-pressed="${!GEMINI}" data-a="kresba" data-v="0"${tip('Původní kresba|Původní pixel art hry.')}>Původní</button>
       <button class="${GEMINI && !GEMINI_4X ? 'on' : ''}" aria-pressed="${GEMINI && !GEMINI_4X}" data-a="kresba" data-v="1"${tip('Malovaná kresba|Malované postavy všech rodů s pohybem, sídla, divy, ikony a řeky ve dvojnásobné jemnosti. Projeví se jen v jemné grafice; přepnutí načte hru znovu, rozehraná hra zůstane uložená.')}>Malovaná 2×</button>
       <button class="${GEMINI_4X ? 'on' : ''}" aria-pressed="${GEMINI_4X}" data-a="kresba" data-v="4"${tip('Malovaná kresba 4×|Stejná sada ve čtyřnásobné jemnosti, skoro hladká malba. Velký atlas, náročnější na paměť; přepnutí načte hru znovu.')}>Malovaná 4×</button>
+    </div>`)}
+    ${row('Smrt jednotek', GORE ? 'Černá groteska s\u00a0krví; ostatky leží na poli tři tahy.' : 'Jednotka se skácí a\u00a0zmizí.', `<div class="seg">
+      <button class="${GORE ? '' : 'on'}" aria-pressed="${!GORE}" data-a="drsne" data-v="0"${tip('Mírná smrt|Padlá jednotka se skácí a\u00a0rozplyne v\u00a0prachu, bez krve.')}>Mírná</button>
+      <button class="${GORE ? 'on' : ''}" aria-pressed="${GORE}" data-a="drsne" data-v="1"${tip('Drsná smrt|Padlá jednotka zemře přehnaně a\u00a0krvavě podle toho, co ji zabilo (meč, kopí, střely, balvan, kopyta, voda), a\u00a0ostatky zůstanou tři tahy ležet. Jen v\u00a0malované kresbě; přepnutí načte hru znovu, rozehraná hra zůstane uložená.')}>Drsná</button>
     </div>`)}
     ${row('Mřížka', 'Orámování polí na mapě.', sw('grid', sc.grid, 'Mřížka|Tenké orámování všech polí mapy. Pomáhá odhadnout vzdálenosti a to, které pole je které, když hranice terénu nesedí přesně na hexy.'))}
     ${row('Výnosy polí', 'Ikony jídla, výroby a žaludů na mapě.', sw('yields', sc.yields, 'Výnosy polí (V)|Na každém prozkoumaném poli tolik ikon jídla, výroby a žaludů, kolik pole dává vašemu rodu – včetně vylepšení, řeky, ročního období a výzkumu. Pole pod sídlem se nezobrazuje.'))}

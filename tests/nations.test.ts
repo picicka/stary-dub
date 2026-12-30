@@ -32,6 +32,7 @@ test('rodová jednotka běžnou nahrazuje: běžnou rod nestaví a jmenuje ji po
     const s = createGame(n, 'normal', 'random', 77, 0)
     const c = foundCity(s, settler(s, 0))!
     assert.ok(c, `${n}: město založeno`)
+    c.pop = 4 // bojová jednotka bere sídlu obyvatele
     const d = UNITS[NATIONS[n].unique], base = d.replaces!
     for (const t of [d.tech, UNITS[base].tech]) if (t && !s.players[0].techs.includes(t)) s.players[0].techs.push(t)
     assert.ok(canBuildUnit(s, c, NATIONS[n].unique, true), `${n}: rodová jde stavět`)

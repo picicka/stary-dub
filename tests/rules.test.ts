@@ -500,6 +500,7 @@ test('suroviny: jeden zdroj uživí dvě jednotky, další zdroj či koupě kapa
   const s = createGame('thal', 'normal')
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   s.players[0].techs.push('iron', 'bronze')
+  c.pop = 4 // bojová jednotka bere sídlu obyvatele
   assert.equal(resourceCap(s, 0, 'iron'), 0)
   assert.ok(!cbu3(s, c, 'swordsman'))
   const own = s.tiles.map((t, i) => ({ t, i })).filter(o => o.t.owner === 0 && !(o.i === idx(s, c.x, c.y)))
@@ -768,6 +769,7 @@ test('surovina se rezervuje i pro jednotky ve frontě; když dojde, výroba se z
   const c = foundCity(s, unitsOf(s, 0).find(u => u.type === 'settler')!)!
   const p = s.players[0]
   p.techs.push('mining', 'bronze', 'iron')
+  c.pop = 4 // bojová jednotka bere sídlu obyvatele
   // Jedno ložisko křemene s lomem na území města.
   const i = s.tiles.findIndex((t, k) => t.city === c.id && k !== idx(s, c.x, c.y) && !R.isWater(t) && t.t !== 'mountain')
   s.tiles[i].res = 'iron'; s.tiles[i].imp = 'mine'; s.tiles[i].t = 'hills'; s.tiles[i].forest = false

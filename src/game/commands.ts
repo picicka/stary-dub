@@ -7,7 +7,7 @@ import { answerAlly, answerBorders, answerEmbassy, answerView, askAlliance, askE
 import {
   iceBound,
   strangersInSight,
-  adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, makePeace, moveUnit, note, pathMap, pathTo,
+  adoptTradition, atWar, attack, buy, captureNeedsWar, isCivilian, PROMO_COST, PROMO_NO_MOVES, canFoundCity, canWork, cityAt, cityById, declareWar, dequeue, enqueue, foundCity, killUnit, disbandUnit, makePeace, moveUnit, note, pathMap, pathTo,
   borderOptions, buyItem, growBorders, mergeBlock, mergeUnits, splitBlock, splitUnit, pillage, pillageBlock, planResearch, previewAttack, promote, promoteUnit, roadStep, startWork, stopUnit, unitById, unitsOf, updateVisibility, upgradeBlock, upgradeUnit,
   assignWorkers, cityShoot, cityTargets, escortBlock, follow, followAll,
   unitAsleep, SLEEP_MOVE, swapBlock, swapUnits, retryStuck, buyCost, buyItemBlock, openTraditions, pendingPromos, promoChoices, traditionReady, closedBorder, openBorders, hasEmbassy, inMap, idx,
@@ -267,7 +267,7 @@ function run(s: GameState, pid: number, c: Command): Result {
         else return no()
         return OK
       case 'disband':
-        killUnit(s, u, true); updateVisibility(s, pid)
+        disbandUnit(s, u); updateVisibility(s, pid)
         return OK
     }
   }

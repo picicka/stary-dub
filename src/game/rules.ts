@@ -358,11 +358,12 @@ export function assignWorkers(s: GameState, c: City): void {
   // Žádné rozmístění nesmí město vyhladovět, ani to bez zaměření. Dokud jídlo nevychází, mění se vždy to pole, jehož
   // výměna stojí nejméně zvoleného výnosu na každé získané jídlo – a jen tolikrát, kolikrát je potřeba.
   const food = (i: number) => workedYield(s, c, i).food
-  for (let n = 0; n < c.pop * 2 && cityYields(s, c).foodNet < 0; n++) {
+  for (let n = 0, net = 0; n < c.pop * 2 && (net = cityYields(s, c).foodNet) < 0; n++) {
     const rest = free.filter(i => !c.worked.includes(i))
     let best: [number, number] | null = null, bestCost = Infinity
     for (const out of c.worked) for (const into of rest) {
-      const gain = food(into) - food(out)
+      // Jídlo nad to, co chybí, se nepočítá: jinak vyhraje výměna, která přinese zbytečně moc jídla za zbytečně moc výnosu.
+      const gain = Math.min(food(into) - food(out), -net)
       if (gain <= 0) continue
       const cost = (score(out) - score(into)) / gain
       if (cost < bestCost) { bestCost = cost; best = [out, into] }
@@ -411,6 +412,7 @@ export function cityYields(s: GameState, c: City): CityYields {
   if (s.turn < p.goldenUntil) { prod += 1; gold += 1 }
   if (has('harbor')) gold += 2
   if (has('granary')) food += 2
+  food += TUNE.cityFood
   if (has('pantry')) food += 3
   if (has('workshop')) prod += 2
   if (has('guildhall')) prod += 2 + Math.floor(c.pop / 4)
@@ -566,7 +568,7 @@ export function growBorders(s: GameState, c: City): void {
 }
 
 export function growthNeed(s: GameState, c: City): number {
-  const base = Math.floor(11 + 6 * (c.pop - 1) + Math.pow(c.pop - 1, 1.5))
+  const base = Math.floor((11 + 6 * (c.pop - 1) + Math.pow(c.pop - 1, 1.5)) * TUNE.growthCost)
   const need = s.players[c.owner].nation === 'aur' ? Math.round(base * 0.85) : base
   // Vlčí ležení rostou pomaleji: smečka se drží pohromadě a města zůstávají menší.
   return kin(s.players[c.owner], 'tark') ? Math.round(need * KIN_RULES.wolfGrowth) : need
@@ -1089,10 +1091,12 @@ function arrive(s: GameState, u: Unit): void {
   if (!isCivilian(u) && !UNITS[u.type].thief) {
     for (const o of unitsAt(s, u.x, u.y)) {
       if (o.owner !== u.owner && isCivilian(o)) {
-        if (o.type === 'worker' && u.owner !== barbId(s)) {
-          note(s, o.owner, 'Vaši hrabáči byli zajati!', 'bad', o.x, o.y)
-          note(s, u.owner, 'Zajali jste nepřátelské hrabáče.', 'good', o.x, o.y)
-          o.owner = u.owner; clearOrders(o); stopUnit(o); o.auto = false; o.sea = false; o.moves = 0
+        // Krysák s brlohem hrabáče nezabije: odvleče je domů, kde brlohu přidávají výrobu (viz lairWork v ai.ts).
+        const lair = u.owner === barbId(s) && u.home >= 0 && s.tiles[u.home].special === 'camp'
+        if (o.type === 'worker' && (u.owner !== barbId(s) || lair)) {
+          note(s, o.owner, lair ? 'Krysáci zajali vaše hrabáče a vlečou je do brlohu. Osvobodíte je, když na jejich pole vstoupíte vojskem.' : 'Vaši hrabáči byli zajati!', 'bad', o.x, o.y)
+          note(s, u.owner, o.owner === barbId(s) ? 'Osvobodili jste hrabáče z krysího zajetí.' : 'Zajali jste nepřátelské hrabáče.', 'good', o.x, o.y)
+          o.owner = u.owner; o.home = lair ? u.home : -1; clearOrders(o); stopUnit(o); o.auto = false; o.sea = false; o.moves = 0
         } else {
           note(s, o.owner, `${UNITS[o.type].name}: jednotka byla zničena nepřítelem.`, 'bad', o.x, o.y)
           killUnit(s, o)
@@ -1100,7 +1104,7 @@ function arrive(s: GameState, u: Unit): void {
       }
     }
     if (t.special === 'camp' && u.owner !== barbId(s)) {
-      t.special = null
+      t.special = null; delete t.make; delete t.made
       const pl = s.players[u.owner]
       pl.gold += 35
       for (const b of s.units) if (b.owner === barbId(s) && b.home === idx(s, u.x, u.y)) b.home = -1
@@ -1782,7 +1786,10 @@ export function projectYield(c: City, prod: number): { gold: number; culture: nu
  * Může město jednotku stavět? `held` = položka už ve výrobě či frontě je, takže si surovinu drží sama
  * (ptáme se, jestli smí pokračovat); jinak jde o novou položku a surovina na ni musí být volná.
  */
-export function canBuildUnit(s: GameState, c: City, id: UnitId, held = false): boolean {
+/** Bere dokončená jednotka sídlu obyvatele? Stěhovaví vždy, ostatní podle TUNE.unitPop. */
+export const takesPop = (id: UnitId): boolean => id === 'settler' || TUNE.unitPop === 1 || (TUNE.unitPop === 2 && !UNITS[id].civilian)
+
+export function canBuildUnit(s: GameState, c: City, id: UnitId, held = false, anyPop = false): boolean {
   const d = UNITS[id]
   const p = s.players[c.owner]
   if (d.nation && d.nation !== p.nation) return false
@@ -1790,7 +1797,7 @@ export function canBuildUnit(s: GameState, c: City, id: UnitId, held = false): b
   if (unitFor(p.nation, id) !== id) return false
   if (d.tech && !hasTech(p, d.tech)) return false
   if (d.needs && resourceFree(s, c.owner, d.needs) < (held ? 0 : 1)) return false
-  if (id === 'settler' && c.pop < 2) return false
+  if (!anyPop && takesPop(id) && c.pop < 2) return false
   // Krosnář jen tehdy, když pro jeho cestu zbývá místo.
   if (id === 'trader' && routeFree(s, c.owner) < 1) return false
   if (d.naval && !isCoastal(s, c.x, c.y)) return false
@@ -1832,7 +1839,7 @@ export function unitBlockReason(s: GameState, c: City, id: UnitId): string | nul
   if (d.tech && !hasTech(p, d.tech)) return `Vyžaduje technologii ${TECHS[d.tech].name}`
   if (d.needs && !hasResource(s, c.owner, d.needs)) return `Vyžaduje surovinu ${RESOURCES[d.needs].name} (s vylepšením ve vašem území)`
   if (d.needs && resourceFree(s, c.owner, d.needs) <= 0) return `Zdroje suroviny ${RESOURCES[d.needs].name.toLowerCase()} jsou vytížené (${resourceUsed(s, c.owner, d.needs)} / ${resourceCap(s, c.owner, d.needs)} jednotek včetně rozestavěných a zařazených ve frontě). Každý zdroj uživí ${UNITS_PER_SOURCE} jednotky – získejte další ložisko`
-  if (id === 'settler' && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele'
+  if (takesPop(id) && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele'
   if (id === 'trader' && routeFree(s, c.owner) < 1) return `Všechny obchodní stezky jsou obsazené (${routeSlots(s, c.owner)}); další přidá stavba ${BUILDINGS[TRADE.slotBuilding].name}`
   if (d.naval && !isCoastal(s, c.x, c.y)) return 'Plavidla lze stavět jen v pobřežním městě'
   return null
@@ -1854,7 +1861,7 @@ function stillValid(s: GameState, c: City, it: BuildItem, held = false): boolean
     if (it.tile === undefined) { const spot = marvelSpot(s, c, it.id); if (spot === undefined) return false; it.tile = spot }
     return marvelSiteOk(s, c, it.id, it.tile, own)
   }
-  return it.kind === 'unit' ? canBuildUnit(s, c, it.id, held) || it.id === 'settler' : canBuildBuilding(s, c, it.id)
+  return it.kind === 'unit' ? canBuildUnit(s, c, it.id, held, true) : canBuildBuilding(s, c, it.id)
 }
 
 /** Zařadí položku do výroby: na konec fronty, nebo (front) hned na řadu. Vrací důvod odmítnutí, nebo null. */
@@ -1944,7 +1951,7 @@ export function buyItemBlock(s: GameState, c: City, it: BuildItem): string | nul
   if (it.kind === 'building' && isMarvel(it.id)) return 'Div hvozdu koupit nelze, musí se postavit.'
   if (!stillValid(s, c, it)) return 'Tuto položku teď město stavět nemůže.'
   if (it.kind === 'unit') {
-    if (it.id === 'settler' && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele.'
+    if (takesPop(it.id) && c.pop < 2) return 'Město musí mít alespoň 2 obyvatele.'
     if (!spawnSpot(s, c, unitSlot(it.id), !!UNITS[it.id].naval)) return 'Jednotku není kam postavit: ve městě i okolo už stojí jiné.'
   }
   const cost = buyItemCost(s, c, it)
@@ -2000,7 +2007,7 @@ function completeBuild(s: GameState, c: City): boolean {
     const civ = !!UNITS[it.id].civilian
     const spot = spawnSpot(s, c, unitSlot(it.id), !!UNITS[it.id].naval)
     if (!spot) return false // není kam jednotku postavit, počkáme
-    if (it.id === 'settler') {
+    if (takesPop(it.id)) {
       if (c.pop < 2) return false
       shrink(s, c, 1, 'settler'); assignWorkers(s, c)
     }
@@ -2730,6 +2737,20 @@ export function killUnit(s: GameState, u: Unit, leave = false): void {
   if (i >= 0) s.units.splice(i, 1)
   for (const c of freed) assignWorkers(s, c)
   emit(leave ? { e: 'die', unit: u.id, x: u.x, y: u.y, leave: true } : { e: 'die', unit: u.id, x: u.x, y: u.y })
+}
+
+/** Rozpuštění jednotky. S TUNE.unitPopBack se ve vlastním sídle její obyvatelé vrátí (do stropu obyvatel). */
+export function disbandUnit(s: GameState, u: Unit): void {
+  const back = disbandGain(s, u), c = cityAt(s, u.x, u.y)
+  if (back > 0 && c) { c.pop += back; assignWorkers(s, c) }
+  killUnit(s, u, true)
+}
+
+/** Kolik obyvatel vrátí jednotka sídlu, ve kterém stojí, když ji hráč rozpustí. */
+export function disbandGain(s: GameState, u: Unit): number {
+  const c = cityAt(s, u.x, u.y)
+  if (!TUNE.unitPop || !TUNE.unitPopBack || !takesPop(u.type) || !c || c.owner !== u.owner) return 0
+  return Math.max(0, Math.min(unitSize(u), popCap(s, c) - c.pop))
 }
 
 export function attack(s: GameState, u: Unit, x: number, y: number): boolean {

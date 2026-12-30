@@ -1052,3 +1052,97 @@ Dvě měření po 200 partiích, `--conquest --cap 500`, vědecký projekt + úd
 - **Zvláštní jednotky rodů (29. 12. 2026).** Každý rod má pro svou zvláštní jednotku vlastní kresbu těla s výstrojí (`shots/asf/spec`: bobr v rákosovém klobouku, jezevec s drápy, vydra v lasturách, liška v kápi, vlk v kostěné zbroji, křeček v turbanu, sova v kápi se svitky), medvědi vlastní stroj (balista s kmenem). Kostra, nástroj a útok zůstávají základní roli (`SPEC=1` ve `stroj.cjs`); co z kresby přesahuje (pero, rohy), dostane plátno navíc a kostra se posune.
 - **Odznaky jednotek (29. 12. 2026).** Odznak role zmenšen na 72 % a značky sedí na jeho obvodu: dole dostřel nebo rychlost, vpravo nahoře hodnost, vpravo dole opevnění, vlevo dole led. Jmenovka sídla sedí u paty sídla na jeho vlastním poli; nad jednotkou o řádek níž jen zprůsvitní (dřív přeskakovala nad sídlo).
 - **Posun klávesami (29. 12. 2026).** Strop 75 snímků/s zrušen: na 120Hz displeji propouštěl snímky nepravidelně (2, 2, 1) a posun cukal; Phaser umí rovnoměrně jen bez stropu. Posun se nově rozjíždí a dojíždí asi desetinu vteřiny. Minimapa se při posunu nepřekresluje celá (podklad je uložený), ale měřením to byla jen pětina milisekundy na snímek.
+- **Obrysy polí na zemi (29. 12. 2026).** Hranice rodů, dosah, cíle a výběr mají hloubku těsně pod figurkami řady nad sebou (`gd` v `MapScene.ts`), dřív horní hrana pole vedla přes nohy figurek o řadu výš a rámy obdělávaných polí ležely nad vším. Rámy jsou zúžené na 60 %, rám obdělávaného pole je tenká linka místo plných rohů, cíle útoku mají krytí 0,6. Jmenovka sídla je nad sídlem: řady se překrývají všude, nad sídlem zakryje jen nohy figurek o řadu výš, pod sídlem ležela přes hlavy řady pod ním. Kupci na stezkách se v leporelu zvedají jako figurky; největší přiblížení roste se šířkou okna (stupeň na 420 bodů).
+- **Souběžné tahy podle dohledu, zvonek (29. 12. 2026).** Skupiny hráčů, kteří se střídají, se už neřídí tím, kdo se kdy potkal, ale tím, kdo právě vidí jednotku nebo sídlo druhého (`sees` a `turnGroups` ve `state.ts`); počítá se jednou na konci kola, takže kdo se ztratí z dohledu, táhne od dalšího kola zase zároveň a oba to dostanou ve zprávě. Zvonek zazvoní jen hráči, který ještě smí táhnout (`canAct`), ne těm, kdo už dohráli.
+- **Drsné smrti (30. 12. 2026).** Černá groteska s krví, pro každou jednotku každého rodu zvlášť, dvanáct druhů: na souši rozpůlen (A), sťat (B), nabodnut kopím (C), ježek ze šípů (D), balvan (E), díra od kůlu (F), ušlapán kopyty (G), ohlodán na kostru (H); na vodě utopen (I), spolknut štikou (J), rozpůlen (K), šípy (L). Druh se vybírá podle útočníka (`gore` v `MapScene.ts`), ostatky leží tři tahy a blednou (jen pohled, neukládají se). Vypínač v Nastavení „Smrt jednotek“ (Mírná = původní pád). Kresby: obrazový model, list 4 × 2 (nahoře okamžik, dole ostatky) na jednotku a skupinu smrtí; úlohy `shots/asf/smrt/ulohy.py`, řez a stránky `scripts/smrt-atlas.py` → `public/assets/smrt/<rod>.png` (jedna sada pro 2× i 4× kresbu). Stroje a lodě padají postaru.
+- **Panel jednotky (29. 12. 2026).** Vybraná varianta E4: figurka z jemné kresby na mapě (první snímek klidu oříznutý na postavu, `portrait` v `MapScene.ts`) stojí nad panelem, jméno a role na stuze v barvě rodu, stav jednotky na vlastním řádku. Zamítnuto: komiksové okénko s rastrem, medailon, kartička nakřivo, praporec, figurka přes roh, drn, žerď, figurka vpravo; výrazy podle stavu (návrhy v `shots/asf/vyraz`) uživatel odložil.
+
+## Jednotka za obyvatele (měření, 30. 12. 2026)
+
+Pravidlo na zkoušku za přepínačem `TUNE.unitPop` (výchozí 0 = ve hře vypnuto): dokončená i koupená jednotka vezme sídlu jednoho obyvatele jako stěhovaví a sídlo s jedním obyvatelem ji nevyrobí. 1 = každá jednotka, 2 = jen bojové (hrabáči a krosnář zdarma). Počítač o pravidle neví, jen nezařadí jednotku, kterou sídlo vyrobit nemůže.
+
+Běhy 16 (základ), 17 (`unitPop=1`), 18 (`unitPop=2`), po 100 partiích na 200 tahů, stejné partie a losy.
+
+| | základ | každá jednotka | jen bojové |
+|---|---|---|---|
+| obyvatel na rod na konci | 56,9 | 37,9 | 39,5 |
+| věda za tah ve 200. tahu | 87,8 | 59,8 | 64,4 |
+| skóre | 1 004 | 832 | 854 |
+| sídel | 4,21 | 4,01 | 3,96 |
+| vojsko | 26,4 | 22,3 | 22,6 |
+| žaludy | 164 | 92 | 91 |
+| dobytých sídel na rod | 1,05 | 0,80 | 0,89 |
+| válek na rod | 2,52 | 2,06 | 2,18 |
+| odpalů žaludu na partii | 17 | 9,6 | 11,9 |
+| vyhlazených rodů | 13 % | 13 % | 14 % |
+
+- Hra se celá zpomalí: o třetinu míň obyvatel a vědy, o 15 % míň vojska, míň válek, dobývání i odpalů. Vyhlazení (cíl hry, viz výše) se nehne, pravidlo ho nepřibližuje.
+- Rozdíl mezi oběma variantami je malý (39,5 proti 37,9 obyvatel): servisních jednotek je málo, skoro všechnu cenu dělá vojsko. Výjimka pro hrabáče a krosnáře tedy hru skoro nemění, jen ušetří začátek (v 50. tahu 6,9 proti 6,3 obyvatel).
+- Nejvíc ztrácejí rody, které hodně zbrojí nebo rostou do šířky pomalu: Jezevci (−289 a −323 skóre), Lišky (−274 a −236), Medvědi (−184 a −238), Vlci (−178 a −185). Vydry a Sovy s vlastní povahou neztrácejí nic a relativně posilují (Vydry poměr výher 1,6 → 2,2 a 2,0), Bobři si polepší z 0,59 na 1,03.
+- Výhrada: počítač neumí s obyvateli hospodařit (nezbrojí z velkých sídel, nešetří malá), takže čísla ukazují pravidlo s hloupým soupeřem; s úpravou AI by byl propad menší.
+
+### Varianta s vracením obyvatele (běhy 19 a 20, 30. 12. 2026)
+
+`TUNE.unitPopBack=1`: jednotka rozpuštěná ve vlastním sídle mu obyvatele vrátí (do stropu obyvatel; šik a voj vracejí tolik, kolik jich je). Počítač v míru rozpouští jednu nadbytečnou jednotku za tah (`aiDisband` v `ai.ts`), když má vojska víc, než po kolik sídla v míru zbrojí.
+
+| | každá jednotka (17) | + vracení (19) | jen bojové (18) | + vracení (20) |
+|---|---|---|---|---|
+| obyvatel na rod na konci | 37,9 | 39,4 | 39,5 | 40,4 |
+| vojsko | 22,3 | 21,6 | 22,6 | 21,9 |
+| skóre | 832 | 833 | 854 | 850 |
+| věda za tah ve 200. tahu | 59,8 | 60,2 | 64,4 | 62,0 |
+| vyhlazených rodů | 13 % | 13 % | 14 % | 11 % |
+
+- V simulaci to nedělá skoro nic: do 100. tahu jsou běhy shodné na desetinu, na konci přibude asi 1 až 1,5 obyvatele a ubude necelá jednotka. Párové rozdíly skóre jsou v mezích chyby (výjimka Vydry −103 ± 44 při každé jednotce).
+- Důvod: počítač zbrojí jen po svůj cíl, takže nadbytek mu vzniká zřídka (po válce a po tažení). Měření tedy říká, že opatrné rozpouštění přebytků propad neopraví; neříká, co s pravidlem udělá hráč, který po válce rozpustí půl vojska.
+
+## Růst sídel: křivka a páky (30. 12. 2026)
+
+Nástroj `scripts/rust.mjs` hraje celé partie počítače skutečnými pravidly a sleduje každé sídlo; varianty pravidel jsou v seznamu `VARIANTS` nahoře v souboru, jednorázově přes `--set` (např. `--set cityFood=1,popCap0=8`). Kvůli němu přibyly dva přepínače jen pro měření: `TUNE.growthCost` (násobek jídla na dalšího obyvatele) a `TUNE.cityFood` (jídlo navíc každému sídlu). Běh: 24 partií na variantu, 200 tahů, 3–5 rodů; rozdíly do zhruba 5 % jsou šum.
+
+- **Křivka je plochá.** Od 2 do 5 obyvatel trvá další obyvatel asi 12 tahů, od 7 výš asi 9 tahů: jídlo roste stejně rychle jako cena. Sídlo má 6 obyvatel kolem svého 57. tahu, 12 kolem 108. tahu.
+- **Strop je čekárna.** Na 6 i na 12 obyvatelích stráví sídla dvě třetiny tahů čekáním na strouhu a stoku. Zvednutí i zrušení stropu ale na konci nepřidá nic (+3 % a 0 %): počítač strouhu staví včas a brzdí jídlo, ne strop.
+- **Malá sídla hladoví.** Na 2 až 4 obyvatelích je 14–22 % tahů bez růstu (čisté jídlo nula nebo záporné), hlavně zima.
+- **Jednotka za obyvatele stojí asi 11 tahů růstu**, skoro bez ohledu na velikost sídla (5,8 tahu u sídla se 2 obyvateli, 11–15 jinde).
+
+| páka | obyvatel na rod ve 200. tahu | proti základu (61,6) |
+|---|---|---|
+| louka 3 jídla místo 2 | 82,7 | +34 % |
+| +2 jídlo každému sídlu | 73,8 | +20 % |
+| růst o 20 % levnější | 69,6 | +13 % |
+| +1 jídlo každému sídlu | 67,6 | +10 % |
+| záhon +2 místo +1 | 66,3 | +8 % |
+| strop 8 a 14 | 63,7 | +3 % |
+| bez stropu | 61,4 | 0 % |
+| růst o 20 % dražší | 60,3 | −2 % |
+| jednotka bere obyvatele | 45,1 | −27 % |
+| jednotka bere obyvatele, +2 jídlo sídlu | 55,0 | −11 % |
+| jednotka bere obyvatele, růst o 20 % levnější | 55,3 | −10 % |
+
+- Nejsilnější páka je jídlo z polí (louka), pak pevné jídlo na sídlo (pomáhá hlavně malým sídlům: v 50. tahu 4,1 proti 3,3 obyvatele). Cena růstu působí nesouměrně: zlevnění pomůže, zdražení skoro neublíží.
+- Pravidlo jednotka za obyvatele žádná jednotlivá páka nedorovná, +2 jídlo nebo o 20 % levnější růst vrátí zhruba dvě třetiny propadu.
+
+## Krysí brlohy vyrábějí (30. 12. 2026)
+
+Dřív brloh posilu přičaroval v pevném rytmu (jednou za 12 / 9 / 7 / 6 tahů) nebo při poplachu a ta týmž tahem zaútočila. Nově má brloh dílnu (`lairWork` a `lairsWork` v `ai.ts`, čísla v `LAIR` a `BarbDef.work` v `data.ts`):
+
+- Každý tah přidá 3 / 4 / 5 / 6 výroby (po 50. tahu o 1 víc) na rozpracovanou jednotku za běžnou cenu; při poplachu a v brlohu bez bojovníků dvojnásob. Vyrábí se až po pohybu krysáků, takže nová jednotka táhne nejdřív v dalším tahu.
+- Vyplenění pole dá domovskému brlohu +10 výroby.
+- Hrabáče krysák s brlohem nezabije, ale zajme (nápad uživatele): dojdou na nejvýnosnější pole do 2 polí od brlohu a jeho výrobu přidávají dílně. Vojsko, které na ně vstoupí, je osvobodí. Po vypálení brlohu zůstanou stát na místě.
+
+Nápady, které se nedělaly:
+
+- Brloh vybírá jednotku podle toho, kdo stojí poblíž (kopiníky proti jezdcům, střelce proti pěchotě). Zatím losuje ze stejných skupin jako dřív.
+- Brloh roste do úrovní (víc výroby, vyšší strop jednotek) podle toho, kolik naplenil.
+- Zajatci by šli vykoupit žaludy, nebo by je brloh po čase „snědl“ za jednorázovou výrobu.
+- Vypálení brlohu by zajatce rovnou vrátilo tomu, kdo ho vypálil (teď je musí dojít osvobodit).
+- Stejné pravidlo „v tahu zrodu netáhne“ zatím neplatí pro nájezdy z moře a veverky; stráž Dubové tvrze ho má.
+- Zamítnuto: nechat přičarování a jen zakázat útok po zrodu (uživatel chtěl skutečnou výrobu).
+
+Měření (běh 21 proti běhu 16, 100 partií, 200 tahů): krysáci jsou zkraje slabší. Ztrát jednotek do 60. tahu je 280 místo 539 (v divočině 230 místo 407), rody mají v 60. tahu 3,34 sídla místo 2,97. Skóre rodů se po dvojicích hýbe v mezích chyby. Srovnání není čisté: mezi běhy se změnil i zbytek pracovního stromu a přibyla oprava výměny polí při hladu sídla (`assignWorkers`). Kdyby měli krysáci zůstat stejně nebezpeční, nabízí se zvednout `work` nebo poplach počítat trojnásobně.
+
+Doplněno týž den: nájezdníci berou fungující vylepšení rodů v dosahu jako cíl (stejně jako jednotky, sídla mají o pole horší), pole pod sebou vyplení vždy (dřív s pravděpodobností 60 %) a cizí hrabáči se nájezdníkovi s brlohem zdají o 3 pole blíž (`LAIR.lure`). Stezky jako cíl neberou, plení je jen cestou. Vliv na vyváženost zatím neměřen.
+- **Rozhodnuto 30. 12. 2026: každé sídlo má +1 jídlo** (`TUNE.cityFood = 1`). V měření +10 % obyvatel na rod ve 200. tahu a míň hladových tahů malých sídel (8 % místo 11 %). Varianty v `scripts/rust.mjs` se od té chvíle měří proti tomuto základu.
+- **Značka úbytku obyvatele ve výrobě:** u jednotky, která sídlu vezme obyvatele (`takesPop`), je ve výběru výroby červené „−1“ s ikonou obyvatele a věta v bublině. Stojí vlevo od ceny výroby a cenou nehýbe.
+- **Rozhodnuto 30. 12. 2026: pravidlo je ve hře zapnuté** – `TUNE.unitPop = 2` (obyvatele berou bojové jednotky včetně čenicha a stěhovaví; hrabáči a krosnář ne) a `TUNE.unitPopBack = 1` (rozpuštění ve vlastním sídle obyvatele vrací, tlačítko i potvrzení to říkají). Jednotka zařazená v sídle s jedním obyvatelem na obyvatele čeká jako stěhovaví.
+- **Kontrolní měření (běhy 22 a 23, 100 partií, stejné partie; obě už s +1 jídlem a se souběžnými změnami brlohů):** pravidlo zapnuté proti vypnutému: obyvatel na rod 46,3 proti 61,1 (−24 %), věda ve 200. tahu 76,5 proti 100,8, vojsko 22,9 proti 27,2, skóre 923 proti 1 056, válek 2,65 proti 3,15, odpalů 14,3 proti 22,1, vyhlazeno 14 % proti 15 %. Nejvíc ztrácejí Sovy (−381 ± 130) a Lišky (−314 ± 109), získávají Vydry (+283 ± 109). +1 jídlo propad nedorovná; počítač s obyvateli pořád nehospodaří.

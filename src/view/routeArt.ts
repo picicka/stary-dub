@@ -24,6 +24,9 @@ const FLOW_GAP = 40, FLOW_SPEED = 16
 /** Trasa leží o kousek pod středem pole, ať nevede přes jednotky. */
 const DY = 5
 
+/** Figurky kupců na stezkách (leporelo je staví jako ostatní vystřihovánky). */
+export function routeWalkers(sc: MapScene): Phaser.GameObjects.Image[] { return views.get(sc)?.walkers.map(w => w.spr) ?? [] }
+
 /** Překreslí trasy, když se cesty, jejich stav nebo prozkoumaná mapa změní. */
 export function syncRoutes(sc: MapScene): void {
   const s = sc.host.state, me = s.players[sc.host.me]

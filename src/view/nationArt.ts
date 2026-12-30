@@ -30,6 +30,15 @@ interface Page { w: number; h: number; canvas: HTMLCanvasElement; frames: Record
 let atlas: Atlas | null = null
 const pages = new Map<string, Page>()
 let loading: Promise<void> | null = null
+
+/** Drsné smrti (stránky rodů z scripts/smrt-atlas.py v assets/smrt): vypínač v Nastavení; stránky se čtou jen při zapnutém. */
+const GORE_KEY = 'stary-dub-drsne'
+export const GORE = (() => { try { return localStorage.getItem(GORE_KEY) !== '0' } catch { return true } })()
+export function setGore(on: boolean): void {
+  try { localStorage.setItem(GORE_KEY, on ? '1' : '0') } catch { return }
+  location.reload()
+}
+const deaths = new Map<string, { canvas: HTMLCanvasElement; frames: Record<string, Rect> }>()
 const urls = new Map<string, string>()
 
 /** Načte atlas a připraví přebarvování. Volá se jednou při startu, dřív než vznikne rozhraní i mapa. */
@@ -59,6 +68,19 @@ export function loadNationArt(base = `${import.meta.env.BASE_URL}${ART}`): Promi
       canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(im.rgba.buffer as ArrayBuffer, im.rgba.byteOffset, im.rgba.length), im.w, im.h), 0, 0)
       pages.set(kin, { w: im.w, h: im.h, canvas, ...meta })
     }))
+    if (GORE) try {
+      const dir = `${import.meta.env.BASE_URL}assets/smrt/`
+      const kins = await fetch(`${dir}index.json`).then(r => r.json()) as string[]
+      await Promise.all(kins.filter(kin => kin in NATIONS).map(async kin => {
+        const [meta, png] = await Promise.all([fetch(`${dir}${kin}.json`).then(r => r.json()) as Promise<{ frames: Record<string, Rect> }>, fetch(`${dir}${kin}.png`).then(r => r.arrayBuffer())])
+        const im = await read(png)
+        recolour(im.rgba, kin as NationId)
+        const canvas = document.createElement('canvas')
+        canvas.width = im.w; canvas.height = im.h
+        canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(im.rgba.buffer as ArrayBuffer, im.rgba.byteOffset, im.rgba.length), im.w, im.h), 0, 0)
+        deaths.set(kin, { canvas, frames: meta.frames })
+      }))
+    } catch (e) { console.warn('nationArt: kresby smrtí se nenačetly, jednotky padnou postaru', e) }
     const frames = new Map<string, Rect>()
     for (const [name, f] of Object.entries(json.frames)) if (RECOLORED.test(name)) frames.set(name, f.frame)
     atlas = { ...img, frames }
@@ -140,6 +162,12 @@ export const cityBase = (size: number, nation: string): string => `kcity_${natio
 /** Přidá do textury atlasu snímky `<snímek>_<národ>` pro všechny rody (druhý zdroj textury, ostré pixely). */
 export function addNationFrames(textures: Phaser.Textures.TextureManager, key: string): void {
   if (!atlas) { console.warn('nationArt: atlas není načtený, snímky rodů chybí'); return }
+  // Drsné smrti: vlastní textura `smrt_<rod>` se snímky `<rod><jednotka>_<druh>_<m|o>`.
+  for (const [kin, d] of deaths) {
+    if (textures.exists(`smrt_${kin}`)) continue
+    const dt = textures.addCanvas(`smrt_${kin}`, d.canvas)
+    if (dt) for (const [n, r] of Object.entries(d.frames)) dt.add(n, 0, r.x, r.y, r.w, r.h)
+  }
   const tex = textures.get(key)
   const nations = Object.keys(NATIONS) as NationId[]
   const todo: { name: string; frame: string; nation: NationId; r: Rect }[] = []

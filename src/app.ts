@@ -9,7 +9,7 @@ import {
   atWar, availableTechs, canFoundCity, cityAt, cityById, citiesOf, cityWorkable, drainEvents, idx, isCivilian, isEmbarked,
   cityTargets, captureNeedsWar, attackBlock, escortOf, inMap, isNaval, isWater, traditionReady, borderOptions, borderTarget, mergeTargets, splitBlock, unitSize, tileJobs, jobInfo, recommendJob, jobPending, pillageBlock, upgradeBlock, pathMap, pathTo, pathTurns, previewAttack, reachable, tilesWithin, unitById, unitsAt, unitsOf,
   type PathMap,
- swapBlock, slotOf, neighbors, seasonOf, asleep } from './game/rules.ts'
+ swapBlock, slotOf, neighbors, seasonOf, asleep, disbandGain } from './game/rules.ts'
 import { actors, canAct, canResume, clearSave, createGame, deserialize, humanSeats, loadGame, readSaveFile, saveFileText, saveGame, seatIn, seatOut, serialize, stateHash, type GameOptions } from './game/state.ts'
 import { giftUnitTarget, isState, QUEST_POINTS, type StateFate } from './game/states.ts'
 import { routeBlock, traderHome } from './game/trade.ts'
@@ -388,7 +388,8 @@ export class App implements MapHost {
       },
       chat: (from, text) => { if (this.inGame) { sfx('chat'); this.hud.addChat(from, text) } },
       ring: from => {
-        if (!this.inGame) return
+        // Zvonek budí jen toho, na koho se čeká.
+        if (!this.inGame || !canAct(this.state, this.me)) return
         sfx('bell')
         this.hud.showRing(from)
         // Hráč, který má hru na pozadí, to uvidí v názvu panelu.
@@ -738,14 +739,14 @@ export class App implements MapHost {
   }
 
   private rangAt = 0
-  /** Zazvoní na ostatní hráče (nejvýš jednou za pět vteřin). */
+  /** Zazvoní na hráče, kteří ještě táhnou (nejvýš jednou za pět vteřin). */
   ring(): void {
     if (!this.net) return
     if (Date.now() - this.rangAt < 5000) { this.hud.toast('Zvonit jde jednou za pět vteřin.'); return }
     this.rangAt = Date.now()
     this.net.ring()
     sfx('bell')
-    this.hud.toast('Zazvonili jste na ostatní hráče.')
+    this.hud.toast('Zazvonili jste na hráče, kteří ještě táhnou.')
   }
 
   leaveNet(): void {
@@ -1504,7 +1505,7 @@ export class App implements MapHost {
       return
     }
     if (a === 'disband') {
-      this.hud.confirm('Rozpustit jednotku?', `${UNITS[u.type].name}: jednotka bude nenávratně rozpuštěna.`, 'Rozpustit', () => {
+      this.hud.confirm('Rozpustit jednotku?', `${UNITS[u.type].name}: jednotka bude nenávratně rozpuštěna.${disbandGain(this.state, u) ? ' Sídlo, ve kterém stojí, získá zpět obyvatele.' : ''}`, 'Rozpustit', () => {
         void this.run(() => { this.cmd({ t: 'disband', unit }) })
       })
       return
