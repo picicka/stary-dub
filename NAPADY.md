@@ -1146,3 +1146,31 @@ Doplněno týž den: nájezdníci berou fungující vylepšení rodů v dosahu 
 - **Značka úbytku obyvatele ve výrobě:** u jednotky, která sídlu vezme obyvatele (`takesPop`), je ve výběru výroby červené „−1“ s ikonou obyvatele a věta v bublině. Stojí vlevo od ceny výroby a cenou nehýbe.
 - **Rozhodnuto 30. 12. 2026: pravidlo je ve hře zapnuté** – `TUNE.unitPop = 2` (obyvatele berou bojové jednotky včetně čenicha a stěhovaví; hrabáči a krosnář ne) a `TUNE.unitPopBack = 1` (rozpuštění ve vlastním sídle obyvatele vrací, tlačítko i potvrzení to říkají). Jednotka zařazená v sídle s jedním obyvatelem na obyvatele čeká jako stěhovaví.
 - **Kontrolní měření (běhy 22 a 23, 100 partií, stejné partie; obě už s +1 jídlem a se souběžnými změnami brlohů):** pravidlo zapnuté proti vypnutému: obyvatel na rod 46,3 proti 61,1 (−24 %), věda ve 200. tahu 76,5 proti 100,8, vojsko 22,9 proti 27,2, skóre 923 proti 1 056, válek 2,65 proti 3,15, odpalů 14,3 proti 22,1, vyhlazeno 14 % proti 15 %. Nejvíc ztrácejí Sovy (−381 ± 130) a Lišky (−314 ± 109), získávají Vydry (+283 ± 109). +1 jídlo propad nedorovná; počítač s obyvateli pořád nehospodaří.
+- **Míření střelbou (31. 12. 2026).** Nad cílem v dostřelu se od střelce (jednotky i otevřeného sídla) ukáže tečkovaný oblouk letu, po kterém opakovaně letí šíp (`showShot` a `drawShot` v `MapScene.ts`, volá `onHover` v `app.ts`). Je z obrázků atlasu (`path_dot`, `fx_arrow`); první pokus čarami přes Graphics dával při přiblížení nečisté tvary a byl zahozen. Při omezeném pohybu oblouk stojí a šíp čeká před cílem.
+- **Drsné smrti: ostatky pod jednotkou, pomaleji, jemněji (31. 12. 2026).** Ostatky mají hloubku řady + 3,9, tedy pod každou živou jednotkou (ty mají + 4 až 7); dřív + 7,9 a ležely přes figurku, která na pole vstoupila. Okamžik smrti drží 1,6 s (vlastní jednotka 1,9 s) místo 0,7 a 0,95 s, zásah i dopad ostatků jsou pomalejší. Stránky smrtí jsou ve čtyřnásobné hustotě jako jemná kresba jednotek (`scripts/smrt-atlas.py`, šířka stránky 4 096), dřív dvojnásobné a vedle živé figurky hrubé; `public/assets/smrt` tím narostlo z 15 na 59 MB.
+- **Panel jednotky jako nálepka (31. 12. 2026).** Tělo panelu se přizpůsobilo stuze se jménem: plochá tmavá plocha se silným tmavým obrysem, tvrdým stínem a pruhem v barvě rodu místo zlatého rámu; tlačítka jsou světlé nálepky s obrysem, povýšení má vlastní menší stuhu v barvě rodu natočenou opačně. Jen `#unitpanel` ve `style.css`, ostatní panely zůstávají ve zlatém rámu.
+
+## Grafické nápady
+
+Sem se zapisují grafické připomínky ke zpracování; hotové se odškrtnou.
+
+### Zapsáno 31. 12. 2026 (zpracovat 1. 1. 2027)
+
+- [ ] **Ptáci v leporelu.** Přelétající ptáci jsou v pohledu Leporelo placatí (leží na desce), mají letět nad ní jako ostatní stojící kresba.
+- [ ] **Bílý okraj jen u jednotek a sídel.** V Leporelu mají bílý okraj (výřez z papíru) i stromy a suroviny; mít ho mají jen jednotky a sídla.
+- [ ] **Zrušit špejli pod jednotkami.** V Leporelu není moc vidět, pryč s ní.
+- [ ] **Veverky špatně vykreslené.** Veverka má malou hustotu kresby (hrubší než ostatní figurky a sídlo vedle ní) a je uříznutá – chybí jí vršek. Snímek: `shots/napad-veverka-uriznuta.png` (Leporelo, u sídla Ježkov).
+- [ ] **Kouř z vypáleného pole.** Není animovaný a je moc hrubý (pixelovatý); má být jemnější, v hustotě okolní kresby, a hýbat se.
+- [ ] **Rozpracované políčko.** Kresba rozpracovaného vylepšení je taky moc hrubá (pixelovatá); má být jemnější, v hustotě okolní kresby.
+- [ ] **Různí ptáci, různý let.** Přelétající ptáci mají být víc druhů (špačci, drozdi, sýkorky apod.) a každý má létat jinak, ne všichni stejnou dráhou. Nad neodhalenou mapou nemají být vidět.
+- [ ] **Vlastní ikona pro rozpuštění do sídla.** Když jednotka stojí ve vlastním sídle a rozpuštěním mu vrátí obyvatele, má mít tlačítko jinou ikonu než červený křížek pro smazání jednotky (dnes je to totéž tlačítko, liší se jen bublinou).
+
+## Ekonomické nápady
+
+Sem se zapisují nápady k pravidlům a hospodářství ke zpracování; hotové se odškrtnou.
+
+### Zapsáno 31. 12. 2026
+
+- [ ] **Rozpracovat obchodní stezky.** Při posílání krosnáře nešla vybrat všechna sídla – panel nabízí jen čtyři cíle. Cíl by měl jít vybrat i z ikony obchodu; nejspíš modální okno se všemi možnými cíli. Totéž pro stezky do svobodných kmenů.
+- [ ] **Doladit tradice a výzkum k úbytku obyvatel za jednotky.** K pravidlu, že bojová jednotka bere sídlu obyvatele, poladit tradice a možná přidat div hvozdu, se kterým obyvatel neubývá; totéž promyslet ve výzkumu. Nápady má navrhnout Claude.
+- [ ] **Mezirasové křížení.** Zatím jen námět: nějaká forma křížení mezi rody. K rozmyšlení, co by to ve hře znamenalo.

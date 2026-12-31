@@ -1,6 +1,6 @@
 # Stránky drsných smrtí: z listů shots/asf/smrt/gen/<rod>-<role>-<a|b|c>/generated.png (4 × 2 buňky: nahoře okamžik
 # smrti, dole ostatky) vyřízne figurky, látku v barvě rodu převede na zástupné barvy (jako scripts/gemini-atlas.mjs)
-# a uloží public/assets/smrt/<rod>.png + .json; snímky `<rod><jednotka>_<druh>_<m|o>` v dvojnásobné hustotě.
+# a uloží public/assets/smrt/<rod>.png + .json; snímky `<rod><jednotka>_<druh>_<m|o>` ve čtyřnásobné hustotě (jako jemná kresba jednotek).
 # Spouští se z kořene: ~/.claude/venvs/agent-sprite-forge/bin/python scripts/smrt-atlas.py [rod…]
 import sys, os, json, glob
 import numpy as np
@@ -63,11 +63,11 @@ for kin in kins:
         cs = cells(f'{d}/generated.png')
         tops = sorted(c.height for c in cs[:4] if c)
         if not tops: continue
-        k = max(hk * 0.9, 44) / tops[len(tops) // 2]
+        k = min(1, 2 * max(hk * 0.9, 44) / tops[len(tops) // 2])
         for i, c in enumerate(cs):
             if c: items.append((f'{kin}{unit}_{KINDS[sheet][i % 4]}_{"m" if i < 4 else "o"}', finish(c, k)))
     if not items: continue
-    W, x, y, rowh, frames = 2048, 0, 0, 0, {}
+    W, x, y, rowh, frames = 4096, 0, 0, 0, {}
     for name, p in items:
         h, w = p.shape[:2]
         if x + w + 1 > W: x, y, rowh = 0, y + rowh + 1, 0

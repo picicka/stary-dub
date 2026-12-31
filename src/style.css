@@ -115,6 +115,26 @@ img { image-rendering: pixelated; }
 #unitpanel .head .drop { order: 2; align-self: flex-start; flex: none; }
 #unitpanel .head .rtag { white-space: normal; margin-left: 0; }
 #unitpanel .head .bar { min-width: 0; }
+/* Panel jednotky jako nálepka ke stuze se jménem: plochá barva, silný tmavý obrys, tvrdý stín a pruh v barvě rodu (--c) místo zlatého rámu. */
+#unitpanel { border: 0; border-image: none; padding: 12px 12px 12px; background: var(--panel); outline: 3px solid #141021; border-top: 7px solid var(--c); box-shadow: 0 6px 0 #14102199; }
+#unitpanel .head .state { margin-top: 10px; }
+#unitpanel .head .bar.hp { height: 10px; border: 0; outline: 3px solid #141021; background: #0b1020; margin-top: 7px !important; }
+#unitpanel .btn { border: 3px solid #141021; border-image: none; background: #f3e3b3; color: #141021; box-shadow: 0 3px 0 #141021; padding: 3px 8px; }
+#unitpanel .btn:hover { background: #fff4cf; transform: translateY(-1px); box-shadow: 0 4px 0 #141021; }
+#unitpanel .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #141021; }
+#unitpanel .btn:disabled { filter: none; background: #323d69; color: var(--muted); transform: none; box-shadow: none; border-color: #141021; }
+#unitpanel .btn:disabled .ic, #unitpanel .btn:disabled img { opacity: .75; filter: grayscale(.35); }
+#unitpanel .btn.danger { filter: none; background: var(--bad); }
+#unitpanel .btn.danger:hover { background: #ff8d82; }
+#unitpanel .head .drop { padding: 1px 8px; }
+#unitpanel .actions { gap: 10px 8px; margin-top: 12px; }
+#unitpanel .actions.own { border-bottom: 3px solid #141021; padding-bottom: 12px; }
+#unitpanel .actions .btn { padding: 3px 6px; }
+#unitpanel .actions .btn.ico { border-width: 3px; padding: 4px 0; }
+#unitpanel .actions .btn.ico kbd { right: -7px; bottom: -9px; background: #141021; border: 0; color: var(--text); }
+/* Povýšení: menší stuha v barvě rodu, natočená proti stuze se jménem, a pod ní volby jako nálepky. */
+#unitpanel .promo { border: 0; background: none; padding: 0; margin: 16px 0 4px; gap: 9px 8px; }
+#unitpanel .promo b { width: auto; margin: 0 100% 2px -18px; padding: 1px 12px 2px; white-space: nowrap; background: var(--c); color: #141021; font-weight: 600; outline: 3px solid #141021; box-shadow: 0 3px 0 #14102199; transform: rotate(1.5deg); }
 kbd { font-family: var(--font); font-size: 18px; background: #0008; color: #ffe; padding: 0 4px; margin-left: 4px; border: 1px solid #fff4; }
 
 #tileinfo { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: #141a2ee8; border: 2px solid var(--line); padding: 4px 12px; font-size: 20px; pointer-events: none; text-align: center; max-width: 46vw; line-height: 1.3; }
@@ -169,7 +189,7 @@ h4 .fold:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .build .l2 { color: var(--muted); font-size: 18px; height: 22px; line-height: 22px; }
 .build .l2 .ic.s { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px 0 1px; }
 .build .l2 .ustats { margin: 0; height: 22px; align-items: center; }
-#city .build .c { width: 62px; flex: none; line-height: 1.15; }
+#city .build .c { min-width: 62px; flex: none; line-height: 1.15; }
 #city .buildrow .buyit { width: 68px; flex: none; padding: 0; justify-content: center; }
 .buildrow .buyit.none { visibility: hidden; }
 .buildrow .buyit { padding: 0 7px; min-width: 0; white-space: nowrap; }
@@ -331,8 +351,7 @@ button[data-tip], .build[data-tip], .tech.avail[data-tip], [data-a][data-tip] { 
 .qitem .c { color: var(--muted); font-size: 18px; white-space: nowrap; }
 .qitem .btn, .current .btn.small { padding: 0 7px; min-width: 0; }
 .build .inq { font-style: normal; color: var(--gold); font-size: 18px; }
-.build .c { position: relative; }
-.build .popcost { position: absolute; right: 100%; top: 0; margin-right: 6px; font-style: normal; color: #e0705a; white-space: nowrap; }
+.build .popcost { margin-right: 6px; font-style: normal; color: #e0705a; }
 .hint { color: var(--muted); font-size: 18px; }
 .bar.cult i { background: #b872ea; }
 #tileinfo .eta { color: #8dffb0; }

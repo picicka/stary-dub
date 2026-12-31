@@ -982,6 +982,7 @@ export class MapScene extends Phaser.Scene {
   update(_t: number, dt: number): void {
     if (!this.host?.state) return
     this.ambient(dt)
+    if (this.shot) this.drawShot(dt)
     if (this.ready) moveWalkers(this, dt)
     if (!this.calm && this.shimmer.length) {
       this.shimmer[0].tilePositionX += dt * 0.006; this.shimmer[0].tilePositionY += dt * 0.0022
@@ -2157,7 +2158,41 @@ export class MapScene extends Phaser.Scene {
     for (const i of r.fire) put(i, 'hex_worked', 0xff5a4a, 0.35)
   }
 
+  /** Míření střelbou: tečkovaný oblouk letu od střelce k cíli pod kurzorem, po kterém opakovaně letí šíp. */
+  private shot: { f: [number, number]; t: [number, number]; ph: number; dots: Phaser.GameObjects.Image[]; arrow: Phaser.GameObjects.Image } | null = null
+  showShot(from: [number, number] | null, to: [number, number] = [0, 0]): void {
+    const sh = this.shot
+    if (from && sh && sh.f[0] === from[0] && sh.f[1] === from[1] && sh.t[0] === to[0] && sh.t[1] === to[1]) return
+    if (sh) { for (const d of sh.dots) d.destroy(); sh.arrow.destroy() }
+    this.shot = null
+    if (!from) return
+    const [fx, fy] = hexCenter(from[0], from[1]), [tx, ty] = hexCenter(to[0], to[1])
+    const n = Math.max(6, Math.round(Math.hypot(tx - fx, ty - fy) / 3.5))
+    this.shot = {
+      f: from, t: to, ph: 0,
+      dots: Array.from({ length: n }, () => (d => d.setScale(d.scale * 0.6))(this.pic(fx, fy, A, 'path_dot').setDepth(D_FOG + 4).setTint(0xffb08a))),
+      arrow: (a => a.setScale(a.scale * 1.5))(this.pic(fx, fy, A, 'fx_arrow').setDepth(D_FOG + 5)),
+    }
+    this.drawShot(0)
+  }
+  private drawShot(dt: number): void {
+    const sh = this.shot!
+    if (!this.calm) sh.ph += dt / 1000
+    const [fx, fy0] = hexCenter(sh.f[0], sh.f[1]), [tx, ty0] = hexCenter(sh.t[0], sh.t[1])
+    const fy = fy0 - 8, ty = ty0 + 2, len = Math.hypot(tx - fx, ty - fy)
+    // Let: přímka od střelce k cíli zvednutá do oblouku, takže střela dopadá shora; skoro svislá se navíc prohne do strany.
+    const lift = 8 + len * 0.22, bow = Math.pow(Math.abs(ty - fy) / Math.max(len, 1), 2) * len * 0.14 * (tx >= fx ? 1 : -1)
+    const at = (k: number): [number, number] => { const h = 4 * k * (1 - k); return [fx + (tx - fx) * k + bow * h, fy + (ty - fy) * k - lift * h] }
+    // Tečky tečou od střelce k cíli a na obou koncích se ztrácejí.
+    const n = sh.dots.length, run = (sh.ph * 1.5) % 1
+    sh.dots.forEach((d, i) => { const k = (i + run) / n, [x, y] = at(k); d.setPosition(x, y).setAlpha(Math.min(1, k * 6, (1 - k) * 6)) })
+    // Šíp letí po oblouku špičkou napřed; v klidném režimu stojí těsně před cílem.
+    const k = this.calm ? 0.9 : (sh.ph * 1.1) % 1, [ax, ay] = at(k), [bx, by] = at(Math.min(1, k + 0.04))
+    sh.arrow.setPosition(ax, ay).setRotation(Math.atan2(by - ay, bx - ax)).setAlpha(Math.min(1, k * 8, (1 - k) * 8 + 0.35))
+  }
+
   clearMarks(): void {
+    this.showShot(null)
     this.showReach(null)
     for (const m of this.marks) m.destroy()
     this.marks = []
@@ -2560,7 +2595,7 @@ export class MapScene extends Phaser.Scene {
               // Drsná smrt: malovaný okamžik smrti místo figurky, po chvíli ostatky, které na poli zůstanou ležet.
               // Nic nepřeroste živou figurku: okamžik smí být o něco vyšší (výskok, krev), ostatky o něco širší (louže).
               const b = this.body(v), fm = this.textures.getFrame(g.key, g.m), fo = this.textures.getFrame(g.key, g.o)
-              const sm = b ? Math.min(0.5, b.w * 1.3 / fm.width, b.h * 1.15 / fm.height) : 0.5, so = b ? Math.min(0.5, b.w * 1.15 / fo.width, b.h * 1.1 / fo.height) : 0.5
+              const sm = b ? Math.min(0.25, b.w * 1.3 / fm.width, b.h * 1.15 / fm.height) : 0.25, so = b ? Math.min(0.25, b.w * 1.15 / fo.width, b.h * 1.1 / fo.height) : 0.25
               const c = v.c, at = this.add.image(0, FEET, g.key, g.m).setOrigin(0.5, 1).setScale(sm * 0.6).setFlipX(v.spr.flipX)
               for (const o of c.list as unknown as Phaser.GameObjects.Components.Visible[]) o.setVisible?.(false)
               c.add(at)
@@ -2568,16 +2603,16 @@ export class MapScene extends Phaser.Scene {
               // Zásah: figurka vyskočí, splácne se a chvěje; od ní cáká krev (na vodě voda).
               const wet = isOpenWater(this.host.state, this.host.state.tiles[idx(this.host.state, ev.x, ev.y)])
               this.splat(c.x, c.y, wet ? [0x6fc3e8, 0xbfe6f7] : [0xc8141e, 0x8a0d14], 16)
-              await this.tween({ targets: at, scaleX: sm * 0.88, scaleY: sm * 1.2, duration: 90, ease: 'Quad.easeOut' })
-              await this.tween({ targets: at, scaleX: sm, scaleY: sm, duration: 160, ease: 'Back.easeOut' })
-              this.tweens.add({ targets: at, x: 0.7, duration: 45, yoyo: true, repeat: 20 })
+              await this.tween({ targets: at, scaleX: sm * 0.88, scaleY: sm * 1.2, duration: 140, ease: 'Quad.easeOut' })
+              await this.tween({ targets: at, scaleX: sm, scaleY: sm, duration: 260, ease: 'Back.easeOut' })
+              this.tweens.add({ targets: at, x: 0.7, duration: 60, yoyo: true, repeat: 30 })
               if (mine) this.floater?.(c.x, c.y - 22, 'padl', '#ff6b5e')
-              await this.wait(mine ? 950 : 700)
+              await this.wait(mine ? 1900 : 1600)
               this.tweens.killTweensOf(at)
               // Ostatky žuchnou na zem a louže se pod nimi rozlije.
               this.splat(c.x, c.y + 4, wet ? [0x6fc3e8, 0xbfe6f7] : [0xc8141e, 0x8a0d14], 8)
-              const im = this.add.image(c.x, c.y + FEET, g.key, g.o).setOrigin(0.5, 0.8).setScale(so * 0.6, so * 1.32).setFlipX(v.spr.flipX).setDepth(ev.y * 10 + 7.9)
-              this.tweens.add({ targets: im, scaleX: so, scaleY: so, duration: 260, ease: 'Bounce.easeOut' })
+              const im = this.add.image(c.x, c.y + FEET, g.key, g.o).setOrigin(0.5, 0.8).setScale(so * 0.6, so * 1.32).setFlipX(v.spr.flipX).setDepth(ev.y * 10 + 3.9)
+              this.tweens.add({ targets: im, scaleX: so, scaleY: so, duration: 420, ease: 'Bounce.easeOut' })
               this.corpses.push({ im, turn: this.host.state.turn })
             } else {
               // Zásah zčervená, jednotka se skácí na bok, chvíli leží a rozplyne se v prachu. Smrt se nezrychluje ani v rychlém přehrávání tahu soupeřů.

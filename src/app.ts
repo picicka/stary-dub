@@ -1650,6 +1650,13 @@ export class App implements MapHost {
     if (!this.inGame) return
     this.hud.hover(x, y)
     this.scene.setCursor(this.intent(x, y))
+    {
+      // Míření střelbou: nad cílem v dostřelu se ukáže oblouk letu od střelce (jednotky, nebo otevřeného sídla).
+      const s = this.state, u = this.myTurn ? this.unit : undefined
+      const hit = x >= 0 && inMap(s, x, y) && !this.busy && this.aim < 0 && this.targets.has(idx(s, x, y))
+      const from: [number, number] | null = !hit ? null : u ? (previewAttack(s, u, x, y)?.ranged ? [u.x, u.y] : null) : this.city ? [this.city.x, this.city.y] : null
+      this.scene.showShot(from, [x, y])
+    }
     if (this.aim >= 0) { this.scene.showAim(x >= 0 && inMap(this.state, x, y) ? [idx(this.state, x, y), ...neighbors(this.state, x, y).map(n => idx(this.state, n[0], n[1]))] : []); this.scene.clearPath(); return }
     this.hoverReach(x, y)
     const u = this.unit
